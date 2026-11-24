@@ -17,3 +17,7 @@ Fixture ve sentetik veri açıkça etiketlenir. Canlı provider smoke testleri k
 ## Phase 1C hedefli kontroller
 
 Operasyonel sözleşmeler, rol geçişleri, migration/drift, çift worker ve scheduler yarışları ile salt okunur API hedefli testlerle ölçülür. Opt-in PostgreSQL entegrasyonu benzersiz bir test DB kullanır. Gerçek proses smoke testi worker crash, heartbeat, scheduler tekrarı ve kontrollü stop kanıtı toplar. Benchmark tek işçi ve 100 sentetik iş üzerinden yerel ölçüm sağlar. [Çalıştırma](OPERATIONAL_RUNBOOK.md)
+
+## Phase 1D ortak kalite kapısı
+
+Quick değişiklik doğrulaması, Integration izole DB ve subprocess dayanıklılığı, Security bağımlılık ve sır denetimi, Full tek kapsamlı regresyon için kullanılır. Benzersiz vaka sayısı JUnit XML’den hesaplanır. Pilot ve Final tekrarları ayrı yazılır. [Kalite kapıları](QUALITY_GATES.md)

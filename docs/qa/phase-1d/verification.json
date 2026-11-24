@@ -1,0 +1,568 @@
+{
+  "date": "2026-11-24",
+  "time_zone": "Europe/Istanbul",
+  "phase": "1D",
+  "status": "REVIEW_REQUIRED",
+  "phase_1c_checkpoint": "da12ed6bdfdc2455046e347dcdd02d6846881c1d",
+  "quality": {
+    "profile": "Full",
+    "checks": [
+      {
+        "name": "ruff-lint",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 0.109
+      },
+      {
+        "name": "ruff-format",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 0.094
+      },
+      {
+        "name": "mypy",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 8.265
+      },
+      {
+        "name": "pytest",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 13.141,
+        "tests": {
+          "unique": 84,
+          "executions": 84,
+          "passed": 84,
+          "failed": 0,
+          "skipped": 0
+        },
+        "database_tests": true
+      },
+      {
+        "name": "science-generated",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 0.562
+      },
+      {
+        "name": "uv-lock",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 0.032
+      },
+      {
+        "name": "frontend-lint",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 3.109
+      },
+      {
+        "name": "frontend-typecheck",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 2.781
+      },
+      {
+        "name": "science-ts",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 0.735
+      },
+      {
+        "name": "vitest",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 1.281,
+        "tests": {
+          "unique": 5,
+          "executions": 5,
+          "passed": 5,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "name": "isolated-operations",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 41.266,
+        "evidence": {
+          "isolated_database": true,
+          "real_child_processes": 4,
+          "observed_running": true,
+          "success": true,
+          "transient_retry": true,
+          "permanent_failure": true,
+          "timeout": true,
+          "rate_limit_retry": true,
+          "running_cancellation": true,
+          "hard_crash_recovery": true,
+          "heartbeat_and_stale_worker": true,
+          "isolated_db_connection_loss_recovery": true,
+          "scheduled_intervals": 2,
+          "concurrent_schedulers": 2,
+          "controlled_shutdown_interrupted_attempt": true,
+          "structured_events_verified": true
+        }
+      },
+      {
+        "name": "migration-drift",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 1.906
+      },
+      {
+        "name": "backup-restore",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 9.14,
+        "evidence": {
+          "historical": {
+            "status": "PASS",
+            "seconds": 0.718,
+            "sha256": "061b5096581869adc531dfea6c5c4e4827e05f137ff0ec06a96367237f9ae9df",
+            "bytes": 113431,
+            "catalog": {
+              "postgres": "170011",
+              "postgis": "3.6.4",
+              "head": "0002_scientific_integrity",
+              "science_tables": 18,
+              "science_views": 1,
+              "operational_tables": 0,
+              "operational_views": 0,
+              "enabled_triggers": 48,
+              "unvalidated": 0,
+              "app_science_insert": true,
+              "science_immutable": true,
+              "worker_no_science": true,
+              "extension_restored": true
+            },
+            "upgraded_isolated_database": true
+          },
+          "fixture": {
+            "status": "PASS",
+            "seconds": 0.546,
+            "bytes": 136699,
+            "catalog": {
+              "postgres": "170011",
+              "postgis": "3.6.4",
+              "head": "0003_operational_foundation",
+              "science_tables": 18,
+              "science_views": 1,
+              "operational_tables": 5,
+              "operational_views": 4,
+              "enabled_triggers": 50,
+              "unvalidated": 0,
+              "app_science_insert": true,
+              "science_immutable": true,
+              "worker_no_science": true,
+              "extension_restored": true,
+              "app_operational_read": true,
+              "app_no_payload": true,
+              "worker_operational_insert": true,
+              "worker_no_delete": true
+            },
+            "rows_equal": true
+          },
+          "development_fingerprint_equal": true,
+          "cluster_roles_in_archive": false,
+          "fresh_container_role_bootstrap": true,
+          "pg_dump": "pg_dump (PostgreSQL) 17.11 (Debian 17.11-1.pgdg13+2)",
+          "pg_restore": "pg_restore (PostgreSQL) 17.11 (Debian 17.11-1.pgdg13+2)"
+        }
+      },
+      {
+        "name": "frontend-build",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 4.329
+      },
+      {
+        "name": "playwright",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 7.781,
+        "tests": {
+          "unique": 1,
+          "executions": 1,
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "name": "gitleaks",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 5.64,
+        "findings": [],
+        "verified_manifest_hashes": 42
+      },
+      {
+        "name": "uv-audit",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 2.61,
+        "summary": {
+          "audited_packages": 40,
+          "vulnerabilities": 0,
+          "adverse_statuses": 0
+        },
+        "advisories": [],
+        "adverse_statuses": []
+      },
+      {
+        "name": "pnpm-audit",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 0.765,
+        "summary": {
+          "vulnerabilities": {
+            "info": 0,
+            "low": 0,
+            "moderate": 0,
+            "high": 0,
+            "critical": 0
+          },
+          "dependencies": 61,
+          "devDependencies": 353,
+          "optionalDependencies": 91,
+          "totalDependencies": 451
+        },
+        "advisories": {}
+      },
+      {
+        "name": "actionlint",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 2.625
+      }
+    ],
+    "counts": {
+      "PASS": 19,
+      "FAIL": 0,
+      "BLOCKED": 0,
+      "NOT_RUN": 0
+    },
+    "exit_code": 0
+  },
+  "pilot_runs": {
+    "focused_backend": {
+      "passed": 29
+    },
+    "quick": {
+      "backend_passed": 64,
+      "vitest_passed": 5
+    },
+    "playwright": {
+      "passed": 1
+    },
+    "security": {
+      "initial_finding_matches": 42,
+      "verified_manifest_hashes": 42
+    },
+    "restore_pilots": 2
+  },
+  "test_counts": {
+    "unique": 90,
+    "passed": 90,
+    "failed": 0,
+    "skipped": 0,
+    "prior_backend_regressions": 80,
+    "isolated_postgis_backend_cases": 20,
+    "repeat_test_executions_before_full": 99
+  },
+  "ci": {
+    "local_workflow_lint": "PASS",
+    "linux_runner_execution": "NOT_RUN",
+    "github_actions": "NOT_RUN",
+    "remote_configured": false
+  },
+  "clean_dependency_install": {
+    "windows_isolated_directory": true,
+    "uv_exit": 0,
+    "pnpm_exit": 0,
+    "lockfiles_unchanged": true,
+    "temporary_directory_removed": true,
+    "clean_machine": "NOT_RUN"
+  },
+  "final_live": {
+    "frontend": 200,
+    "favicon": 200,
+    "proxy": 200,
+    "ready": 200,
+    "operations": 200,
+    "swagger": 200,
+    "api_unknown_host": "400",
+    "frontend_unknown_host": "400",
+    "worker": "AVAILABLE",
+    "scheduler": "AVAILABLE",
+    "jobs": 0,
+    "same_container_and_volume": true
+  },
+  "remaining_test_databases": 0,
+  "remaining_bootstrap_containers": 0,
+  "migration_head": "0003_operational_foundation",
+  "graphify": {
+    "phase": "Phase 1D",
+    "date": "2026-11-24",
+    "graphify_version": "0.9.118",
+    "baseline_commit": "da12ed6bdfdc2455046e347dcdd02d6846881c1d",
+    "includes_uncommitted_work": true,
+    "before": {
+      "nodes": 705,
+      "links": 1754
+    },
+    "nodes": 831,
+    "links": 2032,
+    "confidence_counts": {
+      "EXTRACTED": 1872,
+      "INFERRED": 160
+    },
+    "files": 120,
+    "verified": true
+  },
+  "matrix": [
+    {
+      "id": 1,
+      "name": "Phase 1C kabulü",
+      "status": "PASS",
+      "evidence": "Phase 1C kabul kaydı ve 35 PASS kanıtı"
+    },
+    {
+      "id": 2,
+      "name": "Phase 1C checkpoint",
+      "status": "PASS",
+      "evidence": "da12ed6 yerel commit"
+    },
+    {
+      "id": 3,
+      "name": "Önceki davranış",
+      "status": "PASS",
+      "evidence": "80 ortak backend vaka, mevcut Vitest ve tarayıcı senaryosu, canlı HTTP"
+    },
+    {
+      "id": 4,
+      "name": "Merkezi kapı",
+      "status": "PASS",
+      "evidence": "Full 19 PASS ve çıkış 0. Quick 10 PASS"
+    },
+    {
+      "id": 5,
+      "name": "Backend lint",
+      "status": "PASS",
+      "evidence": "Ruff lint ve belirtilen formatter kapsamı"
+    },
+    {
+      "id": 6,
+      "name": "Backend typecheck",
+      "status": "PASS",
+      "evidence": "mypy strict"
+    },
+    {
+      "id": 7,
+      "name": "Backend test",
+      "status": "PASS",
+      "evidence": "84 başarılı, 0 başarısız, 0 atlanan"
+    },
+    {
+      "id": 8,
+      "name": "Frontend lint",
+      "status": "PASS",
+      "evidence": "ESLint"
+    },
+    {
+      "id": 9,
+      "name": "Frontend typecheck",
+      "status": "PASS",
+      "evidence": "TypeScript strict"
+    },
+    {
+      "id": 10,
+      "name": "Frontend unit",
+      "status": "PASS",
+      "evidence": "5 Vitest vaka"
+    },
+    {
+      "id": 11,
+      "name": "Next.js production build",
+      "status": "PASS",
+      "evidence": "İzole .next/quality build"
+    },
+    {
+      "id": 12,
+      "name": "Playwright",
+      "status": "PASS",
+      "evidence": "1 vaka, iki kesinti ve toparlanma"
+    },
+    {
+      "id": 13,
+      "name": "PostgreSQL/PostGIS",
+      "status": "PASS",
+      "evidence": "20 izole bilimsel ve operasyon vaka"
+    },
+    {
+      "id": 14,
+      "name": "Migration zinciri",
+      "status": "PASS",
+      "evidence": "0001–0003 ileri/geri izole test ve restore"
+    },
+    {
+      "id": 15,
+      "name": "Şema drift",
+      "status": "PASS",
+      "evidence": "Head check ve yapay drift testi"
+    },
+    {
+      "id": 16,
+      "name": "Bilimsel sözleşmeler",
+      "status": "PASS",
+      "evidence": "Pydantic, JSON ve TypeScript byte drift ve tsc"
+    },
+    {
+      "id": 17,
+      "name": "Bilimsel zamansal bütünlük",
+      "status": "PASS",
+      "evidence": "35 sözleşme ve 12 izole DB regresyonu"
+    },
+    {
+      "id": 18,
+      "name": "Worker",
+      "status": "PASS",
+      "evidence": "Dört gerçek süreçli smoke, retry ve recovery"
+    },
+    {
+      "id": 19,
+      "name": "Scheduler",
+      "status": "PASS",
+      "evidence": "İki scheduler, iki UTC slot ve tekil görevler"
+    },
+    {
+      "id": 20,
+      "name": "Idempotency",
+      "status": "PASS",
+      "evidence": "Paralel enqueue, payload çelişkisi ve fencing"
+    },
+    {
+      "id": 21,
+      "name": "Güvenlik denetimi",
+      "status": "PASS",
+      "evidence": "Host, gövde, CORS, rol, log ve yerel sınır"
+    },
+    {
+      "id": 22,
+      "name": "Secret scanning",
+      "status": "PASS",
+      "evidence": "Git geçmişi, çalışma ağacı ve bilinen sır eşleşmesi"
+    },
+    {
+      "id": 23,
+      "name": "Bağımlılık denetimi",
+      "status": "PASS",
+      "evidence": "uv/OSV ve pnpm registry tamamlandı"
+    },
+    {
+      "id": 24,
+      "name": "Kritik bulguların değerlendirilmesi",
+      "status": "PASS",
+      "evidence": "Advisory sonuçlarında kritik bulgu yok"
+    },
+    {
+      "id": 25,
+      "name": "Yedek arşivi",
+      "status": "PASS",
+      "evidence": "Custom-format, SHA-256, katalog ve sürüm"
+    },
+    {
+      "id": 26,
+      "name": "İzole geri yükleme",
+      "status": "PASS",
+      "evidence": "0002 arşivi ve kayıt içeren 0003 fixture restore"
+    },
+    {
+      "id": 27,
+      "name": "Geliştirme DB",
+      "status": "PASS",
+      "evidence": "Fingerprint, volume ve revision eşit"
+    },
+    {
+      "id": 28,
+      "name": "CI workflow",
+      "status": "PASS",
+      "evidence": "Pinned Actions ve locked kurulum"
+    },
+    {
+      "id": 29,
+      "name": "CI yapılandırması",
+      "status": "PASS",
+      "evidence": "actionlint 1.7.11 ve upstream SHA doğrulaması"
+    },
+    {
+      "id": 30,
+      "name": "Yerel CI eşdeğeri",
+      "status": "PASS",
+      "evidence": "Full 19 PASS, izole frozen bağımlılık kurulumu"
+    },
+    {
+      "id": 31,
+      "name": "Gerçek GitHub Actions",
+      "status": "NOT_RUN",
+      "evidence": "Remote ve yetkili run yok"
+    },
+    {
+      "id": 32,
+      "name": "Ortam dokümantasyonu",
+      "status": "PASS",
+      "evidence": "Kurulum, günlük işletim ve kalite kılavuzu"
+    },
+    {
+      "id": 33,
+      "name": "Graphify güncellemesi",
+      "status": "PASS",
+      "evidence": "Yerel incremental ve statik CI çalıştırma ilişkileri"
+    },
+    {
+      "id": 34,
+      "name": "Graphify kapsamı",
+      "status": "PASS",
+      "evidence": "120 kaynak SHA-256, QA/sır dışlama"
+    },
+    {
+      "id": 35,
+      "name": "Dosya bütünlüğü",
+      "status": "PASS",
+      "evidence": "Önceki QA ve ona bağlı kabul dosyaları byte eşit"
+    },
+    {
+      "id": 36,
+      "name": "Git whitespace",
+      "status": "PASS",
+      "evidence": "git diff --check ve yeni dosya kontrolü"
+    },
+    {
+      "id": 37,
+      "name": "Phase 1 kabul taslağı",
+      "status": "PASS",
+      "evidence": "Faz kararları ve açık kontroller"
+    },
+    {
+      "id": 38,
+      "name": "Phase 2 ön koşulları",
+      "status": "PASS",
+      "evidence": "Kaynak/erişim/lisans ve alt faz ayrımı"
+    },
+    {
+      "id": 39,
+      "name": "Canlı sağlayıcı kapsamı",
+      "status": "PASS",
+      "evidence": "Canlı DISABLED, yeni gerçek sağlayıcı yok"
+    },
+    {
+      "id": 40,
+      "name": "Phase 2 sınırı",
+      "status": "PASS",
+      "evidence": "Yalnız belge hazırlığı"
+    }
+  ]
+}

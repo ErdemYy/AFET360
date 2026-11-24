@@ -125,3 +125,19 @@
 !/docs/PROVIDER_ADAPTER_CONTRACT.md
 !/docs/OPERATIONAL_RUNBOOK.md
 !/docs/adr/0008-postgresql-operational-queue.md
+
+# Phase 1D quality and CI architecture.
+!/.github/
+!/.github/workflows/
+!/.github/workflows/quality.yml
+!/scripts/quality.py
+!/scripts/quality_security.py
+!/scripts/quality_recovery.py
+!/apps/web/proxy.ts
+!/docs/CI_CD.md
+!/docs/QUALITY_GATES.md
+!/docs/BACKUP_AND_RECOVERY.md
+!/docs/SECURITY_AUDIT.md
+!/docs/PHASE_2_READINESS.md
+!/docs/ENVIRONMENT_SETUP.md
+!/docs/OPERATIONAL_RUNBOOK.md

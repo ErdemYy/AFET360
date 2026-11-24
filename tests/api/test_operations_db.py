@@ -230,7 +230,7 @@ def test_operational_api_projections(queue, databases):
         settings = Settings(_env_file=None, env="test", database_url=app_db.url.render_as_string(hide_password=False))
         app = create_app(settings)
         async with app.router.lifespan_context(app), httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+            transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
         ) as client:
             base = "/api/v1/operations"
             summary = (await client.get(base)).json()

@@ -31,3 +31,5 @@ Phase 1A'da izin listesine seçili API ve web kaynakları eklendi. Yerel `graphi
 Phase 1B yerel AST artımına bilimsel modül, migration ve sözleşme araçları girer. Eklenen veya değişen teknik Markdown bölümleri, statik SQL nesneleri ve JSON Schema kataloğu yerel dosyalardan çıkarılır. Kapsam manifesti kaynak dosya hash'lerini ve graph node kapsamasını kaydeder. Testler, örnek payload, QA, yerel şifre ve DB bağlantısı tarama dışıdır.
 
 Phase 1C izin listesi operasyonel modül, provisioning aracı, migration ve teknik belgeleri kapsar. AST artımı ve yerel statik başlık/DDL ilişkileri, QA, benchmark, sır ve geçici DB çıktılarından ayrı tutulur. [Operasyon mimarisi](OPERATIONAL_ARCHITECTURE.md)
+
+Phase 1D kapsamı kalite runner, güvenlik ve recovery araçları, normalize edilmiş teknik belgeler ve CI workflow metadata’sını içerir. Sır ve Graphify kanıtları, test snapshot’ları ve yedekler dahil edilmez. [CI](CI_CD.md)

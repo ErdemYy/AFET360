@@ -12,3 +12,7 @@
 - Mimari sorgularda güncel ve kapsamı doğrulanmış grafı önce sorgula. İlişki için `graphify path`, kavram için `graphify explain` kullan. Windows'ta CLI yolu `.tools/bin/graphify.exe`. Kritik sonuçları belgelerden ve gerçek kaynak kodundan doğrula.
 - Her kabul edilen faz sonunda kapsam ve kaynak hash'lerini kontrol et. Değişen içerik için desteklenen incremental yöntemi uygula. Markdown ve AST kapsam farkları [iş akışında](docs/GRAPHIFY_WORKFLOW.md) açıklanır. Gereksiz tam tarama, watcher, hook veya arka plan servisi kurma.
 - `.graphifyignore` kapsamını denetle. Sırlar, kişisel veri ve yerel çıktı daima hariçtir. Harici sağlayıcı, Cloud ve aktarım ayrı açık onay gerektirir. Gerekli QA raporunda grafın kapsamı ve doğrulama sonucu yer alır.
+
+## Kalite kapısı
+
+- Küçük değişiklikte uygun Quick veya hedefli test seç. Faz kabulü için gerekli Full, Integration ve Security sonuçlarını gerçek kapsam ve çalıştırılmamış kontrollerle raporla. Recovery testleri izole DB kullanır. [Kalite kapıları](docs/QUALITY_GATES.md)

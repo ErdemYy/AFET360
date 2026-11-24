@@ -13,3 +13,5 @@
 | BLOCKED | Belirli bağımlılık veya karar fazı engelliyor. |
 
 Phase 0 kabulü kapatıldı. Phase 0B, Phase 1 öncesi ayrı bir ortam ve Graphify hazırlığıdır. Faz raporunda ortam seçimi, çalıştırılan doğrulamalar ve kullanıcı işlemleri kaydedilir. Planlanan fazlar aktif durum kazanmadıkça yol haritasında plan olarak kalır. Commit, push, public repo, deployment ve global sistem değişiklikleri açık yetkiyle yürür. [AGENTS](../AGENTS.md)
+
+Phase 1D ile merkezi kalite kapısı yerel doğrulama ve CI komutlarını birleştirir. Kullanıcı kabulünde gerçek sonuç, dış bağımlılık engeli, izole recovery, çalıştırılmamış uzak CI ve benzersiz vaka ayrımı rapora kaydedilir. [Kalite kapıları](QUALITY_GATES.md)

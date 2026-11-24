@@ -48,3 +48,9 @@ Phase 1A yerel çalışma doğrulaması üretim dağıtımı, sağlayıcı TLS u
 - Kooperatif olmayan iş veya dış çağrı için durdurma ve izolasyon tasarımı açıktır. Bu faz yalnız asenkron sentetik handler’ı çalıştırır.
 - Worker/attempt kayıtlarına otomatik retention uygulanmadı. Daha yüksek hacim öncesi bağlantı ve disk bütçesi ölçülmeli.
 - Önceki Docker çıkış kodu 255’in kök nedeni açık. Favicon 404 düşük öncelikli teknik borç. Bilimsel riskler ilgili önceki kayıtlarında açıktır. [Worker ve scheduler](WORKER_AND_SCHEDULER.md)
+
+## Phase 1D sonrasında açık kapılar
+
+- İzole restore provası başarılı olsa bile üretim yedek rotasyonu, RPO/RTO ve felaket kurtarma süreleri ayrı doğrulanacak.
+- GitHub Actions işinin uzak yürütümü repo kurulumu ve ayrı yetki sonrasına açık. Yerel kalite sonucu bağımsızdır.
+- FIRMS hotspot ile doğrulanmış başlangıç farkı, VIIRS kapsaması ve etiket gürültüsü, Muğla lisansı, tarihsel NWP ve yayın kanıtı, AFAD TLS, veri sızıntısı, gerçek model kalibrasyonu ve saha performansı açık. [Phase 2 hazırlığı](PHASE_2_READINESS.md)

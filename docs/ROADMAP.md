@@ -45,3 +45,5 @@ Bağımlılıklar ardışık. 4E isteğe bağlı. 4G/4H test olgunlaşmadan 4I'y
 Phase 1B sürümlü kaynak, geometri, gözlem kapsamı ve tahmin kayıt altyapısını yerel migration ile kurdu. Kullanıcı Phase 1B’yi kabul etti ve Phase 1C başlangıcını onayladı. Phase 1C tasarımı mevcut API temelini, ortak schema üretimini, asgari runtime yetkilerini ve Alembic kontrolünü girdi alır. Kaynakların erişim/lisans ve zaman kanıtı Phase 2'ye, pilot sınırı ve üretim grid'i Phase 2–3'e, veri seti ve model doğrulaması Phase 4'e bağlıdır. [Durum](PROJECT_STATUS.md) · [Teslim](reports/PHASE_1B_REPORT.md)
 
 Phase 1C yerel operasyon altyapısı incelemede. Phase 1D CI kapıları ve Phase 2 gerçek veri ayrı başlangıç onayı bekler. [Operasyon mimarisi](OPERATIONAL_ARCHITECTURE.md)
+
+Phase 1C kabulü kapandı. Phase 1D ve Phase 1 genel kabulü incelemede. Phase 2 canlı entegrasyon kapısı ayrı kalır. [Phase 2 hazırlığı](PHASE_2_READINESS.md)

@@ -1,0 +1,228 @@
+"""Pinned local security and workflow checks. Findings never include source values."""
+
+from functools import lru_cache
+from hashlib import sha256
+from io import BytesIO
+import json
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+from tempfile import TemporaryDirectory
+from urllib.request import urlopen
+import zipfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+RELEASES = {
+    "actionlint": (
+        "rhysd/actionlint",
+        "1.7.11",
+        {
+            "win32": (
+                "windows_amd64.zip",
+                "5414b7124a91f4b5abee62e5c9d84802237734f8d15b9b7032732a32c3ebffa3",
+            ),
+            "linux": (
+                "linux_amd64.tar.gz",
+                "900919a84f2229bac68ca9cd4103ea297abc35e9689ebb842c6e34a3d1b01b0a",
+            ),
+        },
+    ),
+    "gitleaks": (
+        "gitleaks/gitleaks",
+        "8.30.0",
+        {
+            "win32": (
+                "windows_x64.zip",
+                "54fe94f644b832dd08e8c3a5915efb3bfa862386d59fb27ca0792cb687a83573",
+            ),
+            "linux": (
+                "linux_x64.tar.gz",
+                "79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e",
+            ),
+        },
+    ),
+}
+
+
+class Blocked(RuntimeError):
+    """A quality check could not run because a prerequisite was unavailable."""
+
+
+def download_tool(name: str, destination: Path) -> Path:
+    if platform.machine().lower() not in {"amd64", "x86_64"}:
+        raise Blocked("Pinned workflow and security tools require x64")
+    repository, version, assets = RELEASES[name]
+    if sys.platform not in assets:
+        raise Blocked("No pinned tool artifact for this platform")
+    suffix, digest = assets[sys.platform]
+    url = f"https://github.com/{repository}/releases/download/v{version}/{name}_{version}_{suffix}"
+    try:
+        with urlopen(url, timeout=25) as response:
+            archive = response.read(32_000_000)
+    except OSError as exc:
+        raise Blocked("Pinned tool release is unavailable") from exc
+    if sha256(archive).hexdigest() != digest:
+        raise RuntimeError("Pinned tool release checksum failed")
+    windows = sys.platform == "win32"
+    member = name + (".exe" if windows else "")
+    if windows:
+        with zipfile.ZipFile(BytesIO(archive)) as package:
+            executable = package.read(member)
+    else:
+        with tarfile.open(fileobj=BytesIO(archive), mode="r:gz") as package:
+            stream = package.extractfile(member)
+            if stream is None:
+                raise RuntimeError("Pinned executable missing")
+            executable = stream.read()
+    path = destination / member
+    path.write_bytes(executable)
+    path.chmod(0o700)
+    return path
+
+
+def git_paths() -> set[str]:
+    result = subprocess.check_output(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=ROOT,
+    )
+    return set(result.decode().split("\0")) - {""}
+
+
+@lru_cache
+def source_digests(path: str) -> set[str]:
+    original = ROOT / path
+    if not original.is_file() or not original.resolve().is_relative_to(ROOT):
+        return set()
+    blobs = [original.read_bytes()]
+    commits = subprocess.check_output(
+        ["git", "log", "--all", "--format=%H", "--", path], cwd=ROOT
+    )
+    for commit in commits.decode().splitlines():
+        result = subprocess.run(
+            ["git", "show", f"{commit}:{path}"],
+            cwd=ROOT,
+            capture_output=True,
+            check=False,
+        )
+        if result.returncode == 0:
+            blobs.append(result.stdout)
+    digests = set()
+    for blob in blobs:
+        lf = blob.replace(b"\r\n", b"\n")
+        digests.update(
+            sha256(value).hexdigest()
+            for value in (blob, lf, lf.replace(b"\n", b"\r\n"))
+        )
+    return digests
+
+
+def verified_integrity_finding(
+    finding: dict[str, object], file: Path, mode: str
+) -> bool:
+    relative = file.as_posix()
+    if finding["RuleID"] != "generic-api-key" or not re.fullmatch(
+        r"docs/qa/phase-1(?:a-r|b|c|d)/file-integrity-manifest\.json", relative
+    ):
+        return False
+    if mode == "git":
+        commit = str(finding["Commit"])
+        if not re.fullmatch(r"[a-f0-9]{40}", commit):
+            return False
+        content = subprocess.check_output(
+            ["git", "show", f"{commit}:{relative}"], cwd=ROOT
+        ).decode()
+    else:
+        content = (ROOT / file).read_text(encoding="utf-8")
+    if json.loads(content).get("algorithm") != "SHA-256":
+        return False
+    line = content.splitlines()[int(str(finding["StartLine"])) - 1]
+    pair = re.fullmatch(r'\s*"([a-zA-Z0-9_.\-/]+)": "([0-9a-f]{64})",?\s*', line)
+    return bool(pair and pair[2] in source_digests(pair[1]))
+
+
+def secret_scan(
+    executable: Path, work: Path
+) -> tuple[int, list[dict[str, object]], int]:
+    with TemporaryDirectory(prefix="secret-scan-", dir=work) as directory:
+        return _scan(executable, work, Path(directory))
+
+
+def _scan(
+    executable: Path, work: Path, snapshot: Path
+) -> tuple[int, list[dict[str, object]], int]:
+    paths = git_paths()
+    known = []
+    for file in (ROOT / ".local/secrets").glob("*"):
+        if file.is_file():
+            value = file.read_bytes().strip()
+            if len(value) >= 16:
+                known.append(value)
+    env = ROOT / ".env"
+    if env.is_file():
+        for line in env.read_bytes().splitlines():
+            name, _, value = line.partition(b"=")
+            if any(
+                word in name.upper()
+                for word in (b"KEY", b"PASSWORD", b"TOKEN", b"DATABASE_URL", b"SECRET")
+            ):
+                value = value.strip().strip(b"\"'")
+                if len(value) >= 16:
+                    known.append(value)
+    findings = []
+    verified_hashes = 0
+    for relative in sorted(paths):
+        original = ROOT / relative
+        if (
+            not original.is_file()
+            or original.is_symlink()
+            or not original.resolve().is_relative_to(ROOT)
+        ):
+            continue
+        if original.stat().st_size > 5_000_000:
+            raise Blocked("Visible file exceeds scoped secret scan size limit")
+        if any(value in original.read_bytes() for value in known):
+            findings.append({"file": relative, "rule": "match-local-credential"})
+        copy = snapshot / relative
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(original, copy)
+
+    for mode, source in (("git", ROOT), ("dir", snapshot)):
+        report = work / f"gitleaks-{mode}.json"
+        command = [
+            str(executable),
+            mode,
+            "--redact=100",
+            "--no-banner",
+            "--exit-code=10",
+            f"--report-path={report}",
+            "--report-format=json",
+            str(source),
+        ]
+        if mode == "git":
+            command.insert(2, "--log-opts=--all")
+        result = subprocess.run(
+            command, cwd=ROOT, capture_output=True, timeout=100, check=False
+        )
+        if result.returncode not in {0, 10} or not report.is_file():
+            raise Blocked("Gitleaks did not return a complete report")
+        for finding in json.loads(report.read_text(encoding="utf-8")) or []:
+            file = Path(finding["File"])
+            if file.is_absolute():
+                file = file.relative_to(source)
+            if verified_integrity_finding(finding, file, mode):
+                verified_hashes += 1
+                continue
+            findings.append(
+                {
+                    "mode": mode,
+                    "file": file.as_posix(),
+                    "line": finding["StartLine"],
+                    "rule": finding["RuleID"],
+                }
+            )
+    return int(bool(findings)), findings, verified_hashes

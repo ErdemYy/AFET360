@@ -68,3 +68,18 @@ Komutları PowerShell'de proje kökünden çalıştır. Bootstrap `uv sync --loc
 | `./scripts/afet360.ps1 database-check` | Uygulama rolü, PostgreSQL, PostGIS ve mekânsal SQL |
 
 Kesinti doğrulamasında `-Service api`, `-Service web` veya `-Service db` tek bir AFET360 servisini hedefler. Çakışmada mevcut süreç kapatılmaz. Varsayılan portlar web 3000, API 8000 ve DB 55432. Yeni API portu kullanılırsa `AFET360_API_PORT` ile `AFET360_WEB_API_BASE_URL` birlikte ayarlanır.
+
+## Phase 1D doğrulanmış çalışma zinciri
+
+Windows 11 ve WSL 2 ile Docker Desktop Linux context. Python 3.12.16, Node 24.22.3, pnpm 11.25.0 ve uv 0.13.9. Compose digest sabitlenmiş PostgreSQL 17 / PostGIS 3.6 imajı kullanır. Bootstrap uv locked ve pnpm frozen lockfile üzerinden çalışır.
+
+| İşlem | Komut veya yol |
+| --- | --- |
+| İlk kurulum | scripts/afet360.ps1 bootstrap, ardından DB, ileri migration, operations-setup |
+| Günlük başlangıç/durum/kapanış | scripts/afet360.ps1 dev, status, stop |
+| Yalnız worker veya scheduler | dev veya stop ile -Service worker veya scheduler |
+| Hızlı ve kapsamlı kalite | verify -Profile Quick veya Full |
+| Sır ve bağımlılık denetimi | verify -Profile Security |
+| İzole geri yükleme | verify -Profile Integration |
+
+Migration ve araç ayrıntıları [operasyon kılavuzunda](OPERATIONAL_RUNBOOK.md). Health 503 ise Docker Compose durumunu ve yalnız proje içi logları incele. Build veya tarayıcı hatasında aynı çıktıyı ezmeden yeni .local kalite diziniyle tekrar et. Port çakışmasında mevcut sürecin sahipliğini doğrula.

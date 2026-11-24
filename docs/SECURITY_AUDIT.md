@@ -1,0 +1,8 @@
+# Phase 1D güvenlik denetimi
+
+- FastAPI ve Next.js, loopback host allowlist uygular. FastAPI salt okunur uçlarda HTTP gövdesini reddeder. Dinleyiciler loopback’e, CORS açıkça verilen loopback origin’lerine bağlı. Production API profili açık dağıtım ve kimlik mimarisi oluşana kadar kapalı.
+- Job payload, Pydantic ile sınırlandırılmış allowlist ve boyut kontrolünden geçer. GET projeksiyonları güvenli DB view ile ayrılmıştır. Yetki testi SQLSTATE, stale token ve geçiş kurallarını kapsar. Hata yanıtı ve log testleri ham exception ve bağlantı bilgisinin gizlendiğini doğrular. [Güvenlik modeli](SECURITY_MODEL.md)
+- Gitleaks 8.30.0 yayımlanmış SHA-256 ile doğrulanmış geçici araçtır. Git geçmişi ve Git görünür çalışma ağacı taranır. Ek yerel sır eşitlik kontrolü çalışır. Yalnız raporlama konumu ve kural yazılır. Dört eski kaynak yolunun SHA-256 değerleri generic API key olarak eşleşti. Dışlama tek bulgu düzeyinde, kesin bütünlük manifesti yolu, kural, SHA-256 satır biçimi ve Git veya çalışma dosyasından hesaplanan hash eşitliğiyle sınırlı.
+- Python lockfile, `uv audit --locked` üzerinden OSV servisine, frontend lockfile `pnpm audit --json` ile npm registry’ye karşı kontrol edilir. Araçlar advisory kuralı veya veri kaynağı hatasında ayrıştırılmış durum döndürür. Tarihli sonuçlar tekrar incelenebilir. Tam kapsam ve sonuç Phase 1D raporundadır. [uv CLI](https://docs.astral.sh/uv/reference/cli/#uv-audit) · [pnpm audit](https://pnpm.io/cli/audit)
+
+Yerel ağ sınırı ve runtime izinleri bu fazın kapsamındadır. Genel kullanıcı hesabı, çok kullanıcılı yetki, public deployment ve üretim sertifika yapılandırması ileriki fazlara aittir. [Risk kaydı](RISK_REGISTER.md)

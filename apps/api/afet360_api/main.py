@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import Settings, get_settings
@@ -40,15 +41,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET"],
         allow_headers=[],
     )
+    app.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=["localhost", "127.0.0.1", "[::1]"],
+        www_redirect=False,
+    )
     app.include_router(router)
     app.include_router(operational_router)
 
     @app.exception_handler(RequestValidationError)
-    async def validation_error(_request: Request, _error: RequestValidationError) -> JSONResponse:
+    async def validation_error(
+        _request: Request, _error: RequestValidationError
+    ) -> JSONResponse:
         return JSONResponse({"detail": "Invalid request"}, status_code=422)
 
     @app.middleware("http")
     async def sanitize_errors(request: Request, call_next):  # type: ignore[no-untyped-def]
+        if request.headers.get("transfer-encoding") or request.headers.get(
+            "content-length"
+        ) not in (None, "0"):
+            return JSONResponse({"detail": "Request body not allowed"}, status_code=413)
         try:
             return await call_next(request)
         except Exception:

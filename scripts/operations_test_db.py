@@ -12,7 +12,7 @@ from .science_db import database_engine, migration_config
 
 
 @contextmanager
-def isolated_database() -> Iterator[tuple[str, Engine, Engine]]:
+def isolated_database(*, migrate: bool = True) -> Iterator[tuple[str, Engine, Engine]]:
     name = f"afet360_test_{uuid4().hex}"
     server = database_engine(owner=True)
     owner = database_engine(owner=True, isolated_database=name)
@@ -23,9 +23,10 @@ def isolated_database() -> Iterator[tuple[str, Engine, Engine]]:
             with connection.connection.driver_connection.cursor() as cursor:
                 cursor.execute(sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(sql.Identifier(name)))
                 created = True
-        with owner.begin() as connection:
-            connection.exec_driver_sql("CREATE EXTENSION postgis WITH SCHEMA public")
-            command.upgrade(migration_config(connection, name), "head")
+        if migrate:
+            with owner.begin() as connection:
+                connection.exec_driver_sql("CREATE EXTENSION postgis WITH SCHEMA public")
+                command.upgrade(migration_config(connection, name), "head")
         yield name, owner, app
     finally:
         owner.dispose()

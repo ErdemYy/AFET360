@@ -21,3 +21,7 @@ PostgreSQL volume'unu koru. Mevcut geliştirme ortamında yükseltme öncesinde 
 ```
 
 Smoke ve benchmark kendi geçici DB'lerini ve süreçlerini oluşturur ve kapatır. Benchmark kaynak örneklemesi Windows içindir. Geliştirme DB'sindeki boş operasyonel kuyruğu korumak için bu komutlar tercih edilir. Yerel manuel sentetik smoke özellikle istenirse worker ve scheduler süreçlerini durdurup `dev -Service worker -SyntheticJobs` ve `dev -Service scheduler -SyntheticJobs` ile yeniden aç. Ayrı PowerShell oturumunda `$env:AFET360_SYNTHETIC_JOBS = '1'` işlem değişkeniyle `.\.venv\Scripts\python.exe -B -m afet360_api.operational enqueue --key manual-probe` çalıştırılabilir. Aynı modülün `schedule`, `disable-schedule` ve `cancel` komutları yalnız yerel CLI'dadır. Kontrol sonunda test süreçlerini durdur ve normal `dev` ile opt-in olmadan başlat. [Güvenlik modeli](SECURITY_MODEL.md)
+
+## Phase 1D kalite ve kurtarma
+
+Merkezi verify profilleri, kaynak kontrollü CI ve izole yedekleme provası için ayrı kılavuzlar var. Local Full, kendi test süreci ve test DB’leriyle frontend regresyonunu çalıştırır. [Kalite kapıları](QUALITY_GATES.md) · [Yedekleme ve geri yükleme](BACKUP_AND_RECOVERY.md)

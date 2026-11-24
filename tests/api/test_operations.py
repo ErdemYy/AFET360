@@ -104,7 +104,7 @@ def test_operational_error_masks_connection_details():
         )
         app = create_app(settings)
         async with app.router.lifespan_context(app), httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+            transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
         ) as client:
             response = await client.get("/api/v1/operations")
             assert response.status_code == 503

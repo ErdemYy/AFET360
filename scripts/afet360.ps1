@@ -1,11 +1,14 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position=0)]
-    [ValidateSet('bootstrap','dev','stop','status','test','lint','typecheck','build','database-check','operations-setup','operations-smoke')]
+    [ValidateSet('bootstrap','dev','stop','status','test','lint','typecheck','build','database-check','operations-setup','operations-smoke','verify')]
     [string]$Action,
     [ValidateSet('all','api','web','db','worker','scheduler')]
     [string]$Service = 'all',
-    [switch]$SyntheticJobs
+    [switch]$SyntheticJobs,
+    [ValidateSet("Quick","Full","Integration","Security")]
+    [string]$Profile = "Quick",
+    [string]$OutputDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -279,6 +282,12 @@ try {
         'build' {
             Import-WebEnvironment
             Pnpm @('--filter','@afet360/web','build')
+        }
+        'verify' {
+            $qualityArgs = @('-B','-m','scripts.quality',$Profile)
+            if ($OutputDirectory) { $qualityArgs += @('--output',$OutputDirectory) }
+            & $venv @qualityArgs
+            exit $LASTEXITCODE
         }
         'operations-setup' { Run $venv @('-B','-m','scripts.provision_operations') }
         'operations-smoke' { Run $venv @('-B','-m','scripts.operations_smoke') }

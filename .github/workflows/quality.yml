@@ -1,0 +1,69 @@
+name: AFET360 quality
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      UV_PYTHON_DOWNLOADS: never
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.12.16"
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          version: "0.13.9"
+          enable-cache: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: "24.22.3"
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: |
+          uv sync --locked
+          corepack enable pnpm
+          test "$(pnpm --version)" = 11.25.0
+          pnpm install --frozen-lockfile
+      - name: Install the Playwright test browser
+        run: pnpm --filter @afet360/web exec playwright install --with-deps chromium
+      - name: Start disposable PostgreSQL and provision fixture roles
+        run: |
+          .venv/bin/python -B -m scripts.quality PrepareCI
+          docker compose config --quiet
+          docker compose up -d --wait --wait-timeout 90 db
+          .venv/bin/python -B scripts/science_db.py upgrade > .local/migration-setup.log
+          .venv/bin/python -B -m scripts.provision_operations
+      - name: Run backend, frontend, integration, recovery and security gates
+        run: .venv/bin/python -B -m scripts.quality Full --output .local/ci-quality
+      - name: Preserve redacted quality results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: quality-results
+          path: .local/ci-quality/results.json
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Stop the runner-owned database
+        if: always()
+        run: |
+          if test -f .env; then
+            docker compose stop db
+          fi
