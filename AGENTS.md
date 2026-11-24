@@ -16,3 +16,10 @@
 ## Kalite kapısı
 
 - Küçük değişiklikte uygun Quick veya hedefli test seç. Faz kabulü için gerekli Full, Integration ve Security sonuçlarını gerçek kapsam ve çalıştırılmamış kontrollerle raporla. Recovery testleri izole DB kullanır. [Kalite kapıları](docs/QUALITY_GATES.md)
+
+## Ortak ajan iş akışı ve görev dağılımı
+
+- Bu dosya hem Codex hem Google Antigravity için ortak proje kural kaynağıdır. Antigravity çalışma alanı kuralları `.agents/rules/afet360-workflow.md` ve `.agents/rules/graphify.md` dosyalarındadır; her iki ajan `.agents/skills/graphify/` becerisini ve aynı `graphify-out/` grafını paylaşır.
+- Her oturum başında `docs/AGENT_HANDOFF.md` ve `docs/PROJECT_STATUS.md` incelenir; her oturum sonunda `docs/AGENT_HANDOFF.md` sır veya kişisel bilgi içermeden güncellenir. Önceki ajanın çalışması, Git geçmişi, veritabanı volume'u ve kabul edilmiş mimari korunur.
+- **Antigravity (Gemini 4 Neon High)** birincil sorumluluğu: backend (FastAPI), PostgreSQL/PostGIS, bilimsel veri modelleri, veri sağlayıcı adaptörleri (Open-Meteo, NASA FIRMS, AFAD, USGS), worker/scheduler, veri işleme/kalite, ilgili faz onayıyla ML ve bilimsel hesaplama motorları, Docker/altyapı, testler, teknik dokümantasyon ve hata düzeltmeleri.
+- **Codex** birincil sorumluluğu: profesyonel UI/UX tasarımı, frontend geliştirme, landing page, dashboard, tasarım sistemi, animasyonlar, 3D/harita ve grafik görselleştirmeleri, kritik mimari değerlendirme ve bağımsız kod denetimi. Antigravity açık kullanıcı izni olmadan yeni görsel tasarım oluşturmaz ve mevcut frontend tasarımını değiştirmez.

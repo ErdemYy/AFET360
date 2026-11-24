@@ -1,0 +1,158 @@
+{
+  "verified_at_utc": "2026-11-24T18:05:44Z",
+  "graphify_version": "0.9.118",
+  "cli_path": ".tools/bin/graphify.exe",
+  "shared_graph": "graphify-out/graph.json",
+  "antigravity_skill_discovered": true,
+  "skill_path": ".agents/skills/graphify/SKILL.md",
+  "codex_skill_preserved_unchanged": true,
+  "antigravity_rule_path": ".agents/rules/graphify.md",
+  "global_config_modified": false,
+  "mcp_enabled": false,
+  "cloud_enabled": false,
+  "graph_baseline_before_handoff_update": {
+    "files": 137,
+    "nodes": 1062,
+    "edges": 2656,
+    "communities": 68,
+    "extracted_edges": 2481,
+    "inferred_edges": 175
+  },
+  "graph_after_incremental_md_update": {
+    "files": 137,
+    "changed_files": 6,
+    "nodes": 1065,
+    "edges": 2654,
+    "communities": 75,
+    "extracted_edges": 2479,
+    "inferred_edges": 175,
+    "hash_mismatches": 0,
+    "token_cost": 0,
+    "html_local_asset_verified": true
+  },
+  "queries": [
+    {
+      "id": 1,
+      "question": "Open-Meteo adapter hangi ortak HTTP erişim katmanını kullanıyor?",
+      "cli_commands": [
+        ".tools/bin/graphify.exe query \"Open-Meteo adapter HTTP client ProviderHttpClient\" --budget 900",
+        ".tools/bin/graphify.exe explain \"OpenMeteoAdapter\" --all --graph graphify-out/graph.json",
+        ".tools/bin/graphify.exe path \"ProviderHttpClient\" \"publish_forecast()\" --undirected --graph graphify-out/graph.json"
+      ],
+      "extracted_relations": [
+        "runtime.py --imports--> OpenMeteoAdapter (runtime.py:L21)",
+        "serve() --calls--> ProviderHttpClient (runtime.py:L165)",
+        "serve() --calls--> OpenMeteoAdapter (runtime.py:L166)",
+        "ProviderHttpClient <--imports-- runtime.py --imports--> publish_forecast()"
+      ],
+      "inferred_relations": [
+        "OpenMeteoAdapter --uses [INFERRED 0.95]--> ProviderHttpClient (open_meteo.py:L195)"
+      ],
+      "source_code_verification": "CONFIRMED in apps/api/afet360_api/operational/open_meteo.py:L194-L210 (OpenMeteoAdapter.__init__ accepts ProviderHttpClient and calls self.client.fetch_forecast(Endpoint(...))) and runtime.py:L165-L166 (ProviderHttpClient(max_attempts=1) passed into OpenMeteoAdapter)."
+    },
+    {
+      "id": 2,
+      "question": "Meteorolojik veriler hangi normalizasyon bileşeninden geçiyor?",
+      "cli_commands": [
+        ".tools/bin/graphify.exe query \"meteorological forecast normalization parse_forecast open_meteo\" --budget 900",
+        ".tools/bin/graphify.exe explain \"parse_forecast()\" --all --graph graphify-out/graph.json"
+      ],
+      "extracted_relations": [
+        "open_meteo.py --contains--> parse_forecast() (open_meteo.py:L71)",
+        "validate() --calls--> parse_forecast() (open_meteo.py:L204)",
+        "parse_forecast() --calls--> timestamp() (L96), normalized_value() (L108), GeoPoint (L85), HourlyForecast (L118), InvalidDocument (L74)"
+      ],
+      "inferred_relations": [
+        "parse_forecast() --references [INFERRED 0.85]--> .record_count() (open_meteo.py:L121)"
+      ],
+      "source_code_verification": "CONFIRMED in apps/api/afet360_api/operational/open_meteo.py:L57-L140 (parse_forecast, normalized_value using VARIABLES[name].normalize from weather_catalog.py, timestamp, validate_window)."
+    },
+    {
+      "id": 3,
+      "question": "Ingestion job, worker ve scheduler arasındaki ilişkiler neler?",
+      "cli_commands": [
+        ".tools/bin/graphify.exe query \"ingestion job worker scheduler JobQueue runtime\" --budget 900",
+        ".tools/bin/graphify.exe explain \"serve()\" --all --graph graphify-out/graph.json",
+        ".tools/bin/graphify.exe path \"serve()\" \"JobQueue\" --undirected --graph graphify-out/graph.json"
+      ],
+      "extracted_relations": [
+        "run_process() --calls--> serve() (runtime.py:L233)",
+        "serve() --calls--> execute() (L195), OpenMeteoAdapter (L166), ProviderHttpClient (L165), handlers() (L163)",
+        "runtime.py --imports--> JobQueue (runtime.py:L23)",
+        "invoke() --prepares--> publish_forecast() (runtime.py:L80)"
+      ],
+      "inferred_relations": [
+        "serve() --uses [INFERRED 0.95]--> JobQueue (runtime.py:L159)",
+        "serve() --calls [INFERRED 0.85]--> .register() (L177), .heartbeat() (L185), .recover() (L189), .claim() (L193), .schedule_due() (L199)"
+      ],
+      "source_code_verification": "CONFIRMED in apps/api/afet360_api/operational/runtime.py:L62-L219 and queue.py:L51-L274. Scheduler calls queue.schedule_due(active_kinds) to enqueue due jobs; worker calls queue.recover() and queue.claim(worker_id, active_kinds), runs invoke() -> weather.fetch(), then atomically completes via queue.complete(..., publish=partial(publish_forecast, ...))."
+    },
+    {
+      "id": 4,
+      "question": "SourceRevision ve meteorolojik forecast kayıtları nasıl ilişkilendiriliyor?",
+      "cli_commands": [
+        ".tools/bin/graphify.exe path \"apps/api/afet360_api/science/sources.py::SourceRevision\" \"apps/api/afet360_api/science/forecasts.py::WeatherForecast\" --undirected --graph graphify-out/graph.json",
+        ".tools/bin/graphify.exe explain \"publish_forecast()\" --all --graph graphify-out/graph.json"
+      ],
+      "extracted_relations": [
+        "SourceRevision <--imports-- weather_storage.py --imports--> WeatherForecast (2-hop EXTRACTED path)",
+        "publish_forecast() --calls--> ScientificRepository (L72), SourceRevision (L75), ProvenanceRecord (L87), OpenMeteoSnapshot (L98), WeatherForecast (L117)",
+        "publish_forecast() --writes--> operational.weather_ingestions (weather_storage.py:L143)"
+      ],
+      "inferred_relations": [
+        "publish_forecast() --calls [INFERRED 0.85]--> .add_revision() (L74), .add_provenance() (L86), .add_forecast_run() (L97)",
+        "publish_forecast() --uses [INFERRED 0.95]--> ForecastRunRow (L73), WeatherRow (L139)"
+      ],
+      "source_code_verification": "CONFIRMED in weather_storage.py:L63-L168 and 0005_weather_forecast.py:L38-L67. Deterministic UUIDv5 chain: revision_id = uuid5(DATASET_ID, identity), run_id = uuid5(revision_id, 'snapshot'), provenance_id = uuid5(revision_id, 'normalized'). science.forecast_runs references source_revisions(id); science.weather_forecasts references forecast_runs(id); operational.weather_ingestions enforces composite FKs (forecast_run_id, source_revision_id) and (provenance_id, source_revision_id)."
+    },
+    {
+      "id": 5,
+      "question": "Weather API hangi veri saklama bileşenlerini kullanıyor?",
+      "cli_commands": [
+        ".tools/bin/graphify.exe query \"weather API routes weather_routes weather_storage\" --budget 900",
+        ".tools/bin/graphify.exe explain \"weather_routes.py\" --all --graph graphify-out/graph.json",
+        ".tools/bin/graphify.exe explain \"operational.weather_ingestions\" --all --graph graphify-out/graph.json"
+      ],
+      "extracted_relations": [
+        "main.py --imports_from--> weather_routes.py (main.py:L14)",
+        "weather_routes.py --imports_from--> weather_catalog.py, open_meteo.py, operational/routes.py",
+        "receipt() --reads--> operational.weather_ingestions (weather_routes.py:L56)"
+      ],
+      "inferred_relations": [],
+      "source_code_verification": "CONFIRMED in apps/api/afet360_api/operational/weather_routes.py:L47-L60, L280-L293, L313-L322, L413-L426. Weather endpoints read (read-only via afet360_app) from operational.weather_ingestions (excluding raw_body), science.forecast_runs, science.source_revisions, science.weather_forecasts, and operational.provider_status."
+    },
+    {
+      "id": 6,
+      "question": "Bilimsel as-of doğrulaması hangi bileşenlerde gerçekleştiriliyor?",
+      "cli_commands": [
+        ".tools/bin/graphify.exe explain \"forecast_time_eligible()\" --all --graph graphify-out/graph.json",
+        ".tools/bin/graphify.exe explain \".revision_as_of()\" --all --graph graphify-out/graph.json"
+      ],
+      "extracted_relations": [
+        ".append_prediction() --calls--> forecast_time_eligible() (repository.py:L232)",
+        "ScientificRepository --method--> .revision_as_of() (repository.py:L129)",
+        ".revision_as_of() --references--> RevisionRow, UUID, UtcTime"
+      ],
+      "inferred_relations": [
+        "forecast_time_eligible() --uses [INFERRED 0.95]--> DataAvailability (sources.py:L125)"
+      ],
+      "source_code_verification": "CONFIRMED in science/sources.py:L29-L49, L119-L131 (forecast_time_eligible requires STRICT_ORIGINS, AVAILABLE, VERIFIED_EVIDENCE, evidence_ref, available_at <= issue, published_at <= issue), science/repository.py:L129-L141 (revision_as_of) & L227-L237 (append_prediction strict check), plus PostgreSQL triggers on science.research_predictions. For live Open-Meteo snapshots, ForecastAvailability() defaults to UNKNOWN/null so as_of_eligible is strictly False (weather_storage.py:L82, weather_routes.py:L113)."
+    },
+    {
+      "id": 7,
+      "question": "Mükerrer meteorolojik kayıtlar nasıl engelleniyor?",
+      "cli_commands": [
+        ".tools/bin/graphify.exe query \"duplicate meteorological records idempotency publish_forecast\" --budget 900",
+        ".tools/bin/graphify.exe explain \"publish_forecast()\" --all --graph graphify-out/graph.json"
+      ],
+      "extracted_relations": [
+        "publish_forecast() --calls--> ScientificRepository (L72), SourceRevision (L75), OpenMeteoSnapshot (L98), WeatherForecast (L117)",
+        "parse_forecast() --calls--> HourlyForecast (open_meteo.py:L118)"
+      ],
+      "inferred_relations": [
+        "publish_forecast() --uses [INFERRED 0.95]--> ForecastRunRow (L73), WeatherRow (L139)"
+      ],
+      "source_code_verification": "CONFIRMED in open_meteo.py:L110-L120, weather_storage.py:L60-L140, and queue.py:L59-L77. Three layers prevent duplication: (1) Job queue idempotency key SHA-256 uniqueness on operational.jobs; (2) Canonical content_checksum excluding generationtime_ms feeds deterministic UUIDv5 IDs for SourceRevision, ProvenanceRecord, ForecastRun, and WeatherForecast; (3) Transaction-scoped pg_advisory_xact_lock(lock_key) + session.get(ForecastRunRow, run_id) skips re-inserting scientific rows while recording a new immutable ingestion receipt per job."
+    }
+  ]
+}

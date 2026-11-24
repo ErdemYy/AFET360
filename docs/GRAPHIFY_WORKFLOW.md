@@ -35,3 +35,16 @@ Phase 1C izin listesi operasyonel modül, provisioning aracı, migration ve tekn
 Phase 1D kapsamı kalite runner, güvenlik ve recovery araçları, normalize edilmiş teknik belgeler ve CI workflow metadata’sını içerir. Sır ve Graphify kanıtları, test snapshot’ları ve yedekler dahil edilmez. [CI](CI_CD.md)
 
 Phase 2A kapsamı provider probe ve readiness modülleri, migration, erişim belgeleri ve ADR’yi içerir. Gerçek environment, ham prob yanıtı, QA özeti, eski kişisel yol içeren raporlar, graf ve bakım dosyaları Git/Graphify girişinden ayrı tutulur.
+
+## Phase 2B ve Google Antigravity entegrasyonu
+
+Phase 2B kapsamına Open-Meteo adaptörü, meteorolojik katalog/depolama/API modülleri, `0005_weather_forecast.py` migration'ı ile `docs/OPEN_METEO_INTEGRATION.md` ve `docs/METEOROLOGICAL_DATA_MODEL.md` eklendi. Ham Open-Meteo yanıtları yerel PostgreSQL makbuzlarında kalır; Git ve Graphify kapsamı dışındadır.
+
+Graphify `0.9.118` sürümünün `graphify/install.py` incelemesi iki kritik davranış gösterdi:
+- `graphify antigravity install` (proje bayraksız) kullanıcı düzeyinde global `~/.gemini/config/skills/graphify/SKILL.md` dosyasını yazar; yetkisiz global yapılandırma değişikliği kuralı nedeniyle çalıştırılmadı.
+- `graphify antigravity install --project` ise `.agents/skills/graphify/SKILL.md` dosyasını üzerine yazar ve bu sürümde Windows yeniden eşlemesini atlayarak mevcut Codex/AFET360 özelleştirmesini ezer.
+
+Bu nedenle AFET360'ta proje kapsamlı ve çift ajan uyumlu kurulum uygulandı:
+- Codex tarafından yerleştirilen `.agents/skills/graphify/` (`SKILL.md`, `references/`, `.graphify_version`) aynen korundu; Antigravity bu beceriyi `.agents/skills/` keşif kökünden doğrudan ve değişiklik gerektirmeden keşfetti.
+- Antigravity'nin her oturumda ortak grafı sorgulaması için resmî `antigravity-rules.md` şablonu yerel Windows CLI yoluna (`.tools/bin/graphify.exe`) ve no-MCP/no-Cloud politikasına uyarlanarak `.agents/rules/graphify.md` oluşturuldu.
+- İkinci bir graf oluşturulmadı; Codex ve Antigravity aynı `graphify-out/graph.json`, `GRAPH_REPORT.md` ve `scope-manifest.json` çıktılarını paylaşır. MCP sunucusu, watch, Git hook ve Graphify Cloud kapalı tutulur. `.agents/` dizini `.graphifyignore` kapsamında graf girdilerinin dışında kalır; Git tarafından sürüm kontrolünde izlenir.

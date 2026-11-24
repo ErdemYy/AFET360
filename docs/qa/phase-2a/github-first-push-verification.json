@@ -1,0 +1,197 @@
+{
+  "date": "2026-11-24",
+  "timezone": "Europe/Istanbul",
+  "phase": "2A",
+  "acceptance": "ACCEPTED/CLOSED",
+  "first_push": {
+    "result": "SUCCESS",
+    "normal_push": true,
+    "checkpoint": "e744b8a56503fa496d3e181e7b26a6e93dc336cb",
+    "parent": "6f81bb3a5c5d450646a00ab67371023186591f4f",
+    "repository": "https://github.com/ErdemYy/AFET360",
+    "previous_remote_branch_count": 0
+  },
+  "remote_verification": {
+    "head": "e744b8a56503fa496d3e181e7b26a6e93dc336cb",
+    "visibility": "private",
+    "default_branch": "main",
+    "local_origin_remote_head_match": true,
+    "tree": "7b45990e5553bf672dbc1f25cfe6099cd4833b70",
+    "file_count": 212,
+    "full_tree_match": true,
+    "rendered_readme": true,
+    "independently_verified_blobs": [
+      "README.md",
+      ".github/workflows/quality.yml",
+      "apps/api/afet360_api/operational/readiness.py",
+      "docs/reports/PHASE_2A_ACCEPTANCE.md",
+      "docs/qa/phase-2a/acceptance-verification.json"
+    ]
+  },
+  "history_audit": {
+    "commits": 6,
+    "unique_blobs": 296,
+    "phase_0_report": "docs/reports/PHASE_0_REPORT.md:11",
+    "phase_0_content_versions": 1,
+    "phase_0_occurrences": 6,
+    "allowed_categories": [
+      "general OS, Docker/WSL and tool versions",
+      "general CPU/GPU/core count/RAM",
+      "non-identifying development capacity and requirements"
+    ],
+    "confirmed_prohibited_findings": 0,
+    "synthetic_network_candidates": [
+      "tests/api/test_api.py:41",
+      "tests/api/test_api.py:42",
+      "tests/api/test_api.py:59",
+      "tests/api/test_api.py:60",
+      "tests/api/test_provider_readiness.py:228"
+    ],
+    "largest_blob_bytes": 148195,
+    "over_50_mib": 0,
+    "gitleaks_confirmed_findings": 0,
+    "gitleaks_verified_manifest_matches": 76,
+    "history_preserved": true,
+    "prior_qa_files_preserved": 19
+  },
+  "workflow_runs": [
+    {
+      "id": 45448640273,
+      "name": "AFET360 quality",
+      "event": "push",
+      "head": "e744b8a56503fa496d3e181e7b26a6e93dc336cb",
+      "url": "https://github.com/ErdemYy/AFET360/actions/runs/45448640273",
+      "conclusion": "SUCCESS",
+      "jobs": [
+        {
+          "conclusion": "SUCCESS",
+          "name": "quality",
+          "status": "COMPLETED",
+          "steps": [
+            {
+              "conclusion": "success",
+              "name": "Set up job",
+              "status": "completed"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+              "status": "completed"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405",
+              "status": "completed"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78",
+              "status": "completed"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238",
+              "status": "completed"
+            },
+            {
+              "conclusion": "success",
+              "name": "Install locked dependencies",
+              "status": "completed"
+            },
+            {
+              "conclusion": "success",
+              "name": "Install the Playwright test browser",
+              "status": "completed"
+            },
+            {
+              "conclusion": "success",
+              "name": "Start disposable PostgreSQL and provision fixture roles",
+              "status": "completed"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run backend, frontend, integration, recovery and security gates",
+              "status": "completed"
+            },
+            {
+              "conclusion": "success",
+              "name": "Preserve redacted quality results",
+              "status": "completed"
+            },
+            {
+              "conclusion": "success",
+              "name": "Stop the runner-owned database",
+              "status": "completed"
+            },
+            {
+              "conclusion": "success",
+              "name": "Post Run actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238",
+              "status": "completed"
+            },
+            {
+              "conclusion": "success",
+              "name": "Post Run astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78",
+              "status": "completed"
+            },
+            {
+              "conclusion": "success",
+              "name": "Post Run actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405",
+              "status": "completed"
+            },
+            {
+              "conclusion": "success",
+              "name": "Post Run actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+              "status": "completed"
+            },
+            {
+              "conclusion": "success",
+              "name": "Complete job",
+              "status": "completed"
+            }
+          ],
+          "url": "https://github.com/ErdemYy/AFET360/actions/runs/45448640273/job/138639285401"
+        }
+      ],
+      "quality_results": {
+        "profile": "Full",
+        "counts": {
+          "PASS": 19,
+          "FAIL": 0,
+          "BLOCKED": 0,
+          "NOT_RUN": 0
+        },
+        "exit_code": 0,
+        "checks": {
+          "ruff-lint": "PASS",
+          "ruff-format": "PASS",
+          "mypy": "PASS",
+          "pytest": "PASS",
+          "science-generated": "PASS",
+          "uv-lock": "PASS",
+          "frontend-lint": "PASS",
+          "frontend-typecheck": "PASS",
+          "science-ts": "PASS",
+          "vitest": "PASS",
+          "isolated-operations": "PASS",
+          "migration-drift": "PASS",
+          "backup-restore": "PASS",
+          "frontend-build": "PASS",
+          "playwright": "PASS",
+          "gitleaks": "PASS",
+          "uv-audit": "PASS",
+          "pnpm-audit": "PASS",
+          "actionlint": "PASS"
+        }
+      }
+    }
+  ],
+  "graphify": {
+    "sources": 130,
+    "nodes": 943,
+    "edges": 2334,
+    "scope_current": true,
+    "sensitive_matches": 0,
+    "html_local": true
+  },
+  "diagnosis": "Uzak çalıştırma ilk denemede başarılı oldu. CI uyumluluk değişikliği gerekmedi."
+}

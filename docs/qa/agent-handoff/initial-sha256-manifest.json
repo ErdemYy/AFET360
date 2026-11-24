@@ -1,0 +1,207 @@
+{
+  "captured_at_utc": "2026-11-24T18:03:42.528758+00:00",
+  "git_head": "e744b8a56503fa496d3e181e7b26a6e93dc336cb",
+  "file_count": 50,
+  "files": {
+    ".agents/skills/graphify/SKILL.md": {
+      "sha256": "a9eaf7ae3f8edba0eabcfd7b9ee532aa6e9ab967ce8d774fd2129494ef294100",
+      "bytes": 52188
+    },
+    ".env.example": {
+      "sha256": "5bd304b96c4c62386ed4c694a363e475e59441ac251610ec0ec7ddfd6fda3d66",
+      "bytes": 732
+    },
+    ".gitignore": {
+      "sha256": "1e5e1c0471ae1dd8d6efea4a31129a9a92696d2f6b757d2f13664763b270ace6",
+      "bytes": 758
+    },
+    ".graphifyignore": {
+      "sha256": "2b2b55ca7349a9196e4c687769ef5ede66aaa35f2aacc17eebae463e5f481bf1",
+      "bytes": 4322
+    },
+    "AGENTS.md": {
+      "sha256": "11aff6c973c08b0f7f1496730d0b216d25655c02ab48eb10fbadf9097824ccb0",
+      "bytes": 2749
+    },
+    "README.md": {
+      "sha256": "2604783f19da13a321640ec44396abdb94a1f7394d65b212444e69170f3d2e24",
+      "bytes": 5554
+    },
+    "apps/api/afet360_api/config.py": {
+      "sha256": "469d6370cc91a3ce9550d4075adf6ab2627a1b1793557f115726eced8cf247f4",
+      "bytes": 4426
+    },
+    "apps/api/afet360_api/main.py": {
+      "sha256": "0c68c3913e74c05324190be21a2a47967e37a1f01a4a79daa3c8e6ac6ed7f21e",
+      "bytes": 2486
+    },
+    "apps/api/afet360_api/operational/__main__.py": {
+      "sha256": "71ba88df3f5d60f0ed5173cf23652f10533bfe2f8e25384fbcea2b536b012df6",
+      "bytes": 4689
+    },
+    "apps/api/afet360_api/operational/contracts.py": {
+      "sha256": "a73f9e5d684fed441bf1f88c792950a66aad0ae823113ed4c7ed84b16293028c",
+      "bytes": 3929
+    },
+    "apps/api/afet360_api/operational/models.py": {
+      "sha256": "50121d8dc529b9a4f8a28dcb9f9909047c84f07b28552a7008d1a6180b6fb3cd",
+      "bytes": 10401
+    },
+    "apps/api/afet360_api/operational/open_meteo.py": {
+      "sha256": "18fffbc55bc1e4812b3cc3adc9d7ed2fe863a43e41654752ca094bd409500bec",
+      "bytes": 7158
+    },
+    "apps/api/afet360_api/operational/provider_http.py": {
+      "sha256": "7e2604a648eb7e6f28ab852309d05c94ef6ce6e8b8948855574f39a78a7f914b",
+      "bytes": 12283
+    },
+    "apps/api/afet360_api/operational/queue.py": {
+      "sha256": "98ee81b9086583828e159e41e229ba76ff9f7a0e74ed50dbeec3982f33b8bb82",
+      "bytes": 13859
+    },
+    "apps/api/afet360_api/operational/runtime.py": {
+      "sha256": "2d942bd20a0dd8399c6a130b38e6ba4c69781a8b5c4e993940f787ec5e02beb5",
+      "bytes": 10641
+    },
+    "apps/api/afet360_api/operational/weather_catalog.py": {
+      "sha256": "90636bd3e6bebbc34f82c730e4c61f12eba35e3090be43a907872db0f345bcaf",
+      "bytes": 5092
+    },
+    "apps/api/afet360_api/operational/weather_routes.py": {
+      "sha256": "270fbec07e37a56abeb2ec1e9bcb598d4f06e423f019807f2636d7a8183e7b26",
+      "bytes": 14360
+    },
+    "apps/api/afet360_api/operational/weather_storage.py": {
+      "sha256": "ffb1a940b71921305683929a50698c661b5f36310a95ab533b23969addb4df37",
+      "bytes": 6969
+    },
+    "apps/api/afet360_api/science/forecasts.py": {
+      "sha256": "f6dca2e589de0bc70a0bc300a8c4df8f4f31a4677801163a1aa2b857886496bf",
+      "bytes": 2142
+    },
+    "apps/api/afet360_api/science/models.py": {
+      "sha256": "bd527c60fe167d01818bbb9690a43ef8d31e996ba5c6daf350bc0fff25bd2a14",
+      "bytes": 23465
+    },
+    "apps/api/afet360_api/science/repository.py": {
+      "sha256": "b8ee1c3cd9c4df886f07eb6d643d57b1ebea30fde29f9a0b97eb684a421ce11b",
+      "bytes": 11092
+    },
+    "docs/API_CONTRACTS.md": {
+      "sha256": "bd746aa9f8c6d75652621c4223ffc5e30a96685681ecfa9df3eb699b2f759503",
+      "bytes": 4582
+    },
+    "docs/DATABASE_SCHEMA.md": {
+      "sha256": "3f43f7189203687d67b7e0995b2a80e46aeb1a52b08e7e0b2a517a1018b536e6",
+      "bytes": 11805
+    },
+    "docs/DATA_CONTRACTS.md": {
+      "sha256": "db6380e295cc57297f95e56d4c91f365690459fb0457575b5d7587bb4b96b11b",
+      "bytes": 9246
+    },
+    "docs/DATA_GOVERNANCE.md": {
+      "sha256": "d2e0afb60e3fcc9b77839c5fa70c784b7eccde97c876b6ba748e8dfdf5f27146",
+      "bytes": 4216
+    },
+    "docs/DATA_SOURCES.md": {
+      "sha256": "c0f3712a7a66848144e40af3f2bd5a48a5a56f7d09b1c234256d38e8fef1fa61",
+      "bytes": 25891
+    },
+    "docs/DEVELOPMENT_PROTOCOL.md": {
+      "sha256": "b160f672913e894422e7d8d2ea87b927627f0f9a9d426a8e62a2d065ee0b0fbc",
+      "bytes": 1841
+    },
+    "docs/GRAPHIFY_WORKFLOW.md": {
+      "sha256": "82e855b05e62f4b75008aeef4dba6aad282bd72f2b0f024d7d027f4f97e7959a",
+      "bytes": 5028
+    },
+    "docs/METEOROLOGICAL_DATA_MODEL.md": {
+      "sha256": "2e38a13ff0173d11bdf3f8d147b4a0e39d7c98659009fb5573e01c23dfee9acb",
+      "bytes": 4916
+    },
+    "docs/OPEN_METEO_INTEGRATION.md": {
+      "sha256": "e6589482e051f6c8bde8f711c522ff6478775d6d9460fc7dbe07ca39d6e9d6d4",
+      "bytes": 6825
+    },
+    "docs/OPERATIONAL_RUNBOOK.md": {
+      "sha256": "af879122b51ad27bc36b083e2baf6ab135591863bbeb34ca60ccd1965a9125cd",
+      "bytes": 3842
+    },
+    "docs/PROJECT_STATUS.md": {
+      "sha256": "eb7c580839c95e6054eaf8b3157333da55fbb9579acd636e4a4586a271d4e668",
+      "bytes": 3130
+    },
+    "docs/PROVIDER_READINESS.md": {
+      "sha256": "618bb4871c39b97491e37eb601474e710095cdc7f6a1d44fcc2dd2ca15016bf7",
+      "bytes": 3261
+    },
+    "docs/RISK_REGISTER.md": {
+      "sha256": "3ccc3fd4ae94244f32c9225474d62b971fa288f0038f45e603af8d0f9feaa409",
+      "bytes": 8922
+    },
+    "docs/ROADMAP.md": {
+      "sha256": "be479fe7accf0231b14cecd4ccca12714c22638914a61b79f1532285e1aeed0d",
+      "bytes": 10401
+    },
+    "docs/TEMPORAL_SEMANTICS.md": {
+      "sha256": "36108acff8154b04386aab944c6dac7be52b29caeeade7b7a59ba64b7c836ae3",
+      "bytes": 4162
+    },
+    "docs/qa/phase-2a/github-first-push-verification.json": {
+      "sha256": "181fd373ab83120de9a9af4da5a8d46835c1b473bee195c953f685e1d1fbcf83",
+      "bytes": 6390
+    },
+    "docs/qa/phase-2b/verification.json": {
+      "sha256": "f551477779d49aff272b04a613f9a5ca62ed1e14ed82b17583dddf6d51767292",
+      "bytes": 8117
+    },
+    "docs/reports/GITHUB_INITIAL_SETUP_REPORT.md": {
+      "sha256": "442f0ee08b2eab6bff24947cfa800b423000049bb87253dfc381761d8208266d",
+      "bytes": 5964
+    },
+    "docs/reports/PHASE_2A_ACCEPTANCE.md": {
+      "sha256": "48253a68a1a4e66c89fcf12524333f909747adc5cbb9fac108c03f01800faf7b",
+      "bytes": 2207
+    },
+    "docs/reports/PHASE_2B_REPORT.md": {
+      "sha256": "d114c8c17bdd0ca2289ff0776f14082fecd721f3d4abc581c8b7158ad6e91dd8",
+      "bytes": 11533
+    },
+    "graphify-out/GRAPH_REPORT.md": {
+      "sha256": "62f48769622f69581684887e99a8cc8c9bc8734ef210f8e6b8e4fffedc147bb2",
+      "bytes": 14187
+    },
+    "graphify-out/graph.json": {
+      "sha256": "0884563f4024bdec1762cfb466d1aa09739a349f41dc6ad5132f26ecce3fc85b",
+      "bytes": 1473147
+    },
+    "graphify-out/scope-manifest.json": {
+      "sha256": "ef5803e8b18916235c2f9c6a3950d53f95b96808d52ea608790eca08f2cc6a28",
+      "bytes": 15601
+    },
+    "infrastructure/alembic/versions/0005_weather_forecast.py": {
+      "sha256": "07c76da0f4d712c0e6da05430ac07618afec0de142c9255b7b40e476b7db0487",
+      "bytes": 8905
+    },
+    "scripts/quality_recovery.py": {
+      "sha256": "8030b67b23468d15247c4af4ddc98bd0ab4f20f88e0af9db42bbc8a941ad4332",
+      "bytes": 20478
+    },
+    "tests/api/test_operations_db.py": {
+      "sha256": "a5a72445c0e029f4151471c8e97ff1426efb4e67b23ebde13ccb562c883120ed",
+      "bytes": 12104
+    },
+    "tests/api/test_provider_readiness_db.py": {
+      "sha256": "d8351638d40b0c7cca8305806a43a48b37db8da34dfdd051412a5ff2aaa8e62b",
+      "bytes": 6096
+    },
+    "tests/api/test_weather.py": {
+      "sha256": "de988d4da746696ae6b5327986e66e60d3a6d1d9399b7f4eec28fbffac63318a",
+      "bytes": 10996
+    },
+    "tests/api/test_weather_db.py": {
+      "sha256": "3cc70bf9193a04dc9317f09557574fb3326087ef2fba3b119d434e4f0458635a",
+      "bytes": 13436
+    }
+  }
+}

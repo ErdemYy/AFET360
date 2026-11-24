@@ -1,0 +1,568 @@
+{
+  "verified_at_utc": "2026-11-24T18:09:53.579159+00:00",
+  "http": {
+    "http://127.0.0.1:3000/": {
+      "url": "http://127.0.0.1:3000/",
+      "status": 200,
+      "bytes": 13298,
+      "content_type": "text/html; charset=utf-8"
+    },
+    "http://127.0.0.1:8000/health/live": {
+      "url": "http://127.0.0.1:8000/health/live",
+      "status": 200,
+      "bytes": 22,
+      "content_type": "application/json"
+    },
+    "http://127.0.0.1:8000/health/ready": {
+      "url": "http://127.0.0.1:8000/health/ready",
+      "status": 200,
+      "bytes": 67,
+      "content_type": "application/json"
+    },
+    "http://127.0.0.1:8000/api/v1/weather/status": {
+      "url": "http://127.0.0.1:8000/api/v1/weather/status",
+      "status": 200,
+      "bytes": 8149,
+      "content_type": "application/json"
+    },
+    "http://127.0.0.1:8000/api/v1/weather/locations": {
+      "url": "http://127.0.0.1:8000/api/v1/weather/locations",
+      "status": 200,
+      "bytes": 528,
+      "content_type": "application/json"
+    },
+    "http://127.0.0.1:8000/api/v1/weather/variables": {
+      "url": "http://127.0.0.1:8000/api/v1/weather/variables",
+      "status": 200,
+      "bytes": 7328,
+      "content_type": "application/json"
+    },
+    "http://127.0.0.1:8000/api/v1/weather/forecasts/latest?location=mugla-central": {
+      "url": "http://127.0.0.1:8000/api/v1/weather/forecasts/latest?location=mugla-central",
+      "status": 200,
+      "bytes": 2431,
+      "content_type": "application/json"
+    },
+    "http://127.0.0.1:8000/api/v1/operations": {
+      "url": "http://127.0.0.1:8000/api/v1/operations",
+      "status": 200,
+      "bytes": 178,
+      "content_type": "application/json"
+    },
+    "http://127.0.0.1:8000/api/v1/operations/providers/readiness": {
+      "url": "http://127.0.0.1:8000/api/v1/operations/providers/readiness",
+      "status": 200,
+      "bytes": 12546,
+      "content_type": "application/json"
+    },
+    "http://127.0.0.1:8000/docs": {
+      "url": "http://127.0.0.1:8000/docs",
+      "status": 200,
+      "bytes": 1006,
+      "content_type": "text/html; charset=utf-8"
+    }
+  },
+  "health_live": {
+    "status": "AVAILABLE"
+  },
+  "health_ready": {
+    "status": "AVAILABLE",
+    "postgres": "AVAILABLE",
+    "postgis": "AVAILABLE"
+  },
+  "operations": {
+    "workers": "AVAILABLE",
+    "scheduler": "AVAILABLE",
+    "jobs": {
+      "PENDING": 0,
+      "RUNNING": 0,
+      "RETRY_WAIT": 0,
+      "SUCCEEDED": 3,
+      "FAILED": 0,
+      "CANCELLED": 0
+    },
+    "last_job_at": "2026-11-24T17:48:23.228944Z"
+  },
+  "weather_status": {
+    "provider": "open_meteo",
+    "provider_access_last_success_at": "2026-11-24T17:04:02.493636Z",
+    "provider_access_last_probe_state": "ACCESS_VERIFIED",
+    "pilot_enabled": false,
+    "automatic_collection_enabled": false,
+    "points": [
+      {
+        "location": {
+          "location_id": "mugla-central",
+          "label": "Muğla merkez pilot noktası",
+          "point": {
+            "type": "Point",
+            "coordinates": [
+              28.365,
+              37.216
+            ]
+          },
+          "srid": 4326,
+          "classification": "PILOT_SAMPLE_POINT"
+        },
+        "state": "PARTIAL",
+        "latest": {
+          "forecast": {
+            "ingestion_run_id": "9a88c48f-e9f4-41a7-b864-aff49232e24b",
+            "forecast_run_id": "39f93e4b-5fb6-50df-a9ad-1200e6fe92e6",
+            "source_revision_id": "632f40f2-e8d6-5d46-b0b3-25004b0cd1ef",
+            "provenance_id": "be30fa53-f4d0-5d2f-8b6a-05f510ff76f1",
+            "location_id": "mugla-central",
+            "provider": "open_meteo",
+            "origin": "FORECAST",
+            "product": "LIVE_FORECAST",
+            "official_warning": false,
+            "synthetic": false,
+            "requested_location": {
+              "type": "Point",
+              "coordinates": [
+                28.365,
+                37.216
+              ]
+            },
+            "returned_location": {
+              "type": "Point",
+              "coordinates": [
+                28.375,
+                37.125
+              ]
+            },
+            "srid": 4326,
+            "requested_model": "icon_global",
+            "reported_model": null,
+            "forecast_initialized_at": null,
+            "forecast_issued_at": null,
+            "published_at": null,
+            "available_at": null,
+            "availability_evidence": "UNKNOWN",
+            "as_of_eligible": false,
+            "uncertainty": "UNKNOWN",
+            "run_time_status": "UNKNOWN_RUN_TIME",
+            "retrieved_at": "2026-11-24T17:48:21.117094Z",
+            "first_valid_at": "2026-11-24T17:00:00Z",
+            "last_valid_at": "2026-11-27T17:00:00Z",
+            "request_url": "https://api.open-meteo.com/v1/forecast?latitude=37.216&longitude=28.365&models=icon_global&hourly=temperature_2m%2Crelative_humidity_2m%2Cprecipitation%2Cwind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m&timezone=GMT&timeformat=iso8601&forecast_hours=73&cell_selection=land&temperature_unit=celsius&precipitation_unit=mm&wind_speed_unit=kmh",
+            "request_signature": "af708e1a7b6bcfd14590c1052a6e69a41c37eeca2543a2a14e17906df0606424",
+            "http_status": 200,
+            "http_attempts": 1,
+            "response_bytes": 3676,
+            "response_format": "application/json",
+            "response_sha256": "3275a138c0605deccc544f159c148b905c274b9722412c6da4e2bed698dc75b8",
+            "source_revision_sha256": "3275a138c0605deccc544f159c148b905c274b9722412c6da4e2bed698dc75b8",
+            "parser_version": "open-meteo.forecast.v1",
+            "documentation_url": "https://open-meteo.com/en/docs",
+            "documentation_reviewed": "2026-11-24",
+            "record_count": 438,
+            "missing_value_count": 0,
+            "quality": "VALID",
+            "license_ref": "https://creativecommons.org/licenses/by/4.0/",
+            "attribution": "Weather data by Open-Meteo.com, based on DWD ICON Global. Normalized by AFET360.",
+            "attribution_url": "https://open-meteo.com/"
+          },
+          "freshness": "FRESH",
+          "retrieval_age_seconds": 1292,
+          "coverage_anchor": "2026-11-24T19:00:00Z",
+          "usable_horizon_hours": 71,
+          "coverage": [
+            {
+              "horizon_hours": 24,
+              "state": "AVAILABLE",
+              "complete_hours": 24,
+              "missing_hours": []
+            },
+            {
+              "horizon_hours": 48,
+              "state": "AVAILABLE",
+              "complete_hours": 48,
+              "missing_hours": []
+            },
+            {
+              "horizon_hours": 72,
+              "state": "PARTIAL",
+              "complete_hours": 71,
+              "missing_hours": [
+                "2026-11-27T18:00:00Z"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "location": {
+          "location_id": "mugla-coast",
+          "label": "Muğla kıyı pilot noktası",
+          "point": {
+            "type": "Point",
+            "coordinates": [
+              28.271,
+              36.856
+            ]
+          },
+          "srid": 4326,
+          "classification": "PILOT_SAMPLE_POINT"
+        },
+        "state": "PARTIAL",
+        "latest": {
+          "forecast": {
+            "ingestion_run_id": "7c820b29-78f3-4476-8486-95932366422f",
+            "forecast_run_id": "5b5654d4-9339-5f16-b905-3c471a258832",
+            "source_revision_id": "2ecccabd-8b45-5da0-83fe-714c2b937fc7",
+            "provenance_id": "a6e9c5da-30ec-57d8-b534-809c1d864a0c",
+            "location_id": "mugla-coast",
+            "provider": "open_meteo",
+            "origin": "FORECAST",
+            "product": "LIVE_FORECAST",
+            "official_warning": false,
+            "synthetic": false,
+            "requested_location": {
+              "type": "Point",
+              "coordinates": [
+                28.271,
+                36.856
+              ]
+            },
+            "returned_location": {
+              "type": "Point",
+              "coordinates": [
+                28.25,
+                36.875
+              ]
+            },
+            "srid": 4326,
+            "requested_model": "icon_global",
+            "reported_model": null,
+            "forecast_initialized_at": null,
+            "forecast_issued_at": null,
+            "published_at": null,
+            "available_at": null,
+            "availability_evidence": "UNKNOWN",
+            "as_of_eligible": false,
+            "uncertainty": "UNKNOWN",
+            "run_time_status": "UNKNOWN_RUN_TIME",
+            "retrieved_at": "2026-11-24T17:48:22.055398Z",
+            "first_valid_at": "2026-11-24T17:00:00Z",
+            "last_valid_at": "2026-11-27T17:00:00Z",
+            "request_url": "https://api.open-meteo.com/v1/forecast?latitude=36.856&longitude=28.271&models=icon_global&hourly=temperature_2m%2Crelative_humidity_2m%2Cprecipitation%2Cwind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m&timezone=GMT&timeformat=iso8601&forecast_hours=73&cell_selection=land&temperature_unit=celsius&precipitation_unit=mm&wind_speed_unit=kmh",
+            "request_signature": "d1279fa80b3eca9008dff06e89ff74b068d7b97831c5a0fd9b5edc6613fa0dfa",
+            "http_status": 200,
+            "http_attempts": 1,
+            "response_bytes": 3723,
+            "response_format": "application/json",
+            "response_sha256": "15a9a1e7cc3b91fde5223090328eaf01fa14c3b0fef9bce545269d5e78949836",
+            "source_revision_sha256": "15a9a1e7cc3b91fde5223090328eaf01fa14c3b0fef9bce545269d5e78949836",
+            "parser_version": "open-meteo.forecast.v1",
+            "documentation_url": "https://open-meteo.com/en/docs",
+            "documentation_reviewed": "2026-11-24",
+            "record_count": 438,
+            "missing_value_count": 0,
+            "quality": "VALID",
+            "license_ref": "https://creativecommons.org/licenses/by/4.0/",
+            "attribution": "Weather data by Open-Meteo.com, based on DWD ICON Global. Normalized by AFET360.",
+            "attribution_url": "https://open-meteo.com/"
+          },
+          "freshness": "FRESH",
+          "retrieval_age_seconds": 1291,
+          "coverage_anchor": "2026-11-24T19:00:00Z",
+          "usable_horizon_hours": 71,
+          "coverage": [
+            {
+              "horizon_hours": 24,
+              "state": "AVAILABLE",
+              "complete_hours": 24,
+              "missing_hours": []
+            },
+            {
+              "horizon_hours": 48,
+              "state": "AVAILABLE",
+              "complete_hours": 48,
+              "missing_hours": []
+            },
+            {
+              "horizon_hours": 72,
+              "state": "PARTIAL",
+              "complete_hours": 71,
+              "missing_hours": [
+                "2026-11-27T18:00:00Z"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "location": {
+          "location_id": "mugla-inland",
+          "label": "Muğla iç kesim pilot noktası",
+          "point": {
+            "type": "Point",
+            "coordinates": [
+              28.142,
+              37.34
+            ]
+          },
+          "srid": 4326,
+          "classification": "PILOT_SAMPLE_POINT"
+        },
+        "state": "PARTIAL",
+        "latest": {
+          "forecast": {
+            "ingestion_run_id": "c031ab68-e304-4d86-b049-09994e9cd58d",
+            "forecast_run_id": "0d82d77f-51cc-5bcb-aab6-df69cc8dd612",
+            "source_revision_id": "f9e8bf4b-cf66-5706-9c55-ce270f79267e",
+            "provenance_id": "839e8fa1-7af9-52e1-910c-735fa586710f",
+            "location_id": "mugla-inland",
+            "provider": "open_meteo",
+            "origin": "FORECAST",
+            "product": "LIVE_FORECAST",
+            "official_warning": false,
+            "synthetic": false,
+            "requested_location": {
+              "type": "Point",
+              "coordinates": [
+                28.142,
+                37.34
+              ]
+            },
+            "returned_location": {
+              "type": "Point",
+              "coordinates": [
+                28.125,
+                37.375
+              ]
+            },
+            "srid": 4326,
+            "requested_model": "icon_global",
+            "reported_model": null,
+            "forecast_initialized_at": null,
+            "forecast_issued_at": null,
+            "published_at": null,
+            "available_at": null,
+            "availability_evidence": "UNKNOWN",
+            "as_of_eligible": false,
+            "uncertainty": "UNKNOWN",
+            "run_time_status": "UNKNOWN_RUN_TIME",
+            "retrieved_at": "2026-11-24T17:48:23.923712Z",
+            "first_valid_at": "2026-11-24T17:00:00Z",
+            "last_valid_at": "2026-11-27T17:00:00Z",
+            "request_url": "https://api.open-meteo.com/v1/forecast?latitude=37.34&longitude=28.142&models=icon_global&hourly=temperature_2m%2Crelative_humidity_2m%2Cprecipitation%2Cwind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m&timezone=GMT&timeformat=iso8601&forecast_hours=73&cell_selection=land&temperature_unit=celsius&precipitation_unit=mm&wind_speed_unit=kmh",
+            "request_signature": "efbd406f64f96a78b86e5031cfcdb4fd69a585efcaed7e8f10fed5c0a1ffda39",
+            "http_status": 200,
+            "http_attempts": 1,
+            "response_bytes": 3663,
+            "response_format": "application/json",
+            "response_sha256": "d738b5ad851b7b032c8be82347d88dfe4a419747d2a584ddc6dfb42eec51168d",
+            "source_revision_sha256": "d738b5ad851b7b032c8be82347d88dfe4a419747d2a584ddc6dfb42eec51168d",
+            "parser_version": "open-meteo.forecast.v1",
+            "documentation_url": "https://open-meteo.com/en/docs",
+            "documentation_reviewed": "2026-11-24",
+            "record_count": 438,
+            "missing_value_count": 0,
+            "quality": "VALID",
+            "license_ref": "https://creativecommons.org/licenses/by/4.0/",
+            "attribution": "Weather data by Open-Meteo.com, based on DWD ICON Global. Normalized by AFET360.",
+            "attribution_url": "https://open-meteo.com/"
+          },
+          "freshness": "FRESH",
+          "retrieval_age_seconds": 1289,
+          "coverage_anchor": "2026-11-24T19:00:00Z",
+          "usable_horizon_hours": 71,
+          "coverage": [
+            {
+              "horizon_hours": 24,
+              "state": "AVAILABLE",
+              "complete_hours": 24,
+              "missing_hours": []
+            },
+            {
+              "horizon_hours": 48,
+              "state": "AVAILABLE",
+              "complete_hours": 48,
+              "missing_hours": []
+            },
+            {
+              "horizon_hours": 72,
+              "state": "PARTIAL",
+              "complete_hours": 71,
+              "missing_hours": [
+                "2026-11-27T18:00:00Z"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "weather_locations_count": 3,
+  "weather_variables_count": 21,
+  "readiness_count": 19,
+  "firms_readiness": {
+    "id": "nasa_firms",
+    "name": "NASA FIRMS",
+    "documentation_url": "https://firms.modaps.eosdis.nasa.gov/content/academy/data_api/firms_api_use.html",
+    "documentation_status": "DOCUMENTATION_VERIFIED",
+    "documentation_checked_on": "2026-11-24",
+    "adapter_status": "NOT_IMPLEMENTED",
+    "credential_requirement": "REQUIRED",
+    "credential_configured": false,
+    "access_status": "AUTH_REQUIRED",
+    "license_status": "TERMS_DOCUMENTED",
+    "scientific_use": "NOT_ASSESSED",
+    "collection_status": "DISABLED",
+    "categories": [
+      "active_fire_detection",
+      "product_catalog"
+    ],
+    "integration_phase": "2C",
+    "last_access_at": null,
+    "last_access_success_at": null,
+    "last_probe": null
+  },
+  "open_meteo_readiness": {
+    "id": "open_meteo",
+    "name": "Open-Meteo",
+    "documentation_url": "https://open-meteo.com/en/docs",
+    "documentation_status": "DOCUMENTATION_VERIFIED",
+    "documentation_checked_on": "2026-11-24",
+    "adapter_status": "NOT_IMPLEMENTED",
+    "credential_requirement": "PRODUCT_DEPENDENT",
+    "credential_configured": false,
+    "access_status": "ACCESS_VERIFIED",
+    "license_status": "TERMS_DOCUMENTED",
+    "scientific_use": "NOT_ASSESSED",
+    "collection_status": "DISABLED",
+    "categories": [
+      "weather_forecast",
+      "forecast_archive"
+    ],
+    "integration_phase": "2B/4",
+    "last_access_at": "2026-11-24T17:04:02.493636Z",
+    "last_access_success_at": "2026-11-24T17:04:02.493636Z",
+    "last_probe": {
+      "schema_version": 1,
+      "source_id": "open_meteo",
+      "correlation_id": "aa0b94e5-c081-4f2f-936f-128ad52c1f7a",
+      "checked_at": "2026-11-24T17:04:02.493636Z",
+      "state": "ACCESS_VERIFIED",
+      "error": null,
+      "http_status": 200,
+      "attempts": 1,
+      "retry_after_seconds": null,
+      "response_bytes": 1761,
+      "response_format": "application/json",
+      "response_sha256": "b7d8a3073716f2cfa866c3a11bef83d0869cd9f52c9625740bc10adbb5d77678",
+      "record_count": 24
+    }
+  },
+  "firms_map_key_configured": false,
+  "pilot_enabled_setting": false,
+  "schedule_enabled_setting": false,
+  "receipts_match_phase_2b_qa": true,
+  "database": {
+    "postgres_version": "17.11 (Debian 17.11-1.pgdg13+2)",
+    "postgis_version": "3.6.4",
+    "science_tables": 18,
+    "operational_tables": 1,
+    "counts": {
+      "weather_ingestions": 3,
+      "forecast_runs": 3,
+      "weather_forecasts": 1314,
+      "source_revisions": 3,
+      "provenance_records": 3,
+      "observations": 0,
+      "research_predictions": 0
+    },
+    "app_raw_body_denied": true,
+    "receipts": [
+      {
+        "location_id": "mugla-central",
+        "forecast_run_id": "39f93e4b-5fb6-50df-a9ad-1200e6fe92e6",
+        "source_revision_id": "632f40f2-e8d6-5d46-b0b3-25004b0cd1ef",
+        "provenance_id": "be30fa53-f4d0-5d2f-8b6a-05f510ff76f1",
+        "http_status": 200,
+        "http_attempts": 1,
+        "response_bytes": 3676,
+        "response_sha256": "3275a138c0605deccc544f159c148b905c274b9722412c6da4e2bed698dc75b8",
+        "record_count": 438,
+        "missing_value_count": 0,
+        "retrieved_at": "2026-11-24 17:48:21.117094+00",
+        "first_valid_at": "2026-11-24 17:00:00+00",
+        "last_valid_at": "2026-11-27 17:00:00+00",
+        "model": "icon_global",
+        "origin": "FORECAST",
+        "forecast_initialized_at": null,
+        "forecast_issued_at": null,
+        "published_at": null,
+        "available_at": null,
+        "evidence": "UNKNOWN"
+      },
+      {
+        "location_id": "mugla-coast",
+        "forecast_run_id": "5b5654d4-9339-5f16-b905-3c471a258832",
+        "source_revision_id": "2ecccabd-8b45-5da0-83fe-714c2b937fc7",
+        "provenance_id": "a6e9c5da-30ec-57d8-b534-809c1d864a0c",
+        "http_status": 200,
+        "http_attempts": 1,
+        "response_bytes": 3723,
+        "response_sha256": "15a9a1e7cc3b91fde5223090328eaf01fa14c3b0fef9bce545269d5e78949836",
+        "record_count": 438,
+        "missing_value_count": 0,
+        "retrieved_at": "2026-11-24 17:48:22.055398+00",
+        "first_valid_at": "2026-11-24 17:00:00+00",
+        "last_valid_at": "2026-11-27 17:00:00+00",
+        "model": "icon_global",
+        "origin": "FORECAST",
+        "forecast_initialized_at": null,
+        "forecast_issued_at": null,
+        "published_at": null,
+        "available_at": null,
+        "evidence": "UNKNOWN"
+      },
+      {
+        "location_id": "mugla-inland",
+        "forecast_run_id": "0d82d77f-51cc-5bcb-aab6-df69cc8dd612",
+        "source_revision_id": "f9e8bf4b-cf66-5706-9c55-ce270f79267e",
+        "provenance_id": "839e8fa1-7af9-52e1-910c-735fa586710f",
+        "http_status": 200,
+        "http_attempts": 1,
+        "response_bytes": 3663,
+        "response_sha256": "d738b5ad851b7b032c8be82347d88dfe4a419747d2a584ddc6dfb42eec51168d",
+        "record_count": 438,
+        "missing_value_count": 0,
+        "retrieved_at": "2026-11-24 17:48:23.923712+00",
+        "first_valid_at": "2026-11-24 17:00:00+00",
+        "last_valid_at": "2026-11-27 17:00:00+00",
+        "model": "icon_global",
+        "origin": "FORECAST",
+        "forecast_initialized_at": null,
+        "forecast_issued_at": null,
+        "published_at": null,
+        "available_at": null,
+        "evidence": "UNKNOWN"
+      }
+    ],
+    "worker_status": [
+      {
+        "kind": "SCHEDULER",
+        "active": 1,
+        "total": 3
+      },
+      {
+        "kind": "WORKER",
+        "active": 1,
+        "total": 4
+      }
+    ],
+    "enabled_weather_schedules": 0,
+    "enabled_synthetic_schedules": 0,
+    "total_schedules": 0
+  },
+  "migration_cli": {
+    "status_rc": 0,
+    "status_out": "{\"database\": \"afet360\", \"database_oid\": 16384, \"instance_id\": \"7711700694114316326\", \"postgres\": \"17.11 (Debian 17.11-1.pgdg13+2)\", \"postgis\": \"3.6 USE_GEOS=1 USE_PROJ=1 USE_STATS=1\", \"existing_public_tables\": [\"spatial_ref_sys\"]}\nCurrent revision(s) for postgresql+psycopg://afet360_admin:***@127.0.0.1:55432/afet360:\nRev: 0005_weather_forecast (head)\nParent: 0004_provider_readiness\nPath: infrastructure/alembic/versions/0005_weather_forecast.py\n\n    Add bounded forecast ingestion receipts to the existing scientific schema.",
+    "check_rc": 0,
+    "check_out": "No new upgrade operations detected."
+  }
+}
