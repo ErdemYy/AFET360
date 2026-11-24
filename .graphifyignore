@@ -114,3 +114,14 @@
 !/packages/contracts/
 !/packages/contracts/scientific.d.ts
 !/packages/contracts/schema.json
+
+# Phase 1C operational sources and technical documents.
+!/apps/api/afet360_api/operational/
+!/apps/api/afet360_api/operational/*.py
+!/scripts/provision_operations.py
+!/docs/OPERATIONAL_ARCHITECTURE.md
+!/docs/JOB_QUEUE_DESIGN.md
+!/docs/WORKER_AND_SCHEDULER.md
+!/docs/PROVIDER_ADAPTER_CONTRACT.md
+!/docs/OPERATIONAL_RUNBOOK.md
+!/docs/adr/0008-postgresql-operational-queue.md

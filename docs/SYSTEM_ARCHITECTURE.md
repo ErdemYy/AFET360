@@ -24,7 +24,7 @@ flowchart LR
 
 - Sağlayıcı adaptörü dış payload'ı iç modele çevirir. Domain, sağlayıcı DTO'su, API ve SQL ORM'den bağımsızdır. Model eğitimi API istek iş parçacığında çalışmaz.
 - Hazard plugin birinci taraf, statik kayıtlı modüldür. Her modül `hazard_type`, `capabilities`, `required_inputs`, `output_schema_version`, `validate_inputs` ve `execute` tanımlar. Girdi çözünürlüğü, zaman aralığı ve uygunluk doğrulanır. Desteklenmeyen yetenek NOT_AVAILABLE döner. Modüller ortak sözleşme ve açık servis arayüzü üzerinden konuşur.
-- API `/api/v1`. Liste sorguları sınırlı bbox/zaman ve cursor kullanır. Uzun işler `202` ve job ID döner. İlk aşamada polling, tek yönlü canlı akış gerektiğinde SSE. İş durumu `QUEUED/RUNNING/SUCCEEDED/FAILED/CANCELLED`. Lease ve heartbeat işçiyi, timeout üst sınırı işi kapsar.
+- API `/api/v1`. Liste sorguları sınırlı bbox/zaman ve cursor kullanır. Uzun işler `202` ve job ID döner. İlk aşamada polling, tek yönlü canlı akış gerektiğinde SSE. İş durumu `PENDING/RUNNING/RETRY_WAIT/SUCCEEDED/FAILED/CANCELLED`. Lease ve heartbeat işçiyi, timeout üst sınırı işi kapsar.
 - Idempotency anahtarı normalize parametreler, girdi sürümleri ve kod/model sürümünden türetilir. Aynı iş için benzersiz kayıt. DB üzerinde lease karşılaştırması, atomik yayın ve yeniden başlatma. Dış bildirimler Phase 10'da transactional outbox ve ayrı teslim anahtarıyla izlenir.
 - CRS ve şema kuralları [veri sözleşmelerinde](DATA_CONTRACTS.md). Kimlik, I/O sınırları ve loglama [güvenlik modelinde](SECURITY_MODEL.md).
 
@@ -61,3 +61,7 @@ Python workspace kökte uv, backend paketi `apps/api` altında. TypeScript works
 ## Phase 1B bilimsel persistence
 
 `afet360_api.science` modüler monolit içinde domain, SQLAlchemy/GeoAlchemy2 kayıtları ve dar kapsamlı repository barındırır. Repository geçerli Pydantic nesnelerini alır ve aynı PostgreSQL transaction'ında flush eder. Kaynak revizyonu, grid ve model geçmişi eklemelidir. Tahmin run ve outcome ayrı tablolara yazılır. `revision_as_of` bir kaydın ihraç anında uygun sürümünü arar. API'nin mevcut teşhis hattı bağımsızdır. [Mimari karar](adr/0007-scientific-persistence.md) · [Fiziksel şema](DATABASE_SCHEMA.md) · [Paylaşılan sözleşme](API_CONTRACTS.md)
+
+## Phase 1C operasyonel çalışma zamanı
+
+Bağımsız worker ve scheduler PostgreSQL üzerinde `operational` iş kayıtlarını kullanır. Ayrı şemada lease, deneme geçmişi, interval zamanlaması ve sağlayıcı durumları tutulur. Operasyon tanılama uçları salt okunurdur. Fazdaki üretim şekli, yerel CLI ile açılabilen sentetik işlerden oluşur. [Operasyon mimarisi](OPERATIONAL_ARCHITECTURE.md) · [API sözleşmesi](API_CONTRACTS.md)

@@ -29,3 +29,5 @@ Her kabul edilen geliştirme fazı sonunda kapsam ve hash değişikliğini denet
 Phase 1A'da izin listesine seçili API ve web kaynakları eklendi. Yerel `graphify update .` AST artımını mevcut dokümantasyon grafıyla birleştirir. `.env`, `.local`, lockfile, test/QA, derleme çıktısı ve diğer araç verileri hariçtir. Graf birleştirildikten sonra yerel HTML script referansı korunur.
 
 Phase 1B yerel AST artımına bilimsel modül, migration ve sözleşme araçları girer. Eklenen veya değişen teknik Markdown bölümleri, statik SQL nesneleri ve JSON Schema kataloğu yerel dosyalardan çıkarılır. Kapsam manifesti kaynak dosya hash'lerini ve graph node kapsamasını kaydeder. Testler, örnek payload, QA, yerel şifre ve DB bağlantısı tarama dışıdır.
+
+Phase 1C izin listesi operasyonel modül, provisioning aracı, migration ve teknik belgeleri kapsar. AST artımı ve yerel statik başlık/DDL ilişkileri, QA, benchmark, sır ve geçici DB çıktılarından ayrı tutulur. [Operasyon mimarisi](OPERATIONAL_ARCHITECTURE.md)

@@ -74,3 +74,8 @@ $env:AFET360_RUN_SCIENCE_DB_TESTS='1'
 ```
 
 CLI yerel geliştirme veritabanıyla sınırlıdır. Fixture, benzersiz `afet360_test_` veritabanını açıp kapatır. İkinci revizyonun geri alınması nullable sütunlara yeniden NOT NULL getirir. İlk revizyonun geri alınması `science` şemasını ve içindeki verileri düşürür. Her iki işlem de izole test koşuluyla sınırlandırılmıştır. Alembic drift kontrolü tablo/sütun ve tanıdığı indeksleri karşılaştırır. Tetikleyici, yetki ve daha ileri semantik katalog ve negatif entegrasyon testleriyle denetlenir. [GeoAlchemy2 ve Alembic](https://geoalchemy-2.readthedocs.io/en/stable/alembic.html) · [Alembic autogenerate](https://alembic.sqlalchemy.org/en/latest/autogenerate.html) · [Güvenlik](SECURITY_MODEL.md)
+
+
+## Phase 1C operasyon şeması
+
+Alembic `0003_operational_foundation` önceki science head’inden ilerler. `operational` şemasında jobs, job_attempts, job_schedules, workers ve providers tabloları bulunur. Dört salt okunur API görünümü job_status, attempt_status, worker_status ve provider_status. Bilimsel 18 tablo ve bir görünüm korunur. Deneme ve iş geçişleri trigger, claim/recovery kısmi indeks ve token, tekrarlar benzersiz idempotency anahtarı ile korunur. Downgrade UUID son ekli ve açıkça işaretlenmiş izole test veritabanında çalışır. [İş kuyruğu](JOB_QUEUE_DESIGN.md) · [Migration işletimi](OPERATIONAL_RUNBOOK.md)

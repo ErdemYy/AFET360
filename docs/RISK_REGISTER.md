@@ -40,3 +40,11 @@ Phase 1A yerel çalışma doğrulaması üretim dağıtımı, sağlayıcı TLS u
 - R03b açık. VIIRS gözlem maskesi, bulut ve gözlem fırsatı kaynağı doğrulanacak. Kapsama şeması ve negatif etiket bütünlüğü yazılım testleriyle ölçüldü. Gerçek etiket ve bilimsel geçerlik ayrıca ölçülecek.
 - R04b açık. Tutulan sezon sayısı ve yeterli bağımsız olay sayısı doğrulanacak. Resmî/lisanslı Muğla sınırı ve grid orijini gerçek AOI ile seçilecek.
 - FIRMS MAP_KEY ve AFAD TLS kapıları önceki statülerinde. H4 ve H6 veri yeterliliğine bağlı. Yeni kaynak sahibi, arşiv, lisans veya olay doğrulaması kaydedilmedi. [Temporal sözleşme](TEMPORAL_SEMANTICS.md) · [Araştırma dizini](research/README.md)
+
+
+## Phase 1C operasyonel sınırlar
+
+- DB veya işletim sistemi kesintisinden sonraki tekrar çalıştırma desteklenir. Dış yan etkilerin gelecekte idempotent yapılması gerekir.
+- Kooperatif olmayan iş veya dış çağrı için durdurma ve izolasyon tasarımı açıktır. Bu faz yalnız asenkron sentetik handler’ı çalıştırır.
+- Worker/attempt kayıtlarına otomatik retention uygulanmadı. Daha yüksek hacim öncesi bağlantı ve disk bütçesi ölçülmeli.
+- Önceki Docker çıkış kodu 255’in kök nedeni açık. Favicon 404 düşük öncelikli teknik borç. Bilimsel riskler ilgili önceki kayıtlarında açıktır. [Worker ve scheduler](WORKER_AND_SCHEDULER.md)

@@ -1,0 +1,152 @@
+{
+  "verification_date": "2026-11-24",
+  "time_zone": "Europe/Istanbul",
+  "phase": "1C",
+  "status": "REVIEW_REQUIRED",
+  "phase_1b_checkpoint": "801a8a8abfa0a86d9f1ac4da2dc16cb5babc2404",
+  "environment": {
+    "windows_build": "26300",
+    "wsl": 2,
+    "python": "3.12.16",
+    "node": "24.22.3",
+    "pnpm": "11.25.0",
+    "uv": "0.13.9",
+    "docker_engine": "29.9.3",
+    "postgres": "17.11",
+    "postgis": "3.6.4",
+    "fastapi": "0.135.4",
+    "next": "16.4.6",
+    "pydantic": "2.14.4",
+    "sqlalchemy": "2.0.58",
+    "alembic": "1.18.4",
+    "psycopg": "3.3.9"
+  },
+  "migration": {
+    "previous_revision": "0002_scientific_integrity",
+    "head": "0003_operational_foundation",
+    "dev_upgrade_exit": 0,
+    "dev_check_exit": 0,
+    "dev_rollback_run": false,
+    "isolated_rollback_roundtrip_pass": true,
+    "isolated_drift_injection_detected": true,
+    "pg_dump_bytes": 113431,
+    "archive_toc_validated": true,
+    "restore_tested": false,
+    "persistent_volume": "afet360_postgres_data",
+    "db_identity_and_science_counts_preserved": true,
+    "science_tables": 18,
+    "science_views": 1,
+    "science_rows": 0,
+    "operational_tables": 5,
+    "operational_views": 4,
+    "actual_worker_login_verified": true,
+    "retained_isolated_test_databases": 0,
+    "dev_operational_jobs": 0,
+    "dev_operational_schedules": 0
+  },
+  "pytest": {
+    "exit_code": 0,
+    "passed": 80,
+    "failed": 0,
+    "skipped": 0,
+    "duration_seconds": 11.27,
+    "notes": [
+      "Existing Starlette TestClient/httpx deprecation warning"
+    ],
+    "files": {
+      "test_operations.py": 11,
+      "test_operations_db.py": 8,
+      "test_science_contracts.py": 35,
+      "test_science_db.py": 12,
+      "test_api.py": 14
+    }
+  },
+  "checks": {
+    "ruff": "PASS",
+    "mypy": "PASS",
+    "contract_generation_drift": "PASS",
+    "git_diff_check": "PASS",
+    "windows_project_stop_restart": "PASS",
+    "frontend_redesign": false,
+    "phase_1c_committed": false
+  },
+  "http": {
+    "requested_regression_endpoints": {
+      "frontend:/": 200,
+      "frontend:/api/platform": 200,
+      "/health/live": 200,
+      "/health/ready": 200,
+      "/api/v1/system/info": 200,
+      "/api/v1/system/capabilities": 200,
+      "/docs": 200
+    },
+    "live_operations_endpoints": {
+      "/api/v1/operations": 200,
+      "/api/v1/operations/jobs": 200,
+      "/api/v1/operations/processes": 200,
+      "/api/v1/operations/providers": 200
+    },
+    "openapi_operational_paths": 5,
+    "detail_tested_on_isolated_data": true,
+    "worker": "AVAILABLE",
+    "scheduler": "AVAILABLE",
+    "external_providers_not_implemented": 6,
+    "synthetic_provider": "DISABLED",
+    "live_data": "DISABLED"
+  },
+  "smoke": {
+    "isolated_database": true,
+    "real_child_processes": 4,
+    "observed_running": true,
+    "success": true,
+    "transient_retry": true,
+    "permanent_failure": true,
+    "timeout": true,
+    "rate_limit_retry": true,
+    "running_cancellation": true,
+    "hard_crash_recovery": true,
+    "heartbeat_and_stale_worker": true,
+    "isolated_db_connection_loss_recovery": true,
+    "scheduled_intervals": 2,
+    "concurrent_schedulers": 2,
+    "controlled_shutdown_interrupted_attempt": true,
+    "structured_events_verified": true
+  },
+  "benchmark": {
+    "isolated_database": true,
+    "jobs": 100,
+    "workers": 1,
+    "enqueue_per_second": 220.26,
+    "claim_per_second": 57.79,
+    "claim_and_complete_per_second": 58.13,
+    "average_queue_delay_ms": 1830.39,
+    "p95_queue_delay_ms": 2385.87,
+    "duplicate_submissions": 10,
+    "duplicate_executions": 0,
+    "worker_cpu_seconds": 1.047,
+    "worker_peak_working_set_mib": 61.07,
+    "start_to_sample_seconds": 2.829,
+    "worker_cpu_percent_of_one_core": 37.01,
+    "claim_query_execution_ms": 0.052,
+    "claim_plan_type": "Limit"
+  },
+  "graphify": {
+    "phase": "Phase 1C",
+    "date": "2026-11-24",
+    "graphify_version": "0.9.118",
+    "baseline_commit": "801a8a8abfa0a86d9f1ac4da2dc16cb5babc2404",
+    "includes_uncommitted_work": true,
+    "before": {
+      "nodes": 558,
+      "links": 1287
+    },
+    "nodes": 705,
+    "links": 1754,
+    "confidence_counts": {
+      "EXTRACTED": 1606,
+      "INFERRED": 148
+    },
+    "files": 109,
+    "verified": true
+  }
+}

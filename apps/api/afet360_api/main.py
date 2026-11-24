@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from .config import Settings, get_settings
 from .database import create_engine
+from .operational.routes import router as operational_router
 from .routes import router
 
 logger = logging.getLogger("afet360.api")
@@ -40,6 +41,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=[],
     )
     app.include_router(router)
+    app.include_router(operational_router)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_request: Request, _error: RequestValidationError) -> JSONResponse:

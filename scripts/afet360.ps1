@@ -1,10 +1,11 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position=0)]
-    [ValidateSet('bootstrap','dev','stop','status','test','lint','typecheck','build','database-check')]
+    [ValidateSet('bootstrap','dev','stop','status','test','lint','typecheck','build','database-check','operations-setup','operations-smoke')]
     [string]$Action,
-    [ValidateSet('all','api','web','db')]
-    [string]$Service = 'all'
+    [ValidateSet('all','api','web','db','worker','scheduler')]
+    [string]$Service = 'all',
+    [switch]$SyntheticJobs
 )
 
 $ErrorActionPreference = 'Stop'
@@ -116,9 +117,9 @@ function Owned-Process([string]$Name) {
     return $null
 }
 
-function Start-Owned([string]$Name, [string]$Executable, [string]$Arguments, [string]$Directory, [int]$Port) {
+function Start-Owned([string]$Name, [string]$Executable, [string]$Arguments, [string]$Directory, [int]$Port = 0) {
     if (Owned-Process $Name) { return }
-    if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) {
+    if ($Port -gt 0 -and (Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue)) {
         throw "Port $port is already in use. No process was stopped."
     }
     $proc = Start-Process -FilePath $Executable -ArgumentList $Arguments -WorkingDirectory $Directory `
@@ -141,6 +142,37 @@ function Stop-Owned([string]$Name) {
     }
 }
 
+function Start-Operational([string]$Name) {
+    if (Owned-Process $Name) { return }
+    if (!(Test-Path -LiteralPath (Join-Path $local 'secrets/ops-worker'))) {
+        throw 'Run operations-setup after applying the reviewed migrations.'
+    }
+    Remove-Item -LiteralPath (Join-Path $local "$Name.stop") -ErrorAction SilentlyContinue
+    $previous = $env:AFET360_SYNTHETIC_JOBS
+    try {
+        $env:AFET360_SYNTHETIC_JOBS = if ($SyntheticJobs) { '1' } else { '0' }
+        Start-Owned $Name $venv "-B -m afet360_api.operational $Name --stop-file .local/$Name.stop --log-file .local/$Name.operations.log" $root
+    } finally {
+        $env:AFET360_SYNTHETIC_JOBS = $previous
+    }
+}
+
+function Stop-Operational([string]$Name) {
+    $proc = Owned-Process $Name
+    if (!$proc) { return }
+    $signalPath = Join-Path $local "$Name.stop"
+    try {
+        [IO.File]::WriteAllText($signalPath, 'stop')
+        if (!$proc.WaitForExit(20000)) {
+            Write-Warning "$Name exceeded its controlled shutdown window. Outstanding lease will expire."
+            Stop-Owned $Name
+        } else {
+            Remove-Item -LiteralPath (Join-Path $local "$Name.process.json")
+        }
+    } finally {
+        Remove-Item -LiteralPath $signalPath -ErrorAction SilentlyContinue
+    }
+}
 function Wait-Http([string]$Url) {
     for ($attempt = 0; $attempt -lt 40; $attempt++) {
         try {
@@ -151,8 +183,21 @@ function Wait-Http([string]$Url) {
     throw "Service did not become ready at $Url. Check ignored .local logs."
 }
 
+function Wait-Operations([string]$Url) {
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        try {
+            $operations = Invoke-RestMethod -Uri $Url -TimeoutSec 3
+            if ($operations.workers -eq 'AVAILABLE' -and $operations.scheduler -eq 'AVAILABLE') { return }
+        } catch {
+            if (!(Owned-Process 'worker') -or !(Owned-Process 'scheduler')) { break }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw 'Operational worker or scheduler did not publish a fresh heartbeat. Check ignored .local logs.'
+}
+
 $operationLock = $null
-if ($Action -in @('bootstrap','dev','stop')) {
+if ($Action -in @('bootstrap','dev','stop','operations-setup')) {
     [void][IO.Directory]::CreateDirectory($local)
     try {
         $operationLock = [IO.File]::Open((Join-Path $local 'operation.lock'),
@@ -198,15 +243,22 @@ try {
                 Start-Owned 'web' (NodePath) ('"' + $next + '" dev --hostname 127.0.0.1 --port 3000') $web
                 Wait-Http 'http://127.0.0.1:3000/'
             }
+            foreach ($name in @('worker','scheduler')) {
+                if ($Service -in @('all',$name)) { Start-Operational $name }
+            }
+            if ($Service -eq 'all') { Wait-Operations "$apiUrl/api/v1/operations" }
         }
         'stop' {
+            foreach ($name in @('scheduler','worker')) {
+                if ($Service -in @('all',$name)) { Stop-Operational $name }
+            }
             if ($Service -in @('all','web')) { Stop-Owned 'web' }
             if ($Service -in @('all','api')) { Stop-Owned 'api' }
             if ($Service -in @('all','db')) { Compose @('stop','db') }
         }
         'status' {
             Compose @('ps','--all')
-            foreach ($name in @('api','web')) {
+            foreach ($name in @('api','web','worker','scheduler')) {
                 $proc = Owned-Process $name
                 if ($proc) { Write-Output "$name running (PID $($proc.Id))" }
                 else { Write-Output "$name stopped" }
@@ -228,6 +280,8 @@ try {
             Import-WebEnvironment
             Pnpm @('--filter','@afet360/web','build')
         }
+        'operations-setup' { Run $venv @('-B','-m','scripts.provision_operations') }
+        'operations-smoke' { Run $venv @('-B','-m','scripts.operations_smoke') }
         'database-check' { Run $venv @((Join-Path $PSScriptRoot 'database_check.py')) }
     }
 } finally {

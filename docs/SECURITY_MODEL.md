@@ -24,3 +24,8 @@ Tarayıcı, API, PostgreSQL, işçi, yerel/obje depolama ve dış sağlayıcı a
 Append-only tetikleyiciler owner düzeyinde de kazara DML/TRUNCATE işlemini keser. Bir düzeltme ayrı satırdır. Uygulama canonical SHA-256 üretir. Yetkili bir PostgreSQL yöneticisi tetikleyicileri, şemayı ve içeriği değiştirebilir. Harici imza veya bağımsız append-only depo bulunmaz. Bu nedenle hash yalnız içerik ve lineage karşılaştırmasına kanıttır.
 
 ORM sorguları parametreli, geometri ve UTC doğrulaması servis girişindedir. Migration araçları hatada URL parolasını maskeleyen motor ve `hide_parameters` kullanır. PostgreSQL hata ayrıntıları ham payload içerebilir ve istemciye veya izinsiz log hedeflerine gönderilmemelidir. Model yükleme planı güvenilir ve hash'i doğrulanmış artifact ile sınırlandırılır. Pickle/joblib deserialization çalıştırılabilir içerik riski taşır. Phase 1B binary model yüklemez. [Şema](DATABASE_SCHEMA.md) · [Yerel işletim](adr/0006-local-platform-foundation.md)
+
+
+## Operasyon izinleri
+
+Yerel API rolü operational şemasında yalnız güvenli görünümleri okuyabilir. Worker/scheduler rolü ayrı login, kısıtlı sütun güncelleme izinleri ve yönetim yetkisiz bağlantı kullanır. Bilimsel şema, işçi rolüne açık değildir. Yerel operator CLI yalnız sabit tip, sürümlü Pydantic payload, boyut sınırı ve UUID iş kimliği kabul eder. Kayıtlı adapter seçimi harici komut ya da script çalıştırma yolu açmaz. Payload, token ve ham exception log veya HTTP yanıtı olarak yayımlanmaz. [Operasyon mimarisi](OPERATIONAL_ARCHITECTURE.md)
