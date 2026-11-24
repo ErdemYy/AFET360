@@ -74,7 +74,8 @@ def test_readiness_registry_acl_and_late_evidence():
             )
         assert error.value.orig.sqlstate == "42501"
         with owner.connect() as conn:
-            assert conn.scalar(text("SELECT count(*) FROM science.data_sources")) == 0
+            assert conn.scalar(text("SELECT count(*) FROM science.source_revisions")) == 0
+            assert conn.scalar(text("SELECT count(*) FROM science.forecast_runs")) == 0
             assert conn.scalar(text("SELECT count(*) FROM operational.jobs")) == 0
 
         async def check():

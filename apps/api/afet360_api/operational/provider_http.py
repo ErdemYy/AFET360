@@ -3,6 +3,7 @@
 import asyncio
 from csv import Error as CsvError
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from hashlib import sha256
@@ -98,6 +99,19 @@ def default_transport(context: ssl.SSLContext) -> httpx.AsyncHTTPTransport:
         http2=False,
         limits=httpx.Limits(max_connections=4, max_keepalive_connections=0),
     )
+
+
+@dataclass(frozen=True)
+class HttpDocument:
+    body: bytes
+    media: MEDIA
+    count: int
+    retrieved_at: datetime
+    attempts: int
+
+    @property
+    def checksum(self) -> str:
+        return sha256(self.body).hexdigest()
 
 
 class ProviderHttpClient:
@@ -229,16 +243,16 @@ class ProviderHttpClient:
             raise ProbeFailure(ProbeError.INVALID_DOCUMENT, code) from None
         return payload, cast(MEDIA, media), count
 
-    async def probe(self, source: ProbeName, settings: Settings) -> ProbeEvidence:
-        correlation = uuid4()
+    async def _retrieve(
+        self, source: ProbeName, target: Endpoint
+    ) -> tuple[HttpDocument | None, ProbeFailure | None, int]:
         attempts = 0
-        result: tuple[int, MEDIA, str, int] | None = None
+        result: HttpDocument | None = None
         failure: ProbeFailure | None = None
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.total_seconds
         lock = self._locks.setdefault(source, asyncio.Lock())
         try:
-            target = endpoint(source, settings)
             async with asyncio.timeout_at(deadline), lock:
                 for attempt in range(1, self.max_attempts + 1):
                     await self._wait(source, target.min_interval)
@@ -268,13 +282,31 @@ class ProviderHttpClient:
                         ):
                             break
                     else:
-                        result = (len(body), media, sha256(body).hexdigest(), count)
+                        result = HttpDocument(body, media, count, datetime.now(UTC), attempts)
                         failure = None
                         break
         except ProbeFailure as exc:
             failure = exc
         except TimeoutError:
             failure = ProbeFailure(ProbeError.TOTAL_TIMEOUT)
+        return result, failure, attempts
+
+    async def fetch_forecast(self, target: Endpoint) -> HttpDocument:
+        result, failure, _ = await self._retrieve(ProbeName.OPEN_METEO, target)
+        if failure is not None:
+            raise failure
+        assert result is not None
+        return result
+
+    async def probe(self, source: ProbeName, settings: Settings) -> ProbeEvidence:
+        correlation = uuid4()
+        failure: ProbeFailure | None
+        try:
+            target = endpoint(source, settings)
+        except ProbeFailure as exc:
+            result, failure, attempts = None, exc, 0
+        else:
+            result, failure, attempts = await self._retrieve(source, target)
         error = failure.category if failure else None
         evidence = ProbeEvidence(
             source_id=source,
@@ -285,10 +317,10 @@ class ProviderHttpClient:
             error=error,
             http_status=failure.status if failure else 200,
             retry_after_seconds=failure.retry_after if failure else None,
-            response_bytes=result[0] if result else None,
-            response_format=result[1] if result else None,
-            response_sha256=result[2] if result else None,
-            record_count=result[3] if result else None,
+            response_bytes=len(result.body) if result else None,
+            response_format=result.media if result else None,
+            response_sha256=result.checksum if result else None,
+            record_count=result.count if result else None,
         )
         logger.info(
             "provider_probe source=%s correlation_id=%s state=%s error=%s attempts=%d",

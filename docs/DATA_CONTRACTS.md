@@ -67,3 +67,7 @@ Observation ve HazardEvent ayrı kimlik ve zaman taşır. Aktif yangın tespiti 
 | ForecastHorizon | 24, 48, 72 saat. |
 
 Yakın geçmişte tespit olmadığında pencere kendiliğinden negatif etiket almaz. Gözlem fırsatı ve yeterliliği ayrı ölçülür. Bir model olasılığı, kapsama oranı ve ensemble ayrışması farklı niceliklerdir. Tahmin kalitesi ve sınıflandırması ayrı tutulur. [Zaman](TEMPORAL_SEMANTICS.md) · [Coğrafya](GEOSPATIAL_CONVENTIONS.md) · [Kayıt kısıtları](DATABASE_SCHEMA.md)
+
+## Phase 2B meteoroloji
+
+Mevcut `ForecastRun` sözleşmesi başlatma zamanı ister. Open-Meteo canlı `OpenMeteoSnapshot`, `FORECAST` kökeniyle aynı bilimsel saklamaya gider ve bilinmeyen model koşusu ile issue zamanını null taşır. `WeatherForecast` sonlu sayısal değeri korur. Null kaynak örneği yokluk ve kalite metadata'sında temsil edilir. [Veri modeli](METEOROLOGICAL_DATA_MODEL.md)

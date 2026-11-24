@@ -3,10 +3,10 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from hashlib import sha256
 import json
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 
 class JobState(StrEnum):
@@ -20,6 +20,7 @@ class JobState(StrEnum):
 
 class JobType(StrEnum):
     SYNTHETIC_PROBE = "SYNTHETIC_PROBE"
+    OPEN_METEO_FORECAST = "OPEN_METEO_FORECAST"
 
 
 class ErrorClass(StrEnum):
@@ -51,7 +52,7 @@ class JobError(Exception):
     def __init__(self, category: ErrorClass, retry_after: int = 0) -> None:
         super().__init__(ERROR_SUMMARIES[category])
         self.category = category
-        self.retry_after = max(0, min(60, retry_after))
+        self.retry_after = max(0, min(86_400, retry_after))
 
 
 class IdempotencyConflict(ValueError):
@@ -67,18 +68,32 @@ class SyntheticPayload(Contract):
     delay_ms: Annotated[int, Field(strict=True, ge=0, le=30_000)] = 0
 
 
+LocationId = Literal["mugla-central", "mugla-coast", "mugla-inland"]
+
+
+class WeatherPayload(Contract):
+    location_id: LocationId
+    retain_raw: Annotated[bool, Field(strict=True)] = False
+
+
 JobKey = Annotated[str, Field(min_length=1, max_length=96, pattern=r"^[a-zA-Z0-9_.:-]+$")]
 
 
 class JobRequest(Contract):
     kind: JobType = JobType.SYNTHETIC_PROBE
-    payload: SyntheticPayload
+    payload: SyntheticPayload | WeatherPayload
     payload_version: Literal[1] = 1
     key: JobKey
     priority: Annotated[int, Field(ge=-20, le=20)] = 0
     max_attempts: Annotated[int, Field(ge=1, le=8)] = 3
     timeout_seconds: Annotated[int, Field(ge=1, le=120)] = 10
     available_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def match_kind(self) -> Self:
+        if (self.kind == JobType.OPEN_METEO_FORECAST) != isinstance(self.payload, WeatherPayload):
+            raise ValueError("Job kind and payload do not match")
+        return self
 
     def digest(self) -> str:
         request = self.model_dump(mode="json", exclude={"key", "available_at"})

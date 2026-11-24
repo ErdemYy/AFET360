@@ -14,9 +14,10 @@ AFET360, Türkiye’de meteorolojik ve mekânsal girdilerin orman yangını tehl
 | --- | --- |
 | Accepted · Phase 1 | Local system diagnostics, PostgreSQL/PostGIS, versioned scientific contracts, Alembic migrations, persistent jobs, worker and scheduler, synthetic tests, and quality gates |
 | Accepted · Phase 2A | Source registry and readiness API, bounded provider access probes, and local credential configuration |
-| Planned | Meteorological ingestion, observed wildfire data, geospatial analysis, flood, earthquake, landslide, simulations, cascading hazards, and research advisories |
+| Accepted · Phase 2B | Controlled Open-Meteo live forecast pilot at three Muğla sample points and read-only meteorology API (`as_of_eligible=false` preserved) |
+| Planned | NASA FIRMS active fire observations (Phase 2C, not started), geospatial analysis, flood, earthquake, landslide, simulations, cascading hazards, and research advisories |
 
-Real data collection stays disabled by default. Current checks cover the software foundation and provider reachability. Scientific validation, calibration, and forecast performance are future research gates. [Current status](docs/PROJECT_STATUS.md) · [Roadmap](docs/ROADMAP.md) · [Phase 2A kabulü](docs/reports/PHASE_2A_ACCEPTANCE.md)
+Real data collection stays disabled by default. Current checks cover the software foundation, provider reachability, and the bounded Phase 2B forecast pilot. Scientific validation, calibration, and forecast performance are future research gates. [Current status](docs/PROJECT_STATUS.md) · [Roadmap](docs/ROADMAP.md) · [Phase 2A kabulü](docs/reports/PHASE_2A_ACCEPTANCE.md) · [Phase 2B kabulü](docs/reports/PHASE_2B_ACCEPTANCE.md)
 
 ## Architecture
 
@@ -69,3 +70,7 @@ Keep credentials, source archives, model weights, local logs and generated graph
 ## Academic use and responsibility
 
 AFET360 is an academic research and technical development project. Official alerts and experimental outputs are kept separate. Operational emergency decisions should rely on the competent public authorities. Third-party data and software retain their original terms. Source redistribution requires separate authorization.
+
+### Yerel meteoroloji pilotu
+
+API'de `GET /api/v1/weather/status` üç pilot noktanın son edinimini ve 24/48/72 saatlik kapsamını gösterir. Sürekli toplama varsayılan olarak kapalıdır. [Entegrasyon ve kullanım koşulları](docs/OPEN_METEO_INTEGRATION.md) · [Phase 2B raporu](docs/reports/PHASE_2B_REPORT.md)

@@ -51,8 +51,10 @@ def databases():
 def queue(databases):
     _, owner, _, worker = databases
     with owner.begin() as conn:
-        conn.exec_driver_sql("TRUNCATE operational.jobs, operational.job_attempts, "
-                             "operational.workers, operational.job_schedules")
+        conn.exec_driver_sql("DELETE FROM operational.job_attempts")
+        conn.exec_driver_sql("DELETE FROM operational.jobs")
+        conn.exec_driver_sql("DELETE FROM operational.workers")
+        conn.exec_driver_sql("DELETE FROM operational.job_schedules")
     return JobQueue(worker)
 
 
@@ -87,7 +89,7 @@ def test_migrations_and_drift():
             )) == 1
             assert connection.scalar(text(
                 "SELECT count(*) FROM pg_tables WHERE schemaname='operational'"
-            )) == 5
+            )) == 6
             assert connection.scalar(text(
                 "SELECT count(*) FROM pg_views WHERE schemaname='operational'"
             )) == 4
@@ -249,7 +251,11 @@ def test_operational_api_projections(queue, databases):
             assert (await client.post(f"{base}/jobs")).status_code == 405
             providers = (await client.get(f"{base}/providers")).json()
             assert len(providers) == 7
-            assert all(x["status"] == "NOT_IMPLEMENTED" for x in providers if x["kind"] == "EXTERNAL")
+            assert {x["id"]: x["status"] for x in providers if x["kind"] == "EXTERNAL"} == {
+                "afad": "NOT_IMPLEMENTED", "copernicus_effis": "NOT_IMPLEMENTED",
+                "copernicus_glofas": "NOT_IMPLEMENTED", "nasa_firms": "NOT_IMPLEMENTED",
+                "open_meteo": "DISABLED", "usgs": "NOT_IMPLEMENTED",
+            }
             assert (await client.get("/health/ready")).status_code == 200
             capabilities = (await client.get("/api/v1/system/capabilities")).json()
             assert next(x for x in capabilities if x["id"] == "live_data_sources")["status"] == "DISABLED"

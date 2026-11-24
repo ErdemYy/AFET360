@@ -1,3 +1,4 @@
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from hashlib import sha256
@@ -10,7 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from .contracts import (
     ERROR_SUMMARIES, RETRYABLE, ErrorClass, IdempotencyConflict, JobExecutionContext,
-    JobRequest, JobState, SyntheticPayload, retry_delay,
+    JobRequest, JobState, JobType, SyntheticPayload, WeatherPayload, retry_delay,
 )
 from .models import attempts, jobs, providers, schedules, workers
 from .providers import ProviderHealth, ProviderMetadata, SYNTHETIC_PROVIDER
@@ -42,6 +43,9 @@ def next_schedule_slot(due: datetime, now: datetime, interval_seconds: int) -> t
     interval = timedelta(seconds=interval_seconds)
     slot = due + ((now - due) // interval) * interval
     return slot, slot + interval
+
+
+Publish = Callable[[Connection], ProviderMetadata]
 
 
 class JobQueue:
@@ -93,12 +97,13 @@ class JobQueue:
                 error_class=health.error_class if health else None,
             ))
 
-    def claim(self, worker_id: UUID) -> Claim | None:
+    def claim(self, worker_id: UUID, kinds: Collection[JobType] | None = None) -> Claim | None:
         with self.engine.begin() as connection:
             row = connection.execute(
                 select(jobs).where(
                     jobs.c.state.in_((JobState.PENDING, JobState.RETRY_WAIT)),
                     jobs.c.available_at <= func.statement_timestamp(),
+                    *([jobs.c.kind.in_(kinds)] if kinds is not None else []),
                 ).order_by(jobs.c.priority.desc(), jobs.c.available_at, jobs.c.id)
                 .limit(1).with_for_update(skip_locked=True)
             ).mappings().first()
@@ -148,13 +153,17 @@ class JobQueue:
     def complete(
         self, context: JobExecutionContext, *, result: ProviderMetadata | None = None,
         error: ErrorClass | None = None, retry_after: int = 0, interrupted: bool = False,
+        publish: Publish | None = None,
     ) -> JobState | None:
-        if (result is None) == (error is None):
+        if sum(value is not None for value in (result, error, publish)) != 1:
             raise ValueError("Exactly one job completion result is required")
         with self.engine.begin() as connection:
             row, now = self._owned(connection, context)
             if row is None:
                 return None
+            if publish is not None and row["cancel_requested_at"] is None:
+                result = publish(connection)
+                now = db_time(connection)
             return self._close(connection, row, now, result, error, retry_after, interrupted=interrupted)
 
     def _close(
@@ -170,7 +179,10 @@ class JobQueue:
         else:
             state = JobState.FAILED
         retrying = state == JobState.RETRY_WAIT
-        available = now + timedelta(seconds=retry_delay(row["attempt_count"], random(), retry_after))
+        delay = retry_delay(row["attempt_count"], random(), retry_after)
+        if row["kind"] == JobType.OPEN_METEO_FORECAST:
+            delay = max(delay, retry_after)
+        available = now + timedelta(seconds=delay)
         attempt_outcome = state.value
         if state != JobState.CANCELLED:
             if expired:
@@ -217,11 +229,13 @@ class JobQueue:
                 return JobState.CANCELLED
             return current
 
-    def create_schedule(self, payload: SyntheticPayload, interval_seconds: int) -> UUID:
+    def create_schedule(self, payload: SyntheticPayload | WeatherPayload, interval_seconds: int) -> UUID:
         schedule_id = uuid4()
         with self.engine.begin() as connection:
             connection.execute(insert(schedules).values(
-                id=schedule_id, kind="SYNTHETIC_PROBE", payload=payload.model_dump(mode="json"),
+                id=schedule_id,
+                kind=JobType.OPEN_METEO_FORECAST if isinstance(payload, WeatherPayload) else JobType.SYNTHETIC_PROBE,
+                payload=payload.model_dump(mode="json"),
                 interval_seconds=interval_seconds,
             ))
         return schedule_id
@@ -232,10 +246,11 @@ class JobQueue:
                 enabled=False, updated_at=func.clock_timestamp(),
             ).returning(schedules.c.id)) is not None
 
-    def schedule_due(self) -> list[tuple[UUID, UUID]]:
+    def schedule_due(self, kinds: Collection[JobType] | None = None) -> list[tuple[UUID, UUID]]:
         with self.engine.begin() as connection:
             due = connection.execute(select(schedules).where(
                 schedules.c.enabled, schedules.c.next_run_at <= func.statement_timestamp(),
+                *([schedules.c.kind.in_(kinds)] if kinds is not None else []),
             ).order_by(schedules.c.next_run_at, schedules.c.id).limit(10)
                 .with_for_update(skip_locked=True)).mappings().all()
             now = db_time(connection)
@@ -245,8 +260,11 @@ class JobQueue:
                     continue
                 slot, following = next_schedule_slot(row["next_run_at"], now, row["interval_seconds"])
                 correlation = uuid4()
+                kind = JobType(row["kind"])
+                weather = kind == JobType.OPEN_METEO_FORECAST
+                payload = (WeatherPayload if weather else SyntheticPayload).model_validate(row["payload"])
                 job = self._enqueue(connection, JobRequest(
-                    kind=row["kind"], payload=SyntheticPayload.model_validate(row["payload"]),
+                    kind=kind, payload=payload, timeout_seconds=20 if weather else 10,
                     key=f"schedule:{row['id']}:{int(slot.timestamp())}", available_at=slot,
                 ), correlation)
                 connection.execute(update(schedules).where(schedules.c.id == row["id"]).values(

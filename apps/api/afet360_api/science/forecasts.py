@@ -14,12 +14,15 @@ class ForecastHorizon(IntEnum):
     HOURS_72 = 72
 
 
-class ForecastRun(TimeWindow):
+class ForecastReference(TimeWindow):
     id: UUID
     source_revision_id: UUID
     provider: Text
     model: Text
     origin: Literal[DataOrigin.FORECAST, DataOrigin.REANALYSIS, DataOrigin.SYNTHETIC]
+
+
+class ForecastRun(ForecastReference):
     forecast_initialized_at: UtcTime
     forecast_issued_at: UtcTime | None = None
     spatial_resolution: PositiveMeasure
@@ -31,6 +34,18 @@ class ForecastRun(TimeWindow):
         if self.forecast_issued_at is not None and self.forecast_issued_at < self.forecast_initialized_at:
             raise ValueError("Forecast run cannot be issued before initialization")
         return self
+
+
+class OpenMeteoSnapshot(ForecastReference):
+    """Live provider snapshot with no upstream run identity or issue timestamp."""
+
+    provider: Literal["open_meteo"] = "open_meteo"
+    origin: Literal[DataOrigin.FORECAST] = DataOrigin.FORECAST
+    forecast_initialized_at: None = None
+    forecast_issued_at: None = None
+    spatial_resolution: PositiveMeasure
+    spatial_unit: Text
+    temporal_resolution_seconds: Annotated[StrictInt, Field(gt=0)]
 
 
 class ForecastVariable(Contract):

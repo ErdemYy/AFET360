@@ -25,3 +25,19 @@ Smoke ve benchmark kendi geçici DB'lerini ve süreçlerini oluşturur ve kapat�
 ## Phase 1D kalite ve kurtarma
 
 Merkezi verify profilleri, kaynak kontrollü CI ve izole yedekleme provası için ayrı kılavuzlar var. Local Full, kendi test süreci ve test DB’leriyle frontend regresyonunu çalıştırır. [Kalite kapıları](QUALITY_GATES.md) · [Yedekleme ve geri yükleme](BACKUP_AND_RECOVERY.md)
+
+## Open-Meteo tek seferlik yerel pilot
+
+Mevcut veritabanı için önce `python -m scripts.science_db upgrade` ve `python -m scripts.science_db check` kullan. Worker oturumunda pilotu açıkça etkinleştir. Varsayılan üç noktanın her biri için ayrı anahtar kullan. Aşağıdaki örnek bir nokta için tek istek yapar.
+
+```powershell
+$env:AFET360_OPEN_METEO_PILOT_ENABLED = 'true'
+$env:AFET360_OPEN_METEO_SCHEDULE_ENABLED = 'false'
+.\scripts\afet360.ps1 stop -Service worker
+.\scripts\afet360.ps1 dev -Service worker
+.\.venv\Scripts\python.exe -m afet360_api.operational enqueue-weather --location mugla-central --key pilot:central:001
+```
+
+Sonucu operasyon işleri ve `/api/v1/weather/status` üzerinden kontrol et. Ham yanıt gerekiyorsa tek seferlik işe `--retain-raw` eklenebilir. Tamamlanınca pilot bayrağını false yapıp worker'ı yeniden başlat. API ve scheduler kendi süreç ortamlarını kullanır.
+
+6 saatlik schedule açıkça pilot ve schedule bayrakları true iken `schedule-weather --location <pilot-kimliği>` komutuyla tanımlanır. Her nokta için tek tanım oluştur. Worker ile scheduler yeniden başlatıldığında ortam bayrakları etkinleşir. Durdurmak için `disable-schedule <uuid>` kullan ve schedule bayrağı false ile scheduler'ı yeniden başlat. Birikmiş tek seferlik işler `cancel <uuid>` ile iptal edilebilir. [Erişim ve lisans](OPEN_METEO_INTEGRATION.md)

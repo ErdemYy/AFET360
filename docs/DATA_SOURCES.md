@@ -73,3 +73,9 @@ USGS sorgusu bir tarih penceresi, yaklaşık bölgesel kutu ve tek olayla sını
 | OSM bölgesel extract | ODbL, atıf, sürümlü snapshot. [OSM koşulları](https://www.openstreetmap.org/copyright) | Muğla idari ilişki kimliği, boundary eksiksizliği ve share-alike koşulu. |
 
 Bu oturumda yalnız belge ve açık GeoJSON katalog metadata’sı kontrol edildi. Üretim sınırı seçilmedi. Geometri indirilmedi veya geçerli ilan edilmedi. Yaklaşık prob noktası il sınırı, AOI, grid ya da VIIRS gözlem maskesi olarak kullanılmaz.
+
+## Phase 2B ürün sınırı
+
+Open-Meteo Forecast API ile üç Muğla pilot noktasından `icon_global` istendi. Historical Weather reanalizi, Historical Forecast birleştirilmiş arşivi, Previous Runs sabit lead-time serisini ve Single Runs ayrı model koşusunu temsil eder. Arşiv izinleri ve yayın/erişim kanıtı Phase 2E ve Phase 4 için açık kalır. [Ürün karşılaştırması ve resmî kaynaklar](OPEN_METEO_INTEGRATION.md)
+
+Mevcut FIRMS kılavuzu MAP_KEY'i kullanıcı e-postasıyla edinme, yerel ortamda saklama, sensör/ürün sürümleri ve kapsam sınırı için yeterli başlangıç bilgisi verir. Phase 2C incelemesinde NASA e-posta adımı, VIIRS SNPP/NOAA-20/NOAA-21, termal tespit, UTC edinim, confidence, FRP, gözlem kapsaması, revizyon, hak ve atıf bilgilerinin ürün bazında karşılaştırılması gerekir. Pilot sınırlayıcı kutu araştırma AOI'sinden ayrıdır. Anahtar yokken `AUTH_REQUIRED`. [Hazır olma](PROVIDER_READINESS.md) · [NASA VIIRS alanları](https://firms.modaps.eosdis.nasa.gov/content/descriptions/FIRMS_VIIRS_Firehotspots.html)

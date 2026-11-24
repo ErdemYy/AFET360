@@ -311,10 +311,16 @@ class ForecastRunRow(Identified, ValidWindow, Base):
             name="fk_forecast_revision_origin",
         ),
         UniqueConstraint("source_revision_id", "model", "forecast_initialized_at", name="uq_forecast_run"),
+        UniqueConstraint("id", "source_revision_id", name="uq_forecast_id_revision"),
         CheckConstraint(
             "origin IN ('FORECAST','REANALYSIS','SYNTHETIC') AND valid_from < valid_to AND "
             "(forecast_issued_at IS NULL OR forecast_issued_at >= forecast_initialized_at)",
             name="forecast_times_origin",
+        ),
+        CheckConstraint(
+            "forecast_initialized_at IS NOT NULL OR "
+            "(provider = 'open_meteo' AND origin = 'FORECAST' AND forecast_issued_at IS NULL)",
+            name="unknown_run_time",
         ),
         CheckConstraint(
             "spatial_resolution > 0 AND spatial_resolution < 'Infinity'::float8 AND "
@@ -328,7 +334,7 @@ class ForecastRunRow(Identified, ValidWindow, Base):
     )
     provider: Mapped[str]
     model: Mapped[str]
-    forecast_initialized_at: Mapped[datetime] = mapped_column(UTC_COLUMN)
+    forecast_initialized_at: Mapped[datetime | None] = mapped_column(UTC_COLUMN)
     forecast_issued_at: Mapped[datetime | None] = mapped_column(UTC_COLUMN)
     spatial_resolution: Mapped[float] = mapped_column(Double)
     spatial_unit: Mapped[str]

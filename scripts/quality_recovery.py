@@ -28,7 +28,7 @@ from .science_db import database_engine, identity, migration_config
 from .quality_security import Blocked, ROOT
 
 
-REQUIRED_HEAD = "0004_provider_readiness"
+REQUIRED_HEAD = "0005_weather_forecast"
 PREVIOUS_HEAD = "0002_scientific_integrity"
 ISOLATED = re.compile(r"afet360_test_[0-9a-f]{32}\Z")
 
@@ -72,7 +72,10 @@ def container_command(
 
 
 def fingerprint(
-    connection: Connection, *, include_heartbeats: bool = False
+    connection: Connection,
+    *,
+    include_heartbeats: bool = False,
+    exclude_weather_catalog: bool = False,
 ) -> dict[str, object]:
     connection.exec_driver_sql(
         "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
@@ -92,10 +95,20 @@ def fingerprint(
         # Worker registration timestamps and heartbeat legitimately change in the live runtime.
         if not include_heartbeats and (schema, table) == ("operational", "workers"):
             continue
+        catalog_ids = {
+            ("science", "data_sources"): "bc37ae98-c736-5ec3-8b61-62113b53cd2a",
+            ("science", "source_datasets"): "85c3b246-84ba-59f1-ac5c-462dac6af00a",
+        }
+        added_id = catalog_ids.get((schema, table)) if exclude_weather_catalog else None
+        restrict = (
+            sql.SQL(" WHERE id <> {}::uuid").format(sql.Literal(added_id))
+            if added_id
+            else sql.SQL("")
+        )
         query = sql.SQL("""
             SELECT count(*), md5(coalesce(string_agg(row_text, '|' ORDER BY row_text), ''))
-            FROM (SELECT to_jsonb(row_record)::text AS row_text FROM {} row_record) AS rows
-        """).format(sql.Identifier(schema, table))
+            FROM (SELECT to_jsonb(row_record)::text AS row_text FROM {} row_record{}) AS rows
+        """).format(sql.Identifier(schema, table), restrict)
         table_rows[f"{schema}.{table}"] = list(
             connection.exec_driver_sql(query.as_string()).one()
         )
@@ -120,7 +133,8 @@ def catalog(connection: Connection) -> dict[str, object]:
                    AND connamespace::regnamespace::text IN ('science','operational')) AS unvalidated,
                has_table_privilege('afet360_app','science.research_predictions','INSERT') AS app_science_insert,
                NOT has_table_privilege('afet360_app','science.research_predictions','UPDATE') AS science_immutable,
-               NOT has_schema_privilege('afet360_ops_worker','science','USAGE') AS worker_no_science,
+               NOT has_table_privilege('afet360_ops_worker','science.research_predictions','INSERT')
+                   AS worker_no_research_insert,
                EXISTS (SELECT 1 FROM pg_extension WHERE extname='postgis') AS extension_restored
     """)
         )
@@ -135,7 +149,11 @@ def catalog(connection: Connection) -> dict[str, object]:
             SELECT has_table_privilege('afet360_app','operational.job_status','SELECT') AS app_operational_read,
                    NOT has_table_privilege('afet360_app','operational.jobs','SELECT') AS app_no_payload,
                    has_table_privilege('afet360_ops_worker','operational.jobs','INSERT') AS worker_operational_insert,
-                   NOT has_table_privilege('afet360_ops_worker','operational.jobs','DELETE') AS worker_no_delete
+                   NOT has_table_privilege('afet360_ops_worker','operational.jobs','DELETE') AS worker_no_delete,
+                   has_table_privilege('afet360_ops_worker','science.weather_forecasts','INSERT')
+                       AS worker_weather_insert,
+                   NOT has_column_privilege('afet360_app','operational.weather_ingestions','raw_body','SELECT')
+                       AS app_no_raw_weather
         """)
             )
             .mappings()
@@ -173,10 +191,17 @@ def restore(container: str, name: str, archive: bytes) -> float:
 
 
 def get_snapshot(
-    engine: Engine, *, include_heartbeats: bool = False
+    engine: Engine,
+    *,
+    include_heartbeats: bool = False,
+    exclude_weather_catalog: bool = False,
 ) -> dict[str, object]:
     with engine.connect() as connection:
-        return fingerprint(connection, include_heartbeats=include_heartbeats)
+        return fingerprint(
+            connection,
+            include_heartbeats=include_heartbeats,
+            exclude_weather_catalog=exclude_weather_catalog,
+        )
 
 
 def validate_schema(engine: Engine, head: str) -> dict[str, object]:
@@ -186,13 +211,13 @@ def validate_schema(engine: Engine, head: str) -> dict[str, object]:
         "head": head,
         "science_tables": 18,
         "science_views": 1,
-        "operational_tables": 5 if head == REQUIRED_HEAD else 0,
+        "operational_tables": 6 if head == REQUIRED_HEAD else 0,
         "operational_views": 4 if head == REQUIRED_HEAD else 0,
-        "enabled_triggers": 50 if head == REQUIRED_HEAD else 48,
+        "enabled_triggers": 52 if head == REQUIRED_HEAD else 48,
         "unvalidated": 0,
         "app_science_insert": True,
         "science_immutable": True,
-        "worker_no_science": True,
+        "worker_no_research_insert": True,
         "extension_restored": True,
     }
     if head == REQUIRED_HEAD:
@@ -201,6 +226,8 @@ def validate_schema(engine: Engine, head: str) -> dict[str, object]:
             app_no_payload=True,
             worker_operational_insert=True,
             worker_no_delete=True,
+            worker_weather_insert=True,
+            app_no_raw_weather=True,
         )
     if any(details[key] != value for key, value in expected.items()):
         raise RuntimeError("Restored catalog or role grants diverged")
@@ -404,7 +431,9 @@ def recovery() -> dict[str, object]:
                 with restored.begin() as connection:
                     command.upgrade(migration_config(connection, name), "head")
                 validate_schema(restored, REQUIRED_HEAD)
-                after_upgrade = get_snapshot(restored)["rows"]
+                after_upgrade = get_snapshot(restored, exclude_weather_catalog=True)[
+                    "rows"
+                ]
                 if (
                     not isinstance(historical_rows, dict)
                     or not isinstance(after_upgrade, dict)

@@ -1,0 +1,289 @@
+{
+  "provider": "Open-Meteo Forecast API",
+  "source": "DWD ICON Global",
+  "model_requested": "icon_global",
+  "verified_at": "2026-11-24 17:49:30.014946+00:00",
+  "receipts": [
+    {
+      "location_id": "mugla-central",
+      "state": "SUCCEEDED",
+      "http_status": 200,
+      "http_attempts": 1,
+      "response_bytes": 3676,
+      "response_sha256": "3275a138c0605deccc544f159c148b905c274b9722412c6da4e2bed698dc75b8",
+      "request_signature": "af708e1a7b6bcfd14590c1052a6e69a41c37eeca2543a2a14e17906df0606424",
+      "forecast_run_id": "39f93e4b-5fb6-50df-a9ad-1200e6fe92e6",
+      "source_revision_id": "632f40f2-e8d6-5d46-b0b3-25004b0cd1ef",
+      "provenance_id": "be30fa53-f4d0-5d2f-8b6a-05f510ff76f1",
+      "retrieved_at": "2026-11-24 17:48:21.117094+00:00",
+      "first_valid_at": "2026-11-24 17:00:00+00:00",
+      "last_valid_at": "2026-11-27 17:00:00+00:00",
+      "record_count": 438,
+      "missing_value_count": 0,
+      "evidence": "UNKNOWN",
+      "processing_step": "OPEN_METEO_NORMALIZATION",
+      "software_version": "open-meteo.forecast.v1",
+      "requested_srid": 4326,
+      "returned_srid": 4326
+    },
+    {
+      "location_id": "mugla-coast",
+      "state": "SUCCEEDED",
+      "http_status": 200,
+      "http_attempts": 1,
+      "response_bytes": 3723,
+      "response_sha256": "15a9a1e7cc3b91fde5223090328eaf01fa14c3b0fef9bce545269d5e78949836",
+      "request_signature": "d1279fa80b3eca9008dff06e89ff74b068d7b97831c5a0fd9b5edc6613fa0dfa",
+      "forecast_run_id": "5b5654d4-9339-5f16-b905-3c471a258832",
+      "source_revision_id": "2ecccabd-8b45-5da0-83fe-714c2b937fc7",
+      "provenance_id": "a6e9c5da-30ec-57d8-b534-809c1d864a0c",
+      "retrieved_at": "2026-11-24 17:48:22.055398+00:00",
+      "first_valid_at": "2026-11-24 17:00:00+00:00",
+      "last_valid_at": "2026-11-27 17:00:00+00:00",
+      "record_count": 438,
+      "missing_value_count": 0,
+      "evidence": "UNKNOWN",
+      "processing_step": "OPEN_METEO_NORMALIZATION",
+      "software_version": "open-meteo.forecast.v1",
+      "requested_srid": 4326,
+      "returned_srid": 4326
+    },
+    {
+      "location_id": "mugla-inland",
+      "state": "SUCCEEDED",
+      "http_status": 200,
+      "http_attempts": 1,
+      "response_bytes": 3663,
+      "response_sha256": "d738b5ad851b7b032c8be82347d88dfe4a419747d2a584ddc6dfb42eec51168d",
+      "request_signature": "efbd406f64f96a78b86e5031cfcdb4fd69a585efcaed7e8f10fed5c0a1ffda39",
+      "forecast_run_id": "0d82d77f-51cc-5bcb-aab6-df69cc8dd612",
+      "source_revision_id": "f9e8bf4b-cf66-5706-9c55-ce270f79267e",
+      "provenance_id": "839e8fa1-7af9-52e1-910c-735fa586710f",
+      "retrieved_at": "2026-11-24 17:48:23.923712+00:00",
+      "first_valid_at": "2026-11-24 17:00:00+00:00",
+      "last_valid_at": "2026-11-27 17:00:00+00:00",
+      "record_count": 438,
+      "missing_value_count": 0,
+      "evidence": "UNKNOWN",
+      "processing_step": "OPEN_METEO_NORMALIZATION",
+      "software_version": "open-meteo.forecast.v1",
+      "requested_srid": 4326,
+      "returned_srid": 4326
+    }
+  ],
+  "coverage": {
+    "mugla-central": {
+      "state": "AVAILABLE",
+      "freshness": "FRESH",
+      "coverage_anchor": "2026-11-24T18:00:00Z",
+      "usable_horizon_hours": 72,
+      "coverage": {
+        "24": 24,
+        "48": 48,
+        "72": 72
+      },
+      "requested_coordinates": [
+        28.365,
+        37.216
+      ],
+      "returned_coordinates": [
+        28.375,
+        37.125
+      ],
+      "run_time_status": "UNKNOWN_RUN_TIME",
+      "as_of_eligible": false
+    },
+    "mugla-coast": {
+      "state": "AVAILABLE",
+      "freshness": "FRESH",
+      "coverage_anchor": "2026-11-24T18:00:00Z",
+      "usable_horizon_hours": 72,
+      "coverage": {
+        "24": 24,
+        "48": 48,
+        "72": 72
+      },
+      "requested_coordinates": [
+        28.271,
+        36.856
+      ],
+      "returned_coordinates": [
+        28.25,
+        36.875
+      ],
+      "run_time_status": "UNKNOWN_RUN_TIME",
+      "as_of_eligible": false
+    },
+    "mugla-inland": {
+      "state": "AVAILABLE",
+      "freshness": "FRESH",
+      "coverage_anchor": "2026-11-24T18:00:00Z",
+      "usable_horizon_hours": 72,
+      "coverage": {
+        "24": 24,
+        "48": 48,
+        "72": 72
+      },
+      "requested_coordinates": [
+        28.142,
+        37.34
+      ],
+      "returned_coordinates": [
+        28.125,
+        37.375
+      ],
+      "run_time_status": "UNKNOWN_RUN_TIME",
+      "as_of_eligible": false
+    }
+  },
+  "offline_replay": {
+    "external_requests": 0,
+    "snapshots_created": 0,
+    "values_created": 0,
+    "source_revisions_created": 0,
+    "provenance_created": 0,
+    "committed_replay_receipts": 0
+  },
+  "weather_schedules": 0,
+  "pilot_enabled_at_delivery": false,
+  "automatic_collection_enabled_at_delivery": false,
+  "schema": {
+    "postgres": "170011",
+    "postgis": "3.6.4",
+    "head": "0005_weather_forecast",
+    "science_tables": 18,
+    "science_views": 1,
+    "operational_tables": 6,
+    "operational_views": 4,
+    "enabled_triggers": 52,
+    "unvalidated": 0,
+    "app_science_insert": true,
+    "science_immutable": true,
+    "worker_no_research_insert": true,
+    "extension_restored": true,
+    "app_operational_read": true,
+    "app_no_payload": true,
+    "worker_operational_insert": true,
+    "worker_no_delete": true,
+    "worker_weather_insert": true,
+    "app_no_raw_weather": true
+  },
+  "api_paths": [
+    "/api/v1/weather/locations",
+    "/api/v1/weather/variables",
+    "/api/v1/weather/status",
+    "/api/v1/weather/forecasts/latest",
+    "/api/v1/weather/forecasts",
+    "/api/v1/weather/forecasts/{run_id}/hourly"
+  ],
+  "quality": {
+    "passed": 19,
+    "targeted_db_rerun_passed": 2,
+    "statuses": [
+      {
+        "status": "PASS",
+        "name": "ruff-lint"
+      },
+      {
+        "status": "PASS",
+        "name": "ruff-format"
+      },
+      {
+        "status": "PASS",
+        "name": "mypy"
+      },
+      {
+        "status": "PASS",
+        "name": "pytest"
+      },
+      {
+        "status": "PASS",
+        "name": "science-generated"
+      },
+      {
+        "status": "PASS",
+        "name": "uv-lock"
+      },
+      {
+        "status": "PASS",
+        "name": "frontend-lint"
+      },
+      {
+        "status": "PASS",
+        "name": "frontend-typecheck"
+      },
+      {
+        "status": "PASS",
+        "name": "science-ts"
+      },
+      {
+        "status": "PASS",
+        "name": "vitest"
+      },
+      {
+        "status": "PASS",
+        "name": "isolated-operations"
+      },
+      {
+        "status": "PASS",
+        "name": "migration-drift"
+      },
+      {
+        "status": "PASS",
+        "name": "backup-restore"
+      },
+      {
+        "status": "PASS",
+        "name": "frontend-build"
+      },
+      {
+        "status": "PASS",
+        "name": "playwright"
+      },
+      {
+        "status": "PASS",
+        "name": "gitleaks"
+      },
+      {
+        "status": "PASS",
+        "name": "uv-audit"
+      },
+      {
+        "status": "PASS",
+        "name": "pnpm-audit"
+      },
+      {
+        "status": "PASS",
+        "name": "actionlint"
+      }
+    ],
+    "pytest_unique": 153,
+    "playwright_unique": 1,
+    "profile": "Full",
+    "vitest_unique": 5
+  },
+  "graph": {
+    "hash_mismatches": 0,
+    "communities": 68,
+    "nodes": 1062,
+    "links": 2656,
+    "files": 137,
+    "changed_files": 31
+  },
+  "git": {
+    "origin_main": "e744b8a56503fa496d3e181e7b26a6e93dc336cb",
+    "clean_index": true,
+    "visibility": "PRIVATE",
+    "push": false,
+    "phase_2b_commit": false,
+    "baseline": "e744b8a56503fa496d3e181e7b26a6e93dc336cb"
+  },
+  "migration": {
+    "from": "0004_provider_readiness",
+    "unchanged_legacy_tables": 22,
+    "volume_preserved": true,
+    "isolated_restore": "PASS",
+    "drift": "PASS",
+    "to": "0005_weather_forecast"
+  }
+}

@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Callable
+from functools import partial
 import logging
 from pathlib import Path
 import signal
@@ -13,11 +14,15 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from afet360_api.config import Settings
 
-from .contracts import ERROR_SUMMARIES, ErrorClass, JobError, JobExecutionContext, JobType, SyntheticPayload
+from .contracts import ERROR_SUMMARIES, ErrorClass, JobError, JobExecutionContext, JobType, SyntheticPayload, WeatherPayload
 from .providers import (
     Handler, ProviderConfiguration, ProviderMetadata, SYNTHETIC_PROVIDER, SyntheticAdapter, handlers,
 )
-from .queue import Claim, HEARTBEAT_SECONDS, JobQueue, POLL_SECONDS, ProcessKind
+from .open_meteo import OpenMeteoAdapter
+from .provider_http import ProviderHttpClient
+from .queue import Claim, HEARTBEAT_SECONDS, JobQueue, POLL_SECONDS, ProcessKind, Publish
+from .weather_catalog import PROVIDER
+from .weather_storage import publish_forecast
 
 
 logger = logging.getLogger("afet360.operational")
@@ -41,26 +46,41 @@ def create_worker_engine(settings: Settings) -> Engine:
 def event(
     name: str, *, kind: ProcessKind, worker: UUID, context: JobExecutionContext | None = None,
     job: UUID | None = None, correlation: UUID | None = None, duration: int | None = None,
-    classification: ErrorClass | None = None,
+    classification: ErrorClass | None = None, provider_id: str | None = None,
 ) -> None:
     logger.log(logging.WARNING if classification else logging.INFO, name, extra={"operational": {
         "component": kind.lower(), "worker_id": str(worker),
         "job_id": str(context.job_id) if context else str(job) if job else None,
         "correlation_id": str(context.correlation_id) if context else str(correlation) if correlation else None,
-        "provider_id": SYNTHETIC_PROVIDER if context or job else None,
+        "provider_id": provider_id or (SYNTHETIC_PROVIDER if context else None),
         "attempt": context.attempt if context else None,
         "message": ERROR_SUMMARIES[classification] if classification else name,
         "duration_ms": duration, "error_class": classification,
     }})
 
 
-async def invoke(claim: Claim, registry: dict[JobType, Handler]) -> ProviderMetadata:
+async def invoke(
+    claim: Claim, registry: dict[JobType, Handler], weather: OpenMeteoAdapter | None = None,
+) -> ProviderMetadata | Publish:
     try:
         kind = JobType(claim.kind)
-        payload = SyntheticPayload.model_validate(claim.payload)
         if claim.payload_version != 1:
             raise ValueError("Unsupported payload version")
     except (ValidationError, ValueError):
+        raise JobError(ErrorClass.VALIDATION_ERROR) from None
+    if kind == JobType.OPEN_METEO_FORECAST:
+        if weather is None:
+            raise JobError(ErrorClass.CONFIGURATION_ERROR)
+        try:
+            forecast_payload = WeatherPayload.model_validate(claim.payload)
+        except ValidationError:
+            raise JobError(ErrorClass.VALIDATION_ERROR) from None
+        async with asyncio.timeout(claim.context.timeout_seconds):
+            forecast = await weather.fetch(forecast_payload)
+        return partial(publish_forecast, payload=forecast_payload, context=claim.context, fetched=forecast)
+    try:
+        payload = SyntheticPayload.model_validate(claim.payload)
+    except ValidationError:
         raise JobError(ErrorClass.VALIDATION_ERROR) from None
     handler = registry.get(kind)
     if handler is None:
@@ -74,6 +94,7 @@ async def invoke(claim: Claim, registry: dict[JobType, Handler]) -> ProviderMeta
 
 async def execute(
     queue: JobQueue, claim: Claim, registry: dict[JobType, Handler], stopping: Callable[[], bool],
+    weather: OpenMeteoAdapter | None = None,
 ) -> None:
     context = claim.context
     worker_id = context.worker_id
@@ -83,8 +104,9 @@ async def execute(
     error = None
     retry_after = 0
     interrupted = False
-    event("job_claimed", kind="WORKER", worker=worker_id, context=context)
-    task = asyncio.create_task(invoke(claim, registry))
+    provider = PROVIDER if claim.kind == JobType.OPEN_METEO_FORECAST else SYNTHETIC_PROVIDER
+    event("job_claimed", kind="WORKER", worker=worker_id, context=context, provider_id=provider)
+    task = asyncio.create_task(invoke(claim, registry, weather))
     try:
         while not task.done():
             await asyncio.wait({task}, timeout=POLL_SECONDS)
@@ -99,7 +121,7 @@ async def execute(
             queue.heartbeat(worker_id)
             lease = queue.renew(context)
             if lease == "LOST":
-                event("lease_lost", kind="WORKER", worker=worker_id, context=context)
+                event("lease_lost", kind="WORKER", worker=worker_id, context=context, provider_id=provider)
                 return
             if lease == "CANCEL":
                 error = ErrorClass.CANCELLED
@@ -113,11 +135,19 @@ async def execute(
                 error = ErrorClass.TIMEOUT
             except Exception:
                 error = ErrorClass.UNKNOWN
-        state = queue.complete(context, result=result, error=error, retry_after=retry_after,
-                               interrupted=interrupted)
+        try:
+            state = queue.complete(
+                context, result=result if isinstance(result, ProviderMetadata) else None, error=error,
+                retry_after=retry_after, interrupted=interrupted, publish=result if callable(result) else None,
+            )
+        except SQLAlchemyError:
+            if not callable(result):
+                raise
+            error = ErrorClass.TRANSIENT
+            state = queue.complete(context, error=error)
         event(
             f"job_{state.value.lower()}" if state else "lease_lost", kind="WORKER", worker=worker_id,
-            context=context, duration=round((monotonic() - began) * 1000), classification=error,
+            context=context, duration=round((monotonic() - began) * 1000), classification=error, provider_id=provider,
         )
     finally:
         if not task.done():
@@ -127,10 +157,16 @@ async def execute(
 
 async def serve(
     queue: JobQueue, kind: ProcessKind, environment: str, synthetic_enabled: bool,
-    stopping: Callable[[], bool],
+    stopping: Callable[[], bool], settings: Settings | None = None,
 ) -> None:
     worker_id = uuid4()
     registry = handlers(environment, synthetic_enabled)
+    pilot = settings is not None and environment == "development" and settings.open_meteo_pilot_enabled
+    client = ProviderHttpClient(max_attempts=1) if pilot and kind == "WORKER" else None
+    weather = OpenMeteoAdapter(client) if client is not None else None
+    active_kinds = set(registry)
+    if weather is not None or (pilot and settings is not None and settings.open_meteo_schedule_enabled):
+        active_kinds.add(JobType.OPEN_METEO_FORECAST)
     registered = False
     last_heartbeat = 0.0
     backoff = POLL_SECONDS
@@ -148,19 +184,19 @@ async def serve(
                 if now - last_heartbeat >= HEARTBEAT_SECONDS:
                     queue.heartbeat(worker_id)
                     last_heartbeat = now
-                if registry and not stopping():
+                if active_kinds and not stopping():
                     if kind == "WORKER":
                         recovered = queue.recover()
                         if recovered:
                             event("expired_jobs_recovered", kind=kind, worker=worker_id)
                         if not stopping():
-                            claim = queue.claim(worker_id)
+                            claim = queue.claim(worker_id, active_kinds)
                             if claim:
-                                await execute(queue, claim, registry, stopping)
+                                await execute(queue, claim, registry, stopping, weather)
                                 backoff = POLL_SECONDS
                                 continue
                     else:
-                        for job, correlation in queue.schedule_due():
+                        for job, correlation in queue.schedule_due(active_kinds):
                             event("job_scheduled", kind=kind, worker=worker_id, job=job, correlation=correlation)
                 backoff = POLL_SECONDS
             except SQLAlchemyError:
@@ -171,6 +207,8 @@ async def serve(
             if not stopping():
                 await asyncio.sleep(backoff)
     finally:
+        if client is not None:
+            await client.transport.aclose()
         if registered:
             try:
                 queue.heartbeat(worker_id, stopped=True)
@@ -182,7 +220,7 @@ async def serve(
 
 def run_process(
     queue: JobQueue, kind: ProcessKind, environment: str, synthetic_enabled: bool,
-    stop_file: Path | None,
+    stop_file: Path | None, settings: Settings | None = None,
 ) -> None:
     received_signal = False
 
@@ -194,5 +232,5 @@ def run_process(
         signal.signal(sig, request_stop)
     asyncio.run(serve(
         queue, kind, environment, synthetic_enabled,
-        lambda: received_signal or (stop_file is not None and stop_file.exists()),
+        lambda: received_signal or (stop_file is not None and stop_file.exists()), settings,
     ))

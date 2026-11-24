@@ -6,7 +6,7 @@ Her faz, bir önceki fazın kabulü ve kendi açık başlangıç onayıyla ilerl
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0 Foundation & Architecture | Boş çalışma alanı, kullanıcı talebi | 0A ortam/Git, 0B kaynak ve bilim araştırması, 0C mimari/ADR, 0D belge denetimi ve rapor | Küçük kamu smoke yanıtı, resmî kaynak dokümanı | Kurulum, servis, arayüz, model | Kurulum ve veri lisansı belirsizlikleri | Tüm zorunlu dosyalar ve 0–14 planı, bütün yerel linkler, riskler ve onay paketi | İncelenebilir temel. 1 onaya bağlı |
 | 1 Core Platform Foundation | 0 kabulü, runtime/DB kurulum kararı | 1A runtime, lock, DB, temel API ve web. 1B veri sözleşmeleri ve migration. 1C operasyonel iş kuyruğu ve bağımsız yürütüm. 1D CI kalite kapıları | Sentetik fixture | Gerçek sağlayıcı ve bilimsel motor | WSL/Docker, platform tekerlekleri | Temiz Windows/CI kurulum, health, migration ileri/geri, aynı işe çakışmada tek yayın | Yerel servis sağlık ekranı. 2–3 altyapısı |
-| 2 Real Data Source Integration | 1, FIRMS MAP_KEY, Open-Meteo ve sınır kabulü | 2A kaynak kayıtları, 2B adaptörler, 2C quality ve raw lineage | FIRMS, Open-Meteo, pilot sınır | Ülke ölçeği, model eğitimi | Kota ve kesinti | Her iki kaynakta sınırlı canlı ingest ve provider schema. Aynı payload iki defa, tek normalize kayıt. Timeout/429 ve stale testleri | Kaynak durumunu ve kabul edilen kayıtları okur. 3 ve 4 veri zemini |
+| 2 Real Data Source Integration | 1, FIRMS MAP_KEY, Open-Meteo ve sınır kabulü | 2A kaynak kayıtları, 2B Open-Meteo, 2C FIRMS, 2E kalite ve tarihsel izlenebilirlik | FIRMS, Open-Meteo, pilot sınır | Ülke ölçeği, model eğitimi | Kota ve kesinti | Her iki kaynakta sınırlı canlı ingest ve provider schema. Aynı payload iki defa, tek normalize kayıt. Timeout/429 ve stale testleri | Kaynak durumunu ve kabul edilen kayıtları okur. 3 ve 4 veri zemini |
 | 3 Geospatial Intelligence | 2, pilot geometrisi ve tile lisansı | 3A PostGIS sorguları/CRS, 3B MapLibre ve geojson, 3C ihtiyaç halinde tile ve raster | Pilot kaynakları, gerekiyorsa DEM örneği | Globe zorunluluğu, ulusal raster | Hatalı CRS ve ağır payload | Bilinen bbox ve CRS fixture, NoData, pilot haritada iki kaynak, metadata ve tüm durumlar. SRID 4326/UTM doğrulama | İlk çalışan veri MVP'si. 4–9 mekânsal temel |
 | 4 Wildfire Risk Forecasting | 2–3, tarihsel NWP ve etiket kapsamı | 4A as-of dataset/FWI, 4B logistic/RF/boosting, 4C kalibrasyon ve açıklama | VIIRS arşiv, Open-Meteo koşuları, EFFIS, uygun DEM/örtü | Ulusal performans, yayılım, tutuşma iddiası | Veri azlığı, leakage | Her ufukta bilimsel kapı, geçersiz ufuk için açık durum, kalibre edilmemiş yüzde yayını sıfır | 24/48/72 saat araştırma ekranı veya veri yetersizliği. 5 ve 12 |
 | 5 Wildfire Spread Simulation | 3–4, yakıt/çevre ve terrain | 5A senaryo modeli, 5B koşullu ensemble, 5C maruziyet | DEM, rüzgâr, yakıt, WorldPop, OSM | Operasyonel tahliye tavsiyesi | Yakıt eksikliği, CPU | Seed ile tekrarlanabilir sonuç, düz arazi benchmark, izinli olay çevresi kıyası ve kota iptali | Koşullu yayılım ve maruziyet. 9 senaryoları |
@@ -46,7 +46,7 @@ Phase 1B sürümlü kaynak, geometri, gözlem kapsamı ve tahmin kayıt altyapı
 
 Phase 1C yerel operasyon altyapısı incelemede. Phase 1D CI kapıları ve Phase 2 gerçek veri ayrı başlangıç onayı bekler. [Operasyon mimarisi](OPERATIONAL_ARCHITECTURE.md)
 
-Phase 1D ve Phase 1 genel kabulü kapandı. Phase 2A erişim hazırlığı kabul edilerek kapandı. Phase 2B ve diğer ürün başlangıçları ayrı onay bekler. [Phase 2 hazırlığı](PHASE_2_READINESS.md)
+Phase 1D ve Phase 1 genel kabulü kapandı. Phase 2A erişim hazırlığı ve Phase 2B Open-Meteo pilotu kabul edilerek kapandı. Phase 2C (`NOT_STARTED`) ve sonraki ürün başlangıçları ayrı onay bekler. [Phase 2 hazırlığı](PHASE_2_READINESS.md)
 
 ## Phase 2 ürün kapıları
 
@@ -59,4 +59,4 @@ Phase 1D ve Phase 1 genel kabulü kapandı. Phase 2A erişim hazırlığı kabul
 | 2E | Kontrollü tarihsel edinim, kalite, lineage ve karantina. |
 | 2F | Canlı kaynak entegrasyon kabulü, kapsam/rate limit ve idempotency kanıtı. |
 
-Phase 2A, önceki 2A erişim ve kaynak kaydı hedefini ayrıntılandırır. 2B–2F uygulaması kullanıcı başlangıç onayına bağlı. [Kaynaklar](DATA_SOURCES.md)
+Phase 2A, önceki 2A erişim ve kaynak kaydı hedefini ayrıntılandırır. Phase 2B kabul edilerek kapandı. 2C (`NOT_STARTED`) ve 2D–2F uygulaması ayrı kullanıcı başlangıç onayına bağlı. [Kaynaklar](DATA_SOURCES.md)

@@ -23,3 +23,7 @@ Coverage mask geçerli gözlem kesrini ve etiket protokolü sürümünü sağlay
 ## Phase 2A erişim kanıtı ve bilimsel provenance
 
 Erişim probu istek başarısı ve temel şema kontrolünü kaydeder. Bu kanıtta response hash, UTC erişim zamanı, provider ID, içerik tipi ve güvenli sonuç var. Üretim yetkisi ve veri tablosu yazımı ayrı. Bilimsel edinim açılırsa SourceDataset, SourceRevision, IngestionRecord ve ProvenanceRecord zinciri ile kaynak ve sürüm, format/CRS/birim, lisans, checksum, kalite, kapsama, gözlem, yayın, erişilebilirlik, retrieval ve valid time tutulur. Bilinmeyen yayın saati null olarak kalır. [Erişim politikası](DATA_ACCESS_POLICY.md)
+
+## Canlı meteoroloji makbuzu
+
+CC BY 4.0 Open-Meteo pilot ham JSON'u açık tek seferlik tutma seçeneğiyle, 16 KiB/iş sınırında ve yerel PostgreSQL'de kalır. Sadece yetkili worker/veritabanı sahibi okuyabilir. Uygulama rolü güvenli makbuz sütunlarını okur. Schedule ham veri tutmaz. Makbuz SHA-256, istek imzası, parser sürümü, lisans/atıf ve provenance referansıyla normalizasyonu izler. Ham gövde ve tam meteorolojik seri Git, Graphify ve QA belgelerine alınmaz. [Entegrasyon ve lisans](OPEN_METEO_INTEGRATION.md)

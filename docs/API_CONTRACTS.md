@@ -30,3 +30,16 @@ Listelerde varsayılan limit 20, üst sınır 100 ve offset üst sınırı 10.00
 ## Phase 2A provider readiness
 
 GET /api/v1/operations/providers/readiness ve GET /api/v1/operations/providers/readiness/{source_id} salt okunur. Sonuçlar belge ve lisans durumu, adapter, credential gereksinimi ve varsa boolean, erişim durumu, son deneme/son başarı UTC zamanı ve güvenli prob özetini taşır. Listede 19 planlı kaynak açıklaması bulunur. Bilinmeyen kimlik 404. Operasyon DB erişim hatası maskeli 503. Phase 1C provider listesi, health/capabilities ve canlı veri DISABLED semantiği korunur. [Readiness](PROVIDER_READINESS.md)
+
+## Salt okunur meteoroloji
+
+| Uç nokta | Kapsam |
+| --- | --- |
+| `GET /api/v1/weather/status` | Erişim probu ile son edinimi ayrı gösterir. Üç nokta için tazelik, 24/48/72 saatlik kapsam ve as-of metadata'sı döner. |
+| `GET /api/v1/weather/locations` | WGS84 deneme noktaları. |
+| `GET /api/v1/weather/variables` | İzinli birincil değişkenler ve belgelenmiş ikincil katalog. |
+| `GET /api/v1/weather/forecasts/latest?location=mugla-central` | Son kabul edilen snapshot, edinim ve 24/48/72 saat kapsamı. |
+| `GET /api/v1/weather/forecasts?location=mugla-central` | Snapshot kimliğine göre tekilleştirilmiş 30 gün geçmiş, isteğe bağlı UTC `before`, `limit` ve `offset`. |
+| `GET /api/v1/weather/forecasts/{run_id}/hourly?location=mugla-central` | Saklanan saatlik değerler. İsteğe bağlı birincil `variable`, eşli `start` ve `end` ISO 8601 zamanları. En çok 73 saatlik yarı açık aralık. |
+
+Sayfa üst sınırı 100 ve offset üst sınırı 10.000. `next_offset` varsa sonraki sayfayı gösterir. Geçersiz giriş 422, bulunmayan snapshot 404, DB erişim hatası 503. İstekler yalnız yerel doğrulanmış `FORECAST` snapshot'larını okur. Yanıt şemaları OpenAPI'de Weather grubundadır. [Veri modeli](METEOROLOGICAL_DATA_MODEL.md)

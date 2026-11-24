@@ -83,3 +83,7 @@ Alembic `0003_operational_foundation` önceki science head’inden ilerler. `ope
 ## Phase 2A provider erişim kanıtı
 
 0004_provider_readiness, operational.providers tablosuna readiness_probe JSONB ve last_access_success_at UTC timestamptz ekler. Var olan provider_status view aynı satırlarla iki güvenli metadata sütunu daha taşır. Phase 1C REST projeksiyonu önceki alanlarını seçer. Worker rolüne yalnız iki sütun için ek UPDATE verilir. Şema ve veri sınıfı ayrımı korunur. Son prob kaydı eski bir çalışmayla ezilemez. Gecikerek gelen daha yeni bir başarı kendi bağımsız zaman alanını güncelleyebilir. Downgrade yalnız izole DB’de çalışır. [ADR 0009](adr/0009-provider-probe-boundary.md)
+
+## Phase 2B meteorolojik edinim
+
+`0005_weather_forecast`, mevcut `forecast_runs` başlatma zamanını sadece Open-Meteo `FORECAST` snapshot'ı için bilinmeyen bırakmaya izin verir. `operational.weather_ingestions` iş kimliği, revizyon ve provenance tutarlılığı için bileşik FK'ler, EPSG:4326 noktalar, kaynak gövde uzunluğu/imzası, versiyon ve kalite sayıları taşır. Konum/edinim ve koşu/edinim indeksleri API okumalarını destekler. Makbuz update/delete/truncate işlemlerine kapalıdır. Worker gerekli dört bilimsel tabloya SELECT/INSERT alır. Uygulama makbuzun ham gövdesine erişemez. Legacy bilimsel alanlar ve tetikleyiciler korunur. İzole ve pilot işi bulunmayan test veritabanında downgrade doğrulanır. [Veri modeli](METEOROLOGICAL_DATA_MODEL.md)

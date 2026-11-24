@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from shapely.geometry import MultiPolygon, shape  # type: ignore[import-untyped]
 
 from .common import UTC_TIME_ADAPTER, DataAvailability, UtcTime
-from .forecasts import ForecastRun, WeatherForecast
+from .forecasts import ForecastRun, OpenMeteoSnapshot, WeatherForecast
 from .models import (
     Base,
     CellRow,
@@ -193,7 +193,7 @@ class ScientificRepository:
         self._insert(CoverageRow(**coverage.model_dump(exclude={"geometry"}),
                                 geometry=spatial_value(coverage.geometry)))
 
-    def add_forecast_run(self, run: ForecastRun) -> None:
+    def add_forecast_run(self, run: ForecastRun | OpenMeteoSnapshot) -> None:
         self._insert(ForecastRunRow(**run.model_dump()))
 
     def add_weather(self, value: WeatherForecast) -> None:

@@ -1,7 +1,9 @@
 from sqlalchemy import (
-    Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, MetaData,
+    Boolean, CheckConstraint, Column, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, LargeBinary, MetaData,
     String, Table, UniqueConstraint, Uuid, text,
 )
+from geoalchemy2 import Geometry
+from afet360_api.science.models import ForecastRunRow, ProvenanceRow
 from sqlalchemy.dialects.postgresql import JSONB
 
 
@@ -47,7 +49,7 @@ jobs = Table(
     Column("error_summary", String(64)),
     Column("result", JSONB(none_as_null=True)),
     UniqueConstraint("idempotency_key", name="uq_job_idempotency"),
-    CheckConstraint("kind = 'SYNTHETIC_PROBE' AND payload_version = 1", name="ck_job_type"),
+    CheckConstraint("kind IN ('SYNTHETIC_PROBE','OPEN_METEO_FORECAST') AND payload_version = 1", name="ck_job_type"),
     CheckConstraint("jsonb_typeof(payload) = 'object' AND octet_length(payload::text) <= 4096",
                     name="ck_job_payload"),
     CheckConstraint(
@@ -104,9 +106,14 @@ schedules = Table(
     Column("updated_at", utc_timestamp, nullable=False, server_default=clock),
     CheckConstraint(
         "interval_seconds BETWEEN 5 AND 86400 AND misfire_policy = 'COALESCE' "
-        "AND kind = 'SYNTHETIC_PROBE' AND jsonb_typeof(payload)='object' "
+        "AND kind IN ('SYNTHETIC_PROBE','OPEN_METEO_FORECAST') AND jsonb_typeof(payload)='object' "
         "AND octet_length(payload::text)<=4096",
         name="ck_schedule_configuration",
+    ),
+    CheckConstraint(
+        "kind <> 'OPEN_METEO_FORECAST' OR (interval_seconds >= 21600 AND "
+        "payload @> '{\"retain_raw\": false}'::jsonb)",
+        name="ck_weather_schedule_budget",
     ),
 )
 Index("ix_schedules_due", schedules.c.next_run_at, schedules.c.id, postgresql_where=text("enabled"))
@@ -136,3 +143,60 @@ providers = Table(
         name="ck_provider_status",
     ),
 )
+
+weather_ingestions = Table(
+    "weather_ingestions", metadata,
+    Column("job_id", Uuid, ForeignKey(jobs.c.id), primary_key=True),
+    Column("forecast_run_id", Uuid, nullable=False),
+    Column("source_revision_id", Uuid, nullable=False),
+    Column("provenance_id", Uuid, nullable=False),
+    Column("location_id", String(32), nullable=False),
+    Column("requested_location", Geometry("POINT", srid=4326, spatial_index=False), nullable=False),
+    Column("returned_location", Geometry("POINT", srid=4326, spatial_index=False), nullable=False),
+    Column("retrieved_at", utc_timestamp, nullable=False),
+    Column("first_valid_at", utc_timestamp, nullable=False),
+    Column("last_valid_at", utc_timestamp, nullable=False),
+    Column("request_url", String(1024), nullable=False),
+    Column("request_signature", String(64), nullable=False),
+    Column("http_status", Integer, nullable=False),
+    Column("response_format", String(24), nullable=False),
+    Column("http_attempts", Integer, nullable=False),
+    Column("response_bytes", Integer, nullable=False),
+    Column("response_sha256", String(64), nullable=False),
+    Column("parser_version", String(64), nullable=False),
+    Column("documentation_url", String(256), nullable=False),
+    Column("documentation_reviewed", String(10), nullable=False),
+    Column("record_count", Integer, nullable=False),
+    Column("missing_value_count", Integer, nullable=False),
+    Column("raw_body", LargeBinary),
+    ForeignKeyConstraint(
+        ["forecast_run_id", "source_revision_id"], [ForecastRunRow.id, ForecastRunRow.source_revision_id],
+        name="fk_weather_ingestion_run",
+    ),
+    ForeignKeyConstraint(
+        ["provenance_id", "source_revision_id"], [ProvenanceRow.id, ProvenanceRow.source_revision_id],
+        name="fk_weather_ingestion_provenance",
+    ),
+    CheckConstraint(
+        "location_id IN ('mugla-central','mugla-coast','mugla-inland') "
+        "AND first_valid_at <= last_valid_at AND last_valid_at > retrieved_at "
+        "AND last_valid_at - first_valid_at <= interval '72 hours' "
+        "AND request_signature ~ '^[0-9a-f]{64}$' AND response_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND http_status = 200 AND response_format = 'application/json' "
+        "AND http_attempts BETWEEN 1 AND 3 AND response_bytes BETWEEN 1 AND 16384 "
+        "AND record_count > 0 AND missing_value_count >= 0 "
+        "AND record_count + missing_value_count = "
+        "6 * (1 + extract(epoch FROM last_valid_at - first_valid_at) / 3600) "
+        "AND (raw_body IS NULL OR octet_length(raw_body) = response_bytes)",
+        name="ck_weather_receipt",
+    ),
+    CheckConstraint(
+        "NOT ST_IsEmpty(requested_location) AND NOT ST_IsEmpty(returned_location) "
+        "AND ST_X(requested_location) BETWEEN -180 AND 180 AND ST_Y(requested_location) BETWEEN -90 AND 90 "
+        "AND ST_X(returned_location) BETWEEN -180 AND 180 AND ST_Y(returned_location) BETWEEN -90 AND 90",
+        name="ck_weather_receipt_geometry",
+    ),
+)
+Index("ix_weather_receipt_location", weather_ingestions.c.location_id,
+      weather_ingestions.c.retrieved_at.desc(), weather_ingestions.c.job_id.desc())
+Index("ix_weather_receipt_run", weather_ingestions.c.forecast_run_id, weather_ingestions.c.retrieved_at.desc())

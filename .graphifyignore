@@ -147,3 +147,7 @@
 !/docs/DATA_ACCESS_POLICY.md
 !/docs/PROVIDER_READINESS.md
 !/docs/adr/0009-provider-probe-boundary.md
+
+# Phase 2B technical documentation, no payload or QA inputs.
+!/docs/OPEN_METEO_INTEGRATION.md
+!/docs/METEOROLOGICAL_DATA_MODEL.md

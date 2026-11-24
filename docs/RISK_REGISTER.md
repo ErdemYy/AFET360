@@ -58,3 +58,10 @@ Phase 1A yerel çalışma doğrulaması üretim dağıtımı, sağlayıcı TLS u
 ## Phase 2A kaynak riskleri
 
 AFAD’ın yeni servis endpoint’inde sertifika zinciri ve hostname doğrulaması açıkken sınırlı erişim probu HTTP 200 verdi. Eski TLS hatası bu ortamda yeniden üretilemedi ve kök nedeni kesinleşmedi. Lisans ve yeniden dağıtım açık. FIRMS MAP_KEY eksik. Erişim AUTH_REQUIRED ve Phase 2A’da FIRMS’e istek yapılmadı. Open-Meteo güncel tahmin erişimi, geçmiş yayın/erişim arşivi, kapsama veya bilimsel geçerleme sağlar diye yorumlanmaz. VIIRS maskesi, geçiş, bulut, etiket gürültüsü, Muğla hakları ve 5/10 km üretim grid’i açık. Veri sızıntısı, kalibrasyon ve gerçek afet başarısı sonraki deney kapısında değerlendirilecek. [Kaynaklar](DATA_SOURCES.md)
+
+## Phase 2B açık riskleri
+
+- Canlı Forecast yanıtında doğrulanmış koşu/yayın/erişim zamanları ve model kimliği eksik. Arşiv araştırmasında kaynak kanıtı ve as-of kapısı açık tutulur.
+- Üç deneme noktasının temsil gücü sınırlı. Sağlayıcının kara hücresi ve planlanan native grid değişimi konum ve kaynak çözünürlüğü incelemesi gerektirir.
+- İkincil değişkenlerin gerçek Muğla kapsamı, meteorolojik doğruluk, kalibrasyon ve 24/48/72 saat performans karşılaştırması açık. Canlı kapsama yalnız kayıt bütünlüğünü ölçer.
+- Sağlayıcı kota, erişim ve şema değişikliği kontrollü işletimi etkileyebilir. Geçici hatalarda kuyruk ve tazelik metadata'sı izlenir. Ticari kullanım için ayrı erişim gereklidir. [Entegrasyon](OPEN_METEO_INTEGRATION.md)
