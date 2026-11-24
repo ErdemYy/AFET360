@@ -13,3 +13,5 @@
 | [0007](0007-scientific-persistence.md) | Bilimsel kayıtlar, append-only lineage ve Muğla projeksiyonu |
 
 - [ADR 0008 — PostgreSQL operasyonel iş kuyruğu](0008-postgresql-operational-queue.md)
+
+- [ADR 0009 — Sağlayıcı erişim probu ve veri sınırı](0009-provider-probe-boundary.md)

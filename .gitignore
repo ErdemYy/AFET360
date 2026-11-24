@@ -59,3 +59,8 @@ Thumbs.db
 /.local/
 *.tsbuildinfo
 next-env.d.ts
+
+# Local PostgreSQL archives and PKCS#12 private key stores
+*.dump
+*.pgdump
+*.p12

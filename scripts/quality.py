@@ -212,6 +212,7 @@ class Quality:
             else [
                 "tests/api/test_api.py",
                 "tests/api/test_operations.py",
+                "tests/api/test_provider_readiness.py",
                 "tests/api/test_science_contracts.py",
             ]
         )

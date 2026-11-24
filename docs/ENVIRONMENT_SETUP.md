@@ -83,3 +83,7 @@ Windows 11 ve WSL 2 ile Docker Desktop Linux context. Python 3.12.16, Node 24.22
 | İzole geri yükleme | verify -Profile Integration |
 
 Migration ve araç ayrıntıları [operasyon kılavuzunda](OPERATIONAL_RUNBOOK.md). Health 503 ise Docker Compose durumunu ve yalnız proje içi logları incele. Build veya tarayıcı hatasında aynı çıktıyı ezmeden yeni .local kalite diziniyle tekrar et. Port çakışmasında mevcut sürecin sahipliğini doğrula.
+
+## Phase 2A yerel sağlayıcı incelemesi
+
+Mevcut geliştirme DB migration head’e güncellenir. Uygulama API’si yeniden başlatılır. Ürün anahtarlarına ihtiyaç duyulduğunda .env.example’daki AFET360_ adları kullanılır. Yerel gerçek .env Git ve Graphify dışında kalır. İsteğe bağlı prob komutları tek izinli kaynağa ve tek denemeye yönelir. [Operatör kılavuzu](PROVIDER_READINESS.md)

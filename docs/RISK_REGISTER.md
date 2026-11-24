@@ -52,5 +52,9 @@ Phase 1A yerel çalışma doğrulaması üretim dağıtımı, sağlayıcı TLS u
 ## Phase 1D sonrasında açık kapılar
 
 - İzole restore provası başarılı olsa bile üretim yedek rotasyonu, RPO/RTO ve felaket kurtarma süreleri ayrı doğrulanacak.
-- GitHub Actions işinin uzak yürütümü repo kurulumu ve ayrı yetki sonrasına açık. Yerel kalite sonucu bağımsızdır.
+- GitHub Actions uzak yürütüm sonucu ve gerekiyorsa düzeltme, ilk push kaydında izlenir. [GitHub kurulum raporu](reports/GITHUB_INITIAL_SETUP_REPORT.md)
 - FIRMS hotspot ile doğrulanmış başlangıç farkı, VIIRS kapsaması ve etiket gürültüsü, Muğla lisansı, tarihsel NWP ve yayın kanıtı, AFAD TLS, veri sızıntısı, gerçek model kalibrasyonu ve saha performansı açık. [Phase 2 hazırlığı](PHASE_2_READINESS.md)
+
+## Phase 2A kaynak riskleri
+
+AFAD’ın yeni servis endpoint’inde sertifika zinciri ve hostname doğrulaması açıkken sınırlı erişim probu HTTP 200 verdi. Eski TLS hatası bu ortamda yeniden üretilemedi ve kök nedeni kesinleşmedi. Lisans ve yeniden dağıtım açık. FIRMS MAP_KEY eksik. Erişim AUTH_REQUIRED ve Phase 2A’da FIRMS’e istek yapılmadı. Open-Meteo güncel tahmin erişimi, geçmiş yayın/erişim arşivi, kapsama veya bilimsel geçerleme sağlar diye yorumlanmaz. VIIRS maskesi, geçiş, bulut, etiket gürültüsü, Muğla hakları ve 5/10 km üretim grid’i açık. Veri sızıntısı, kalibrasyon ve gerçek afet başarısı sonraki deney kapısında değerlendirilecek. [Kaynaklar](DATA_SOURCES.md)

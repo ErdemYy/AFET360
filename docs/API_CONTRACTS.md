@@ -26,3 +26,7 @@ Bütün uçlar `GET /api/v1/operations` öneki altındadır. Mevcut sağlık ve 
 | `/providers` | Yerel sağlayıcı kayıt ve sağlık durumları |
 
 Listelerde varsayılan limit 20, üst sınır 100 ve offset üst sınırı 10.000. Sağlayıcı kataloğu en çok 100 kayıt döndürür. Hatalı sorgu 422, operasyon DB erişim sorunu maskelenmiş 503 döndürür. Payload, saklanan sonuç, idempotency anahtarı, fencing token ve hata özeti HTTP projeksiyonlarına dahil edilmez. Operasyonel yazma yetkisi yerel CLI ile sınırlıdır. [Güvenlik](SECURITY_MODEL.md)
+
+## Phase 2A provider readiness
+
+GET /api/v1/operations/providers/readiness ve GET /api/v1/operations/providers/readiness/{source_id} salt okunur. Sonuçlar belge ve lisans durumu, adapter, credential gereksinimi ve varsa boolean, erişim durumu, son deneme/son başarı UTC zamanı ve güvenli prob özetini taşır. Listede 19 planlı kaynak açıklaması bulunur. Bilinmeyen kimlik 404. Operasyon DB erişim hatası maskeli 503. Phase 1C provider listesi, health/capabilities ve canlı veri DISABLED semantiği korunur. [Readiness](PROVIDER_READINESS.md)

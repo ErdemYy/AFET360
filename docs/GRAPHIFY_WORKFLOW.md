@@ -33,3 +33,5 @@ Phase 1B yerel AST artımına bilimsel modül, migration ve sözleşme araçlar�
 Phase 1C izin listesi operasyonel modül, provisioning aracı, migration ve teknik belgeleri kapsar. AST artımı ve yerel statik başlık/DDL ilişkileri, QA, benchmark, sır ve geçici DB çıktılarından ayrı tutulur. [Operasyon mimarisi](OPERATIONAL_ARCHITECTURE.md)
 
 Phase 1D kapsamı kalite runner, güvenlik ve recovery araçları, normalize edilmiş teknik belgeler ve CI workflow metadata’sını içerir. Sır ve Graphify kanıtları, test snapshot’ları ve yedekler dahil edilmez. [CI](CI_CD.md)
+
+Phase 2A kapsamı provider probe ve readiness modülleri, migration, erişim belgeleri ve ADR’yi içerir. Gerçek environment, ham prob yanıtı, QA özeti, eski kişisel yol içeren raporlar, graf ve bakım dosyaları Git/Graphify girişinden ayrı tutulur.

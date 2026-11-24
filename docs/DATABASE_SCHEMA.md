@@ -79,3 +79,7 @@ CLI yerel geliştirme veritabanıyla sınırlıdır. Fixture, benzersiz `afet360
 ## Phase 1C operasyon şeması
 
 Alembic `0003_operational_foundation` önceki science head’inden ilerler. `operational` şemasında jobs, job_attempts, job_schedules, workers ve providers tabloları bulunur. Dört salt okunur API görünümü job_status, attempt_status, worker_status ve provider_status. Bilimsel 18 tablo ve bir görünüm korunur. Deneme ve iş geçişleri trigger, claim/recovery kısmi indeks ve token, tekrarlar benzersiz idempotency anahtarı ile korunur. Downgrade UUID son ekli ve açıkça işaretlenmiş izole test veritabanında çalışır. [İş kuyruğu](JOB_QUEUE_DESIGN.md) · [Migration işletimi](OPERATIONAL_RUNBOOK.md)
+
+## Phase 2A provider erişim kanıtı
+
+0004_provider_readiness, operational.providers tablosuna readiness_probe JSONB ve last_access_success_at UTC timestamptz ekler. Var olan provider_status view aynı satırlarla iki güvenli metadata sütunu daha taşır. Phase 1C REST projeksiyonu önceki alanlarını seçer. Worker rolüne yalnız iki sütun için ek UPDATE verilir. Şema ve veri sınıfı ayrımı korunur. Son prob kaydı eski bir çalışmayla ezilemez. Gecikerek gelen daha yeni bir başarı kendi bağımsız zaman alanını güncelleyebilir. Downgrade yalnız izole DB’de çalışır. [ADR 0009](adr/0009-provider-probe-boundary.md)

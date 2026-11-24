@@ -1,8 +1,9 @@
 from functools import lru_cache
 from ipaddress import ip_address
+import re
 from typing import Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
@@ -21,6 +22,39 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     cors_origins: list[str] = []
     readiness_timeout: float = Field(3.0, gt=0, le=10)
+    nasa_firms_map_key: SecretStr | None = Field(
+        None, validation_alias=AliasChoices("AFET360_NASA_FIRMS_MAP_KEY", "NASA_FIRMS_MAP_KEY"),
+    )
+    nasa_earthdata_token: SecretStr | None = Field(
+        None, validation_alias=AliasChoices("AFET360_NASA_EARTHDATA_TOKEN", "NASA_EARTHDATA_TOKEN"),
+    )
+    copernicus_cds_token: SecretStr | None = Field(
+        None, validation_alias=AliasChoices("AFET360_COPERNICUS_CDS_TOKEN", "COPERNICUS_CDS_TOKEN"),
+    )
+    copernicus_cdse_client_id: SecretStr | None = Field(
+        None, validation_alias=AliasChoices("AFET360_COPERNICUS_CDSE_CLIENT_ID", "COPERNICUS_CDSE_CLIENT_ID"),
+    )
+    copernicus_cdse_client_secret: SecretStr | None = Field(
+        None, validation_alias=AliasChoices("AFET360_COPERNICUS_CDSE_CLIENT_SECRET", "COPERNICUS_CDSE_CLIENT_SECRET"),
+    )
+    open_meteo_api_key: SecretStr | None = Field(
+        None, validation_alias=AliasChoices("AFET360_OPEN_METEO_API_KEY", "OPEN_METEO_API_KEY"),
+    )
+
+    @field_validator(
+        "nasa_firms_map_key", "nasa_earthdata_token", "copernicus_cds_token",
+        "copernicus_cdse_client_id", "copernicus_cdse_client_secret", "open_meteo_api_key", mode="before",
+    )
+    @classmethod
+    def empty_credential(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
+
+    def firms_map_key_configured(self) -> bool:
+        value = self.nasa_firms_map_key
+        return value is not None and re.fullmatch(r"[A-Za-z0-9_-]{16,128}", value.get_secret_value()) is not None
+
 
     @model_validator(mode="after")
     def validate_boundaries(self) -> "Settings":

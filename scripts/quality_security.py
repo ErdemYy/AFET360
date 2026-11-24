@@ -126,7 +126,8 @@ def verified_integrity_finding(
 ) -> bool:
     relative = file.as_posix()
     if finding["RuleID"] != "generic-api-key" or not re.fullmatch(
-        r"docs/qa/phase-1(?:a-r|b|c|d)/file-integrity-manifest\.json", relative
+        r"docs/qa/(?:phase-1(?:a-r|b|c|d)|phase-2a)/file-integrity-manifest\.json",
+        relative,
     ):
         return False
     if mode == "git":

@@ -19,3 +19,7 @@ Sağlayıcı için milyar ölçekli global istek yerine AOI, tarih ve değişken
 Kaynak, ürün ve içerik revizyonu ayrı kimlik alır. Sağlayıcı ve lisans kaynak ürününde, yayın/erişim/ingest ve doğrulama kanıtı içerik sürümünde, işlem ve yapılandırma hash'leri provenance zincirinde durur. Büyük raster, uydu verisi ve model artifact'ı satıra gömülmez. Parquet, GeoParquet ve COG ileride yerel, yetkili nesne referansı ve SHA-256 ile ilişkilendirilebilir. Referanslarda kısa ömürlü link token'ı ve erişim sırrı tutulmaz.
 
 Coverage mask geçerli gözlem kesrini ve etiket protokolü sürümünü sağlayabilirse `OBSERVED_NEGATIVE` kullanılabilir. Eksik fırsat ve bilinmeyen kapsama ayrı kalır. Sentetik veriler gerçek gözlem, eğitim ve tahmin akışından ayrılır. Bu fazdaki yapay entegrasyon örnekleri geçici test veritabanında kalır. [Şema](DATABASE_SCHEMA.md) · [Etiketleme](research/LABELING_PROTOCOL.md)
+
+## Phase 2A erişim kanıtı ve bilimsel provenance
+
+Erişim probu istek başarısı ve temel şema kontrolünü kaydeder. Bu kanıtta response hash, UTC erişim zamanı, provider ID, içerik tipi ve güvenli sonuç var. Üretim yetkisi ve veri tablosu yazımı ayrı. Bilimsel edinim açılırsa SourceDataset, SourceRevision, IngestionRecord ve ProvenanceRecord zinciri ile kaynak ve sürüm, format/CRS/birim, lisans, checksum, kalite, kapsama, gözlem, yayın, erişilebilirlik, retrieval ve valid time tutulur. Bilinmeyen yayın saati null olarak kalır. [Erişim politikası](DATA_ACCESS_POLICY.md)

@@ -5,13 +5,15 @@ from time import monotonic
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from .contracts import Contract, ErrorClass, JobState, JobType
 from .queue import HEALTH_AFTER_SECONDS
+from .readiness import ProviderReadiness, provider_readiness
+from .source_catalog import SOURCES
 
 
 router = APIRouter(
@@ -183,5 +185,19 @@ async def job_detail(connection: Database, job_id: UUID) -> JobDetail:
 
 @router.get("/providers", response_model=list[ProviderStatus])
 async def provider_list(connection: Database) -> list[ProviderStatus]:
-    rows = await connection.execute(text("SELECT * FROM operational.provider_status ORDER BY id LIMIT 100"))
+    rows = await connection.execute(text("SELECT id,kind,adapter_version,status,health,checked_at,error_class FROM operational.provider_status ORDER BY id LIMIT 100"))
     return [ProviderStatus.model_validate(row) for row in rows.mappings()]
+
+
+@router.get("/providers/readiness", response_model=list[ProviderReadiness])
+async def readiness_list(request: Request, connection: Database) -> list[ProviderReadiness]:
+    return await provider_readiness(connection, request.app.state.settings)
+
+
+@router.get("/providers/readiness/{source_id}", response_model=ProviderReadiness)
+async def readiness_detail(
+    request: Request, connection: Database, source_id: Annotated[str, Path(max_length=32)],
+) -> ProviderReadiness:
+    if source_id not in SOURCES:
+        raise HTTPException(status_code=404, detail="Provider not found")
+    return (await provider_readiness(connection, request.app.state.settings, source_id=source_id))[0]

@@ -1,30 +1,71 @@
 # AFET360
 
-**Yapay Zekâ Destekli Çoklu Afet Risk Öngörü, Erken Uyarı ve Simülasyon Platformu**
+**Multi-hazard risk intelligence research platform**
 
-*AI-Powered Multi-Hazard Risk Intelligence, Early Warning and Simulation Platform*
+*Çoklu afet tehlikesi, risk öngörüsü ve simülasyon için araştırma altyapısı*
 
-AFET360 Türkiye odaklı bir araştırma ve karar destek platformu olarak tasarlanıyor. Birincil araştırma sorusu, meteoroloji ve coğrafi girdilerin Türkiye'de gelecekteki orman yangını tehlikesini değerlendirmeye katkısıdır. İlk pilot için Muğla önerilir. Bilimsel sonuçlar ve resmî uyarılar ayrı kanallarda sunulur.
+AFET360 explores how meteorological forecasts, satellite observations, and geospatial covariates can support reproducible wildfire hazard research in Türkiye. Muğla is the approved pilot region. The platform brings source provenance, forecast-time integrity, and versioned scientific records into one local workflow for later research and decision-support applications.
 
-Phase 0 durumu **CLOSED**. Kullanıcı mimariyi ve Muğla pilotunu kabul etti. Phase 0B **CLOSED**. Phase 1A yerel API, web ve PostgreSQL/PostGIS temelini sunar. Phase 1B teknik incelemeden sonra kabul edildi ve kapatıldı. Phase 1C yerel iş kuyruğu, worker ve scheduler altyapısı kabul edildi ve kapatıldı. Phase 1D ve Phase 1 temel yazılım kapsamı kabul edildi ve kapatıldı. [Güncel durum](docs/PROJECT_STATUS.md)
+AFET360, Türkiye’de meteorolojik ve mekânsal girdilerin orman yangını tehlikesi araştırmasına katkısını inceleyen bir platformdur. Muğla pilotu için veri kökenini, zaman ayrımlarını ve yeniden üretilebilir deneyleri aynı altyapıda tutar. [Türkçe proje vizyonu](docs/PROJECT_VISION.md) · [Araştırma protokolü](docs/research/README.md)
 
-- [Phase 0 teslim raporu](docs/reports/PHASE_0_REPORT.md)
-- [Vizyon](docs/PROJECT_VISION.md) ve [ürün gereksinimleri](docs/PRODUCT_REQUIREMENTS.md)
-- [Mimari](docs/SYSTEM_ARCHITECTURE.md) ve [karar kayıtları](docs/adr/README.md)
-- [Bilimsel sınırlar](docs/SCIENTIFIC_BOUNDARIES.md) ve [araştırma planı](docs/ML_RESEARCH_PLAN.md)
-- [Veri kaynakları](docs/DATA_SOURCES.md), [yönetişim](docs/DATA_GOVERNANCE.md) ve [sözleşmeler](docs/DATA_CONTRACTS.md)
-- [Yol haritası](docs/ROADMAP.md), [durum](docs/PROJECT_STATUS.md) ve [geliştirme kuralları](AGENTS.md)
+## Current scope
 
-## Yerel çalıştırma
+| Status | Capability |
+| --- | --- |
+| Accepted · Phase 1 | Local system diagnostics, PostgreSQL/PostGIS, versioned scientific contracts, Alembic migrations, persistent jobs, worker and scheduler, synthetic tests, and quality gates |
+| Accepted · Phase 2A | Source registry and readiness API, bounded provider access probes, and local credential configuration |
+| Planned | Meteorological ingestion, observed wildfire data, geospatial analysis, flood, earthquake, landslide, simulations, cascading hazards, and research advisories |
 
-İlk kurulum için PowerShell'de `./scripts/afet360.ps1 bootstrap` çalıştır. Geliştirme ortamını `./scripts/afet360.ps1 dev` ile başlat, `./scripts/afet360.ps1 stop` ile durdur. PostgreSQL volume'u korunur. İlk Phase 1C çalıştırmasında migration ve ayrı worker rolü için yerel operasyon kılavuzunu izle. [Operasyon kılavuzu](docs/OPERATIONAL_RUNBOOK.md)
+Real data collection stays disabled by default. Current checks cover the software foundation and provider reachability. Scientific validation, calibration, and forecast performance are future research gates. [Current status](docs/PROJECT_STATUS.md) · [Roadmap](docs/ROADMAP.md) · [Phase 2A kabulü](docs/reports/PHASE_2A_ACCEPTANCE.md)
 
-- Web uygulaması http://127.0.0.1:3000
-- API http://127.0.0.1:8000
-- OpenAPI arayüzü http://127.0.0.1:8000/docs
-- [Araçlar ve işletim komutları](docs/ENVIRONMENT_SETUP.md)
-- [Phase 1A teslim raporu](docs/reports/PHASE_1A_REPORT.md)
+## Architecture
 
-## Kalite doğrulaması
+```mermaid
+flowchart LR
+    Browser --> Web["Next.js foundation UI"]
+    Web --> API["FastAPI read-only status"]
+    API --> DB[("PostgreSQL / PostGIS")]
+    Scheduler --> DB
+    Worker --> DB
+    Probe["Phase 2A operator probe"] --> Sources["Allowlisted HTTPS sources"]
+    Probe --> DB
+```
 
-PowerShell ile `.\scripts\afet360.ps1 verify -Profile Full` çalıştır. [Kalite kapıları](docs/QUALITY_GATES.md) · [CI](docs/CI_CD.md)
+Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic, PostgreSQL/PostGIS, Next.js, React, TypeScript, pnpm, uv, and Docker Compose. Scientific records and operational job/probe records have separate schemas and roles. [System architecture](docs/SYSTEM_ARCHITECTURE.md) · [Decisions](docs/adr/README.md) · [API contracts](docs/API_CONTRACTS.md)
+
+## Data and scientific integrity
+
+Priority research sources include [Open-Meteo](https://open-meteo.com/en/docs), [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/api/map_key/), [USGS](https://earthquake.usgs.gov/fdsnws/event/1/) and [AFAD](https://deprem.afad.gov.tr/event-service). The [source inventory](docs/DATA_SOURCES.md) tracks documentation, access, licensing, provenance, and future integration gates. Check each product’s license and attribution before reuse.
+
+Observation, publication, availability, retrieval and validity times have distinct meanings. Missing satellite coverage cannot establish a negative fire observation. Forecast inputs, outcomes, and corrections remain separately traceable. [Temporal semantics](docs/TEMPORAL_SEMANTICS.md) · [Scientific boundaries](docs/SCIENTIFIC_BOUNDARIES.md)
+
+## Local development
+
+The documented environment uses Windows PowerShell, WSL 2, Docker Desktop, Python 3.12.16, Node.js 24.22.3, pnpm 11.25.0 and uv 0.13.9. Follow the [setup guide](docs/ENVIRONMENT_SETUP.md) for the locked runtime and the [recovery guide](docs/BACKUP_AND_RECOVERY.md) before updating an existing DB.
+
+```powershell
+.\scripts\afet360.ps1 bootstrap
+.\scripts\afet360.ps1 dev -Service db
+.\.venv\Scripts\python.exe -B scripts/science_db.py upgrade
+.\scripts\afet360.ps1 operations-setup
+.\scripts\afet360.ps1 dev
+.\scripts\afet360.ps1 status
+```
+
+[Frontend](http://127.0.0.1:3000/) · [API docs](http://127.0.0.1:8000/docs) · [Operations](http://127.0.0.1:8000/api/v1/operations)
+
+## Verification and maintenance
+
+```powershell
+.\scripts\afet360.ps1 verify -Profile Quick
+.\scripts\afet360.ps1 verify -Profile Full
+.\.tools\bin\graphify.exe query "provider readiness and scientific provenance"
+```
+
+[Quality gates](docs/QUALITY_GATES.md) · [CI workflow](docs/CI_CD.md) · [Graphify scope](docs/GRAPHIFY_WORKFLOW.md) · [Working rules](AGENTS.md)
+
+Keep credentials, source archives, model weights, local logs and generated graph artifacts outside version control. Use empty placeholders from `.env.example` and retain provider terms for data derived from licensed sources. [Access policy](docs/DATA_ACCESS_POLICY.md) · [Governance](docs/DATA_GOVERNANCE.md) · [Security](docs/SECURITY_MODEL.md)
+
+## Academic use and responsibility
+
+AFET360 is an academic research and technical development project. Official alerts and experimental outputs are kept separate. Operational emergency decisions should rely on the competent public authorities. Third-party data and software retain their original terms. Source redistribution requires separate authorization.

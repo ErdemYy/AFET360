@@ -46,4 +46,17 @@ Phase 1B sürümlü kaynak, geometri, gözlem kapsamı ve tahmin kayıt altyapı
 
 Phase 1C yerel operasyon altyapısı incelemede. Phase 1D CI kapıları ve Phase 2 gerçek veri ayrı başlangıç onayı bekler. [Operasyon mimarisi](OPERATIONAL_ARCHITECTURE.md)
 
-Phase 1C kabulü kapandı. Phase 1D ve Phase 1 genel kabulü incelemede. Phase 2 canlı entegrasyon kapısı ayrı kalır. [Phase 2 hazırlığı](PHASE_2_READINESS.md)
+Phase 1D ve Phase 1 genel kabulü kapandı. Phase 2A erişim hazırlığı kabul edilerek kapandı. Phase 2B ve diğer ürün başlangıçları ayrı onay bekler. [Phase 2 hazırlığı](PHASE_2_READINESS.md)
+
+## Phase 2 ürün kapıları
+
+| Alt faz | Sınır |
+| --- | --- |
+| 2A | Kaynak sicili, hak ve erişim hazırlığı, sınırlı metadata probları. |
+| 2B | Open-Meteo meteorolojik tahmin girdilerinin kontrollü edinimi. |
+| 2C | FIRMS aktif gözlem erişimi ve ayrı gözlem kapsaması. |
+| 2D | AFAD/USGS erişim, lisans ve katalog meta-model hazırlığı. İzinli katalog uygulamasının kapsam kararı Phase 7 ile eşgüdümlü. |
+| 2E | Kontrollü tarihsel edinim, kalite, lineage ve karantina. |
+| 2F | Canlı kaynak entegrasyon kabulü, kapsam/rate limit ve idempotency kanıtı. |
+
+Phase 2A, önceki 2A erişim ve kaynak kaydı hedefini ayrıntılandırır. 2B–2F uygulaması kullanıcı başlangıç onayına bağlı. [Kaynaklar](DATA_SOURCES.md)

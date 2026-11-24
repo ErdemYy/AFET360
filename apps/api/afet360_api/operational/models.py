@@ -120,6 +120,14 @@ providers = Table(
     Column("health", String(14), nullable=False),
     Column("checked_at", utc_timestamp),
     Column("error_class", String(20)),
+    Column("readiness_probe", JSONB(none_as_null=True)),
+    Column("last_access_success_at", utc_timestamp),
+    CheckConstraint(
+        "readiness_probe IS NULL OR (jsonb_typeof(readiness_probe)='object' "
+        "AND readiness_probe->>'source_id'=id AND readiness_probe->>'schema_version'='1' "
+        "AND kind='EXTERNAL' AND octet_length(readiness_probe::text)<=2048) IS TRUE",
+        name="ck_provider_probe_evidence",
+    ),
     CheckConstraint(
         "kind IN ('SYNTHETIC','EXTERNAL') "
         "AND status IN ('DISABLED','NOT_IMPLEMENTED','NOT_CONFIGURED','DEVELOPMENT_ONLY') "

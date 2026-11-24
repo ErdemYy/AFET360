@@ -1,0 +1,106 @@
+{
+  "date": "2026-11-24",
+  "time_zone": "Europe/Istanbul",
+  "account_verified": "ErdemYy",
+  "status": "PARTIAL",
+  "repo": {
+    "archived": false,
+    "default_branch": "main",
+    "full_name": "ErdemYy/AFET360",
+    "has_pages": false,
+    "html_url": "https://github.com/ErdemYy/AFET360",
+    "private": true,
+    "security_and_analysis": null,
+    "size": 0,
+    "topics": [
+      "climate-risk",
+      "disaster-management",
+      "early-warning",
+      "earthquake",
+      "fastapi",
+      "flood",
+      "geospatial",
+      "machine-learning",
+      "nextjs",
+      "postgis",
+      "predictive-analytics",
+      "python",
+      "remote-sensing",
+      "scientific-computing",
+      "wildfire"
+    ],
+    "visibility": "private"
+  },
+  "origin": "https://github.com/ErdemYy/AFET360.git",
+  "local_main": "6f81bb3a5c5d450646a00ab67371023186591f4f",
+  "remote_main": null,
+  "remote_branch_count": 0,
+  "push": {
+    "status": "BLOCKED",
+    "reason": "User excluded personal computer inventory. It is present in accepted reachable Git history.",
+    "findings": [
+      {
+        "file": "docs/reports/PHASE_0_REPORT.md",
+        "line": 11,
+        "commits": 5,
+        "classification": "local hardware or disk inventory"
+      }
+    ]
+  },
+  "history_audit": {
+    "commits_all_refs": 5,
+    "unique_blobs": 252,
+    "accepted_main_files": 193,
+    "max_bytes": 148195,
+    "max_blob_paths": [
+      "pnpm-lock.yaml"
+    ],
+    "over_50_mib": 0,
+    "over_100_mib": 0,
+    "forbidden_paths": [],
+    "known_credential_matches": [],
+    "personal_path_findings": []
+  },
+  "secret_scan": {
+    "exit": 0,
+    "findings": [],
+    "verified_manifest_hashes": 67
+  },
+  "github_actions": {
+    "status": "NOT_RUN",
+    "total_runs": 0,
+    "permissions": {
+      "can_approve_pull_request_reviews": false,
+      "default_workflow_permissions": "read"
+    },
+    "enabled": true
+  },
+  "security_feature_observations": {
+    "dependabot_alerts_http": 404,
+    "secret_scanning_endpoint": "HTTP 404",
+    "branch_protection_changed": false,
+    "push_protection_changed": false
+  },
+  "graphify": {
+    "phase": "Phase 2A",
+    "date": "2026-11-24",
+    "graphify_version": "0.9.118",
+    "baseline_commit": "6f81bb3a5c5d450646a00ab67371023186591f4f",
+    "includes_uncommitted_work": true,
+    "before": {
+      "nodes": 831,
+      "links": 2032
+    },
+    "nodes": 943,
+    "links": 2334,
+    "confidence_counts": {
+      "EXTRACTED": 2143,
+      "INFERRED": 191
+    },
+    "files": 130,
+    "verified": true
+  },
+  "readme_delivery": "LOCAL_UNCOMMITTED",
+  "phase2a_status": "REVIEW_REQUIRED",
+  "phase2a_staged": false
+}

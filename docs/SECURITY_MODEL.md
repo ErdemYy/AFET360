@@ -29,3 +29,7 @@ ORM sorguları parametreli, geometri ve UTC doğrulaması servis girişindedir. 
 ## Operasyon izinleri
 
 Yerel API rolü operational şemasında yalnız güvenli görünümleri okuyabilir. Worker/scheduler rolü ayrı login, kısıtlı sütun güncelleme izinleri ve yönetim yetkisiz bağlantı kullanır. Bilimsel şema, işçi rolüne açık değildir. Yerel operator CLI yalnız sabit tip, sürümlü Pydantic payload, boyut sınırı ve UUID iş kimliği kabul eder. Kayıtlı adapter seçimi harici komut ya da script çalıştırma yolu açmaz. Payload, token ve ham exception log veya HTTP yanıtı olarak yayımlanmaz. [Operasyon mimarisi](OPERATIONAL_ARCHITECTURE.md)
+
+## Sağlayıcı çıkış sınırı
+
+Phase 2A sunucu üzerinden keyfi URL kabul etmez. Operatörün sabit enum hedefi, hostname ve path allowlist, doğrulanmış genel IP, HTTPS sertifika/hostname, redirect reddi, izole süre/byte bütçesi ve sınıflı log zorunludur. Credentials operasyon API’sinde boolean ile temsil edilir. [Erişim politikası](DATA_ACCESS_POLICY.md)

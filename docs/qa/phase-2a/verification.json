@@ -1,0 +1,435 @@
+{
+  "date": "2026-11-24",
+  "timezone": "Europe/Istanbul",
+  "phase": "2A",
+  "status": "REVIEW_REQUIRED",
+  "phase1_checkpoint": "6f81bb3a5c5d450646a00ab67371023186591f4f",
+  "phase1d": {
+    "quality_pass": 19,
+    "unique_tests_passed": 90,
+    "github_actions": "NOT_RUN"
+  },
+  "migration": {
+    "head": "0004_provider_readiness",
+    "previous": "0003_operational_foundation",
+    "backup_bytes": 140218,
+    "backup_toc_verified": true,
+    "identity_preserved": true,
+    "legacy_provider_rows_unchanged": 7,
+    "old_science_and_other_operational_records_equal": true,
+    "volume_name": "afet360_postgres_data"
+  },
+  "live_probes": [
+    {
+      "schema_version": 1,
+      "source_id": "open_meteo",
+      "correlation_id": "aa0b94e5-c081-4f2f-936f-128ad52c1f7a",
+      "checked_at": "2026-11-24T17:04:02.493636Z",
+      "state": "ACCESS_VERIFIED",
+      "error": null,
+      "http_status": 200,
+      "attempts": 1,
+      "retry_after_seconds": null,
+      "response_bytes": 1761,
+      "response_format": "application/json",
+      "response_sha256": "b7d8a3073716f2cfa866c3a11bef83d0869cd9f52c9625740bc10adbb5d77678",
+      "record_count": 24,
+      "persisted": true
+    },
+    {
+      "schema_version": 1,
+      "source_id": "usgs",
+      "correlation_id": "7e66c452-2d8c-4ecc-b9e0-d3fb8cc0d37f",
+      "checked_at": "2026-11-24T17:04:04.685805Z",
+      "state": "ACCESS_VERIFIED",
+      "error": null,
+      "http_status": 200,
+      "attempts": 1,
+      "retry_after_seconds": null,
+      "response_bytes": 1394,
+      "response_format": "application/json",
+      "response_sha256": "b471de1872559043058782659b1d10d8aacadc0ff24330ccfcf6d812bb6626d0",
+      "record_count": 1,
+      "persisted": true
+    },
+    {
+      "schema_version": 1,
+      "source_id": "afad",
+      "correlation_id": "62c794ec-55c7-41b0-83e3-89103bea582b",
+      "checked_at": "2026-11-24T17:04:02.347322Z",
+      "state": "ACCESS_VERIFIED",
+      "error": null,
+      "http_status": 200,
+      "attempts": 1,
+      "retry_after_seconds": null,
+      "response_bytes": 315,
+      "response_format": "application/json",
+      "response_sha256": "71566d6c1b146d2d3d77a40269d6bac5d6e456343ebffea7d9d5552233bd4c0b",
+      "record_count": 1,
+      "persisted": true
+    },
+    {
+      "schema_version": 1,
+      "source_id": "nasa_firms",
+      "correlation_id": "fd313eb9-83a0-44b1-b83f-157b993b21de",
+      "checked_at": "2026-11-24T17:04:00.150132Z",
+      "state": "AUTH_REQUIRED",
+      "error": "MISSING_CREDENTIAL",
+      "http_status": null,
+      "attempts": 0,
+      "retry_after_seconds": null,
+      "response_bytes": null,
+      "response_format": null,
+      "response_sha256": null,
+      "record_count": null,
+      "persisted": false
+    }
+  ],
+  "afad_tls": {
+    "utc_checked": "2026-11-24T17:04:48.370199+00:00",
+    "proxy_environment_present": false,
+    "trust_override_present": false,
+    "hostname_verification": true,
+    "results": [
+      {
+        "host": "deprem.afad.gov.tr",
+        "trust": "OS_DEFAULT",
+        "tls": "VERIFIED",
+        "protocol": "TLSv1.2"
+      },
+      {
+        "host": "deprem.afad.gov.tr",
+        "trust": "CERTIFI",
+        "tls": "VERIFIED",
+        "protocol": "TLSv1.2"
+      },
+      {
+        "host": "servisnet.afad.gov.tr",
+        "trust": "OS_DEFAULT",
+        "tls": "VERIFIED",
+        "protocol": "TLSv1.2"
+      },
+      {
+        "host": "servisnet.afad.gov.tr",
+        "trust": "CERTIFI",
+        "tls": "VERIFIED",
+        "protocol": "TLSv1.2"
+      }
+    ]
+  },
+  "database_post_probes": {
+    "postgres": "17.11 (Debian 17.11-1.pgdg13+2)",
+    "postgis": "3.6.4",
+    "jobs": 0,
+    "schedules": 0,
+    "probes": 3,
+    "source_rows": 0,
+    "observations": 0,
+    "temp_databases": 0
+  },
+  "isolated_restore": {
+    "historical": {
+      "status": "PASS",
+      "seconds": 0.781,
+      "sha256": "061b5096581869adc531dfea6c5c4e4827e05f137ff0ec06a96367237f9ae9df",
+      "bytes": 113431,
+      "catalog": {
+        "postgres": "170011",
+        "postgis": "3.6.4",
+        "head": "0002_scientific_integrity",
+        "science_tables": 18,
+        "science_views": 1,
+        "operational_tables": 0,
+        "operational_views": 0,
+        "enabled_triggers": 48,
+        "unvalidated": 0,
+        "app_science_insert": true,
+        "science_immutable": true,
+        "worker_no_science": true,
+        "extension_restored": true
+      },
+      "upgraded_isolated_database": true
+    },
+    "fixture": {
+      "status": "PASS",
+      "seconds": 0.625,
+      "bytes": 137777,
+      "catalog": {
+        "postgres": "170011",
+        "postgis": "3.6.4",
+        "head": "0004_provider_readiness",
+        "science_tables": 18,
+        "science_views": 1,
+        "operational_tables": 5,
+        "operational_views": 4,
+        "enabled_triggers": 50,
+        "unvalidated": 0,
+        "app_science_insert": true,
+        "science_immutable": true,
+        "worker_no_science": true,
+        "extension_restored": true,
+        "app_operational_read": true,
+        "app_no_payload": true,
+        "worker_operational_insert": true,
+        "worker_no_delete": true
+      },
+      "rows_equal": true
+    },
+    "development_fingerprint_equal": true,
+    "cluster_roles_in_archive": false,
+    "fresh_container_role_bootstrap": true,
+    "pg_dump": "pg_dump (PostgreSQL) 17.11 (Debian 17.11-1.pgdg13+2)",
+    "pg_restore": "pg_restore (PostgreSQL) 17.11 (Debian 17.11-1.pgdg13+2)"
+  },
+  "mock_and_db_tests": {
+    "unique": 123,
+    "regression": 84,
+    "new_provider_unit": 37,
+    "new_provider_db": 2,
+    "failed": 0,
+    "skipped": 0,
+    "focused_repeat": 39,
+    "focused_repeat_failed": 0,
+    "first_duration_seconds": 14.28,
+    "repeat_duration_seconds": 5.6
+  },
+  "live_api": {
+    "frontend": 200,
+    "source_cards": 19,
+    "prior_provider_rows": 7,
+    "openapi_readiness_paths": 2,
+    "live_data": "DISABLED",
+    "all_scientific_use": "NOT_ASSESSED"
+  },
+  "graph_at_technical_delivery": {
+    "phase": "Phase 2A",
+    "date": "2026-11-24",
+    "graphify_version": "0.9.118",
+    "baseline_commit": "6f81bb3a5c5d450646a00ab67371023186591f4f",
+    "includes_uncommitted_work": true,
+    "before": {
+      "nodes": 831,
+      "links": 2032
+    },
+    "nodes": 938,
+    "links": 2327,
+    "confidence_counts": {
+      "EXTRACTED": 2136,
+      "INFERRED": 191
+    },
+    "files": 130,
+    "verified": true
+  },
+  "matrix": [
+    {
+      "id": 1,
+      "name": "Phase 1D kanıtı",
+      "evidence": "19 kalite kapısı ve 90 benzersiz test kaydı doğrulandı",
+      "status": "PASS"
+    },
+    {
+      "id": 2,
+      "name": "Phase 1 genel kabulü",
+      "evidence": "Kabul raporu ve durum CLOSED",
+      "status": "PASS"
+    },
+    {
+      "id": 3,
+      "name": "Yerel checkpoint",
+      "evidence": "6f81bb3 onay kapsamlı commit",
+      "status": "PASS"
+    },
+    {
+      "id": 4,
+      "name": "Önceki özellikler",
+      "evidence": "84 eski backend vaka, canlı legacy route ve aynı DB",
+      "status": "PASS"
+    },
+    {
+      "id": 5,
+      "name": "Kaynak envanteri",
+      "evidence": "17 kaynak korundu, iki sınır adayı eklendi",
+      "status": "PASS"
+    },
+    {
+      "id": 6,
+      "name": "Belge durumları",
+      "evidence": "24 Kasım tarihli resmî kaynaklar, ürün düzeyindeki açık durumlar",
+      "status": "PASS"
+    },
+    {
+      "id": 7,
+      "name": "Lisans ve atıf",
+      "evidence": "Ürün koşulları, AFAD/Muğla açık izinler",
+      "status": "PASS"
+    },
+    {
+      "id": 8,
+      "name": "Provider registry",
+      "evidence": "İki alan, korunmuş legacy view ve sabit belge açıklamaları",
+      "status": "PASS"
+    },
+    {
+      "id": 9,
+      "name": "Durum ayrımı",
+      "evidence": "Şema erişimi, lisans, adapter, bilim ve toplama ayrı",
+      "status": "PASS"
+    },
+    {
+      "id": 10,
+      "name": "HTTPS ortak istemci",
+      "evidence": "HTTPX, gerçek üç küçük prob",
+      "status": "PASS"
+    },
+    {
+      "id": 11,
+      "name": "TLS doğrulaması",
+      "evidence": "Sertifika ve hostname, AFAD iki CA ile teşhis",
+      "status": "PASS"
+    },
+    {
+      "id": 12,
+      "name": "Timeout ve retry",
+      "evidence": "Mock süre, geçici hata, sınırlı retry ve iptal",
+      "status": "PASS"
+    },
+    {
+      "id": 13,
+      "name": "Rate limit",
+      "evidence": "429, Retry-After, cooldown ve jitter",
+      "status": "PASS"
+    },
+    {
+      "id": 14,
+      "name": "Endpoint allowlist",
+      "evidence": "Şema/host/path/port, DNS ve redirect testleri",
+      "status": "PASS"
+    },
+    {
+      "id": 15,
+      "name": "Credential güvenliği",
+      "evidence": "SecretStr ve boolean, key gereksizken gönderilmedi",
+      "status": "PASS"
+    },
+    {
+      "id": 16,
+      "name": "Redaction",
+      "evidence": "Sınıflı log, hassas upstream hata testinde değer görünmedi",
+      "status": "PASS"
+    },
+    {
+      "id": 17,
+      "name": "FIRMS hazırlığı",
+      "evidence": "Area, metadata, kota, sensör ve credential kılavuzu",
+      "status": "PASS"
+    },
+    {
+      "id": 18,
+      "name": "FIRMS credential durumu",
+      "evidence": "AUTH_REQUIRED, sıfır istek",
+      "status": "PASS"
+    },
+    {
+      "id": 19,
+      "name": "Open-Meteo probu",
+      "evidence": "200, 24 UTC saat ve yedi değişken",
+      "status": "PASS"
+    },
+    {
+      "id": 20,
+      "name": "USGS probu",
+      "evidence": "200, bir GeoJSON olay şeması",
+      "status": "PASS"
+    },
+    {
+      "id": 21,
+      "name": "AFAD TLS",
+      "evidence": "Yeni endpoint 200, eski ve yeni host handshake başarılı",
+      "status": "PASS"
+    },
+    {
+      "id": 22,
+      "name": "Muğla sınır adayları",
+      "evidence": "HGM ve geoBoundaries/OSM kaynak hakları, üretim kapısı açık",
+      "status": "PASS"
+    },
+    {
+      "id": 23,
+      "name": "Readiness API",
+      "evidence": "İki salt okunur endpoint, 19 kart ve Swagger",
+      "status": "PASS"
+    },
+    {
+      "id": 24,
+      "name": "Bilimsel kayıt bütünlüğü",
+      "evidence": "47 bilim testi, 18 tablo ve görünüm, satır dokunulmadı",
+      "status": "PASS"
+    },
+    {
+      "id": 25,
+      "name": "Prob verisi ayrımı",
+      "evidence": "Sadece 3 operasyonel özet, bilimsel kaynak/gözlem sıfır",
+      "status": "PASS"
+    },
+    {
+      "id": 26,
+      "name": "Canlı veri varsayılanı",
+      "evidence": "Capabilities ve tüm kartlarda DISABLED",
+      "status": "PASS"
+    },
+    {
+      "id": 27,
+      "name": "Hedefli testler",
+      "evidence": "39 yeni vaka, son odaklı koşuda 39 PASS",
+      "status": "PASS"
+    },
+    {
+      "id": 28,
+      "name": "Regresyon",
+      "evidence": "84 önceki vaka ve restore tekrarı",
+      "status": "PASS"
+    },
+    {
+      "id": 29,
+      "name": "Graphify güncellemesi",
+      "evidence": "Yerel AST incremental ve DDL/registry ilişki kanıtı",
+      "status": "PASS"
+    },
+    {
+      "id": 30,
+      "name": "Graphify kapsamı",
+      "evidence": "130 kaynak hash ve güvenlik sınırı",
+      "status": "PASS"
+    },
+    {
+      "id": 31,
+      "name": "Önceki QA",
+      "evidence": "Phase 1D dahil eski kanıtların byte özeti eşleşti",
+      "status": "PASS"
+    },
+    {
+      "id": 32,
+      "name": "Git whitespace",
+      "evidence": "git diff --check ve yeni metin dosyası denetimi",
+      "status": "PASS"
+    },
+    {
+      "id": 33,
+      "name": "Kullanıcı işlemleri",
+      "evidence": "Hangi credential ve hangi faz açıklanmış",
+      "status": "PASS"
+    },
+    {
+      "id": 34,
+      "name": "Büyük indirme sınırı",
+      "evidence": "Yalnız sınırlı belgeler ve 3 küçük API yanıtı",
+      "status": "PASS"
+    },
+    {
+      "id": 35,
+      "name": "Phase 2B sınırı",
+      "evidence": "Öneri belgelendi, uygulama yok",
+      "status": "PASS"
+    }
+  ]
+}
