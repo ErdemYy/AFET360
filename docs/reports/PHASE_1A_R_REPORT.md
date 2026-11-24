@@ -4,7 +4,7 @@
 
 Phase 1A teknik ve fonksiyonel olarak **ACCEPTED**, kayıt durumu **CLOSED**. Kullanıcının manuel QA'sı **7/7 PASS**: ana sayfa, backend, PostgreSQL, PostGIS, yenileme, geliştirilmemiş modüller ve Swagger. Phase 1A'nın 14 Pytest, 5 Vitest, 1 Playwright, lint, typecheck, build, kesinti/toparlanma ve volume kanıtları önceki teslimden. Dönemin 34 PASS ve 1 BLOCKED sonucu tarihsel çıktı olarak korundu. [Phase 1A teslimi](PHASE_1A_REPORT.md)
 
-Phase 1A-R **REVIEW_REQUIRED**. 23 araştırma dosyası tamamlandı. Phase 1B için veri sözleşmesi tasarım girdileri hazır. Başlangıç ayrı açık kullanıcı onayına bağlı.
+Phase 1A-R, 24 Kasım 2026 tarihli kullanıcı onayıyla **ACCEPTED** ve kayıt durumu **CLOSED**. Kullanıcı, Muğla pilotunu ve dar tez başlığını, 10/5 km grid'i, 24/48/72 saati, yeni gözlenen sıcak nokta kümesi hedefini, H1/H2/H3/H5 önceliğini ve H4/H6 koşulluluğunu onayladı. Phase 1B için ayrı başlangıç onayı alındı. [Araştırma kararları](../research/README.md) · [Phase 1B teslimi](PHASE_1B_REPORT.md)
 
 ## Araştırma yöntemi ve kapsamı
 
@@ -38,4 +38,4 @@ Phase 1A'nın mevcut doğrulanmış hali `6f209f6777daeb316dc843550358d1a9adc142
 
 ## Teslim ve onay
 
-Oluşturulan 23 araştırma dosyası [araştırma dizininde](../research/README.md). Proje durumu, Phase 1A kapanışı, yol haritası, ML planı, risk kaydı ve Phase 1B tasarım gereksinimleri güncellendi. İnceleme için önerilen dar tez başlığı, 10 km birincil grid ve 5 km duyarlılık, H1/H2/H3/H5 önceliği ve H4/H6 koşulluluğu onay bekliyor. Phase 1B'nin kodlanması bu teslimin dışında. [Proje durumu](../PROJECT_STATUS.md)
+Oluşturulan 23 araştırma dosyası [araştırma dizininde](../research/README.md). Proje durumu, Phase 1A kapanışı, yol haritası, ML planı, risk kaydı ve Phase 1B tasarım gereksinimleri güncellendi. Dar tez başlığı ve bilimsel araştırma kapsamı Phase 1B başlangıç onayında kabul edildi. Phase 1B'nin kodlanması bu teslimin dışında. [Proje durumu](../PROJECT_STATUS.md)

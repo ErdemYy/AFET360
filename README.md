@@ -6,7 +6,7 @@
 
 AFET360 Türkiye odaklı bir araştırma ve karar destek platformu olarak tasarlanıyor. Birincil araştırma sorusu, meteoroloji ve coğrafi girdilerin Türkiye'de gelecekteki orman yangını tehlikesini değerlendirmeye katkısıdır. İlk pilot için Muğla önerilir. Bilimsel sonuçlar ve resmî uyarılar ayrı kanallarda sunulur.
 
-Phase 0 durumu **CLOSED**. Kullanıcı mimariyi ve Muğla pilotunu kabul etti. Phase 0B **CLOSED**. Phase 1A yerel API, web ve PostgreSQL/PostGIS temelini sunar. Phase 1B açık onaya bağlıdır. [Güncel durum](docs/PROJECT_STATUS.md)
+Phase 0 durumu **CLOSED**. Kullanıcı mimariyi ve Muğla pilotunu kabul etti. Phase 0B **CLOSED**. Phase 1A yerel API, web ve PostgreSQL/PostGIS temelini sunar. Phase 1B teknik incelemeden sonra kullanıcı tarafından kabul edildi ve kapatıldı. [Güncel durum](docs/PROJECT_STATUS.md)
 
 - [Phase 0 teslim raporu](docs/reports/PHASE_0_REPORT.md)
 - [Vizyon](docs/PROJECT_VISION.md) ve [ürün gereksinimleri](docs/PRODUCT_REQUIREMENTS.md)

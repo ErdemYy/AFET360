@@ -16,3 +16,11 @@ Tarayıcı, API, PostgreSQL, işçi, yerel/obje depolama ve dış sağlayıcı a
 | Bağımlılık | Lockfile, paket kaynağı ve lisans kontrolü, CI'da dependency/secret/image taraması, yüksek risk için giderim ve kullanıcı onaylı istisna. |
 
 İşçiler sağlayıcı başına asgari yetki kullanır. Kullanıcı bilgisi paylaşılmaz. DB servisleri uygulama ağıyla sınırlandırılır. Lokal kayıtlar yapılandırılmış UTC log ve correlation ID taşır. Phase 13, yedekten geri dönüşü ve anomali izlemesini prova eder. OpenTelemetry, API/işçi gözlemi loglarla çözülemediğinde eklenir. [Yönetişim](DATA_GOVERNANCE.md) · [Test](TEST_STRATEGY.md)
+
+## Phase 1B veritabanı yetkileri
+
+`afet360_app` loopback runtime rolüdür. `science` içinde USAGE ve tablolarda SELECT/INSERT alır. Görünüm yalnız SELECT. CREATE, UPDATE, DELETE ve TRUNCATE yetkileri yoktur. `afet360_admin` yerel bootstrap ve migration hesabıdır ve uygulama bu kimliği kullanmaz. Yerel sır, migration komutuna dosyadan okunur. Gelecek dağıtım için ayrı yönetici olmayan şema sahibi/migration rolü ve dar okuma/yazma kimlikleri değerlendirilir.
+
+Append-only tetikleyiciler owner düzeyinde de kazara DML/TRUNCATE işlemini keser. Bir düzeltme ayrı satırdır. Uygulama canonical SHA-256 üretir. Yetkili bir PostgreSQL yöneticisi tetikleyicileri, şemayı ve içeriği değiştirebilir. Harici imza veya bağımsız append-only depo bulunmaz. Bu nedenle hash yalnız içerik ve lineage karşılaştırmasına kanıttır.
+
+ORM sorguları parametreli, geometri ve UTC doğrulaması servis girişindedir. Migration araçları hatada URL parolasını maskeleyen motor ve `hide_parameters` kullanır. PostgreSQL hata ayrıntıları ham payload içerebilir ve istemciye veya izinsiz log hedeflerine gönderilmemelidir. Model yükleme planı güvenilir ve hash'i doğrulanmış artifact ile sınırlandırılır. Pickle/joblib deserialization çalıştırılabilir içerik riski taşır. Phase 1B binary model yüklemez. [Şema](DATABASE_SCHEMA.md) · [Yerel işletim](adr/0006-local-platform-foundation.md)

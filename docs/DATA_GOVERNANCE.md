@@ -13,3 +13,9 @@ Partner kaynağıyla kısıt yoksa Phase 2 için önerilen varsayılanlar, geçi
 Sağlayıcı için milyar ölçekli global istek yerine AOI, tarih ve değişken kısıtları uygulanır. Gözlenen freshness sağlayıcının beyan ettiği yayın aralığıyla birlikte raporlanır. Eski veriye STALE, eksik kapsam için PARTIAL veya INSUFFICIENT_DATA uygulanır. Tek kaynak kesintisi başka kaynağı eşdeğer gözlem olarak göstermeyi gerektirmez.
 
 [Kaynak envanteri](DATA_SOURCES.md) · [Sözleşmeler](DATA_CONTRACTS.md) · [Güvenlik](SECURITY_MODEL.md)
+
+## Phase 1B veri kökeni
+
+Kaynak, ürün ve içerik revizyonu ayrı kimlik alır. Sağlayıcı ve lisans kaynak ürününde, yayın/erişim/ingest ve doğrulama kanıtı içerik sürümünde, işlem ve yapılandırma hash'leri provenance zincirinde durur. Büyük raster, uydu verisi ve model artifact'ı satıra gömülmez. Parquet, GeoParquet ve COG ileride yerel, yetkili nesne referansı ve SHA-256 ile ilişkilendirilebilir. Referanslarda kısa ömürlü link token'ı ve erişim sırrı tutulmaz.
+
+Coverage mask geçerli gözlem kesrini ve etiket protokolü sürümünü sağlayabilirse `OBSERVED_NEGATIVE` kullanılabilir. Eksik fırsat ve bilinmeyen kapsama ayrı kalır. Sentetik veriler gerçek gözlem, eğitim ve tahmin akışından ayrılır. Bu fazdaki yapay entegrasyon örnekleri geçici test veritabanında kalır. [Şema](DATABASE_SCHEMA.md) · [Etiketleme](research/LABELING_PROTOCOL.md)

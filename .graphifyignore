@@ -93,3 +93,24 @@
 !/docs/research/SPATIOTEMPORAL_VALIDATION.md
 !/docs/research/UNCERTAINTY_AND_CALIBRATION.md
 !/docs/research/VERIFIED_SOURCE_REGISTRY.md
+
+# Phase 1B technical source and generated contract allowlist.
+!/docs/API_CONTRACTS.md
+!/docs/DATABASE_SCHEMA.md
+!/docs/GEOSPATIAL_CONVENTIONS.md
+!/docs/TEMPORAL_SEMANTICS.md
+!/docs/adr/0007-scientific-persistence.md
+!/apps/api/afet360_api/science/
+!/apps/api/afet360_api/science/*.py
+!/infrastructure/
+!/infrastructure/alembic/
+!/infrastructure/alembic/env.py
+!/infrastructure/alembic/versions/
+!/infrastructure/alembic/versions/*.py
+!/infrastructure/alembic/versions/*.sql
+!/scripts/science_db.py
+!/scripts/generate_science_contracts.py
+!/packages/
+!/packages/contracts/
+!/packages/contracts/scientific.d.ts
+!/packages/contracts/schema.json

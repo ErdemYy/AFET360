@@ -1,0 +1,315 @@
+{
+  "date": "2026-11-24",
+  "time_zone": "Europe/Istanbul",
+  "scope": "Phase 1B final verification",
+  "phase_status": "REVIEW_REQUIRED",
+  "docker": {
+    "engine": "29.9.3",
+    "platform": "linux/amd64",
+    "context": "desktop-linux",
+    "compose_config_exit": 0,
+    "container": "afet360-db-1",
+    "before": {
+      "state": "exited",
+      "exit_code": 255,
+      "oom_killed": false,
+      "state_error_present": false,
+      "finished_at": "2026-11-24T18:00:01+03:00",
+      "port_conflicts_observed": false
+    },
+    "historical_event_window": {
+      "from": "2026-11-24T17:55:00+03:00",
+      "until": "2026-11-24T18:05:00+03:00",
+      "exit_code": 0,
+      "event_count": 0
+    },
+    "definitive_exit_cause": "UNDETERMINED",
+    "after": {
+      "state": "running",
+      "health": "healthy",
+      "same_container_id": true,
+      "same_volume": true,
+      "volume": "afet360_postgres_data",
+      "volume_driver": "local",
+      "initialization_skipped": true,
+      "wal_recovery_completed": true,
+      "app_processes_running": true,
+      "published_listener_host": "127.0.0.1",
+      "listener_ports": [
+        3000,
+        8000,
+        55432
+      ]
+    },
+    "dev_exit": 0,
+    "status_exit": 0
+  },
+  "http": {
+    "/": {
+      "status": 200,
+      "mime": "text/html",
+      "body": {
+        "foundation": true,
+        "swagger": false
+      }
+    },
+    "/health/live": {
+      "status": 200,
+      "mime": "application/json",
+      "body": {
+        "status": "AVAILABLE"
+      }
+    },
+    "/health/ready": {
+      "status": 200,
+      "mime": "application/json",
+      "body": {
+        "status": "AVAILABLE",
+        "postgres": "AVAILABLE",
+        "postgis": "AVAILABLE"
+      }
+    },
+    "/api/v1/system/info": {
+      "status": 200,
+      "mime": "application/json",
+      "body": {
+        "name": "AFET360",
+        "version": "0.1.0",
+        "api_version": "v1",
+        "environment": "development",
+        "checked_at": "2026-11-24T15:46:36.038183Z"
+      }
+    },
+    "/api/v1/system/capabilities": {
+      "status": 200,
+      "mime": "application/json",
+      "body": [
+        {
+          "id": "system_diagnostics",
+          "status": "AVAILABLE"
+        },
+        {
+          "id": "live_data_sources",
+          "status": "DISABLED"
+        },
+        {
+          "id": "wildfire_forecasting",
+          "status": "NOT_IMPLEMENTED"
+        },
+        {
+          "id": "earthquake_scenario_analysis",
+          "status": "NOT_IMPLEMENTED"
+        },
+        {
+          "id": "flood_forecasting",
+          "status": "NOT_IMPLEMENTED"
+        },
+        {
+          "id": "landslide_analysis",
+          "status": "NOT_IMPLEMENTED"
+        },
+        {
+          "id": "cascading_hazard_intelligence",
+          "status": "NOT_IMPLEMENTED"
+        }
+      ]
+    },
+    "/api/platform": {
+      "status": 200,
+      "mime": "application/json",
+      "body": {
+        "backend": "AVAILABLE",
+        "info": {
+          "name": "AFET360",
+          "version": "0.1.0",
+          "api_version": "v1",
+          "environment": "development",
+          "checked_at": "2026-11-24T15:46:36.267020Z"
+        },
+        "readiness": {
+          "status": "AVAILABLE",
+          "postgres": "AVAILABLE",
+          "postgis": "AVAILABLE"
+        },
+        "capabilities": [
+          {
+            "id": "system_diagnostics",
+            "status": "AVAILABLE"
+          },
+          {
+            "id": "live_data_sources",
+            "status": "DISABLED"
+          },
+          {
+            "id": "wildfire_forecasting",
+            "status": "NOT_IMPLEMENTED"
+          },
+          {
+            "id": "earthquake_scenario_analysis",
+            "status": "NOT_IMPLEMENTED"
+          },
+          {
+            "id": "flood_forecasting",
+            "status": "NOT_IMPLEMENTED"
+          },
+          {
+            "id": "landslide_analysis",
+            "status": "NOT_IMPLEMENTED"
+          },
+          {
+            "id": "cascading_hazard_intelligence",
+            "status": "NOT_IMPLEMENTED"
+          }
+        ],
+        "checkedAt": "2026-11-24T15:46:36.275Z"
+      }
+    },
+    "/docs": {
+      "status": 200,
+      "mime": "text/html",
+      "body": {
+        "foundation": false,
+        "swagger": true
+      }
+    },
+    "/openapi.json": {
+      "status": 200,
+      "mime": "application/json",
+      "body": {
+        "api_version": "3.1.0",
+        "version": "0.1.0",
+        "paths": [
+          "/api/v1/system/capabilities",
+          "/api/v1/system/info",
+          "/health/live",
+          "/health/ready"
+        ]
+      }
+    }
+  },
+  "browser": {
+    "channel": "msedge",
+    "browserVersion": "158.0.4370.33",
+    "viewport": {
+      "width": 1440,
+      "height": 1050
+    },
+    "homeStatus": 200,
+    "refreshStatus": 200,
+    "before": "2026-11-24T15:47:18.007Z",
+    "after": "2026-11-24T15:47:19.201Z",
+    "beforeText": "24.11.2026 18:47:18",
+    "afterText": "24.11.2026 18:47:19",
+    "errors": [
+      {
+        "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "source": "http://127.0.0.1:3000/favicon.ico"
+      }
+    ],
+    "expectedAborts": 1,
+    "screenshot": "foundation.png",
+    "initial_all_console_errors_gate_exit": 1,
+    "followup_exit": 0,
+    "other_browser_errors_observed": false
+  },
+  "database": {
+    "postgres": "17.11 (Debian 17.11-1.pgdg13+2)",
+    "postgis": "3.6.4",
+    "schema": "science",
+    "catalog": {
+      "enabled_guards": 48,
+      "unvalidated_constraints": 0,
+      "isolated_test_db_count": 0,
+      "extension_version": "3.6.4",
+      "sample_srid": 4326,
+      "revision": "0002_scientific_integrity"
+    },
+    "tables": {
+      "data_sources": 0,
+      "dataset_versions": 0,
+      "forecast_runs": 0,
+      "grid_definitions": 0,
+      "hazard_events": 0,
+      "model_versions": 0,
+      "observation_coverage": 0,
+      "observations": 0,
+      "prediction_corrections": 0,
+      "prediction_outcomes": 0,
+      "prediction_runs": 0,
+      "provenance_records": 0,
+      "research_predictions": 0,
+      "source_datasets": 0,
+      "source_revisions": 0,
+      "spatial_cells": 0,
+      "spatial_regions": 0,
+      "weather_forecasts": 0
+    },
+    "views": [
+      "prediction_input_revisions"
+    ],
+    "public_reference_table_counts": {
+      "spatial_ref_sys": 8500
+    },
+    "privileges": {
+      "correct_role": true,
+      "no_admin_flags": true,
+      "can_connect": true,
+      "no_database_create": true,
+      "no_public_create": true,
+      "science_usage": true,
+      "no_science_create": true,
+      "science_table_select_insert_only": 18,
+      "science_view_select_only": 1
+    },
+    "before_after_targeted_tests": {
+      "catalog_comparison_equal": true,
+      "cluster_identifier_equal": true,
+      "database_oid_equal": true,
+      "isolated_test_db_count_before": 0,
+      "isolated_test_db_count_after": 0
+    },
+    "migration_status_exit": 0,
+    "migration_check_exit": 0,
+    "migration_check_result": "No new upgrade operations detected."
+  },
+  "contract_generation_check": {
+    "exit_code": 0,
+    "drift_detected": false
+  },
+  "pytest": {
+    "exit_code": 0,
+    "passed": 47,
+    "failed": 0,
+    "skipped": 0,
+    "duration_seconds": 2.85,
+    "files": {
+      "tests/api/test_science_contracts.py": 35,
+      "tests/api/test_science_db.py": 12
+    },
+    "isolated_test_database": true
+  },
+  "git": {
+    "head": "f7fbb9df61b768d861474423643beff21d867e5b",
+    "initial_modified_tracked": 14,
+    "initial_untracked": 32,
+    "initial_existing_paths": 147,
+    "diff_check_exit": 0,
+    "phase_1b_manifest": {
+      "tracked": 115,
+      "untracked": 31,
+      "mismatch_count": 0
+    }
+  },
+  "graphify": {
+    "files": 92,
+    "nodes": 558,
+    "links": 1287,
+    "diff": [],
+    "missingAllowed": [],
+    "extraGraph": [],
+    "missingNodes": [],
+    "extraNodes": [],
+    "version": "0.9.118",
+    "rebuilt": false
+  }
+}

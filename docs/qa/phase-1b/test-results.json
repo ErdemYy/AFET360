@@ -1,0 +1,334 @@
+{
+  "phase": "1B",
+  "date": "2026-11-24",
+  "phase_status": "REVIEW_REQUIRED",
+  "before_phase": {
+    "phase": "1A-R",
+    "user_acceptance": "ACCEPTED",
+    "record_status": "CLOSED"
+  },
+  "criteria_summary": {
+    "PASS": 40,
+    "FAIL": 0,
+    "BLOCKED": 0,
+    "NOT_RUN": 0
+  },
+  "criteria": [
+    {
+      "id": 1,
+      "criterion": "Phase 1A-R kabulü kaydedildi.",
+      "status": "PASS",
+      "evidence": "PROJECT_STATUS ve Phase 1A-R raporunda kullanıcı kabulü kayda geçti."
+    },
+    {
+      "id": 2,
+      "criterion": "Mevcut uygulama temeli korundu.",
+      "status": "PASS",
+      "evidence": "14 Phase 1A vakası, 4 canlı API ve 2 Next.js HTTP smoke ile temel doğrulandı. Mevcut uygulama hash’leri aynı."
+    },
+    {
+      "id": 3,
+      "criterion": "Ortak domain sözleşmeleri oluşturuldu.",
+      "status": "PASS",
+      "evidence": "Pydantic kataloğunda 40 girdi tipi ve kontrollü enum tanımı oluşturuldu."
+    },
+    {
+      "id": 4,
+      "criterion": "Enum semantiği tutarlı.",
+      "status": "PASS",
+      "evidence": "Enum negatif vakaları, ResearchPrediction sınıflandırması ve TypeScript union kontrolü geçti."
+    },
+    {
+      "id": 5,
+      "criterion": "Python contract validasyonu çalışıyor.",
+      "status": "PASS",
+      "evidence": "35 domain sözleşme vakası geçti."
+    },
+    {
+      "id": 6,
+      "criterion": "TypeScript sözleşmeleri doğrulandı.",
+      "status": "PASS",
+      "evidence": "tsc --noEmit --strict ile pozitif ve beklenen hata örnekleri geçti."
+    },
+    {
+      "id": 7,
+      "criterion": "Schema drift kontrolü çalışıyor.",
+      "status": "PASS",
+      "evidence": "Alembic check temiz. İzole nullable drift yakalandı ve geri alındı. JSON ve TS byte check temiz."
+    },
+    {
+      "id": 8,
+      "criterion": "ORM veri modelleri oluşturuldu.",
+      "status": "PASS",
+      "evidence": "SQLAlchemy metadata ile PostgreSQL kataloğu aynı 18 tabloyu verdi."
+    },
+    {
+      "id": 9,
+      "criterion": "Alembic migration çalışıyor.",
+      "status": "PASS",
+      "evidence": "0001_scientific_foundation ve 0002_scientific_integrity yerel PostGIS DB üzerinde uygulandı."
+    },
+    {
+      "id": 10,
+      "criterion": "Temiz veritabanında upgrade başarılı.",
+      "status": "PASS",
+      "evidence": "template0 tabanlı benzersiz DB, PostGIS extension sonrasında head seviyesine yükseltildi."
+    },
+    {
+      "id": 11,
+      "criterion": "İzole downgrade ve upgrade testi başarılı.",
+      "status": "PASS",
+      "evidence": "İzole DB head → base → head geçti, PostGIS korundu."
+    },
+    {
+      "id": 12,
+      "criterion": "Mevcut geliştirme veritabanı korundu.",
+      "status": "PASS",
+      "evidence": "DB OID, PostgreSQL instance kimliği ve public Phase 1A tabloları önce ve sonra eşleşti."
+    },
+    {
+      "id": 13,
+      "criterion": "PostGIS veri tipleri doğrulandı.",
+      "status": "PASS",
+      "evidence": "Point/MultiPolygon typmod, 4326 round-trip, yanlış SRID ve GiST denetimleri geçti."
+    },
+    {
+      "id": 14,
+      "criterion": "Coğrafi koordinat validasyonu çalışıyor.",
+      "status": "PASS",
+      "evidence": "GeoJSON sırası, aralık, tip, sonluluk, koordinat sayısı ve poligon topolojisi test edildi."
+    },
+    {
+      "id": 15,
+      "criterion": "Grid çözünürlük sözleşmeleri doğrulandı.",
+      "status": "PASS",
+      "evidence": "10 km ve 5 km bağımsız grid ID, UUIDv5, alan, kesme ve ayrık sorgu geçti."
+    },
+    {
+      "id": 16,
+      "criterion": "UTC zaman bütünlüğü doğrulandı.",
+      "status": "PASS",
+      "evidence": "ISO 8601 offset, naive ve epoch reddi, UTC normalizasyonu ve yarı açık zaman penceresi testleri geçti."
+    },
+    {
+      "id": 17,
+      "criterion": "Publication ve availability ayrımı korunuyor.",
+      "status": "PASS",
+      "evidence": "Yayın, erişim, ingest bağımsız. Önce/yayın sonrası, exact cutoff ve yayın null ile bağımsız erişim kanıtı sınandı."
+    },
+    {
+      "id": 18,
+      "criterion": "Forecast-time strict eligibility doğrulandı.",
+      "status": "PASS",
+      "evidence": "Strict uygunluk Python, as-of sorgusu ve PostgreSQL trigger seviyesinde çalıştı."
+    },
+    {
+      "id": 19,
+      "criterion": "Gelecek veri sızıntısı testleri başarılı.",
+      "status": "PASS",
+      "evidence": "Sonraki revizyon, kanıtsız ingest, reanalysis ve post-training revision reddedildi. SQL bypass testi geçti."
+    },
+    {
+      "id": 20,
+      "criterion": "Veri kökeni ilişkileri çalışıyor.",
+      "status": "PASS",
+      "evidence": "Kaynak → ürün → revizyon → provenance ve immutable tahmin manifesti sorgulandı. Geçersiz parent reddedildi."
+    },
+    {
+      "id": 21,
+      "criterion": "Observation ve HazardEvent ayrımı korunuyor.",
+      "status": "PASS",
+      "evidence": "Point gözlemi ayrı saklandı. Olay ilk gözlemine bağlandı ve occurred_at null kaldı."
+    },
+    {
+      "id": 22,
+      "criterion": "ObservationCoverage durumları doğru temsil ediliyor.",
+      "status": "PASS",
+      "evidence": "SUFFICIENT, UNKNOWN, NO_OPPORTUNITY ve INSUFFICIENT için durum ve label kuralları sınandı."
+    },
+    {
+      "id": 23,
+      "criterion": "Bilinmeyen gözlemler negatif kabul edilmiyor.",
+      "status": "PASS",
+      "evidence": "Kanıtsız OBSERVED_NEGATIVE hem domain modelinde hem PostgreSQL'de reddedildi."
+    },
+    {
+      "id": 24,
+      "criterion": "Model ve dataset metadata sözleşmeleri mevcut.",
+      "status": "PASS",
+      "evidence": "Dataset ve model versiyonu, split/feature/label sürümü, eğitim ve artifact/digest uyumu doğrulandı."
+    },
+    {
+      "id": 25,
+      "criterion": "Prediction ve outcome ayrımı doğrulandı.",
+      "status": "PASS",
+      "evidence": "Ayrı outcome kalıcı ilişkisi, pencere öncesi outcome reddi ve correction sonrası prediction hash eşitliği doğrulandı."
+    },
+    {
+      "id": 26,
+      "criterion": "Append-only araştırma tahmini koruması çalışıyor.",
+      "status": "PASS",
+      "evidence": "Runtime UPDATE/DELETE/TRUNCATE ve DDL reddi. Owner TRUNCATE tetikleyiciyle engellendi."
+    },
+    {
+      "id": 27,
+      "criterion": "Abstention ve uncertainty semantiği doğrulandı.",
+      "status": "PASS",
+      "evidence": "Kaçınmada null ve gerekçe, sayı ölçeği ve aralık sınırları, kalibrasyon referansı test edildi."
+    },
+    {
+      "id": 28,
+      "criterion": "Veritabanı constraint testleri başarılı.",
+      "status": "PASS",
+      "evidence": "PK/FK, natural UNIQUE, CHECK, SRID, referans ve mode trigger negatif vakaları geçti."
+    },
+    {
+      "id": 29,
+      "criterion": "Transaction testleri başarılı.",
+      "status": "PASS",
+      "evidence": "Savepoint rollback, hata sonrası sağlıklı okuma ve transactional migration doğrulandı."
+    },
+    {
+      "id": 30,
+      "criterion": "Phase 1A hedefli regresyon kontrolleri başarılı.",
+      "status": "PASS",
+      "evidence": "14 Pytest Phase 1A, gerçek read/write bağlantısı için önceki database_check ve canlı endpoint smoke geçti."
+    },
+    {
+      "id": 31,
+      "criterion": "Hassas bilgiler korunuyor.",
+      "status": "PASS",
+      "evidence": "Git ignore kontrolleri, gerçek yerel sırların dosya içeriğinde aranması ve Graphify allowlist doğrulaması geçti."
+    },
+    {
+      "id": 32,
+      "criterion": "Lint ve gerekli typecheck kontrolleri başarılı.",
+      "status": "PASS",
+      "evidence": "Ruff, mypy, TypeScript strict, uv lock --check, sözleşme drift ve git diff --check geçti."
+    },
+    {
+      "id": 33,
+      "criterion": "Graphify güncellendi.",
+      "status": "PASS",
+      "evidence": "Graphify yerel incremental, 92 kaynak ve hash, SQL/JSON Schema örnek kenarlar ve yerel HTML doğrulandı."
+    },
+    {
+      "id": 34,
+      "criterion": "Akademik araştırma kararları korundu.",
+      "status": "PASS",
+      "evidence": "Muğla, hedef, H1/H2/H3/H5 ile koşullu H4/H6 ve CPU ilkeleri araştırma dizininde korundu."
+    },
+    {
+      "id": 35,
+      "criterion": "Açık bilimsel riskler korundu.",
+      "status": "PASS",
+      "evidence": "IFS örnekleri, Previous Runs boşluğu, tarihsel yayın, sezon, VIIRS maskesi, FIRMS ve AFAD riskleri açık."
+    },
+    {
+      "id": 36,
+      "criterion": "Dosya bütünlüğü kontrol edildi.",
+      "status": "PASS",
+      "evidence": "Başlangıç 115 takipli yol için SHA-256, değişiklik allowlist’i ve ek dosyalar doğrulandı."
+    },
+    {
+      "id": 37,
+      "criterion": "Teslim raporu oluşturuldu.",
+      "status": "PASS",
+      "evidence": "docs/reports/PHASE_1B_REPORT.md ve ER diyagramı oluşturuldu."
+    },
+    {
+      "id": 38,
+      "criterion": "Phase 1C başlatılmadı.",
+      "status": "PASS",
+      "evidence": "Durum planlandı, Phase 1C teslimi veya çalışması açılmadı."
+    },
+    {
+      "id": 39,
+      "criterion": "Model eğitimi başlatılmadı.",
+      "status": "PASS",
+      "evidence": "Model metadata'sı yapay test verisi. Eğitim çalışması veya ağırlık üretilmedi."
+    },
+    {
+      "id": 40,
+      "criterion": "Gerçek afet verileri uydurulmadı.",
+      "status": "PASS",
+      "evidence": "Fixture verileri benzersiz DB ile sınırlandı. Mevcut geliştirme DB'sinin 18 bilimsel tablosu boş."
+    }
+  ],
+  "pytest": {
+    "unique_total": 61,
+    "passed": 61,
+    "failed": 0,
+    "skipped": 0,
+    "by_suite": {
+      "test_api": 14,
+      "test_science_contracts": 35,
+      "test_science_db": 12
+    },
+    "warnings": [
+      "Starlette TestClient httpx deprecation"
+    ]
+  },
+  "database": {
+    "postgres": "17.11",
+    "postgis": "3.6.4",
+    "head": "0002_scientific_integrity",
+    "previous_revision": "0001_scientific_foundation",
+    "core_tables": 18,
+    "lineage_views": 1,
+    "triggers": 48,
+    "developer_database_preserved": true,
+    "developer_science_tables_empty": true,
+    "isolated_database_cleaned": true,
+    "migration_cycle": "head → base → head",
+    "injected_drift_detected": true
+  },
+  "http_smoke": {
+    "/health/live": 200,
+    "/health/ready": 200,
+    "/api/v1/system/info": 200,
+    "/api/v1/system/capabilities": 200,
+    "web:/": 200,
+    "web:/api/platform": 200
+  },
+  "graphify": {
+    "phase": "Phase 1B",
+    "date": "2026-11-24",
+    "graphify_version": "0.9.118",
+    "baseline_commit": "f7fbb9df61b768d861474423643beff21d867e5b",
+    "includes_uncommitted_work": true,
+    "before": {
+      "nodes": 244,
+      "links": 403
+    },
+    "nodes": 558,
+    "links": 1287,
+    "confidence_counts": {
+      "EXTRACTED": 1192,
+      "INFERRED": 95
+    },
+    "sources": 92
+  },
+  "not_run_outside_criteria": [
+    {
+      "check": "Arayüzün manuel tarayıcı görsel denetimi, tam web build/Vitest/Playwright tekrarı",
+      "status": "NOT_RUN",
+      "reason": "Frontend dosyaları değişmedi. HTTP smoke ve hash denetimi koşuldu."
+    },
+    {
+      "check": "Gerçek sağlayıcı lisans ve arşiv sezon doğrulaması, VIIRS maskesi ve Muğla sınırı",
+      "status": "NOT_RUN",
+      "reason": "Phase 2–3 veri ve proje kapsamı."
+    },
+    {
+      "check": "Model eğitimi, gerçek kalibrasyon ve H1–H6 bilimsel değerlendirme",
+      "status": "NOT_RUN",
+      "reason": "Phase 4 bilimsel çalışma kapsamı."
+    },
+    {
+      "check": "Canlı Phase 1B kabulü",
+      "status": "NOT_RUN",
+      "reason": "Kullanıcı incelemesi bekleniyor."
+    }
+  ]
+}

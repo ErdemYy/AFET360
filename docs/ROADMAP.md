@@ -39,3 +39,7 @@ Phase 1A-R literatür, ürün karşılaştırması, dataset/label/feature protok
 | 4I | Model registry and backend integration. Sürüm, kabul, rollback ve araştırma etiketi. |
 
 Bağımlılıklar ardışık. 4E isteğe bağlı. 4G/4H test olgunlaşmadan 4I'ye operasyonel iddia taşınmaz.
+
+## Phase 1B ve sonraki bağımlılıklar
+
+Phase 1B sürümlü kaynak, geometri, gözlem kapsamı ve tahmin kayıt altyapısını yerel migration ile kurdu. Phase 1C ancak kullanıcı kabulü ve başlangıç onayıyla planlanır. Phase 1C tasarımı mevcut API temelini, ortak schema üretimini, asgari runtime yetkilerini ve Alembic kontrolünü girdi alır. Kaynakların erişim/lisans ve zaman kanıtı Phase 2'ye, pilot sınırı ve üretim grid'i Phase 2–3'e, veri seti ve model doğrulaması Phase 4'e bağlıdır. [Durum](PROJECT_STATUS.md) · [Teslim](reports/PHASE_1B_REPORT.md)

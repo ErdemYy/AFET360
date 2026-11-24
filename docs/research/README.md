@@ -2,9 +2,9 @@
 
 Birincil soru, Muğla'da bir ihraç anında erişilebilir meteoroloji ve coğrafi kanıtın, önümüzdeki 24/48/72 saatte **yeni VIIRS sıcak nokta kümesi gözlemini** öngörmeye katkısıdır. Harita hücresi, tahmin hedefi ve gözlem fırsatı birlikte tanımlanır. Model eğitimi Phase 4'e aittir.
 
-**Bitirme çalışması için önerilen başlık** Muğla'da Uyduyla Gözlemlenen Yeni Yangın Sıcak Nokta Kümelerinin Öngörülmesi: Tahmin Zamanı Bütünlüğü ve Belirsizlik Duyarlı Mekânsal-Zamansal Doğrulama.
+**Onaylanan bitirme çalışması başlığı** “Muğla Bölgesinde Mekânsal-Zamansal Makine Öğrenmesi ve Belirsizlik Farkındalığı ile Orman Yangınına İlişkin Uydu Sıcak Nokta Kümelerinin Öngörülmesi: AFET360”.
 
-Önerilen geniş başlık, “Mekânsal-Zamansal Makine Öğrenmesi, Belirsizlik Analizi ve Zincirleme Afet Modellemesi ile Çoklu Afet Risk Öngörü ve Karar Destek Platformu: AFET360”, platform vizyonu ve gelecek çalışma için uygundur. Bitirme başlığında gözlemlenebilir hedef, pilot ve birincil deneyler daha savunulabilir. Zincirleme afet, bağımsız doğrulama verisi bulunursa genişleme çalışmasıdır.
+Phase 1A-R 24 Kasım 2026 tarihinde kabul edilip kapatıldı. Muğla için 10 km ana grid, 5 km duyarlılık ve 24/48/72 saat ufukları kullanılır. H1/H2/H3/H5 birincil, H4/H6 veri yeterliliğine bağlıdır. Çalışma CPU önceliklidir ve hedef yeni gözlenen uydu sıcak nokta kümeleridir. Olay başlangıcı ve tutuşma ayrı kavramlardır. Geniş çoklu afet başlığı platform vizyonu olarak korunur.
 
 | Çalışma alanı | Okuma sırası |
 | --- | --- |

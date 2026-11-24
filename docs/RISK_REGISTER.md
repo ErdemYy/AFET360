@@ -33,3 +33,10 @@ Phase 1A yerel çalışma doğrulaması üretim dağıtımı, sağlayıcı TLS u
 - R03b. FIRMS sıcak nokta listesi negatif etiket için yetersiz. Swath coverage, cloud mask ve dedup olmadan gözlenmemiş hücre UNKNOWN/INSUFFICIENT_OBSERVATION. OGM olay erişimi ayrı izin konusu.
 - R04b. 2024–2026 yalnız olası üç sezon. Ayrı eğitim, kalibrasyon ve iki tam tutulmuş sezon için ilave kanıt veya prospective kayıt gerekebilir. Aday eşikleri test skorundan sonra değiştirme.
 - R15. Yanık havza ve label türü dışarı taşınabilirliği. H6 ancak yerel yağış/havza etiket desteğiyle, aksi halde sınırlı senaryo. [Araştırma planı](research/README.md)
+
+## Phase 1B sonrasında açık girdiler
+
+- R02b açık. Üç IFS arşiv örneğine erişilmişti. Sınanan Previous Runs tarihinde üç gecikme dilimi boştu. Geçmiş erişim ve yayın zamanları için bağımsız kanıt, sezon başına değişken/ufuk kapsaması ve IFS sürüm ayrımı daha sonra doğrulanacak.
+- R03b açık. VIIRS gözlem maskesi, bulut ve gözlem fırsatı kaynağı doğrulanacak. Kapsama şeması ve negatif etiket bütünlüğü yazılım testleriyle ölçüldü. Gerçek etiket ve bilimsel geçerlik ayrıca ölçülecek.
+- R04b açık. Tutulan sezon sayısı ve yeterli bağımsız olay sayısı doğrulanacak. Resmî/lisanslı Muğla sınırı ve grid orijini gerçek AOI ile seçilecek.
+- FIRMS MAP_KEY ve AFAD TLS kapıları önceki statülerinde. H4 ve H6 veri yeterliliğine bağlı. Yeni kaynak sahibi, arşiv, lisans veya olay doğrulaması kaydedilmedi. [Temporal sözleşme](TEMPORAL_SEMANTICS.md) · [Araştırma dizini](research/README.md)

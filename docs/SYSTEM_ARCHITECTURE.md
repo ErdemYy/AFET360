@@ -57,3 +57,7 @@ Phase 1'de `apps/web`, `apps/api`, `packages/contracts`, `infrastructure`, `test
 Compose `afet360` projesi PostgreSQL/PostGIS'i özel bridge ve loopback portuyla çalıştırır. Host üzerinde FastAPI factory yapılandırma, lifespan içi DB engine ve sağlık yönlendirmelerini ayırır. Next.js App Router içindeki durum ekranı, aynı-origin sunucu route'u üzerinden FastAPI'ye ulaşır. Sunucu route'u PostgreSQL ve PostGIS hazır olma durumunu ve bilimsel modüllerin gerçek kullanılabilirliğini ayırır.
 
 Python workspace kökte uv, backend paketi `apps/api` altında. TypeScript workspace pnpm ve `apps/web` altında. Sürüm lockfile'ları ve Windows başlatma/test komutları köktedir. Gelecekteki packages/contracts, motorlar, migration, worker ve tasarım klasörleri ilgili faza kadar bekler. [ADR 0006](adr/0006-local-platform-foundation.md)
+
+## Phase 1B bilimsel persistence
+
+`afet360_api.science` modüler monolit içinde domain, SQLAlchemy/GeoAlchemy2 kayıtları ve dar kapsamlı repository barındırır. Repository geçerli Pydantic nesnelerini alır ve aynı PostgreSQL transaction'ında flush eder. Kaynak revizyonu, grid ve model geçmişi eklemelidir. Tahmin run ve outcome ayrı tablolara yazılır. `revision_as_of` bir kaydın ihraç anında uygun sürümünü arar. API'nin mevcut teşhis hattı bağımsızdır. [Mimari karar](adr/0007-scientific-persistence.md) · [Fiziksel şema](DATABASE_SCHEMA.md) · [Paylaşılan sözleşme](API_CONTRACTS.md)

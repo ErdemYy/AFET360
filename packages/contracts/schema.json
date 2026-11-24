@@ -1,0 +1,2842 @@
+{
+  "$defs": {
+    "ActiveFireDetection": {
+      "additionalProperties": false,
+      "properties": {
+        "brightness_temperature_k": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Brightness Temperature K"
+        },
+        "confidence_code": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence Code"
+        },
+        "confidence_scale": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence Scale"
+        },
+        "fire_radiative_power_mw": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fire Radiative Power Mw"
+        },
+        "satellite": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Satellite"
+        },
+        "sensor": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sensor"
+        }
+      },
+      "title": "ActiveFireDetection",
+      "type": "object"
+    },
+    "AvailabilityEvidence": {
+      "enum": [
+        "VERIFIED_SOURCE_METADATA",
+        "VERIFIED_ARCHIVE_METADATA",
+        "DOCUMENTED_PROVIDER_POLICY",
+        "ESTIMATED",
+        "UNKNOWN"
+      ],
+      "title": "AvailabilityEvidence",
+      "type": "string"
+    },
+    "BoundingBox": {
+      "additionalProperties": false,
+      "properties": {
+        "east": {
+          "maximum": 180,
+          "minimum": -180,
+          "title": "East",
+          "type": "number"
+        },
+        "north": {
+          "maximum": 90,
+          "minimum": -90,
+          "title": "North",
+          "type": "number"
+        },
+        "south": {
+          "maximum": 90,
+          "minimum": -90,
+          "title": "South",
+          "type": "number"
+        },
+        "west": {
+          "maximum": 180,
+          "minimum": -180,
+          "title": "West",
+          "type": "number"
+        }
+      },
+      "required": [
+        "west",
+        "south",
+        "east",
+        "north"
+      ],
+      "title": "BoundingBox",
+      "type": "object"
+    },
+    "CalibrationStatus": {
+      "enum": [
+        "UNCALIBRATED",
+        "CALIBRATED",
+        "NOT_APPLICABLE",
+        "UNKNOWN"
+      ],
+      "title": "CalibrationStatus",
+      "type": "string"
+    },
+    "CoverageStatus": {
+      "enum": [
+        "SUFFICIENT",
+        "UNKNOWN",
+        "NO_OPPORTUNITY",
+        "INSUFFICIENT"
+      ],
+      "title": "CoverageStatus",
+      "type": "string"
+    },
+    "DataAvailability": {
+      "enum": [
+        "AVAILABLE",
+        "UNAVAILABLE",
+        "UNKNOWN",
+        "STALE",
+        "PARTIAL"
+      ],
+      "title": "DataAvailability",
+      "type": "string"
+    },
+    "DataOrigin": {
+      "enum": [
+        "OBSERVED",
+        "FORECAST",
+        "REANALYSIS",
+        "DERIVED",
+        "SIMULATED",
+        "SYNTHETIC"
+      ],
+      "title": "DataOrigin",
+      "type": "string"
+    },
+    "DataQualityAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "completeness": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completeness"
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Coverage"
+        },
+        "freshness_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Freshness Seconds"
+        },
+        "limitations": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        },
+        "missing_fields": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Missing Fields",
+          "type": "array"
+        },
+        "source_verification": {
+          "$ref": "#/$defs/VerificationStatus",
+          "default": "UNVERIFIED"
+        },
+        "status": {
+          "$ref": "#/$defs/ValidationStatus"
+        },
+        "version": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        },
+        "warnings": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "version",
+        "status"
+      ],
+      "title": "DataQualityAssessment",
+      "type": "object"
+    },
+    "DataSource": {
+      "additionalProperties": false,
+      "properties": {
+        "documentation_url": {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "title": "Documentation Url",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "key": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "last_verified_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Verified At"
+        },
+        "name": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "provider": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Provider",
+          "type": "string"
+        },
+        "retrieval_method": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Retrieval Method",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/DataAvailability",
+          "default": "UNKNOWN"
+        },
+        "verification": {
+          "$ref": "#/$defs/VerificationStatus",
+          "default": "UNVERIFIED"
+        }
+      },
+      "required": [
+        "id",
+        "key",
+        "name",
+        "provider",
+        "documentation_url",
+        "retrieval_method"
+      ],
+      "title": "DataSource",
+      "type": "object"
+    },
+    "DatasetVersion": {
+      "additionalProperties": false,
+      "properties": {
+        "checksum": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Checksum",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "dataset_key": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Dataset Key",
+          "type": "string"
+        },
+        "feature_registry_version": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Feature Registry Version",
+          "type": "string"
+        },
+        "grid_id": {
+          "format": "uuid",
+          "title": "Grid Id",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "labeling_protocol_version": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Labeling Protocol Version",
+          "type": "string"
+        },
+        "source_revision_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 512,
+          "minItems": 1,
+          "title": "Source Revision Ids",
+          "type": "array"
+        },
+        "split_manifest_ref": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Split Manifest Ref",
+          "type": "string"
+        },
+        "target": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "valid_from": {
+          "format": "date-time",
+          "title": "Valid From",
+          "type": "string"
+        },
+        "valid_to": {
+          "format": "date-time",
+          "title": "Valid To",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "valid_from",
+        "valid_to",
+        "id",
+        "dataset_key",
+        "version",
+        "target",
+        "grid_id",
+        "feature_registry_version",
+        "labeling_protocol_version",
+        "split_manifest_ref",
+        "source_revision_ids",
+        "checksum",
+        "created_at"
+      ],
+      "title": "DatasetVersion",
+      "type": "object"
+    },
+    "EvaluationMode": {
+      "enum": [
+        "FORECAST_TIME",
+        "RETROSPECTIVE",
+        "SYNTHETIC"
+      ],
+      "title": "EvaluationMode",
+      "type": "string"
+    },
+    "EvaluationRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "evaluated_at": {
+          "format": "date-time",
+          "title": "Evaluated At",
+          "type": "string"
+        },
+        "evaluation_mode": {
+          "$ref": "#/$defs/EvaluationMode"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "metrics": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Metrics",
+          "type": "object"
+        },
+        "model_version_id": {
+          "format": "uuid",
+          "title": "Model Version Id",
+          "type": "string"
+        },
+        "split_manifest_ref": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Split Manifest Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "model_version_id",
+        "evaluation_mode",
+        "split_manifest_ref",
+        "evaluated_at",
+        "metrics"
+      ],
+      "title": "EvaluationRecord",
+      "type": "object"
+    },
+    "EventCluster": {
+      "additionalProperties": false,
+      "properties": {
+        "first_observed_at": {
+          "format": "date-time",
+          "title": "First Observed At",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "observation_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Observation Ids",
+          "type": "array"
+        },
+        "protocol_version": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Protocol Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "protocol_version",
+        "first_observed_at",
+        "observation_ids"
+      ],
+      "title": "EventCluster",
+      "type": "object"
+    },
+    "FeatureDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "availability_policy": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Availability Policy",
+          "type": "string"
+        },
+        "missing_policy": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Missing Policy",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "source_dataset_id": {
+          "format": "uuid",
+          "title": "Source Dataset Id",
+          "type": "string"
+        },
+        "transformation": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Transformation",
+          "type": "string"
+        },
+        "unit": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Unit",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "source_dataset_id",
+        "unit",
+        "transformation",
+        "availability_policy",
+        "missing_policy"
+      ],
+      "title": "FeatureDefinition",
+      "type": "object"
+    },
+    "ForecastAvailability": {
+      "additionalProperties": false,
+      "properties": {
+        "availability": {
+          "$ref": "#/$defs/DataAvailability",
+          "default": "UNKNOWN"
+        },
+        "available_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Available At"
+        },
+        "evidence": {
+          "$ref": "#/$defs/AvailabilityEvidence",
+          "default": "UNKNOWN"
+        },
+        "evidence_ref": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Ref"
+        },
+        "published_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Published At"
+        }
+      },
+      "title": "ForecastAvailability",
+      "type": "object"
+    },
+    "ForecastHorizon": {
+      "enum": [
+        24,
+        48,
+        72
+      ],
+      "title": "ForecastHorizon",
+      "type": "integer"
+    },
+    "ForecastRun": {
+      "additionalProperties": false,
+      "properties": {
+        "forecast_initialized_at": {
+          "format": "date-time",
+          "title": "Forecast Initialized At",
+          "type": "string"
+        },
+        "forecast_issued_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Forecast Issued At"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "model": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "FORECAST",
+            "REANALYSIS",
+            "SYNTHETIC"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "provider": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Provider",
+          "type": "string"
+        },
+        "source_revision_id": {
+          "format": "uuid",
+          "title": "Source Revision Id",
+          "type": "string"
+        },
+        "spatial_resolution": {
+          "exclusiveMinimum": 0,
+          "title": "Spatial Resolution",
+          "type": "number"
+        },
+        "spatial_unit": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Spatial Unit",
+          "type": "string"
+        },
+        "temporal_resolution_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Temporal Resolution Seconds",
+          "type": "integer"
+        },
+        "valid_from": {
+          "format": "date-time",
+          "title": "Valid From",
+          "type": "string"
+        },
+        "valid_to": {
+          "format": "date-time",
+          "title": "Valid To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "valid_from",
+        "valid_to",
+        "id",
+        "source_revision_id",
+        "provider",
+        "model",
+        "origin",
+        "forecast_initialized_at",
+        "spatial_resolution",
+        "spatial_unit",
+        "temporal_resolution_seconds"
+      ],
+      "title": "ForecastRun",
+      "type": "object"
+    },
+    "ForecastVariable": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "unit": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "unit"
+      ],
+      "title": "ForecastVariable",
+      "type": "object"
+    },
+    "GeoMultiPolygon": {
+      "additionalProperties": false,
+      "properties": {
+        "coordinates": {
+          "items": {
+            "items": {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "maximum": 180,
+                    "minimum": -180,
+                    "type": "number"
+                  },
+                  {
+                    "maximum": 90,
+                    "minimum": -90,
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "maxItems": 2000,
+              "minItems": 4,
+              "type": "array"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "type": "array"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Coordinates",
+          "type": "array"
+        },
+        "type": {
+          "const": "MultiPolygon",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "coordinates"
+      ],
+      "title": "GeoMultiPolygon",
+      "type": "object"
+    },
+    "GeoPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "coordinates": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "maximum": 180,
+              "minimum": -180,
+              "type": "number"
+            },
+            {
+              "maximum": 90,
+              "minimum": -90,
+              "type": "number"
+            }
+          ],
+          "title": "Coordinates",
+          "type": "array"
+        },
+        "type": {
+          "const": "Point",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "coordinates"
+      ],
+      "title": "GeoPoint",
+      "type": "object"
+    },
+    "GeoPolygon": {
+      "additionalProperties": false,
+      "properties": {
+        "coordinates": {
+          "items": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "maximum": 180,
+                  "minimum": -180,
+                  "type": "number"
+                },
+                {
+                  "maximum": 90,
+                  "minimum": -90,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "maxItems": 2000,
+            "minItems": 4,
+            "type": "array"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "title": "Coordinates",
+          "type": "array"
+        },
+        "type": {
+          "const": "Polygon",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "coordinates"
+      ],
+      "title": "GeoPolygon",
+      "type": "object"
+    },
+    "GridDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {
+          "const": "PROJECTED_SQUARE_V1",
+          "default": "PROJECTED_SQUARE_V1",
+          "title": "Algorithm",
+          "type": "string"
+        },
+        "cell_size_m": {
+          "enum": [
+            5000,
+            10000
+          ],
+          "title": "Cell Size M",
+          "type": "integer"
+        },
+        "clipping": {
+          "default": "FULL_CELL",
+          "enum": [
+            "FULL_CELL",
+            "CLIP_TO_REGION"
+          ],
+          "title": "Clipping",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "origin_x_m": {
+          "title": "Origin X M",
+          "type": "number"
+        },
+        "origin_y_m": {
+          "title": "Origin Y M",
+          "type": "number"
+        },
+        "projected_srid": {
+          "const": 32635,
+          "title": "Projected Srid",
+          "type": "integer"
+        },
+        "region_id": {
+          "format": "uuid",
+          "title": "Region Id",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "region_id",
+        "version",
+        "projected_srid",
+        "cell_size_m",
+        "origin_x_m",
+        "origin_y_m"
+      ],
+      "title": "GridDefinition",
+      "type": "object"
+    },
+    "HazardEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "first_observed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "First Observed At"
+        },
+        "footprint": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "MultiPolygon": "#/$defs/GeoMultiPolygon",
+                  "Polygon": "#/$defs/GeoPolygon"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/GeoPolygon"
+                },
+                {
+                  "$ref": "#/$defs/GeoMultiPolygon"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Footprint"
+        },
+        "hazard_type": {
+          "$ref": "#/$defs/HazardType"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "observation_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observation Id"
+        },
+        "occurred_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Occurred At"
+        },
+        "source_revision_id": {
+          "format": "uuid",
+          "title": "Source Revision Id",
+          "type": "string"
+        },
+        "verification": {
+          "$ref": "#/$defs/VerificationStatus"
+        }
+      },
+      "required": [
+        "id",
+        "hazard_type",
+        "source_revision_id",
+        "verification"
+      ],
+      "title": "HazardEvent",
+      "type": "object"
+    },
+    "HazardForecast": {
+      "additionalProperties": false,
+      "properties": {
+        "hazard_type": {
+          "$ref": "#/$defs/HazardType"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "prediction_id": {
+          "format": "uuid",
+          "title": "Prediction Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/PredictionStatus"
+        },
+        "valid_from": {
+          "format": "date-time",
+          "title": "Valid From",
+          "type": "string"
+        },
+        "valid_to": {
+          "format": "date-time",
+          "title": "Valid To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "valid_from",
+        "valid_to",
+        "id",
+        "hazard_type",
+        "prediction_id",
+        "status"
+      ],
+      "title": "HazardForecast",
+      "type": "object"
+    },
+    "HazardType": {
+      "enum": [
+        "WILDFIRE",
+        "EARTHQUAKE",
+        "FLOOD",
+        "LANDSLIDE",
+        "WEATHER",
+        "DROUGHT",
+        "STORM",
+        "EXTREME_HEAT",
+        "FROST",
+        "AVALANCHE",
+        "TSUNAMI"
+      ],
+      "title": "HazardType",
+      "type": "string"
+    },
+    "IngestionRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "retrieval_ref": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Retrieval Ref",
+          "type": "string"
+        },
+        "retrieved_at": {
+          "format": "date-time",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "source_revision_id": {
+          "format": "uuid",
+          "title": "Source Revision Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source_revision_id",
+        "retrieved_at",
+        "retrieval_ref"
+      ],
+      "title": "IngestionRecord",
+      "type": "object"
+    },
+    "ModelArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "checksum": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Checksum",
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "ONNX",
+            "XGBOOST_JSON",
+            "XGBOOST_UBJ",
+            "OTHER"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "reference": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Reference",
+          "type": "string"
+        }
+      },
+      "required": [
+        "checksum",
+        "format",
+        "reference"
+      ],
+      "title": "ModelArtifact",
+      "type": "object"
+    },
+    "ModelVersion": {
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Algorithm",
+          "type": "string"
+        },
+        "artifact": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelArtifact"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "calibration_status": {
+          "$ref": "#/$defs/CalibrationStatus"
+        },
+        "compatibility": {
+          "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Compatibility",
+          "type": "object"
+        },
+        "dataset_version_id": {
+          "format": "uuid",
+          "title": "Dataset Version Id",
+          "type": "string"
+        },
+        "evaluation_status": {
+          "enum": [
+            "NOT_EVALUATED",
+            "EVALUATED",
+            "REJECTED"
+          ],
+          "title": "Evaluation Status",
+          "type": "string"
+        },
+        "feature_schema_version": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Feature Schema Version",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "model_key": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Model Key",
+          "type": "string"
+        },
+        "target": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "trained_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trained At"
+        },
+        "training_config_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Training Config Hash",
+          "type": "string"
+        },
+        "training_environment": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Training Environment"
+        },
+        "version": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "model_key",
+        "version",
+        "dataset_version_id",
+        "algorithm",
+        "training_config_hash",
+        "feature_schema_version",
+        "target",
+        "evaluation_status",
+        "calibration_status"
+      ],
+      "title": "ModelVersion",
+      "type": "object"
+    },
+    "Observation": {
+      "additionalProperties": false,
+      "properties": {
+        "external_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "External Id",
+          "type": "string"
+        },
+        "fire": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActiveFireDetection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "GENERIC",
+            "ACTIVE_FIRE"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "location": {
+          "$ref": "#/$defs/GeoPoint"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "OBSERVED",
+            "SYNTHETIC"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "provenance_id": {
+          "format": "uuid",
+          "title": "Provenance Id",
+          "type": "string"
+        },
+        "quality": {
+          "$ref": "#/$defs/DataQualityAssessment"
+        },
+        "source_revision_id": {
+          "format": "uuid",
+          "title": "Source Revision Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source_revision_id",
+        "provenance_id",
+        "external_id",
+        "origin",
+        "observed_at",
+        "location",
+        "kind",
+        "quality"
+      ],
+      "title": "Observation",
+      "type": "object"
+    },
+    "ObservationCoverage": {
+      "additionalProperties": false,
+      "properties": {
+        "cloud_fraction": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cloud Fraction"
+        },
+        "detection_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detection Count"
+        },
+        "evidence_ref": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Ref"
+        },
+        "geometry": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "MultiPolygon": "#/$defs/GeoMultiPolygon",
+                  "Polygon": "#/$defs/GeoPolygon"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/GeoPolygon"
+                },
+                {
+                  "$ref": "#/$defs/GeoMultiPolygon"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Geometry"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "$ref": "#/$defs/ObservationLabel",
+          "default": "UNKNOWN"
+        },
+        "labeling_protocol_version": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Labeling Protocol Version",
+          "type": "string"
+        },
+        "provenance_id": {
+          "format": "uuid",
+          "title": "Provenance Id",
+          "type": "string"
+        },
+        "satellite": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Satellite"
+        },
+        "sensor": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sensor"
+        },
+        "source_revision_id": {
+          "format": "uuid",
+          "title": "Source Revision Id",
+          "type": "string"
+        },
+        "spatial_cell_id": {
+          "format": "uuid",
+          "title": "Spatial Cell Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/CoverageStatus"
+        },
+        "valid_fraction": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Valid Fraction"
+        },
+        "valid_from": {
+          "format": "date-time",
+          "title": "Valid From",
+          "type": "string"
+        },
+        "valid_to": {
+          "format": "date-time",
+          "title": "Valid To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "valid_from",
+        "valid_to",
+        "id",
+        "source_revision_id",
+        "provenance_id",
+        "spatial_cell_id",
+        "status",
+        "labeling_protocol_version"
+      ],
+      "title": "ObservationCoverage",
+      "type": "object"
+    },
+    "ObservationLabel": {
+      "enum": [
+        "POSITIVE",
+        "OBSERVED_NEGATIVE",
+        "UNKNOWN",
+        "INSUFFICIENT_OBSERVATION",
+        "EXCLUDED_NON_WILDFIRE_SOURCE"
+      ],
+      "title": "ObservationLabel",
+      "type": "string"
+    },
+    "OfficialAlert": {
+      "additionalProperties": false,
+      "properties": {
+        "authority": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Authority",
+          "type": "string"
+        },
+        "evidence": {
+          "const": "OFFICIAL_ALERT",
+          "default": "OFFICIAL_ALERT",
+          "title": "Evidence",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "origin_url": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Origin Url",
+          "type": "string"
+        },
+        "original_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Original Id",
+          "type": "string"
+        },
+        "original_text": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Original Text",
+          "type": "string"
+        },
+        "valid_from": {
+          "format": "date-time",
+          "title": "Valid From",
+          "type": "string"
+        },
+        "valid_to": {
+          "format": "date-time",
+          "title": "Valid To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "valid_from",
+        "valid_to",
+        "id",
+        "authority",
+        "original_id",
+        "origin_url",
+        "original_text"
+      ],
+      "title": "OfficialAlert",
+      "type": "object"
+    },
+    "PredictionCorrection": {
+      "additionalProperties": false,
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "prediction_id": {
+          "format": "uuid",
+          "title": "Prediction Id",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "replacement_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Replacement Id"
+        }
+      },
+      "required": [
+        "id",
+        "prediction_id",
+        "reason",
+        "created_at"
+      ],
+      "title": "PredictionCorrection",
+      "type": "object"
+    },
+    "PredictionOutcome": {
+      "additionalProperties": false,
+      "properties": {
+        "coverage_id": {
+          "format": "uuid",
+          "title": "Coverage Id",
+          "type": "string"
+        },
+        "evaluated_at": {
+          "format": "date-time",
+          "title": "Evaluated At",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "$ref": "#/$defs/ObservationLabel"
+        },
+        "observation_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observation Id"
+        },
+        "prediction_id": {
+          "format": "uuid",
+          "title": "Prediction Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "prediction_id",
+        "coverage_id",
+        "label",
+        "evaluated_at"
+      ],
+      "title": "PredictionOutcome",
+      "type": "object"
+    },
+    "PredictionRun": {
+      "additionalProperties": false,
+      "properties": {
+        "experiment_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Experiment Id",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "inferred_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inferred At"
+        },
+        "mode": {
+          "$ref": "#/$defs/EvaluationMode"
+        },
+        "model_version_id": {
+          "format": "uuid",
+          "title": "Model Version Id",
+          "type": "string"
+        },
+        "prediction_issued_at": {
+          "format": "date-time",
+          "title": "Prediction Issued At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "model_version_id",
+        "experiment_id",
+        "mode",
+        "prediction_issued_at"
+      ],
+      "title": "PredictionRun",
+      "type": "object"
+    },
+    "PredictionStatus": {
+      "enum": [
+        "PRODUCED",
+        "ABSTAINED",
+        "INSUFFICIENT_DATA",
+        "NOT_AVAILABLE",
+        "FAILED"
+      ],
+      "title": "PredictionStatus",
+      "type": "string"
+    },
+    "ProvenanceRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "config_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Config Hash",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_checksum": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Input Checksum",
+          "type": "string"
+        },
+        "parent_ids": {
+          "default": [],
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Parent Ids",
+          "type": "array"
+        },
+        "processing_step": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Processing Step",
+          "type": "string"
+        },
+        "software_version": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Software Version",
+          "type": "string"
+        },
+        "source_revision_id": {
+          "format": "uuid",
+          "title": "Source Revision Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source_revision_id",
+        "processing_step",
+        "software_version",
+        "config_hash",
+        "input_checksum",
+        "created_at"
+      ],
+      "title": "ProvenanceRecord",
+      "type": "object"
+    },
+    "ResearchAdvisory": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "const": "RESEARCH_ADVISORY",
+          "default": "RESEARCH_ADVISORY",
+          "title": "Evidence",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "prediction_id": {
+          "format": "uuid",
+          "title": "Prediction Id",
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "valid_from": {
+          "format": "date-time",
+          "title": "Valid From",
+          "type": "string"
+        },
+        "valid_to": {
+          "format": "date-time",
+          "title": "Valid To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "valid_from",
+        "valid_to",
+        "id",
+        "prediction_id",
+        "summary"
+      ],
+      "title": "ResearchAdvisory",
+      "type": "object"
+    },
+    "ResearchPrediction": {
+      "additionalProperties": false,
+      "properties": {
+        "calibration_status": {
+          "$ref": "#/$defs/CalibrationStatus"
+        },
+        "evidence": {
+          "const": "RESEARCH_PREDICTION",
+          "default": "RESEARCH_PREDICTION",
+          "title": "Evidence",
+          "type": "string"
+        },
+        "horizon": {
+          "$ref": "#/$defs/ForecastHorizon"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_revision_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 512,
+          "title": "Input Revision Ids",
+          "type": "array"
+        },
+        "predicted_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Predicted Value"
+        },
+        "prediction_issued_at": {
+          "format": "date-time",
+          "title": "Prediction Issued At",
+          "type": "string"
+        },
+        "prediction_run_id": {
+          "format": "uuid",
+          "title": "Prediction Run Id",
+          "type": "string"
+        },
+        "quality": {
+          "$ref": "#/$defs/DataQualityAssessment"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "score_kind": {
+          "$ref": "#/$defs/ScoreKind"
+        },
+        "spatial_cell_id": {
+          "format": "uuid",
+          "title": "Spatial Cell Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/PredictionStatus"
+        },
+        "target": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "uncertainty": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uncertainty"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "valid_from": {
+          "format": "date-time",
+          "title": "Valid From",
+          "type": "string"
+        },
+        "valid_to": {
+          "format": "date-time",
+          "title": "Valid To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "valid_from",
+        "valid_to",
+        "id",
+        "prediction_run_id",
+        "spatial_cell_id",
+        "prediction_issued_at",
+        "horizon",
+        "target",
+        "score_kind",
+        "calibration_status",
+        "status",
+        "quality",
+        "input_revision_ids"
+      ],
+      "title": "ResearchPrediction",
+      "type": "object"
+    },
+    "RiskAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "exposure_ref": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exposure Ref"
+        },
+        "hazard_forecast_id": {
+          "format": "uuid",
+          "title": "Hazard Forecast Id",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/PredictionStatus"
+        },
+        "vulnerability_ref": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vulnerability Ref"
+        }
+      },
+      "required": [
+        "id",
+        "hazard_forecast_id",
+        "status"
+      ],
+      "title": "RiskAssessment",
+      "type": "object"
+    },
+    "Scenario": {
+      "additionalProperties": false,
+      "properties": {
+        "assumptions": {
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Assumptions",
+          "type": "array"
+        },
+        "hazard_type": {
+          "$ref": "#/$defs/HazardType"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_refs": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Input Refs",
+          "type": "array"
+        },
+        "spatial_domain": {
+          "$ref": "#/$defs/SpatialCoverage"
+        }
+      },
+      "required": [
+        "id",
+        "hazard_type",
+        "spatial_domain",
+        "assumptions",
+        "input_refs"
+      ],
+      "title": "Scenario",
+      "type": "object"
+    },
+    "ScoreKind": {
+      "enum": [
+        "EVENT_PROBABILITY",
+        "RISK_INDEX"
+      ],
+      "title": "ScoreKind",
+      "type": "string"
+    },
+    "SimulationRun": {
+      "additionalProperties": false,
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "evidence": {
+          "const": "SIMULATION_OUTPUT",
+          "default": "SIMULATION_OUTPUT",
+          "title": "Evidence",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "output_ref": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Ref"
+        },
+        "scenario_id": {
+          "format": "uuid",
+          "title": "Scenario Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "scenario_id",
+        "created_at"
+      ],
+      "title": "SimulationRun",
+      "type": "object"
+    },
+    "SourceDataset": {
+      "additionalProperties": false,
+      "properties": {
+        "attribution": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attribution"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "identifier": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Identifier",
+          "type": "string"
+        },
+        "license_ref": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "License Ref"
+        },
+        "native_spatial_resolution": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Native Spatial Resolution"
+        },
+        "native_temporal_seconds": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Native Temporal Seconds"
+        },
+        "product_type": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Product Type",
+          "type": "string"
+        },
+        "source_id": {
+          "format": "uuid",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "spatial_unit": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Spatial Unit"
+        },
+        "version": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source_id",
+        "identifier",
+        "version",
+        "product_type"
+      ],
+      "title": "SourceDataset",
+      "type": "object"
+    },
+    "SourceRevision": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_ref": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Artifact Ref"
+        },
+        "availability": {
+          "$ref": "#/$defs/ForecastAvailability"
+        },
+        "checksum": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Checksum",
+          "type": "string"
+        },
+        "dataset_id": {
+          "format": "uuid",
+          "title": "Dataset Id",
+          "type": "string"
+        },
+        "external_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "External Id",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "ingested_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ingested At"
+        },
+        "origin": {
+          "$ref": "#/$defs/DataOrigin"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "dataset_id",
+        "external_id",
+        "revision",
+        "origin",
+        "checksum",
+        "availability"
+      ],
+      "title": "SourceRevision",
+      "type": "object"
+    },
+    "SpatialCell": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "title": "Column",
+          "type": "integer"
+        },
+        "geometry": {
+          "discriminator": {
+            "mapping": {
+              "MultiPolygon": "#/$defs/GeoMultiPolygon",
+              "Polygon": "#/$defs/GeoPolygon"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/GeoPolygon"
+            },
+            {
+              "$ref": "#/$defs/GeoMultiPolygon"
+            }
+          ],
+          "title": "Geometry"
+        },
+        "grid_id": {
+          "format": "uuid",
+          "title": "Grid Id",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "row": {
+          "title": "Row",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "grid_id",
+        "row",
+        "column",
+        "geometry"
+      ],
+      "title": "SpatialCell",
+      "type": "object"
+    },
+    "SpatialCoverage": {
+      "additionalProperties": false,
+      "properties": {
+        "bbox": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoundingBox"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "geometry": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "MultiPolygon": "#/$defs/GeoMultiPolygon",
+                  "Polygon": "#/$defs/GeoPolygon"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/GeoPolygon"
+                },
+                {
+                  "$ref": "#/$defs/GeoMultiPolygon"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Geometry"
+        }
+      },
+      "title": "SpatialCoverage",
+      "type": "object"
+    },
+    "SpatialRegion": {
+      "additionalProperties": false,
+      "properties": {
+        "boundary_revision_id": {
+          "format": "uuid",
+          "title": "Boundary Revision Id",
+          "type": "string"
+        },
+        "geometry": {
+          "discriminator": {
+            "mapping": {
+              "MultiPolygon": "#/$defs/GeoMultiPolygon",
+              "Polygon": "#/$defs/GeoPolygon"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/GeoPolygon"
+            },
+            {
+              "$ref": "#/$defs/GeoMultiPolygon"
+            }
+          ],
+          "title": "Geometry"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "key": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "key",
+        "version",
+        "name",
+        "boundary_revision_id",
+        "geometry"
+      ],
+      "title": "SpatialRegion",
+      "type": "object"
+    },
+    "TimeWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "valid_from": {
+          "format": "date-time",
+          "title": "Valid From",
+          "type": "string"
+        },
+        "valid_to": {
+          "format": "date-time",
+          "title": "Valid To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "valid_from",
+        "valid_to"
+      ],
+      "title": "TimeWindow",
+      "type": "object"
+    },
+    "Uncertainty": {
+      "additionalProperties": false,
+      "properties": {
+        "calibration_ref": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Calibration Ref"
+        },
+        "confidence_level": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1,
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence Level"
+        },
+        "distribution_shift": {
+          "default": "UNKNOWN",
+          "enum": [
+            "UNKNOWN",
+            "IN_DISTRIBUTION",
+            "OUT_OF_DISTRIBUTION"
+          ],
+          "title": "Distribution Shift",
+          "type": "string"
+        },
+        "ensemble_disagreement": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ensemble Disagreement"
+        },
+        "lower": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lower"
+        },
+        "method": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Method",
+          "type": "string"
+        },
+        "upper": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Upper"
+        }
+      },
+      "required": [
+        "method"
+      ],
+      "title": "Uncertainty",
+      "type": "object"
+    },
+    "ValidationStatus": {
+      "enum": [
+        "VALID",
+        "STALE",
+        "PARTIAL",
+        "QUARANTINED",
+        "UNKNOWN"
+      ],
+      "title": "ValidationStatus",
+      "type": "string"
+    },
+    "VerificationStatus": {
+      "enum": [
+        "VERIFIED",
+        "UNVERIFIED",
+        "REJECTED"
+      ],
+      "title": "VerificationStatus",
+      "type": "string"
+    },
+    "WeatherForecast": {
+      "additionalProperties": false,
+      "properties": {
+        "forecast_run_id": {
+          "format": "uuid",
+          "title": "Forecast Run Id",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GeoPoint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "spatial_cell_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Spatial Cell Id"
+        },
+        "valid_from": {
+          "format": "date-time",
+          "title": "Valid From",
+          "type": "string"
+        },
+        "valid_to": {
+          "format": "date-time",
+          "title": "Valid To",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "variable": {
+          "$ref": "#/$defs/ForecastVariable"
+        }
+      },
+      "required": [
+        "valid_from",
+        "valid_to",
+        "id",
+        "forecast_run_id",
+        "variable",
+        "value"
+      ],
+      "title": "WeatherForecast",
+      "type": "object"
+    }
+  },
+  "$id": "urn:afet360:scientific-contracts:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AFET360 scientific contracts",
+  "x-contracts": {
+    "ActiveFireDetection": {
+      "$ref": "#/$defs/ActiveFireDetection"
+    },
+    "BoundingBox": {
+      "$ref": "#/$defs/BoundingBox"
+    },
+    "DataQualityAssessment": {
+      "$ref": "#/$defs/DataQualityAssessment"
+    },
+    "DataSource": {
+      "$ref": "#/$defs/DataSource"
+    },
+    "DatasetVersion": {
+      "$ref": "#/$defs/DatasetVersion"
+    },
+    "EvaluationRecord": {
+      "$ref": "#/$defs/EvaluationRecord"
+    },
+    "EventCluster": {
+      "$ref": "#/$defs/EventCluster"
+    },
+    "FeatureDefinition": {
+      "$ref": "#/$defs/FeatureDefinition"
+    },
+    "ForecastAvailability": {
+      "$ref": "#/$defs/ForecastAvailability"
+    },
+    "ForecastRun": {
+      "$ref": "#/$defs/ForecastRun"
+    },
+    "ForecastVariable": {
+      "$ref": "#/$defs/ForecastVariable"
+    },
+    "GeoMultiPolygon": {
+      "$ref": "#/$defs/GeoMultiPolygon"
+    },
+    "GeoPoint": {
+      "$ref": "#/$defs/GeoPoint"
+    },
+    "GeoPolygon": {
+      "$ref": "#/$defs/GeoPolygon"
+    },
+    "GridDefinition": {
+      "$ref": "#/$defs/GridDefinition"
+    },
+    "HazardEvent": {
+      "$ref": "#/$defs/HazardEvent"
+    },
+    "HazardForecast": {
+      "$ref": "#/$defs/HazardForecast"
+    },
+    "IngestionRecord": {
+      "$ref": "#/$defs/IngestionRecord"
+    },
+    "ModelArtifact": {
+      "$ref": "#/$defs/ModelArtifact"
+    },
+    "ModelVersion": {
+      "$ref": "#/$defs/ModelVersion"
+    },
+    "Observation": {
+      "$ref": "#/$defs/Observation"
+    },
+    "ObservationCoverage": {
+      "$ref": "#/$defs/ObservationCoverage"
+    },
+    "OfficialAlert": {
+      "$ref": "#/$defs/OfficialAlert"
+    },
+    "PredictionCorrection": {
+      "$ref": "#/$defs/PredictionCorrection"
+    },
+    "PredictionOutcome": {
+      "$ref": "#/$defs/PredictionOutcome"
+    },
+    "PredictionRun": {
+      "$ref": "#/$defs/PredictionRun"
+    },
+    "ProvenanceRecord": {
+      "$ref": "#/$defs/ProvenanceRecord"
+    },
+    "ResearchAdvisory": {
+      "$ref": "#/$defs/ResearchAdvisory"
+    },
+    "ResearchPrediction": {
+      "$ref": "#/$defs/ResearchPrediction"
+    },
+    "RiskAssessment": {
+      "$ref": "#/$defs/RiskAssessment"
+    },
+    "Scenario": {
+      "$ref": "#/$defs/Scenario"
+    },
+    "SimulationRun": {
+      "$ref": "#/$defs/SimulationRun"
+    },
+    "SourceDataset": {
+      "$ref": "#/$defs/SourceDataset"
+    },
+    "SourceRevision": {
+      "$ref": "#/$defs/SourceRevision"
+    },
+    "SpatialCell": {
+      "$ref": "#/$defs/SpatialCell"
+    },
+    "SpatialCoverage": {
+      "$ref": "#/$defs/SpatialCoverage"
+    },
+    "SpatialRegion": {
+      "$ref": "#/$defs/SpatialRegion"
+    },
+    "TimeWindow": {
+      "$ref": "#/$defs/TimeWindow"
+    },
+    "Uncertainty": {
+      "$ref": "#/$defs/Uncertainty"
+    },
+    "WeatherForecast": {
+      "$ref": "#/$defs/WeatherForecast"
+    }
+  }
+}

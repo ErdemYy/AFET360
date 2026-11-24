@@ -9,5 +9,5 @@
 | [0003](0003-runtime-and-storage.md) | Python, PostGIS, formatlar ve Windows |
 | [0004](0004-ml-and-simulation.md) | CPU öncelikli ML/simülasyon |
 | [0005](0005-operations-and-tests.md) | Altyapı, CI ve doğrulama |
-
 | [0006](0006-local-platform-foundation.md) | Phase 1A yerel Compose ve host uygulamaları |
+| [0007](0007-scientific-persistence.md) | Bilimsel kayıtlar, append-only lineage ve Muğla projeksiyonu |
