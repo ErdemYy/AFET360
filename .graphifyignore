@@ -69,3 +69,27 @@
 !/scripts/database_check.py
 /.local/
 /apps/web/.next/
+
+# Phase 1A-R scholarly methods, explicitly allowlisted.
+!/docs/research/CASCADING_HAZARDS_RESEARCH.md
+!/docs/research/COMPETITIVE_ANALYSIS.md
+!/docs/research/DATASET_STRATEGY.md
+!/docs/research/EVALUATION_METRICS.md
+!/docs/research/EXPERIMENT_PROTOCOL.md
+!/docs/research/FEATURE_REGISTRY.md
+!/docs/research/FORECAST_TIME_INTEGRITY.md
+!/docs/research/HISTORICAL_REPLAY_PROTOCOL.md
+!/docs/research/LABELING_PROTOCOL.md
+!/docs/research/LITERATURE_REVIEW.md
+!/docs/research/LITERATURE_SEARCH_PROTOCOL.md
+!/docs/research/LOCAL_AND_COLAB_STRATEGY.md
+!/docs/research/MODEL_TRAINING_PLAN.md
+!/docs/research/NOVELTY_AND_CONTRIBUTIONS.md
+!/docs/research/PROSPECTIVE_VALIDATION.md
+!/docs/research/README.md
+!/docs/research/REPRODUCIBILITY_STANDARD.md
+!/docs/research/RESEARCH_GAPS.md
+!/docs/research/RESEARCH_HYPOTHESES.md
+!/docs/research/SPATIOTEMPORAL_VALIDATION.md
+!/docs/research/UNCERTAINTY_AND_CALIBRATION.md
+!/docs/research/VERIFIED_SOURCE_REGISTRY.md

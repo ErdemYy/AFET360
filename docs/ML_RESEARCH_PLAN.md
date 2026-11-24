@@ -17,3 +17,7 @@ Olasılık için validasyonda Platt/logistic veya yeterli örnekte isotonic kali
 - **Reproducibility manifest** `run_id, git_revision, environment_lock_digest, dependency_versions, seed, split_digest, input_snapshot_digests, feature_code_version, fit_configuration, resource_profile, output_digests`. Komut, süre ve makine profili tamamlanan koşuda ölçülür.
 
 Plan kayıtları [hipotezler](research/HYPOTHESES.md), [deneyler](research/EXPERIMENTS.md), [baseline'lar](research/BASELINES.md) ve [kabul metrikleri](research/ACCEPTANCE_METRICS.md). Mekânsal/zamansal ayrım ve tespit hedefi için [Roberts ve ark.](https://florianhartig.github.io/publications/roberts2017cross/), [Schroeder ve ark.](https://doi.org/10.1016/j.rse.2013.12.008).
+
+## Phase 1A-R deney ayrıntıları
+
+Araştırma [1A-R hipotezleri](research/RESEARCH_HYPOTHESES.md) ve [EXP-001–016](research/EXPERIMENT_PROTOCOL.md) numaralandırmasını kullanır. 24/48/72 kümülatif tespit hedefi ve 5/10 km duyarlılığı [veri seti planında](research/DATASET_STRATEGY.md). Tahmin zamanı kanıtı [as-of protokolünde](research/FORECAST_TIME_INTEGRITY.md). ERA5/ERA5-Land ve doğrulanamayan hindcast yalnız retrospective şeritte kalır. NWP/coverage yetersizse ileriye dönük kanıt toplanır, bilimsel eşikler aday kalır.

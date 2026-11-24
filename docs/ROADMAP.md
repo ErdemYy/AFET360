@@ -21,3 +21,21 @@ Her faz, bir önceki fazın kabulü ve kendi açık başlangıç onayıyla ilerl
 | 14 Release & Academic Delivery | 11–13 kapanış, veri yayın izinleri ve kullanıcı onayı | 14A sürüm paketi ve kılavuz, 14B tez/deney ekleri, 14C pilot kabul | İzinli örnek, manifest, rapor ve lisanslar | İzinsiz deployment ve operasyonel sertifika | Yayın koşulu ve tekrarlanabilirlik | Kurulum ve yeniden üretme bağımsız doğrulanır, tüm asset atıfları, kullanıcı kabulü | Kurulabilir akademik pilot ve tekrarlanabilir çalışma |
 
 Muğla sonrası Türkiye kapsamı, bağımsız bölgelerde model doğrulaması, veri erişimi, operasyon maliyeti ve lisans incelemesine bağlıdır. Phase 4 bilimsel eşikleri karşılansa bile ulusal geçerleme ayrıca gerekir. [Durum](PROJECT_STATUS.md)
+
+## Phase 1A-R ve Phase 4 araştırma kapıları
+
+Phase 1A-R literatür, ürün karşılaştırması, dataset/label/feature protokolü, H1–H6, as-of/replay/ledger ve yerel checkpoint. Girdi kabul edilmiş Phase 1A. Çıktı araştırma dosyası ve QA. Uygulama, model eğitimi ve büyük veri indirme kapsam dışı. Phase 1B öncesi kullanıcı, [araştırma protokolünü](research/README.md) ve [sözleşme gereksinimlerini](DATA_CONTRACTS.md) değerlendirir.
+
+| Alt faz | Amaç ve kapı |
+| --- | --- |
+| 4A | Dataset acquisition and validation. AOI, lisans, uzun-horizon arşiv ve gerçek coverage. |
+| 4B | Feature engineering and labeling. As-of audit ve coverage mask, 10 km first/5 km duyarlılık. |
+| 4C | Scientific baselines. Mevsimsellik, FWI ve ortak yoğunluk/ufuk. |
+| 4D | Classical machine learning. Logistic, RF, XGBoost/LightGBM, kontrollü ablation. |
+| 4E | Advanced and deep learning experiments. Bağımsız olay ve bütçe yeterliyse. |
+| 4F | Calibration and uncertainty. Ayrı kalibrasyon, OOD/abstention ve coverage. |
+| 4G | Spatiotemporal validation. Kilitli split, H1–H5 ve kapsam yeterliyse transfer. |
+| 4H | Historical replay and prospective validation. Arşiv kanıtı ve immutable kayıt. |
+| 4I | Model registry and backend integration. Sürüm, kabul, rollback ve araştırma etiketi. |
+
+Bağımlılıklar ardışık. 4E isteğe bağlı. 4G/4H test olgunlaşmadan 4I'ye operasyonel iddia taşınmaz.

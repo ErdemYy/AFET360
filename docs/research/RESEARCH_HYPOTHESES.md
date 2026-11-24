@@ -1,0 +1,14 @@
+# H1–H6 araştırma hipotezleri
+
+Tüm birincil deneyler bağımsız olay kümelerine, aynı pilot grid ve ufka, önceden kilitli label coverage koşuluna ve [split planına](SPATIOTEMPORAL_VALIDATION.md) tabidir. Etki eşiği değerleri ön kayıt aşamasında kararlaştırılır. Sonuçların hiçbiri henüz ölçülmedi.
+
+| ID ve soru | H0 / Hₐ | Veri ve baseline | Yöntem ve kontrol | Ölçüm ve istatistik | Sınır ve durum |
+| --- | --- | --- | --- | --- | --- |
+| H1 Multi-source ek değer sağlıyor mu? | ΔAP ≤ 0 / ΔAP > 0, Brier kötüleşmemeli | As-of NWP + izinli terrain/vegetation. Meteoroloji-only. | Aynı estimator/bütçe/split/loss. İç fold'da her feature set için adil tuning. | Ortak destek üzerinde paired block bootstrap, AP/Brier ve eksiklik ablation. | Bulut ve ölçek. Öncelikli, veri kapısı açık iş. |
+| H2 ML mevsimsel/FWI'yi aşıyor mu? | ΔAP ≤ 0 / ΔAP > 0 | Aynı hedef ve ufuk. Eğitim yaygınlığı/FWI, validation-only score map. | Aynı kesimde NWP, seasonal ve FWI. Birincil baselines önceden kilitli. | AP, Brier skill, eşik FAR/POD. İki baseline için ailenin düzeltmesi. | FWI ve olay hedefi farklı. Öncelikli. |
+| H3 Kaçınma yanlış alarmı azaltıyor mu? | Kapsama tabanı içinde ΔFAR ≥ 0 veya kaçırma toleransı aşılır / ΔFAR < 0 ve kaçırma toleransı korunur | Kalibrasyon verisi, OOD ve kaynak kalitesi. No-abstention ve matched-coverage random. | Sabit karar eşiği ve validation-derived abstention. Risk–coverage, sınıf/alt bölge kapsamı. | Eşleştirilmiş blok CI, FAR/FPR/POD, tam evrende kaçırma. | Zor vakaları seçici dışlama ve nadir sınıf. Öncelikli. |
+| H4 Dış bölgede genelleniyor mu? | Dış kayıp belirlenen toleranstan büyük/eşit / toleranstan küçük | Muğla ve izinli dış bölgeler. Local-only ve pooled. | Zero-shot, yerel, pooled ve validation-only adaptasyon. Aynı bağımsız dış test. | Tek taraflı non-inferiority CI ve spatial gap, prevalansa duyarlı ölçütler. | Bölge etiketi/iklim kayması. Genişletme, koşullu. |
+| H5 Reanaliz ve arşiv skorları farklı mı? | ΔAP = 0 / ΔAP ≠ 0 | Eski yayımlanmış koşu ve reanalysis ayrı şerit. Ortak hücre/issue/target. | Aynı model ailesi ve tuning bütçesi, aynı kapsama ve zaman penceresi. Publication proof. | İki taraflı paired block farkı, AP ve Brier, fark CI. | Arşiv koşusu yeterliliği ve revizyonlar. Öncelikli, erişime bağlı. |
+| H6 Post-fire girdiler duyarlılığa bilgi katar mı? | Δskill ≤ 0 / Δskill > 0 | Bağımsız havza-event gözlemi. Sadece yağış/topoğrafya baseline. | Burn severity/örtü/iyileşme ekle. Yağış, topoğrafya, mevsim ve havza ölçeğini kontrol et. | Event/havza blok bootstrap. Olay türüne göre AP, Brier veya sürekli çıktı hatası. | Ölçümsüz havzada yalnız senaryo. Genişletme, koşullu. |
+
+H1/H2/H3/H5 birincil tezin sınırıdır. Eşit olmayan label prevalansı transfer karşılaştırmasında raporlanır. H6 nedensel etki estimandı kurmaz. [Deneyler](EXPERIMENT_PROTOCOL.md) · [Metrikler](EVALUATION_METRICS.md)

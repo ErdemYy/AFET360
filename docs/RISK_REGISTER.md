@@ -26,3 +26,10 @@ Phase 0 teslimine engel kaydedilmedi. R01/R02 veri ve bilimsel yayın, R06 Phase
 - **Etiket ve meteoroloji (R02–R04).** Sıcak nokta termal tespittir. Doğrulanmış yangın başlangıcı, tutuşma konumu ve yeni uydu tespit kümesi ayrı kavramlardır. Uydu geçiş aralığı, bulut, gözlem yokluğu, çoklu tespit ve diğer ısı kaynakları etiketleri etkiler. Aynı ihraç anında erişilebilir tarihsel meteoroloji koşuları ve uygun gözlem maskesi doğrulanana kadar operasyonel tahmin başarısı çıkarılmaz. Bilimsel kabul eşikleri aday kalır. [Araştırma planı](ML_RESEARCH_PLAN.md)
 
 Phase 1A yerel çalışma doğrulaması üretim dağıtımı, sağlayıcı TLS uyumu veya bilimsel model başarısı sağlamaz. AFAD, FIRMS ve geçmiş meteoroloji veri kapıları ilgili fazlara açıktır.
+
+## Phase 1A-R araştırma riskleri
+
+- R02b. IFS tek nokta ve üç koşu tarihindeki bağlanabilirlik, sezon kapsamı veya geçmiş yayın kanıtı değil. 49R1 hindcast ile 50R1 operational koşu ayrımı. Archive kanıtı olmadan H5 forecast-time sonucu INSUFFICIENT_DATA.
+- R03b. FIRMS sıcak nokta listesi negatif etiket için yetersiz. Swath coverage, cloud mask ve dedup olmadan gözlenmemiş hücre UNKNOWN/INSUFFICIENT_OBSERVATION. OGM olay erişimi ayrı izin konusu.
+- R04b. 2024–2026 yalnız olası üç sezon. Ayrı eğitim, kalibrasyon ve iki tam tutulmuş sezon için ilave kanıt veya prospective kayıt gerekebilir. Aday eşikleri test skorundan sonra değiştirme.
+- R15. Yanık havza ve label türü dışarı taşınabilirliği. H6 ancak yerel yağış/havza etiket desteğiyle, aksi halde sınırlı senaryo. [Araştırma planı](research/README.md)

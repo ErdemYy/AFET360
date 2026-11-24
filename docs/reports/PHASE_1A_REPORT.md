@@ -116,3 +116,5 @@ AFAD TLS, FIRMS erişimi, geçmiş meteoroloji arşivi ve uydu etiket kapsamı a
 | Swagger/OpenAPI | PASS |
 
 Toplam manuel QA 7/7. Otomatik doğrulama tarihsel teslimdeki 34 PASS ve 1 BLOCKED kaydıdır. Checkpoint, gerçekleştiği tarihte ayrı Git kaydı olarak ele alınır.
+
+Doğrulanmış çalışma durumu, daha sonra gerçek ilk yerel checkpoint olarak `6f209f6777daeb316dc843550358d1a9adc142e6` commit'inde kaydedildi. Bu bir Phase 1A öncesi snapshot değildir. Tarihsel kabul tablosu önceki teslimin gerçek sonucunu korur. [Phase 1A-R](PHASE_1A_R_REPORT.md)

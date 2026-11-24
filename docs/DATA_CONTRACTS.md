@@ -34,3 +34,12 @@ Taslak sürüm `1.0`. Phase 1'de JSON Schema/OpenAPI ve Python modelleri sürüm
 UTC offsetli ISO 8601 ve PostgreSQL `timestamptz` kullanılır. Ara yüzde IANA bölgesi ve UTC seçeneği sağlanır. API GeoJSON RFC 7946, WGS84 lon/lat dizimi kullanır. PostGIS SRID 4326. Muğla'da metre ölçümleri için UTM 35N (EPSG:32635) AOI uygunluğu doğrulanır, alan hesaplarında geniş alanlarda eş-alan CRS, gerektiğinde jeodezik hesap kullanılır. EPSG:3857 görselleştirme içindir. Raster native CRS, affine transform, grid, piksel, NoData ve yeniden örnekleme yöntemi korunur. Yeni bölge için grid ve CRS ayrıca belirlenir.
 
 Şema genişletmeleri geriye uyumlu nullable alanlarla yapılır. Birim veya anlam değişikliği yeni major schema/API sürümü ve migration gerektirir. [GeoJSON RFC 7946](https://www.rfc-editor.org/rfc/rfc7946)
+
+## Phase 1B için araştırma gereksinimleri
+
+Bunlar sonraki tasarım girişleridir. Uygulama şeması bu fazda değişmedi.
+
+- Sekiz ayrı UTC zaman alanı ve her source revision için availability proof, kaynak/ürün kimliği, checksum ve koşu sürümü. [Tahmin zamanı](research/FORECAST_TIME_INTEGRITY.md)
+- Coverage mask ve `observation_state`, sensor/geolocation/provenance, label version, reason code, bağımsız cluster ID ve label uncertainty. [Etiketleme](research/LABELING_PROTOCOL.md)
+- Issue ve valid zaman, effective/native resolution, CRS/grid, ufuk, model ve calibrator hash. Her immutable prediction ID için eklemeli denetim, ayrı outcome, revizyon için supersedes ve iz. [İleriye dönük kayıt](research/PROSPECTIVE_VALIDATION.md)
+- DB/uygulama/belge kökeninde lisans, girdi manifesti ve belirsizlik, tahmin ile veri kalite bayrağı ayrı. Abstain gerekçesi ve model hazırlığı ayrı enum.

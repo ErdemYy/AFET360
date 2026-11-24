@@ -1,0 +1,507 @@
+{
+  "date": "2026-11-24",
+  "phase": "Phase 1A-R",
+  "status": "REVIEW_REQUIRED",
+  "phase_1a_manual_qa": {
+    "provenance": "user_report",
+    "status": "PASS",
+    "count": 7,
+    "checks": [
+      "home",
+      "backend",
+      "postgresql",
+      "postgis",
+      "refresh",
+      "unimplemented_hazards",
+      "swagger"
+    ]
+  },
+  "phase_1a_automated_historical": {
+    "pass": 34,
+    "blocked_at_delivery": 1,
+    "rerun": false
+  },
+  "checks": {
+    "source_metadata": "PASS",
+    "bibtex": {
+      "parser": "bibtexparser 1.4.3 (isolated tool environment)",
+      "records": 40,
+      "doi_count": 34,
+      "status": "PASS"
+    },
+    "scientific_boundaries": "PASS",
+    "application_integrity": "PASS",
+    "phase_1b_not_started": "PASS",
+    "secrets_and_candidate_files": "PASS",
+    "graph_scope": "PASS",
+    "foundational_suite": "NOT_RUN",
+    "model_training": "NOT_RUN",
+    "local_document_links": {
+      "status": "PASS",
+      "count": 217
+    }
+  },
+  "foundation_commit": "6f209f6777daeb316dc843550358d1a9adc142e6",
+  "research_commit": "identified by docs: establish AFET360 academic research and validation protocol",
+  "bibliography": {
+    "selected": 40,
+    "access_counts": {
+      "ABSTRACT_ONLY": 18,
+      "FULLTEXT_METHODS": 21,
+      "PREPRINT_METHODS_ONLY": 1
+    },
+    "verified_doi": 34,
+    "canonical_records_without_doi": 6,
+    "indexed_metadata_records": 52,
+    "indexed_metadata_resolved": 48
+  },
+  "selected_sources": [
+    {
+      "id": "candidate1",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1038/s41598-026-68923-7",
+      "url": "https://doi.org/10.1038/s41598-026-68923-7",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "becker2026",
+      "access": "FULLTEXT_METHODS",
+      "doi": "10.1088/3049-4753/ae5aa0",
+      "url": "https://doi.org/10.1088/3049-4753/ae5aa0",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "candidate3",
+      "access": "FULLTEXT_METHODS",
+      "doi": "10.3390/ijgi15120519",
+      "url": "https://doi.org/10.3390/ijgi15120519",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "candidate4",
+      "access": "FULLTEXT_METHODS",
+      "doi": "10.1177/03091333261472387",
+      "url": "https://doi.org/10.1177/03091333261472387",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "galaitsi2026",
+      "access": "FULLTEXT_METHODS",
+      "doi": "10.1007/s10669-026-10096-9",
+      "url": "https://doi.org/10.1007/s10669-026-10096-9",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "reviewpii",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1016/j.ecoinf.2025.103325",
+      "url": "https://doi.org/10.1016/j.ecoinf.2025.103325",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "seasfire",
+      "access": "FULLTEXT_METHODS",
+      "doi": "10.1038/s41597-025-04546-3",
+      "url": "https://doi.org/10.1038/s41597-025-04546-3",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "guidelines",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1071/wf20134",
+      "url": "https://doi.org/10.1071/wf20134",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "tonbul",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1007/s00477-025-03136-4",
+      "url": "https://doi.org/10.1007/s00477-025-03136-4",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "europeignition",
+      "access": "FULLTEXT_METHODS",
+      "doi": "10.5194/nhess-25-4713-2025",
+      "url": "https://doi.org/10.5194/nhess-25-4713-2025",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "schroeder",
+      "access": "FULLTEXT_METHODS",
+      "doi": "10.1016/j.rse.2013.12.008",
+      "url": "https://doi.org/10.1016/j.rse.2013.12.008",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "giglioactive",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1016/j.rse.2016.02.054",
+      "url": "https://doi.org/10.1016/j.rse.2016.02.054",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "giglioburn",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1016/j.rse.2018.08.005",
+      "url": "https://doi.org/10.1016/j.rse.2018.08.005",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "vitolo",
+      "access": "FULLTEXT_METHODS",
+      "doi": "10.1038/sdata.2019.32",
+      "url": "https://doi.org/10.1038/sdata.2019.32",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "ho",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1029/2022gl099368",
+      "url": "https://doi.org/10.1029/2022gl099368",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "joint",
+      "access": "FULLTEXT_METHODS",
+      "doi": "10.5194/nhess-23-65-2023",
+      "url": "https://doi.org/10.5194/nhess-23-65-2023",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "ezhazard",
+      "access": "PREPRINT_METHODS_ONLY",
+      "doi": "10.1088/3049-4753/ae89b9",
+      "url": "https://doi.org/10.1088/3049-4753/ae89b9",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "rsfusion",
+      "access": "FULLTEXT_METHODS",
+      "doi": "10.1016/j.isprsjprs.2025.06.002",
+      "url": "https://doi.org/10.1016/j.isprsjprs.2025.06.002",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "roberts",
+      "access": "FULLTEXT_METHODS",
+      "doi": "10.1111/ecog.02881",
+      "url": "https://doi.org/10.1111/ecog.02881",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "meyer",
+      "access": "FULLTEXT_METHODS",
+      "doi": "10.1111/2041-210x.13650",
+      "url": "https://doi.org/10.1111/2041-210x.13650",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "rothermel",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.2737/int-rp-115",
+      "url": "https://doi.org/10.2737/int-rp-115",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "cell2fire",
+      "access": "FULLTEXT_METHODS",
+      "doi": "10.3389/ffgc.2021.692706",
+      "url": "https://doi.org/10.3389/ffgc.2021.692706",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "gill",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1002/2013rg000445",
+      "url": "https://doi.org/10.1002/2013rg000445",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "zscheischler",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1038/s41558-018-0156-3",
+      "url": "https://doi.org/10.1038/s41558-018-0156-3",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "staley",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1016/j.geomorph.2016.10.019",
+      "url": "https://doi.org/10.1016/j.geomorph.2016.10.019",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "rengers",
+      "access": "FULLTEXT_METHODS",
+      "doi": "10.5194/nhess-24-2093-2024",
+      "url": "https://doi.org/10.5194/nhess-24-2093-2024",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "postfirerunoff",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1126/sciadv.adk5713",
+      "url": "https://doi.org/10.1126/sciadv.adk5713",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "landslide",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1016/j.enggeo.2024.107538",
+      "url": "https://doi.org/10.1016/j.enggeo.2024.107538",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "nearing",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1038/s41586-024-07145-1",
+      "url": "https://doi.org/10.1038/s41586-024-07145-1",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "shakeperformance",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1785/0120230259",
+      "url": "https://doi.org/10.1785/0120230259",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "era5",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1002/qj.3803",
+      "url": "https://doi.org/10.1002/qj.3803",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "era5land",
+      "access": "FULLTEXT_METHODS",
+      "doi": "10.5194/essd-13-4349-2021",
+      "url": "https://doi.org/10.5194/essd-13-4349-2021",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "precisionrecall",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1371/journal.pone.0118432",
+      "url": "https://doi.org/10.1371/journal.pone.0118432",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "nexday",
+      "access": "ABSTRACT_ONLY",
+      "doi": "10.1109/tgrs.2022.3192974",
+      "url": "https://doi.org/10.1109/tgrs.2022.3192974",
+      "metadata_source": "Crossref"
+    },
+    {
+      "id": "guo",
+      "access": "FULLTEXT_METHODS",
+      "doi": null,
+      "url": "https://proceedings.mlr.press/v70/guo17a.html",
+      "metadata_source": "Proceedings/kurum"
+    },
+    {
+      "id": "selectivenet",
+      "access": "FULLTEXT_METHODS",
+      "doi": null,
+      "url": "https://proceedings.mlr.press/v97/geifman19a.html",
+      "metadata_source": "Proceedings/kurum"
+    },
+    {
+      "id": "ensemble",
+      "access": "FULLTEXT_METHODS",
+      "doi": null,
+      "url": "https://papers.nips.cc/paper_files/paper/2017/hash/9ef2ed4b7fd2c810847ffa5fa85bce38-Abstract.html",
+      "metadata_source": "Proceedings/kurum"
+    },
+    {
+      "id": "conformal",
+      "access": "FULLTEXT_METHODS",
+      "doi": null,
+      "url": "https://papers.nips.cc/paper/2019/hash/8fb21ee7a2207526da55a679f0332de2-Abstract.html",
+      "metadata_source": "Proceedings/kurum"
+    },
+    {
+      "id": "shap",
+      "access": "FULLTEXT_METHODS",
+      "doi": null,
+      "url": "https://papers.nips.cc/paper_files/paper/2017/hash/8a20a8621978632d76c43dfd28b67767-Abstract.html",
+      "metadata_source": "Proceedings/kurum"
+    },
+    {
+      "id": "vanwagner",
+      "access": "FULLTEXT_METHODS",
+      "doi": null,
+      "url": "https://www.frames.gov/catalog/6293",
+      "metadata_source": "Proceedings/kurum"
+    }
+  ],
+  "dataset_probes": {
+    "single_ifs_2024": {
+      "http": 200,
+      "bytes": 3879,
+      "parameters": {
+        "latitude": 37.22,
+        "longitude": 28.36,
+        "timezone": "GMT",
+        "run": "2024-07-15T00:00",
+        "forecast_days": 4,
+        "models": "ecmwf_ifs",
+        "hourly": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m"
+      },
+      "hourly_count": 96,
+      "first": "2024-07-15T00:00",
+      "last": "2024-07-18T23:00",
+      "non_null": {
+        "temperature_2m": 96,
+        "relative_humidity_2m": 96,
+        "precipitation": 95,
+        "wind_speed_10m": 96
+      }
+    },
+    "single_ifs_2025": {
+      "http": 200,
+      "bytes": 3888,
+      "parameters": {
+        "latitude": 37.22,
+        "longitude": 28.36,
+        "timezone": "GMT",
+        "run": "2025-07-15T00:00",
+        "forecast_days": 4,
+        "models": "ecmwf_ifs",
+        "hourly": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m"
+      },
+      "hourly_count": 96,
+      "first": "2025-07-15T00:00",
+      "last": "2025-07-18T23:00",
+      "non_null": {
+        "temperature_2m": 96,
+        "relative_humidity_2m": 96,
+        "precipitation": 95,
+        "wind_speed_10m": 96
+      }
+    },
+    "single_ifs_2026": {
+      "http": 200,
+      "bytes": 3880,
+      "parameters": {
+        "latitude": 37.22,
+        "longitude": 28.36,
+        "timezone": "GMT",
+        "run": "2026-07-15T00:00",
+        "forecast_days": 4,
+        "models": "ecmwf_ifs",
+        "hourly": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m"
+      },
+      "hourly_count": 96,
+      "first": "2026-07-15T00:00",
+      "last": "2026-07-18T23:00",
+      "non_null": {
+        "temperature_2m": 96,
+        "relative_humidity_2m": 96,
+        "precipitation": 95,
+        "wind_speed_10m": 96
+      }
+    },
+    "previous_runs": {
+      "http": 200,
+      "bytes": 1252,
+      "parameters": {
+        "latitude": 37.22,
+        "longitude": 28.36,
+        "timezone": "GMT",
+        "start_date": "2024-07-15",
+        "end_date": "2024-07-15",
+        "models": "ecmwf_ifs",
+        "hourly": "temperature_2m_previous_day1,temperature_2m_previous_day2,temperature_2m_previous_day3"
+      },
+      "hourly_count": 24,
+      "first": "2024-07-15T00:00",
+      "last": "2024-07-15T23:00",
+      "non_null": {
+        "temperature_2m_previous_day1": 0,
+        "temperature_2m_previous_day2": 0,
+        "temperature_2m_previous_day3": 0
+      }
+    },
+    "historical_reanalysis": {
+      "http": 200,
+      "bytes": 836,
+      "parameters": {
+        "latitude": 37.22,
+        "longitude": 28.36,
+        "timezone": "GMT",
+        "start_date": "2024-07-15",
+        "end_date": "2024-07-15",
+        "models": "era5",
+        "hourly": "temperature_2m"
+      },
+      "hourly_count": 24,
+      "first": "2024-07-15T00:00",
+      "last": "2024-07-15T23:00",
+      "non_null": {
+        "temperature_2m": 24
+      }
+    },
+    "nasa_catalog": {
+      "http": 200,
+      "bytes": 7361,
+      "parameters": {
+        "short_name": "VNP14IMG",
+        "page_size": 1
+      },
+      "collections": 1
+    }
+  },
+  "graphify": {
+    "before": {
+      "nodes": 182,
+      "edges": 289,
+      "EXTRACTED": 285,
+      "INFERRED": 4
+    },
+    "after": {
+      "nodes": 244,
+      "edges": 403,
+      "EXTRACTED": 399,
+      "INFERRED": 4
+    },
+    "sample_edges": [
+      [
+        "docs/DATA_CONTRACTS.md",
+        "docs/research/FORECAST_TIME_INTEGRITY.md",
+        "references",
+        "EXTRACTED"
+      ],
+      [
+        "docs/research/FORECAST_TIME_INTEGRITY.md",
+        "docs/research/HISTORICAL_REPLAY_PROTOCOL.md",
+        "references",
+        "EXTRACTED"
+      ]
+    ],
+    "allowlisted_sources": 67,
+    "semantic_provider": false
+  },
+  "smoke": {
+    "http://127.0.0.1:8000/health/live": {
+      "http_status": 200,
+      "state": "AVAILABLE"
+    },
+    "http://127.0.0.1:8000/health/ready": {
+      "http_status": 200,
+      "state": "AVAILABLE"
+    },
+    "http://127.0.0.1:3000/api/platform": {
+      "http_status": 200,
+      "state": "AVAILABLE"
+    }
+  },
+  "review_decisions": [
+    "thesis_title",
+    "10km_main_5km_sensitivity",
+    "primary_H1_H2_H3_H5",
+    "phase_1b_authorization"
+  ]
+}
