@@ -1,0 +1,239 @@
+{
+  "phase": "Phase 0B",
+  "date": "2026-11-24",
+  "time_zone": "Europe/Istanbul",
+  "status": "REVIEW_REQUIRED",
+  "host_account": "<local-account>",
+  "tools": {
+    "git": {
+      "version": "git version 2.56.1.windows.1",
+      "origin": "pre_existing"
+    },
+    "python_target": {
+      "version": "Python 3.12.16",
+      "origin": "new_project_tool"
+    },
+    "python_existing": {
+      "version": "Python 3.14.10",
+      "origin": "pre_existing"
+    },
+    "python_launcher": {
+      "version": "Python 3.14.10",
+      "origin": "pre_existing",
+      "listing": [
+        "-V:3.14 *        %LOCALAPPDATA%\\Programs\\Python\\Python314\\python.exe",
+        " -V:Astral/CPython3.12.16 <repo>\\.tools\\python\\cpython-3.12.16-windows-x86_64-none\\python.exe"
+      ]
+    },
+    "node_target": {
+      "version": "v24.22.3",
+      "origin": "new_project_tool"
+    },
+    "node_existing": {
+      "version": "v26.13.1",
+      "origin": "pre_existing"
+    },
+    "winget": {
+      "version": "v1.29.380",
+      "origin": "pre_existing"
+    },
+    "uv": {
+      "version": "uv 0.13.9 (6b2d39dcc 2026-11-17 x86_64-pc-windows-msvc)",
+      "path": "%LOCALAPPDATA%\\Microsoft\\WinGet\\Packages\\astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe\\uv.exe",
+      "origin": "new_user_tool"
+    },
+    "graphify": {
+      "version": "graphify 0.9.118",
+      "path": "<repo>\\.tools\\bin\\graphify.exe",
+      "origin": "new_project_tool",
+      "anyio": "4.16.0"
+    },
+    "pnpm": {
+      "version": "11.25.0",
+      "path": "%ProgramFiles%\\WindowsApps\\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\\dependencies\\bin\\fallback\\pnpm.cmd",
+      "origin": "pre_existing"
+    },
+    "npm": {
+      "project": "11.19.1",
+      "existing": "11.20.0"
+    },
+    "corepack": {
+      "state": "NOT_FOUND_ON_PATH",
+      "required": false
+    },
+    "wsl": {
+      "version": "WSL sürümü: 3.0.5.0",
+      "default_version": 2,
+      "distribution_list_exit": 0,
+      "distribution_list_summary": "NAME              STATE           VERSION"
+    },
+    "docker": {
+      "cli": {
+        "status": "PASS",
+        "evidence": "Docker Desktop 4.100.1.247138 (user install), Docker CLI 29.9.3 build 5457199"
+      },
+      "compose": {
+        "status": "PASS",
+        "evidence": "Docker Compose v5.7.1"
+      },
+      "daemon": {
+        "status": "PASS",
+        "evidence": "After user reboot, local desktop-linux docker info: 29.9.3 linux"
+      },
+      "smoke": {
+        "status": "PASS",
+        "evidence": "Local desktop-linux hello-world returned exit 0 and printed Hello from Docker!"
+      }
+    }
+  },
+  "counts": {
+    "PASS": 24
+  },
+  "local_document_links_checked": 107,
+  "checks": [
+    {
+      "id": 1,
+      "name": "project_directory",
+      "status": "PASS",
+      "evidence": "<repo>"
+    },
+    {
+      "id": 2,
+      "name": "phase_0_closeout",
+      "status": "PASS",
+      "evidence": "ACCEPTED recorded and CLOSED"
+    },
+    {
+      "id": 3,
+      "name": "baseline_integrity",
+      "status": "PASS",
+      "evidence": "32 preserved, 25 byte-identical, 7 documented edits"
+    },
+    {
+      "id": 4,
+      "name": "git",
+      "status": "PASS",
+      "evidence": "git version 2.56.1.windows.1"
+    },
+    {
+      "id": 5,
+      "name": "python_3_12",
+      "status": "PASS",
+      "evidence": "Python 3.12.16"
+    },
+    {
+      "id": 6,
+      "name": "node_24_lts",
+      "status": "PASS",
+      "evidence": "v24.22.3"
+    },
+    {
+      "id": 7,
+      "name": "pnpm",
+      "status": "PASS",
+      "evidence": "11.25.0 under Node 24"
+    },
+    {
+      "id": 8,
+      "name": "uv",
+      "status": "PASS",
+      "evidence": "uv 0.13.9 (6b2d39dcc 2026-11-17 x86_64-pc-windows-msvc)"
+    },
+    {
+      "id": 9,
+      "name": "graphify",
+      "status": "PASS",
+      "evidence": "Project executable, query/explain/path and check-update"
+    },
+    {
+      "id": 10,
+      "name": "graphify_version",
+      "status": "PASS",
+      "evidence": "graphify 0.9.118"
+    },
+    {
+      "id": 11,
+      "name": "codex_project_skill",
+      "status": "PASS",
+      "evidence": ".agents/skills/graphify/SKILL.md discovered by Codex skills/list at repo scope, no automatic hook"
+    },
+    {
+      "id": 12,
+      "name": "agents_rules_preserved",
+      "status": "PASS",
+      "evidence": "Original section matches baseline SHA-256"
+    },
+    {
+      "id": 13,
+      "name": "graph_scope",
+      "status": "PASS",
+      "evidence": "Exact 29-source allowlist verified by Graphify detect and graph provenance"
+    },
+    {
+      "id": 14,
+      "name": "architecture_graph",
+      "status": "PASS",
+      "evidence": "112 nodes, 188 edges"
+    },
+    {
+      "id": 15,
+      "name": "graph_outputs",
+      "status": "PASS",
+      "evidence": "JSON, HTML, report, 12 required labels, phase paths, offline script reference"
+    },
+    {
+      "id": 16,
+      "name": "wsl_2",
+      "status": "PASS",
+      "evidence": "WSL sürümü: 3.0.5.0, default 2"
+    },
+    {
+      "id": 17,
+      "name": "docker_cli",
+      "status": "PASS",
+      "evidence": "Docker Desktop 4.100.1.247138 (user install), Docker CLI 29.9.3 build 5457199"
+    },
+    {
+      "id": 18,
+      "name": "docker_compose",
+      "status": "PASS",
+      "evidence": "Docker Compose v5.7.1"
+    },
+    {
+      "id": 19,
+      "name": "docker_daemon",
+      "status": "PASS",
+      "evidence": "After user reboot, local desktop-linux docker info: 29.9.3 linux"
+    },
+    {
+      "id": 20,
+      "name": "docker_smoke",
+      "status": "PASS",
+      "evidence": "Local desktop-linux hello-world returned exit 0 and printed Hello from Docker!"
+    },
+    {
+      "id": 21,
+      "name": "data_source_risks",
+      "status": "PASS",
+      "evidence": "AFAD, FIRMS and observation/archive risks preserved"
+    },
+    {
+      "id": 22,
+      "name": "phase_1_not_started",
+      "status": "PASS",
+      "evidence": "Project status and absent Phase 1 files checked"
+    },
+    {
+      "id": 23,
+      "name": "git_no_commit_or_push",
+      "status": "PASS",
+      "evidence": "main unborn, no remote, empty index"
+    },
+    {
+      "id": 24,
+      "name": "phase_0b_report",
+      "status": "PASS",
+      "evidence": "docs/reports/PHASE_0B_REPORT.md"
+    }
+  ]
+}

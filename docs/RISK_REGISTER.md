@@ -1,0 +1,28 @@
+# Risk kaydı
+
+| ID | Olasılık / etki | Tetikleyici ve etkisi | Azaltım ve kapı | Sorumlu |
+| --- | --- | --- | --- | --- |
+| R01 | Yüksek / yüksek | FIRMS anahtarı veya arşiv yok | 2'de küçük Area isteği, 4'te standart arşiv kontrolü | Veri |
+| R02 | Yüksek / yüksek | NWP as-of arşivi ve pozitif küme sayısı yetersiz | İleriye dönük topla, ufuk bazında INSUFFICIENT_DATA, 4 | Araştırma |
+| R03 | Yüksek / yüksek | Bulut ve uydu geçişi yalancı negatif üretiyor | Kapsama maskesi, bağımsız kontrol ve sensitivity. 4 | Araştırma/CBS |
+| R04 | Orta / yüksek | Zaman revizyonu veya aynı olay split sızdırıyor | Availability, purge, olay grupları ve kilitli test. 4/12 | Araştırma |
+| R05 | Yüksek / yüksek | MGM/MTA/AFAD veya ticari provider kullanım izni eksik | Ayrı ürün rehberi ve yazılı izin, yayın kapısını tut. 7/8/10/14 | Ürün/veri |
+| R06 | Orta / yüksek | Windows yeniden kurulumunda WSL 2 ve Docker ortamı yeniden doğrulama gerektirebilir | Phase 0B'de WSL 2, yerel daemon ve smoke geçti. Phase 1'de bağımlılık lock/migration doğrulaması | Altyapı |
+| R07 | Orta / yüksek | Büyük raster/ansambl 15 GiB RAM'i ve diski sıkıştırır | Pilot 20 GiB disk, sınırlı tile, chunk ve tek worker. 3/5 | CBS |
+| R08 | Orta / yüksek | GDAL/PROJ ABI veya CRS karışıklığı | Kilitli binary ortam, raster açma ve CRS fixture. 3 | CBS |
+| R09 | Orta / yüksek | Eski veya resmî olmayan tahmin uyarı sanılır | Kanal, otorite, süre, bildirim reddi ve erişilebilir etiket. 10 | Ürün |
+| R10 | Orta / yüksek | Secret/kişisel veri, tile/rapor çıkışında sızar | En az yetki, audit, scan, Graphify kapsamı. 13 | Güvenlik |
+| R11 | Orta / yüksek | Tek pilot modelini ulusa genelleme | Bağımsız bölge ve sezon, haklar ve kaynak kapasitesi. 12 | Araştırma |
+| R12 | Orta / orta | AFAD Python sertifika zinciri başarısız | TLS kontrolünü koru, onaylı CA/istemci ayarı ve Phase 7 smoke | Altyapı |
+| R13 | Orta / orta | WebGL devre dışı veya tile kullanım limiti | Katman bütçesi, tablo alternatifi ve uygun tile kaynağı. 3/11 | Web |
+| R14 | Orta / yüksek | Geçersiz yakıt, GMPE veya taşkın verisi | Model geçerlilik zarfı ve alan uzmanı kapısı. 5–8 | Araştırma |
+
+Phase 0 teslimine engel kaydedilmedi. R01/R02 veri ve bilimsel yayın, R06 Phase 1 ortamı için ön koşuldu ve Phase 0B'de doğrulandı.
+
+## Phase 0B açık kaynak kapıları
+
+- **AFAD TLS (R12).** Windows curl ve Python farklı CA depoları kullanabilir. Kurumsal TLS ara sertifikası, özel kök veya eksik sunucu zinciri olası nedenlerdir. Kesin neden belirlenmedi. Phase 2'de genel sağlayıcı TLS tanı görevi açılır ve Phase 7 AFAD adaptöründen önce hedef ortamda tekrar edilir. Sunucunun sunduğu zincir, işletim sistemi ve Python güven deposu salt okunur karşılaştırılır. Kurumca onaylı CA bundle veya sistem güven deposunu kullanan istemci değerlendirilir. Sertifika ve hostname doğrulaması tüm seçeneklerde zorunludur.
+- **FIRMS erişimi (R01).** [NASA MAP_KEY sayfasından](https://firms.modaps.eosdis.nasa.gov/api/map_key/) kullanıcı anahtar ister. Anahtar yalnız yerel sır deposuna veya işlem ortamına girilir. Phase 0 anahtarsız availability denemesi HTTP 401 döndü. Anahtarlı Area, ürün tarihçesi ve kota için Phase 2'de ayrı, küçük Muğla doğrulaması gerekir.
+- **Etiket ve meteoroloji (R02–R04).** Sıcak nokta termal tespittir. Doğrulanmış yangın başlangıcı, tutuşma konumu ve yeni uydu tespit kümesi ayrı kavramlardır. Uydu geçiş aralığı, bulut, gözlem yokluğu, çoklu tespit ve diğer ısı kaynakları etiketleri etkiler. Aynı ihraç anında erişilebilir tarihsel meteoroloji koşuları ve uygun gözlem maskesi doğrulanana kadar operasyonel tahmin başarısı çıkarılmaz. Bilimsel kabul eşikleri aday kalır. [Araştırma planı](ML_RESEARCH_PLAN.md)
+
+Phase 1A yerel çalışma doğrulaması üretim dağıtımı, sağlayıcı TLS uyumu veya bilimsel model başarısı sağlamaz. AFAD, FIRMS ve geçmiş meteoroloji veri kapıları ilgili fazlara açıktır.

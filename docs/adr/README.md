@@ -1,0 +1,13 @@
+# Mimari karar kayıtları
+
+24 Kasım 2026. Phase 0 incelemesi için önerilen kararlar. Kullanıcı kabulü ardından ilgili fazda kurulum ve entegrasyonla doğrulanır.
+
+| ADR | Konu |
+| --- | --- |
+| [0001](0001-platform-boundaries.md) | Modüler monolit, API ve işçiler |
+| [0002](0002-web-and-mapping.md) | Next.js ve MapLibre |
+| [0003](0003-runtime-and-storage.md) | Python, PostGIS, formatlar ve Windows |
+| [0004](0004-ml-and-simulation.md) | CPU öncelikli ML/simülasyon |
+| [0005](0005-operations-and-tests.md) | Altyapı, CI ve doğrulama |
+
+| [0006](0006-local-platform-foundation.md) | Phase 1A yerel Compose ve host uygulamaları |

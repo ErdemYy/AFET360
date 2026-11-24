@@ -1,0 +1,412 @@
+{
+  "phase": "Phase 1A",
+  "status": "REVIEW_REQUIRED",
+  "date": "2026-11-24",
+  "timezone": "Europe/Istanbul",
+  "checks": [
+    {
+      "id": 1,
+      "criterion": "Phase 0B kapanışı",
+      "status": "PASS",
+      "evidence": "ACCEPTED kaydedildi, CLOSED."
+    },
+    {
+      "id": 2,
+      "criterion": "Başlangıç Git snapshot'ı",
+      "status": "BLOCKED",
+      "evidence": "Git yazar ve committer kimliği eksik. Başlangıç commit'i oluşturulamadı."
+    },
+    {
+      "id": 3,
+      "criterion": "Monorepo",
+      "status": "PASS",
+      "evidence": "uv workspace ve pnpm workspace."
+    },
+    {
+      "id": 4,
+      "criterion": "Python bağımlılıkları",
+      "status": "PASS",
+      "evidence": "Python 3.12.16, uv sync --locked."
+    },
+    {
+      "id": 5,
+      "criterion": "Node bağımlılıkları",
+      "status": "PASS",
+      "evidence": "Node 24.22.3, pnpm 11.25.0 frozen install."
+    },
+    {
+      "id": 6,
+      "criterion": "Lockfile",
+      "status": "PASS",
+      "evidence": "uv.lock ve pnpm-lock.yaml mevcut."
+    },
+    {
+      "id": 7,
+      "criterion": "Docker Compose",
+      "status": "PASS",
+      "evidence": "Compose config --quiet geçti."
+    },
+    {
+      "id": 8,
+      "criterion": "PostgreSQL",
+      "status": "PASS",
+      "evidence": "SELECT 1, PostgreSQL 17.11, UTF-8 ve UTC."
+    },
+    {
+      "id": 9,
+      "criterion": "PostGIS",
+      "status": "PASS",
+      "evidence": "PostGIS_Full_Version(), 3.6.4."
+    },
+    {
+      "id": 10,
+      "criterion": "Coğrafi smoke",
+      "status": "PASS",
+      "evidence": "SRID 4326, nokta, geometri 1 derece ve coğrafya 111.319,49 m."
+    },
+    {
+      "id": 11,
+      "criterion": "FastAPI",
+      "status": "PASS",
+      "evidence": "Yerel sistem uçları gerçek HTTP 200."
+    },
+    {
+      "id": 12,
+      "criterion": "Liveness",
+      "status": "PASS",
+      "evidence": "HTTP 200 ve DB kesintisinde de 200."
+    },
+    {
+      "id": 13,
+      "criterion": "Readiness",
+      "status": "PASS",
+      "evidence": "Canlı PostgreSQL ve PostGIS için HTTP 200."
+    },
+    {
+      "id": 14,
+      "criterion": "System info",
+      "status": "PASS",
+      "evidence": "Sınırlı alanlar, API v1 ve UTC."
+    },
+    {
+      "id": 15,
+      "criterion": "Capabilities",
+      "status": "PASS",
+      "evidence": "Beş afet modülü NOT_IMPLEMENTED, canlı veri DISABLED."
+    },
+    {
+      "id": 16,
+      "criterion": "Next.js",
+      "status": "PASS",
+      "evidence": "Loopback web ve durum route'u HTTP 200."
+    },
+    {
+      "id": 17,
+      "criterion": "Frontend → backend",
+      "status": "PASS",
+      "evidence": "Playwright ve doğrudan istek gerçek readiness'i gösterdi."
+    },
+    {
+      "id": 18,
+      "criterion": "PostgreSQL kesintisi",
+      "status": "PASS",
+      "evidence": "Yalnız AFET360 DB durdu. HTTP 503 ve web kısıtlı durumu."
+    },
+    {
+      "id": 19,
+      "criterion": "Backend kesintisi",
+      "status": "PASS",
+      "evidence": "Yalnız AFET360 API durdu. Web erişilemiyor durumu."
+    },
+    {
+      "id": 20,
+      "criterion": "Toparlanma",
+      "status": "PASS",
+      "evidence": "DB ve API yeniden başlatıldı, ekran düzeldi. Cluster kimliği korundu."
+    },
+    {
+      "id": 21,
+      "criterion": "Ortam ve sır güvenliği",
+      "status": "PASS",
+      "evidence": "Ayrı rastgele değerler, loopback, ignore ve production başlangıcı güvenli ret."
+    },
+    {
+      "id": 22,
+      "criterion": "Backend testleri",
+      "status": "PASS",
+      "evidence": "14 benzersiz Pytest vakası."
+    },
+    {
+      "id": 23,
+      "criterion": "Frontend testleri",
+      "status": "PASS",
+      "evidence": "5 benzersiz Vitest vakası."
+    },
+    {
+      "id": 24,
+      "criterion": "Typecheck",
+      "status": "PASS",
+      "evidence": "Mypy strict ve TypeScript strict."
+    },
+    {
+      "id": 25,
+      "criterion": "Lint",
+      "status": "PASS",
+      "evidence": "Ruff ve ESLint."
+    },
+    {
+      "id": 26,
+      "criterion": "Production build",
+      "status": "PASS",
+      "evidence": "Next.js 16.4.6 Turbopack build."
+    },
+    {
+      "id": 27,
+      "criterion": "Playwright",
+      "status": "PASS",
+      "evidence": "Microsoft Edge, 1 uçtan uca test. Konsol hatası veya beklenmeyen ağ hatası yok. Geliştirme modunda bir ilk istek planlı iptal edildi."
+    },
+    {
+      "id": 28,
+      "criterion": "Gerçek ekran görüntüsü",
+      "status": "PASS",
+      "evidence": "foundation.png, Playwright ve görsel inceleme."
+    },
+    {
+      "id": 29,
+      "criterion": "Çalıştırma scriptleri",
+      "status": "PASS",
+      "evidence": "bootstrap, dev, stop ve status uygulandı. Eşzamanlı mutasyon kilidi doğrulandı."
+    },
+    {
+      "id": 30,
+      "criterion": "Dosya bütünlüğü",
+      "status": "PASS",
+      "evidence": "47/47 başlangıç dosyası mevcut, 33 byte düzeyinde aynı ve 14 kayıtlı değişiklik."
+    },
+    {
+      "id": 31,
+      "criterion": "Graphify",
+      "status": "PASS",
+      "evidence": "Yerel artımlı AST güncellemesi. 182 düğüm, 289 ilişki."
+    },
+    {
+      "id": 32,
+      "criterion": "Hassas dosya kapsamı",
+      "status": "PASS",
+      "evidence": "Git aday dosyaları gerçek sırlara karşı tarandı. Graphify 45 kaynakla sınırlandı."
+    },
+    {
+      "id": 33,
+      "criterion": "Bilimsel riskler",
+      "status": "PASS",
+      "evidence": "AFAD TLS, FIRMS MAP_KEY, tarihsel arşiv ve etiket riskleri saklandı."
+    },
+    {
+      "id": 34,
+      "criterion": "Phase 1B sınırı",
+      "status": "PASS",
+      "evidence": "Sözleşme, afet tablosu ve migration başlatılmadı."
+    },
+    {
+      "id": 35,
+      "criterion": "Teslim raporu",
+      "status": "PASS",
+      "evidence": "Phase 1A raporu ve makinece okunabilir QA kayıtları."
+    }
+  ],
+  "counts": {
+    "PASS": 34,
+    "BLOCKED": 1
+  },
+  "distinct_tests": {
+    "backend": 14,
+    "frontend": 5,
+    "playwright": 1,
+    "total": 20
+  },
+  "final_suite_runs": 3,
+  "python_packages": {
+    "fastapi": "0.135.4",
+    "httpx": "0.28.1",
+    "mypy": "1.20.2",
+    "psycopg": "3.3.9",
+    "pydantic": "2.14.4",
+    "pydantic-settings": "2.16.3",
+    "pytest": "9.2.0",
+    "ruff": "0.15.22",
+    "sqlalchemy": "2.0.58",
+    "uvicorn": "0.41.0"
+  },
+  "node_dependencies": {
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "^4.2.0"
+  },
+  "postgres_postgis": {
+    "select_1": 1,
+    "postgres": "17.11 (Debian 17.11-1.pgdg13+2)",
+    "postgis": "POSTGIS=\"3.6.4 94d984b\" [EXTENSION] PGSQL=\"170\" GEOS=\"3.14.1-CAPI-1.20.5\" (compiled against GEOS 3.13.1) PROJ=\"9.8.1 NETWORK_ENABLED=OFF URL_ENDPOINT=https://cdn.proj.org USER_WRITABLE_DIRECTORY=/var/lib/postgresql/.local/share/proj DATABASE_PATH=/usr/share/proj/proj.db\" (compiled against PROJ 9.6.0) LIBXML=\"2.9.14\" LIBJSON=\"0.18\" LIBPROTOBUF=\"1.5.1\" WAGYU=\"0.5.0 (Internal)\" TOPOLOGY",
+    "encoding": "UTF8",
+    "timezone": "UTC",
+    "srid": 4326,
+    "point": "POINT(28.36 37.22)",
+    "geometry_degrees": 1.0,
+    "geography_metres": 111319.49079327,
+    "app_elevated": false,
+    "app_public_create": false
+  },
+  "integration": {
+    "http": {
+      "http://127.0.0.1:8000/health/live": {
+        "status": 200,
+        "body": {
+          "status": "AVAILABLE"
+        }
+      },
+      "http://127.0.0.1:8000/health/ready": {
+        "status": 200,
+        "body": {
+          "status": "AVAILABLE",
+          "postgres": "AVAILABLE",
+          "postgis": "AVAILABLE"
+        }
+      },
+      "http://127.0.0.1:8000/api/v1/system/info": {
+        "status": 200,
+        "body": {
+          "name": "AFET360",
+          "version": "0.1.0",
+          "api_version": "v1",
+          "environment": "development",
+          "checked_at": "2026-11-24T11:50:10.967579Z"
+        }
+      },
+      "http://127.0.0.1:8000/api/v1/system/capabilities": {
+        "status": 200,
+        "body": [
+          {
+            "id": "system_diagnostics",
+            "status": "AVAILABLE"
+          },
+          {
+            "id": "live_data_sources",
+            "status": "DISABLED"
+          },
+          {
+            "id": "wildfire_forecasting",
+            "status": "NOT_IMPLEMENTED"
+          },
+          {
+            "id": "earthquake_scenario_analysis",
+            "status": "NOT_IMPLEMENTED"
+          },
+          {
+            "id": "flood_forecasting",
+            "status": "NOT_IMPLEMENTED"
+          },
+          {
+            "id": "landslide_analysis",
+            "status": "NOT_IMPLEMENTED"
+          },
+          {
+            "id": "cascading_hazard_intelligence",
+            "status": "NOT_IMPLEMENTED"
+          }
+        ]
+      },
+      "http://127.0.0.1:8000/docs": {
+        "status": 200
+      },
+      "http://127.0.0.1:3000/": {
+        "status": 200
+      },
+      "http://127.0.0.1:3000/api/platform": {
+        "status": 200,
+        "body": {
+          "backend": "AVAILABLE",
+          "info": {
+            "name": "AFET360",
+            "version": "0.1.0",
+            "api_version": "v1",
+            "environment": "development",
+            "checked_at": "2026-11-24T11:50:11.045452Z"
+          },
+          "readiness": {
+            "status": "AVAILABLE",
+            "postgres": "AVAILABLE",
+            "postgis": "AVAILABLE"
+          },
+          "capabilities": [
+            {
+              "id": "system_diagnostics",
+              "status": "AVAILABLE"
+            },
+            {
+              "id": "live_data_sources",
+              "status": "DISABLED"
+            },
+            {
+              "id": "wildfire_forecasting",
+              "status": "NOT_IMPLEMENTED"
+            },
+            {
+              "id": "earthquake_scenario_analysis",
+              "status": "NOT_IMPLEMENTED"
+            },
+            {
+              "id": "flood_forecasting",
+              "status": "NOT_IMPLEMENTED"
+            },
+            {
+              "id": "landslide_analysis",
+              "status": "NOT_IMPLEMENTED"
+            },
+            {
+              "id": "cascading_hazard_intelligence",
+              "status": "NOT_IMPLEMENTED"
+            }
+          ],
+          "checkedAt": "2026-11-24T11:50:11.052Z"
+        }
+      }
+    },
+    "invalid_configuration_rejected": true,
+    "credential_leak_detected": false
+  },
+  "volume": {
+    "compose_down_without_volumes": true,
+    "database_cluster_preserved": true
+  },
+  "browser": {
+    "browser": "Microsoft Edge 158.0.4370.33",
+    "unique_tests": 1,
+    "browser_console_errors": 0,
+    "network_failures": 0,
+    "expected_strict_mode_poll_cancellations": 1
+  },
+  "graph": {
+    "before": {
+      "nodes": 112,
+      "edges": 188,
+      "EXTRACTED": 185,
+      "INFERRED": 3
+    },
+    "after": {
+      "nodes": 182,
+      "edges": 289,
+      "EXTRACTED": 285,
+      "INFERRED": 4
+    },
+    "sources": 45
+  },
+  "git": {
+    "branch": "main",
+    "commit": null,
+    "initial_snapshot_blocker": "missing Git author/committer identity",
+    "remote": false,
+    "staged": false
+  },
+  "local_doc_links_verified": 120
+}

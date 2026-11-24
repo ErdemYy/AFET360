@@ -1,0 +1,9 @@
+# ADR 0002 — Web ve harita altyapısı
+
+**Durum** Önerildi.
+
+Next.js 16 App Router, React 19 ve TypeScript. Node.js 24 LTS hedefi, mevcut Node 26 proje hedefinden farklı. Next.js 16 belgede Node 20.9+ ister. npm registry örneğinde pnpm 11.25.0 Node ≥22.13 ister ve Next 16.2.0, React 19 ile uyumlu peer aralığı bildirir. TypeScript 5.9.3, Vitest 4.0.18 ve Playwright 1.58.2 engine metadata sınırları da Node 24 ile örtüşür. Phase 1 lock ve build bu eşleşmeleri çalışma ortamında doğrular. Bağımlılık sürümleri kilitlenir. Tailwind CSS 4, tasarım token'ları ve erişilebilir temel bileşenler. TanStack Query sunucu cache/freshness, Zustand yalnız sayfalar arası yerel görünüm durumu gerçekten gerekirse, ECharts erişilebilir tabloyla birlikte ölçüm grafikleri için sonraki adaydır.
+
+MapLibre GL JS ana motor. Pilot için 2B vektör/raster ve GeoJSON gereksinimi vardır. Büyük katmanlar için vector tiles, COG türevi raster tile. CesiumJS yalnız terrain/3D Tiles ve globe bilimsel gereksinimi doğunca ayrı bir değerlendirme. Deck.gl gerekirse MapLibre üst katmanı olarak ölçüme bağlı. Three.js yalnız özel 3B bileşen için. MVP'de tek harita motoru, WebGL yoksa zaman ve özellik tablosu. Basemap lisansı ve tile politikası uygulama görünümünden bağımsız kabul edilir.
+
+Client-side map, DOM/WebGL gerektirdiği için tarayıcı sınırında yüklenir. Phase 1 build ve hydration, Phase 3 MapLibre WebGL ve GeoJSON smoke, Phase 11 erişilebilirlik kapısı. [Next.js](https://nextjs.org/docs/app/getting-started/installation) · [pnpm engine metadata](https://registry.npmjs.org/pnpm/11.25.0) · [Next engine/peer metadata](https://registry.npmjs.org/next/16.2.0) · [Node sürümleri](https://nodejs.org/en/about/previous-releases) · [MapLibre](https://maplibre.org/maplibre-gl-js/docs/) · [Deck.gl entegrasyonu](https://deck.gl/docs/developer-guide/base-maps/using-with-maplibre) · [CesiumJS](https://cesium.com/platform/cesiumjs/)

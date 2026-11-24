@@ -1,0 +1,115 @@
+{
+  "algorithm": "SHA-256",
+  "baseline": {
+    ".agents/skills/graphify/.graphify_version": "8a05321c493e7844049895b7f48f239ffafa204a7944f3bddc4b3fd40d56609f",
+    ".agents/skills/graphify/SKILL.md": "a9eaf7ae3f8edba0eabcfd7b9ee532aa6e9ab967ce8d774fd2129494ef294100",
+    ".agents/skills/graphify/references/add-watch.md": "1e77351815547334c7e030f018dba513b303d397bf73d11fac47df03ace3b3f4",
+    ".agents/skills/graphify/references/exports.md": "13ecd58be3826dc0172222579cf66ae64c5c1b780c468d40f4f7ca3e2b0f35b4",
+    ".agents/skills/graphify/references/extraction-spec.md": "c9583d72b8007722e33e90daa840e46da54fafcc4e638b97dae5c2c1f9832c45",
+    ".agents/skills/graphify/references/github-and-merge.md": "e5ebd90c7686f50363ff7a535556bc2f596d4c47ec1e6c8b95e11e36a0dfea2b",
+    ".agents/skills/graphify/references/hooks.md": "c3141e7124be8d1f0e96ff3895220a1b6318a644c4c6a60120e4aa6b1cd92d4a",
+    ".agents/skills/graphify/references/query.md": "314e98daa21478e697643ec5b7cef5a35d04c4eb410037b37e22ac457610a147",
+    ".agents/skills/graphify/references/transcribe.md": "676a1e39aa6d43cdfcc416ec56616e36f7bad74066a82bd33a9485515b9a865c",
+    ".agents/skills/graphify/references/update.md": "66a13120e96344c0c5c39c54d899b94244c1f50dad6b093af3d633f0a44a3654",
+    ".env.example": "c30ae888708b8591c26c8697f27b2be7f05dbf39f6316f8c8b3670edced28a07",
+    ".gitignore": "11c38162049825ded61c0587998190ed740bc4f3f226bb358b9c5f27ed184e9f",
+    ".graphifyignore": "c86d5846ad05260cf1fd0be4f9edce67f642c8c1892ccc9c91def3e963ab6cd6",
+    "AGENTS.md": "78a86b42cafc9cb8e19e3f18ab369181c91325f759967b92fa588ad90d98c390",
+    "README.md": "c56717464f22eb5003eeee0b2507a51a6f674bca2d4c67bb0113ecaa3a5ae1d6",
+    "docs/DATA_CONTRACTS.md": "2fbc5b26f126a14957482f9fe12207468026de74a52e9ae6c90fdbbf7de937e9",
+    "docs/DATA_GOVERNANCE.md": "8be9a67cbbeda5c2a685ba89ebc981e3f2e4f5710416061efcdf220f5398b53d",
+    "docs/DATA_SOURCES.md": "086775230d7f171f2baf13962c94ffd93155876489376624beb94c4959b9422c",
+    "docs/DEVELOPMENT_PROTOCOL.md": "f32d14dc7b6af09f1d1ec4032fb4c73117f79d17392061f1d07191cada3f4ec3",
+    "docs/ENVIRONMENT_SETUP.md": "0ad1e28d93351bf0d9b1294365840ec346c3f4a9f3f8558d20694be74ae64736",
+    "docs/GRAPHIFY_WORKFLOW.md": "20b7b6b6c981dc7eadd845e7ed9556cd3867a9b37ab83f8666bd4f42298c8c2a",
+    "docs/ML_RESEARCH_PLAN.md": "715db50318f4a82c2de891107d086fdde5db1302b0705b5a21464a76a96d8316",
+    "docs/PRODUCT_REQUIREMENTS.md": "a67627dd44207126620fef7d72445e6f409696d58b4af6bf053fc2ec48a992c4",
+    "docs/PROJECT_STATUS.md": "67b29126df234acde682e140494a74a170184f6030af3cabcc79e00547b21ebd",
+    "docs/PROJECT_VISION.md": "b3bca879959ecb8f7f7a71cf6acd7078edd0a66f0a776d1c4eed26f3f3c519c3",
+    "docs/RISK_REGISTER.md": "d2e066413242b944a5f2365f4e2d3188b1be6c96860a25084d1bed9dd03966bc",
+    "docs/ROADMAP.md": "07f2e1c7ce191a95d2e002bb7d65ec657cac9387506051b1cfd8abf10c2b3057",
+    "docs/SCIENTIFIC_BOUNDARIES.md": "840d5f317d976bdc7b87e11d4f6e3c865ed838750be0929ad07dcdd4c242a798",
+    "docs/SECURITY_MODEL.md": "c150c87e4602e215255b3160f005debf72292603bbb6459ad531058a73de7177",
+    "docs/SIMULATION_DESIGN.md": "3ff9fce05ac5824bb3db3e1946cf0ac670fd76ab8237fdc91e08ddbbab6dcead",
+    "docs/SYSTEM_ARCHITECTURE.md": "8ba74b774a69f3620bfc4804b71f36093b170d07f94b190503839bd1545d502b",
+    "docs/TEST_STRATEGY.md": "1bb5e395dd353ef3f02e0a0122aa158fa0c6cfa9c1b497a31056c38c72969219",
+    "docs/UI_UX_SPECIFICATION.md": "31d750702ddcb6adb6b6cdc8a0928cd1f04a50d7d8b5059aa276eab900f437ca",
+    "docs/adr/0001-platform-boundaries.md": "0737afb1956e7ac1ac79db06a063caeb05291f679ec65506b6c64d6756e44b7f",
+    "docs/adr/0002-web-and-mapping.md": "33ac790b91cea1c5c1d1e9c9207ff7734c5ea82d4bac3580b74d07fecabbf484",
+    "docs/adr/0003-runtime-and-storage.md": "121c01606a1790d6976f9ae09b3bdda5c5da356211913c298aed124b99c2c242",
+    "docs/adr/0004-ml-and-simulation.md": "34b2180921a638b542240a9f6428214f13d8a0cbdb0f97f754f50cb3ffd81f8a",
+    "docs/adr/0005-operations-and-tests.md": "e4af48caeed09a38aab9f098598e879b9f96149560238aaddee92b9d6fcaf4ca",
+    "docs/adr/README.md": "36ef2f07c1f7ece6a097a57c060bdf26b37c67e74acf44da0327e6c8bba9fcf3",
+    "docs/qa/phase-0b/environment-checks.json": "03d08ce96a64131120e40b50a5561811c0af01b363b29cd981468aed25989922",
+    "docs/qa/phase-0b/file-integrity-manifest.json": "26332ff02a63050b46bd5817b45b8a80a3408335482fdd49d0106278e6714bad",
+    "docs/reports/PHASE_0B_REPORT.md": "ca169a38ef01d8aa791a9f4929ae3c790c1ba0331c34ac9fc88d4ab2dd644134",
+    "docs/reports/PHASE_0_REPORT.md": "adf430f78abc27018ce3766f2e9eb5f38cf11e48897043724939031ede3f9e5c",
+    "docs/research/ACCEPTANCE_METRICS.md": "64bb878a97bd8fed52d67ea6c8fc07371fdc556043a903a8755b29178a4ab945",
+    "docs/research/BASELINES.md": "4aafb9f3aa44fd17b044f4e7956861bd3886a405c82e02969b978680bc97b5a3",
+    "docs/research/EXPERIMENTS.md": "ac56e8f290d162a539898873f7c480e4b2f79217422b1f5a93b71b77e38151f3",
+    "docs/research/HYPOTHESES.md": "562aaed52f2ff9e67bb045ed63981b7b0e94099443dc6a68a0f8fdae5e880209"
+  },
+  "final": {
+    "unchanged": 33,
+    "changed": {
+      ".env.example": {
+        "sha256": "a101c15771d74a513d6a7bb46767f69ff0ca96f02e19465ff2628f355f3b678c",
+        "reason": "Loopback yapılandırması ve boş DSN yer tutucusu."
+      },
+      ".gitignore": {
+        "sha256": "9f5e656e1a98f2d413e4e7f55bbbe2887eeeaac1695f0483a6805a2ae28e2674",
+        "reason": "Yerel sırlar, loglar ve üretilen dosyalar."
+      },
+      ".graphifyignore": {
+        "sha256": "35963f99031fd3cf89ad583ca6221c005b2a7e19948547ac9254ea07d5b28565",
+        "reason": "Dar Phase 1A kaynak izin listesi."
+      },
+      "README.md": {
+        "sha256": "46b0ec1da399d6e28ffb748de28e52fb63614579337e3a2c1b6e476629ad4e66",
+        "reason": "Phase 0B kapanışı, servis adresleri ve komutlar."
+      },
+      "docs/ENVIRONMENT_SETUP.md": {
+        "sha256": "af3c1041abcf8d8de6a8625f1d6e4661e4a82dda99d08af59cfce784631c6531",
+        "reason": "Taşınabilir ayarlar ve PowerShell işletimi."
+      },
+      "docs/GRAPHIFY_WORKFLOW.md": {
+        "sha256": "c40fa7983cd77e8c87f1ab3ee7b72585ac38d44e49bc8d151b2f23880969e3ad",
+        "reason": "Yerel AST artımı ve kapsam sınırları."
+      },
+      "docs/PROJECT_STATUS.md": {
+        "sha256": "71e348cda21fa48fc173696412478ba297b786bcb13f5ec63f7f9433f1fc8ec1",
+        "reason": "Phase 0B kabulü ve Phase 1A inceleme durumu."
+      },
+      "docs/RISK_REGISTER.md": {
+        "sha256": "b42cd6e21fc0ba54e183612a413b01beeeee7ab2985835a05d3a44f8ed72f12c",
+        "reason": "Yerel doğrulama ile bilimsel risklerin ayrımı."
+      },
+      "docs/ROADMAP.md": {
+        "sha256": "a5151be3671319c30d2ce314efb9ef920b9c3893f8601ca83ff46dc6c3193096",
+        "reason": "Onaylanan Phase 1A kapsamı ve sonraki kapılar."
+      },
+      "docs/SYSTEM_ARCHITECTURE.md": {
+        "sha256": "9db716f3d232e431cec166465f546fd77538e7a37526e45fce288abb4439572c",
+        "reason": "Çalışan host ve Compose bileşenleri."
+      },
+      "docs/adr/README.md": {
+        "sha256": "cf00957ba20e436f1fb05e3ac54948eef515dfcb069a3565894f5288237a71f5",
+        "reason": "Yerel çalışma modeli karar kaydı."
+      },
+      "docs/qa/phase-0b/environment-checks.json": {
+        "sha256": "be6ea1440a6f90a2ff1033d29ed9e620ec4395fdd47037152deccaa5cc5b73e5",
+        "reason": "Makineye özgü kimlik ve yolların taşınabilirleştirilmesi."
+      },
+      "docs/reports/PHASE_0B_REPORT.md": {
+        "sha256": "81aff2f228cb08658217080402453307b3f85ec00846c19298b8609666c5e46a",
+        "reason": "Onay kaydı ve kişisel yolların çıkarılması."
+      },
+      "docs/reports/PHASE_0_REPORT.md": {
+        "sha256": "30a2659705936a2079a0a49755e77f0d6ab135ad05927b8620222862407fa412",
+        "reason": "Paylaşılabilir kopyadan makine yolu çıkarıldı."
+      }
+    },
+    "missing": [],
+    "unexpected_changes": []
+  }
+}

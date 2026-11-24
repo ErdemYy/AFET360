@@ -1,0 +1,179 @@
+{
+  "algorithm": "SHA-256",
+  "baseline_phase": "Phase 0",
+  "baseline_file_count": 32,
+  "baseline": {
+    ".env.example": {
+      "sha256": "c30ae888708b8591c26c8697f27b2be7f05dbf39f6316f8c8b3670edced28a07",
+      "size_bytes": 262
+    },
+    ".gitignore": {
+      "sha256": "b270de1647501a7b573154eed57f64fb9c31e1cbd4d400c6a7e8b671396278ae",
+      "size_bytes": 604
+    },
+    "AGENTS.md": {
+      "sha256": "53cb9238a96c4736677b53031b00d68d34573c08e831a0e79a98e934251f4946",
+      "size_bytes": 1641
+    },
+    "README.md": {
+      "sha256": "1f60cd21000ce3f6a2a73dcec52357ddde0eed9f435490a3bf9cfd9b22be2eac",
+      "size_bytes": 1319
+    },
+    "docs/DATA_CONTRACTS.md": {
+      "sha256": "2fbc5b26f126a14957482f9fe12207468026de74a52e9ae6c90fdbbf7de937e9",
+      "size_bytes": 4704
+    },
+    "docs/DATA_GOVERNANCE.md": {
+      "sha256": "8be9a67cbbeda5c2a685ba89ebc981e3f2e4f5710416061efcdf220f5398b53d",
+      "size_bytes": 2135
+    },
+    "docs/DATA_SOURCES.md": {
+      "sha256": "086775230d7f171f2baf13962c94ffd93155876489376624beb94c4959b9422c",
+      "size_bytes": 14147
+    },
+    "docs/DEVELOPMENT_PROTOCOL.md": {
+      "sha256": "99b8fd46d856e6b36df2ac5995c948935989242fd93bf48affdc093dcb373588",
+      "size_bytes": 1352
+    },
+    "docs/GRAPHIFY_WORKFLOW.md": {
+      "sha256": "4fc3a477188b11d94d92a68a592c25e257e2de1abb4efe3f2bd6454dcd8fef9e",
+      "size_bytes": 2328
+    },
+    "docs/ML_RESEARCH_PLAN.md": {
+      "sha256": "715db50318f4a82c2de891107d086fdde5db1302b0705b5a21464a76a96d8316",
+      "size_bytes": 3754
+    },
+    "docs/PRODUCT_REQUIREMENTS.md": {
+      "sha256": "a67627dd44207126620fef7d72445e6f409696d58b4af6bf053fc2ec48a992c4",
+      "size_bytes": 3761
+    },
+    "docs/PROJECT_STATUS.md": {
+      "sha256": "b3a27296d40e52b7f4c802b99a0574cfb61fc98d63629417f85911154b982d09",
+      "size_bytes": 541
+    },
+    "docs/PROJECT_VISION.md": {
+      "sha256": "b3bca879959ecb8f7f7a71cf6acd7078edd0a66f0a776d1c4eed26f3f3c519c3",
+      "size_bytes": 1646
+    },
+    "docs/RISK_REGISTER.md": {
+      "sha256": "7e73e784fe6a3c055a3a018250593b38dfd2457ba9d143a75f07140eddef00a5",
+      "size_bytes": 2329
+    },
+    "docs/ROADMAP.md": {
+      "sha256": "07f2e1c7ce191a95d2e002bb7d65ec657cac9387506051b1cfd8abf10c2b3057",
+      "size_bytes": 6959
+    },
+    "docs/SCIENTIFIC_BOUNDARIES.md": {
+      "sha256": "840d5f317d976bdc7b87e11d4f6e3c865ed838750be0929ad07dcdd4c242a798",
+      "size_bytes": 2915
+    },
+    "docs/SECURITY_MODEL.md": {
+      "sha256": "c150c87e4602e215255b3160f005debf72292603bbb6459ad531058a73de7177",
+      "size_bytes": 2617
+    },
+    "docs/SIMULATION_DESIGN.md": {
+      "sha256": "3ff9fce05ac5824bb3db3e1946cf0ac670fd76ab8237fdc91e08ddbbab6dcead",
+      "size_bytes": 2259
+    },
+    "docs/SYSTEM_ARCHITECTURE.md": {
+      "sha256": "8ba74b774a69f3620bfc4804b71f36093b170d07f94b190503839bd1545d502b",
+      "size_bytes": 5139
+    },
+    "docs/TEST_STRATEGY.md": {
+      "sha256": "1bb5e395dd353ef3f02e0a0122aa158fa0c6cfa9c1b497a31056c38c72969219",
+      "size_bytes": 1766
+    },
+    "docs/UI_UX_SPECIFICATION.md": {
+      "sha256": "31d750702ddcb6adb6b6cdc8a0928cd1f04a50d7d8b5059aa276eab900f437ca",
+      "size_bytes": 3934
+    },
+    "docs/adr/0001-platform-boundaries.md": {
+      "sha256": "0737afb1956e7ac1ac79db06a063caeb05291f679ec65506b6c64d6756e44b7f",
+      "size_bytes": 1255
+    },
+    "docs/adr/0002-web-and-mapping.md": {
+      "sha256": "33ac790b91cea1c5c1d1e9c9207ff7734c5ea82d4bac3580b74d07fecabbf484",
+      "size_bytes": 2008
+    },
+    "docs/adr/0003-runtime-and-storage.md": {
+      "sha256": "121c01606a1790d6976f9ae09b3bdda5c5da356211913c298aed124b99c2c242",
+      "size_bytes": 2112
+    },
+    "docs/adr/0004-ml-and-simulation.md": {
+      "sha256": "34b2180921a638b542240a9f6428214f13d8a0cbdb0f97f754f50cb3ffd81f8a",
+      "size_bytes": 1246
+    },
+    "docs/adr/0005-operations-and-tests.md": {
+      "sha256": "e4af48caeed09a38aab9f098598e879b9f96149560238aaddee92b9d6fcaf4ca",
+      "size_bytes": 1142
+    },
+    "docs/adr/README.md": {
+      "sha256": "36ef2f07c1f7ece6a097a57c060bdf26b37c67e74acf44da0327e6c8bba9fcf3",
+      "size_bytes": 556
+    },
+    "docs/reports/PHASE_0_REPORT.md": {
+      "sha256": "adf430f78abc27018ce3766f2e9eb5f38cf11e48897043724939031ede3f9e5c",
+      "size_bytes": 7035
+    },
+    "docs/research/ACCEPTANCE_METRICS.md": {
+      "sha256": "64bb878a97bd8fed52d67ea6c8fc07371fdc556043a903a8755b29178a4ab945",
+      "size_bytes": 1754
+    },
+    "docs/research/BASELINES.md": {
+      "sha256": "4aafb9f3aa44fd17b044f4e7956861bd3886a405c82e02969b978680bc97b5a3",
+      "size_bytes": 1040
+    },
+    "docs/research/EXPERIMENTS.md": {
+      "sha256": "ac56e8f290d162a539898873f7c480e4b2f79217422b1f5a93b71b77e38151f3",
+      "size_bytes": 908
+    },
+    "docs/research/HYPOTHESES.md": {
+      "sha256": "562aaed52f2ff9e67bb045ed63981b7b0e94099443dc6a68a0f8fdae5e880209",
+      "size_bytes": 785
+    }
+  },
+  "final": {
+    "unchanged_count": 25,
+    "changed_count": 7,
+    "missing": [],
+    "unexpected_changes": [],
+    "changes": {
+      ".gitignore": {
+        "sha256": "11c38162049825ded61c0587998190ed740bc4f3f226bb358b9c5f27ed184e9f",
+        "size_bytes": 613,
+        "reason": "Project-private tool runtimes and caches ignored"
+      },
+      "AGENTS.md": {
+        "sha256": "78a86b42cafc9cb8e19e3f18ab369181c91325f759967b92fa588ad90d98c390",
+        "size_bytes": 2451,
+        "reason": "Local Graphify instructions preserving every existing rule"
+      },
+      "README.md": {
+        "sha256": "c56717464f22eb5003eeee0b2507a51a6f674bca2d4c67bb0113ecaa3a5ae1d6",
+        "size_bytes": 1356,
+        "reason": "Phase 0 acceptance and current phase navigation"
+      },
+      "docs/DEVELOPMENT_PROTOCOL.md": {
+        "sha256": "f32d14dc7b6af09f1d1ec4032fb4c73117f79d17392061f1d07191cada3f4ec3",
+        "size_bytes": 1553,
+        "reason": "Separate Phase 0B setup and reporting gate"
+      },
+      "docs/GRAPHIFY_WORKFLOW.md": {
+        "sha256": "20b7b6b6c981dc7eadd845e7ed9556cd3867a9b37ab83f8666bd4f42298c8c2a",
+        "size_bytes": 3553,
+        "reason": "Installed CLI, local indexing and update workflow"
+      },
+      "docs/PROJECT_STATUS.md": {
+        "sha256": "67b29126df234acde682e140494a74a170184f6030af3cabcc79e00547b21ebd",
+        "size_bytes": 1004,
+        "reason": "Phase 0 acceptance and Phase 0B readiness outcome"
+      },
+      "docs/RISK_REGISTER.md": {
+        "sha256": "d2e066413242b944a5f2365f4e2d3188b1be6c96860a25084d1bed9dd03966bc",
+        "size_bytes": 3932,
+        "reason": "Environment gate and preserved provider/scientific risks"
+      }
+    },
+    "status": "PASS"
+  }
+}
