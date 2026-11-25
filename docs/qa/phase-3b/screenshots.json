@@ -53,7 +53,7 @@
       "name": "09_Data_Quality_Dark.png",
       "width": 1920,
       "height": 1080,
-      "sha256": "aa724fc5c1438125d244c4344d513111925bb343ecdfc898a1aaae0378f52ec5"
+      "sha256": "576fd9c1332d8ac0e398ccb7cb2d7e83ecc20c43d194e654bd3b693f1e0a89fb"
     },
     {
       "name": "10_Data_Quality_Light.png",
@@ -125,7 +125,7 @@
       "name": "21_Basemap_Fallback.png",
       "width": 1440,
       "height": 900,
-      "sha256": "b77827da72715053f88df5a6f6ccccdd35390f372be92096405f930b8f473709"
+      "sha256": "403fa01c538c1c79b426f83310c88b9bfe3b4dab3d1f12074a1fc33c2bc1fdf7"
     },
     {
       "name": "22_Empty_State.png",
