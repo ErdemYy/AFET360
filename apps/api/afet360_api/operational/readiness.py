@@ -82,7 +82,7 @@ def readiness(
     if row and row["status"] == "NOT_CONFIGURED":
         adapter_status = "NOT_CONFIGURED"
     elif (
-        source in {"open_meteo", "nasa_firms", "usgs"}
+        source in {"open_meteo", "nasa_firms", "usgs", "copernicus_dem"}
         and row
         and row.get("adapter_version")
     ):
