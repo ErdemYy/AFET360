@@ -346,3 +346,40 @@
   .inventory-analysis { grid-template-columns:minmax(0,1fr); gap:0; }
   .provider-filters { grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 8px; }
 }
+
+/* Phase 3C Terrain Visualization Styles (theme-token consistent, minimal footprint) */
+.terrain-3d-btn { width:auto !important; padding:0 8px !important; font-size:11px; font-weight:700; letter-spacing:.02em; gap:4px !important; }
+.terrain-exag-select { height:30px; min-height:0 !important; padding:2px 4px !important; font-size:11px; font-weight:600; background:var(--raised); color:var(--accent); border-color:var(--edge); }
+.terrain-note { padding:4px 2px 8px; font-size:11px; }
+.terrain-inline-select { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; font-size:11px; color:var(--sub); }
+.terrain-inline-select select { min-height:24px; padding:2px 6px; font-size:11px; }
+.terrain-legend { display:flex; flex-direction:column; gap:6px; padding:7px 10px; background:var(--overlay); border:1px solid var(--edge); border-radius:6px; box-shadow:var(--shadow); max-width:340px; width:min(340px,calc(100% - 125px)); justify-self:end; pointer-events:auto; backdrop-filter:blur(6px); }
+.terrain-legend-row { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:11px; color:var(--sub); }
+.terrain-legend-row strong { color:var(--text); font-weight:650; }
+.terrain-legend-bar { display:flex; flex-direction:column; gap:3px; }
+.terrain-legend-head { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11px; color:var(--text); }
+.terrain-legend-head span:last-child { color:var(--sub); font-size:10px; }
+.ramp { height:8px; border-radius:4px; border:1px solid var(--edge); }
+.ramp-elevation { background:linear-gradient(90deg,#1f4e5f 0%,#3c7d63 14%,#7fb069 30%,#d9c67a 52%,#b57c4b 76%,#e8e8ec 100%); }
+.ramp-slope { background:linear-gradient(90deg,#203b46 0%,#357a7c 20%,#78b36d 40%,#f0c457 62%,#e8703a 82%,#a82032 100%); }
+.ramp-aspect { background:linear-gradient(90deg,#3b82f6 0%,#22c55e 25%,#f59e0b 50%,#ec4899 75%,#3b82f6 100%); }
+.ramp-ticks { display:flex; justify-content:space-between; font-size:10px; color:var(--sub); font-variant-numeric:tabular-nums; }
+.flat-chip { display:inline-flex; align-items:center; gap:4px; }
+.flat-chip::before { content:""; width:8px; height:8px; border-radius:2px; background:#7b8a97; border:1px solid var(--edge); display:inline-block; }
+.elev-range-card { margin:8px 0; padding:8px 10px; background:var(--raised); border:1px solid var(--edge); border-radius:6px; }
+.elev-range-labels { display:flex; justify-content:space-between; align-items:baseline; gap:6px; font-size:11px; color:var(--sub); margin-bottom:6px; font-variant-numeric:tabular-nums; }
+.elev-range-labels strong { color:var(--accent); font-size:12px; }
+.elev-range-track { position:relative; height:6px; border-radius:3px; background:linear-gradient(90deg,#3c7d63,#d9c67a,#b57c4b); }
+.elev-range-marker { position:absolute; top:-3px; width:4px; height:12px; border-radius:2px; background:var(--text); transform:translateX(-50%); box-shadow:0 0 0 1px var(--panel); }
+.aspect-compass-row { display:flex; align-items:center; gap:12px; margin-top:6px; }
+.aspect-compass { width:60px; height:60px; flex:0 0 60px; }
+.aspect-compass-meta { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.aspect-compass-meta strong { font-size:13px; color:var(--text); }
+.aspect-compass-meta span { font-size:11px; color:var(--sub); }
+.terrain-disclaimer { margin-top:8px; font-size:11px; }
+.terrain-attribution .link-button { display:inline; padding:0; border:0; background:none; color:inherit; font:inherit; text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
+.terrain-attribution-full { color:var(--sub); }
+@media (max-width:768px) {
+  .terrain-legend { max-width:240px; padding:5px 7px; }
+  .terrain-legend-row,.terrain-legend-head { font-size:10px; }
+}

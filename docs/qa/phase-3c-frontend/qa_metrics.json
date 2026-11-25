@@ -1,0 +1,248 @@
+{
+  "generated_at": "2026-11-25T17:48:41.983Z",
+  "screenshots_count": 20,
+  "console_errors": [],
+  "page_errors": [],
+  "failed_requests": [],
+  "tile_requests_count": 140,
+  "tile_status_200_count": 140,
+  "responsive_checks_count": 14,
+  "responsive_overflow_failures": [],
+  "fallback_toggle_disabled": true,
+  "screenshots": [
+    {
+      "filename": "01_Terrain_3D_Dark.png",
+      "size_bytes": 365220,
+      "sha256": "734eef6d4a79ddfe32eb01853db2a24cf54755dc46014af4d63fa3b5885a49ec",
+      "note": "3D Terrain 1x Dark theme (1440x900)"
+    },
+    {
+      "filename": "02_Terrain_3D_Light.png",
+      "size_bytes": 346311,
+      "sha256": "b313f1afaa0fa0efa15a992eb2ba742807a2befc2395300e2595f29bee6efc0b",
+      "note": "3D Terrain 1x Light theme (1440x900)"
+    },
+    {
+      "filename": "03_Terrain_3D_Exaggeration_2x.png",
+      "size_bytes": 409447,
+      "sha256": "2b5270236522c43bf33bb0753ade226e9d6bdd1a5ecadb3fb318586d7d048053",
+      "note": "3D Terrain 2x vertical exaggeration"
+    },
+    {
+      "filename": "04_Terrain_2D_Return.png",
+      "size_bytes": 354111,
+      "sha256": "acbbb3a244b75e108d815e19ac097c3034fcdf5efda9d2ef2473bc273398f9b3",
+      "note": "Return to 2D flat view"
+    },
+    {
+      "filename": "05_Terrain_Elevation_Dark.png",
+      "size_bytes": 466512,
+      "sha256": "0ef91ff03b89fdf4984427264525f171aa6c324a172c8fa3eb1da0551b2aebe1",
+      "note": "Elevation (DEM) overlay + legend Dark"
+    },
+    {
+      "filename": "06_Terrain_Elevation_Light.png",
+      "size_bytes": 428230,
+      "sha256": "82a80cabad40c8a8a2445ac1517aa1d8c9a84fc39c2d012bd25c7b93c54ea918",
+      "note": "Elevation (DEM) overlay + legend Light"
+    },
+    {
+      "filename": "07_Terrain_Slope_Dark.png",
+      "size_bytes": 560552,
+      "sha256": "1cacd1530323f7fe67532e98c02c1bb145cd3f47637fffd7169d2d6cba3ef794",
+      "note": "Slope (Horn) overlay + legend Dark"
+    },
+    {
+      "filename": "08_Terrain_Aspect_Dark.png",
+      "size_bytes": 629024,
+      "sha256": "186a143ce3650ce83503f2fd5b2dfc505d6da4684d6fcbbf5dffe2acd63137a6",
+      "note": "Aspect (UTM Grid North cyclic + flat chip) Dark"
+    },
+    {
+      "filename": "09_Terrain_Hillshade_Dark.png",
+      "size_bytes": 513371,
+      "sha256": "af9cdd8c32de1292e1d233c01dca894b4ea6b186362f9c6ccd58261700a68397",
+      "note": "Hillshade overlay + legend Dark"
+    },
+    {
+      "filename": "10_Terrain_Contours_Dark.png",
+      "size_bytes": 550972,
+      "sha256": "bf3552ff7f64af87e2e8f964c025f08ade11266b6438e10da8516f05ad6b9e27",
+      "note": "Contours (200 m) + Hillshade Dark"
+    },
+    {
+      "filename": "11_Terrain_Grid_Inspector_10km.png",
+      "size_bytes": 553641,
+      "sha256": "409c4381c18094b6b5f6cac008b8d9d28be749412b2afd40040ea90d5a41856e",
+      "note": "10 km Grid cell Topografya tab"
+    },
+    {
+      "filename": "12_Terrain_Grid_Inspector_5km.png",
+      "size_bytes": 562672,
+      "sha256": "942cb90ad6c94ec2561743c52d66680d5ebb400080c1961b671058582e318363",
+      "note": "5 km Grid cell Topografya tab"
+    },
+    {
+      "filename": "13_Terrain_Point_Sample.png",
+      "size_bytes": 541405,
+      "sha256": "e912b7237dba6e3869b2a5bd8db2f145636888af88e2bd07a884a061bb5ed4e1",
+      "note": "Point sample on real Muğla DEM"
+    },
+    {
+      "filename": "14_Terrain_Elevation_Profile.png",
+      "size_bytes": 538441,
+      "sha256": "82992e6016d614fe5e0d99edb69774b01ef9513148d7c0c8be931c8503af218f",
+      "note": "Real DEM elevation profile across Muğla"
+    },
+    {
+      "filename": "15_Terrain_With_FIRMS.png",
+      "size_bytes": 551449,
+      "sha256": "e0256502065ad644922724906e32ea032d4d7995d3501ac683d36bd193b492d7",
+      "note": "Terrain (Hillshade + Contours) + FIRMS Historical detections"
+    },
+    {
+      "filename": "16_Terrain_With_Weather_USGS.png",
+      "size_bytes": 550906,
+      "sha256": "cf33c98cbcc36faf8a072efdab1c9fb1bafa4a2336fa514dbd94e9fc339d52a3",
+      "note": "Terrain + Weather Live & USGS Earthquake on Main Map"
+    },
+    {
+      "filename": "17_Terrain_English_UI.png",
+      "size_bytes": 473569,
+      "sha256": "f3737886a1cb8b1c1b7c3325331a2db29ab31247d1a4f6387be255980310bd2a",
+      "note": "English UI with 3D Terrain + Slope + Legend"
+    },
+    {
+      "filename": "18_Terrain_Responsive_1024.png",
+      "size_bytes": 384632,
+      "sha256": "31be8ef5c687f740170486bb56e47e67b91f81c79a4db2d2eaa171693e6ea66b",
+      "note": "Responsive 1024x768 TR with 3D Terrain"
+    },
+    {
+      "filename": "19_Terrain_Responsive_Mobile.png",
+      "size_bytes": 188535,
+      "sha256": "9713d6346c0535554353fd9ca81f53e6342e04aa6411f00831dd3f46ac8a6a22",
+      "note": "Responsive 390x844 Mobile TR with 3D Terrain"
+    },
+    {
+      "filename": "20_Terrain_Fallback.png",
+      "size_bytes": 352127,
+      "sha256": "3082cccd415c302a98d09d566eba3c5b0220a4201e9ecbe44bd0cf38c1cfeb65",
+      "note": "Graceful 2D fallback (toggle-3d disabled=true)"
+    }
+  ],
+  "responsive_checks": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "locale": "en",
+      "docOverflowX": false,
+      "scrollWidth": 1920,
+      "innerWidth": 1920
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "locale": "tr",
+      "docOverflowX": false,
+      "scrollWidth": 1920,
+      "innerWidth": 1920
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "en",
+      "docOverflowX": false,
+      "scrollWidth": 1440,
+      "innerWidth": 1440
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "tr",
+      "docOverflowX": false,
+      "scrollWidth": 1440,
+      "innerWidth": 1440
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "locale": "en",
+      "docOverflowX": false,
+      "scrollWidth": 1366,
+      "innerWidth": 1366
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "locale": "tr",
+      "docOverflowX": false,
+      "scrollWidth": 1366,
+      "innerWidth": 1366
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "locale": "en",
+      "docOverflowX": false,
+      "scrollWidth": 1280,
+      "innerWidth": 1280
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "locale": "tr",
+      "docOverflowX": false,
+      "scrollWidth": 1280,
+      "innerWidth": 1280
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "locale": "en",
+      "docOverflowX": false,
+      "scrollWidth": 1024,
+      "innerWidth": 1024
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "locale": "tr",
+      "docOverflowX": false,
+      "scrollWidth": 1024,
+      "innerWidth": 1024
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "locale": "en",
+      "docOverflowX": false,
+      "scrollWidth": 768,
+      "innerWidth": 768
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "locale": "tr",
+      "docOverflowX": false,
+      "scrollWidth": 768,
+      "innerWidth": 768
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "locale": "en",
+      "docOverflowX": false,
+      "scrollWidth": 390,
+      "innerWidth": 390
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "locale": "tr",
+      "docOverflowX": false,
+      "scrollWidth": 390,
+      "innerWidth": 390
+    }
+  ]
+}

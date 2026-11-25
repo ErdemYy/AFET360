@@ -116,3 +116,147 @@ test("workspace pages grid data, inspects a cell, and supports neutral basemap",
     await stack.close();
   }
 });
+
+// 1x1 transparent PNG for deterministic terrain tile tests
+const tinyPng = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  "base64",
+);
+
+test("workspace supports 3D terrain, overlays, terrain inspector, sample, and profile", async ({ page }) => {
+  const stack = await isolatedStack();
+  try {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route("https://tiles.openfreemap.org/**", async (route) => route.abort("failed"));
+    await page.route("**/api/research/geospatial/**", async (route) => {
+      const url = new URL(route.request().url());
+      const path = url.pathname;
+      if (path.endsWith("/aois")) return route.fulfill({ json: collection([feature(aoiId, { key: "mugla-research", version: "1", details: { bounds: [27, 36, 29, 38] } })]) });
+      if (path.endsWith("/grids")) return route.fulfill({ json: { items: [gridFixture(gridId, 10000)] } });
+      if (path.endsWith("/layers")) return route.fulfill({ json: { items: [] } });
+      if (path.endsWith("/cells")) {
+        return route.fulfill({ json: collection([feature("00000000-0000-4000-a000-000000000010")]) });
+      }
+      if (path.endsWith("/summary")) return route.fulfill({ json: {
+        weather_sampling: "NOT_SAMPLED", observation_coverage: "UNKNOWN", as_of_eligible: false, forecast_runs: 0,
+        sampled_locations: 0, earthquakes: 0, firms_detections: 0,
+      } });
+      if (path.includes("/cells/")) return route.fulfill({ json: feature(path.split("/").at(-1)!, {
+        centroid: point, representative_point: point, full_area_m2: 100000000, clipped_area_m2: 100000000,
+        resolution_m: 10000, aoi_fraction: 1.0, row: 1, column: 1,
+      }) });
+      return route.continue();
+    });
+    await page.route("**/api/research/terrain/**", async (route) => {
+      const url = new URL(route.request().url());
+      const path = url.pathname;
+      if (path.endsWith("/status")) {
+        return route.fulfill({ json: {
+          status: "TERRAIN_AVAILABLE", datasets: 1, assets: 4, assets_present_on_disk: 4, assets_missing_on_disk: 0,
+          grid_summaries: 1042, automatic_collection_enabled: false, surface_type: "DSM", vertical_datum: "EGM2008", processing_crs: "EPSG:32635",
+        } });
+      }
+      if (path.endsWith("/display/manifest")) {
+        return route.fulfill({ json: {
+          status: "DISPLAY_READY", dataset_id: "00000000-0000-4000-a000-000000000099",
+          product_id: "COP-DEM_GLO-30-DGED", product_version: "GLO-30-Public-COG-v1",
+          surface_type: "DSM", vertical_datum: "EGM2008", vertical_crs: "EPSG:3855",
+          nominal_resolution_m: 30, style_version: "terrain_display_v1", tile_crs: "EPSG:3857",
+          min_zoom: 6, max_zoom: 13, bounds_wgs84: [27.0, 36.0, 29.0, 38.0],
+          encoding: "terrarium", license_ref: "https://spacedata.copernicus.eu/",
+          attribution: "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA",
+          layers: {
+            "dem-terrarium": { asset_id: "a1", tile_url: "/api/v1/terrain/tiles/dem-terrarium/{z}/{x}/{y}.png", encoding: "terrarium" },
+            elevation: { asset_id: "a1", tile_url: "/api/v1/terrain/tiles/elevation/{z}/{x}/{y}.png", unit: "m" },
+            slope: { asset_id: "a2", tile_url: "/api/v1/terrain/tiles/slope/{z}/{x}/{y}.png", unit: "deg" },
+            aspect: { asset_id: "a3", tile_url: "/api/v1/terrain/tiles/aspect/{z}/{x}/{y}.png", unit: "deg" },
+            hillshade: { asset_id: "a4", tile_url: "/api/v1/terrain/tiles/hillshade/{z}/{x}/{y}.png" },
+          },
+          contours_url: "/api/v1/terrain/contours", profile_url: "/api/v1/terrain/profile",
+        } });
+      }
+      if (path.includes("/tiles/")) {
+        return route.fulfill({ status: 200, contentType: "image/png", body: tinyPng });
+      }
+      if (path.endsWith("/contours")) {
+        return route.fulfill({ json: { type: "FeatureCollection", features: [{ type: "Feature", id: "c1", geometry: { type: "LineString", coordinates: [[27.5, 36.8], [28.5, 37.2]] }, properties: { elevation_m: 500, interval_m: 200 } }] } });
+      }
+      if (path.includes("/grids/") && path.includes("/cells/")) {
+        return route.fulfill({ json: {
+          grid_id: gridId, cell_id: "00000000-0000-4000-a000-000000000010", raster_dataset_id: "00000000-0000-4000-a000-000000000099",
+          algorithm_version: "terrain_v1", source_revision_id: "rev", provenance_id: "prov",
+          product_id: "COP-DEM_GLO-30-DGED", product_version: "GLO-30-Public-COG-v1",
+          surface_type: "DSM", vertical_datum: "EGM2008", quality_status: "AVAILABLE", inclusion_policy: "PIXEL_CENTER_IN_CELL",
+          coverage: { expected_pixel_count: 1000, valid_elevation_pixels: 990, nodata_elevation_pixels: 10, valid_elevation_fraction: 0.99, valid_slope_pixels: 985, valid_slope_fraction: 0.985, valid_aspect_pixels: 960, flat_pixel_count: 25, undefined_aspect_pixels: 15, valid_aspect_fraction: 0.96 },
+          elevation_m: { min: 120.5, max: 1450.2, mean: 680.4, median: 650.0, std: 240.1, range: 1329.7, p10: 250.0, p90: 1120.0 },
+          slope_deg: { min: 0.0, max: 52.3, mean: 16.4, median: 14.2, std: 9.8, p90: 31.5, flat_pixel_fraction: 0.025 },
+          aspect_deg: { circular_mean: 215.4, mean_resultant_length: 0.62, mean_sin: -0.36, mean_cos: -0.5, dominant_sector: "SW", reliable_direction: true },
+          license_ref: "https://spacedata.copernicus.eu/", attribution: "© DLR / Airbus / ESA", computed_at: "2026-06-01T08:00:00Z",
+        } });
+      }
+      if (path.endsWith("/sample")) {
+        return route.fulfill({ json: {
+          status: "AVAILABLE", dataset_id: "00000000-0000-4000-a000-000000000099",
+          product_id: "COP-DEM_GLO-30-DGED", product_version: "GLO-30-Public-COG-v1",
+          surface_type: "DSM", longitude: 28.36, latitude: 37.21, projected_x: 620000, projected_y: 4120000,
+          projected_crs: "EPSG:32635", vertical_datum: "EGM2008", method: "bilinear", aspect_method: "nearest_only",
+          elevation_m: 672.4, slope_deg: 11.2, aspect_deg: 184.0, is_flat: false, disclaimer: "Copernicus DEM GLO-30 is a DSM.",
+        } });
+      }
+      if (path.endsWith("/profile")) {
+        return route.fulfill({ json: {
+          status: "AVAILABLE", dataset_id: "00000000-0000-4000-a000-000000000099",
+          surface_type: "DSM", vertical_datum: "EGM2008", total_distance_m: 12000, sample_count: 3, valid_samples: 3,
+          min_elevation_m: 100, max_elevation_m: 900, elevation_gain_m: 800,
+          points: [
+            { index: 0, distance_m: 0, longitude: 28.1, latitude: 37.1, elevation_m: 100, slope_deg: 5 },
+            { index: 1, distance_m: 6000, longitude: 28.2, latitude: 37.15, elevation_m: 500, slope_deg: 18 },
+            { index: 2, distance_m: 12000, longitude: 28.3, latitude: 37.2, elevation_m: 900, slope_deg: 12 },
+          ],
+          disclaimer: "Copernicus DEM GLO-30 is a DSM.",
+        } });
+      }
+      return route.continue();
+    });
+
+    await page.goto(stack.baseWeb);
+    await expect(page.getByTestId("terrain-layer-group")).toBeVisible();
+    await expect(page.getByTestId("copernicus-attribution")).toBeVisible();
+
+    // 2D -> 3D toggle and exaggeration
+    await page.getByTestId("toggle-3d").click();
+    await expect(page.getByTestId("exaggeration-select")).toBeVisible();
+    await page.getByTestId("exaggeration-select").selectOption("2");
+    await expect(page.getByTestId("terrain-legend")).toContainText("2×");
+
+    // Elevation -> Slope exclusivity + Hillshade + Contours
+    await page.getByTestId("terrain-toggle-elevation").check();
+    await expect(page.getByTestId("terrain-toggle-elevation")).toBeChecked();
+    await page.getByTestId("terrain-toggle-slope").check();
+    await expect(page.getByTestId("terrain-toggle-slope")).toBeChecked();
+    await expect(page.getByTestId("terrain-toggle-elevation")).not.toBeChecked();
+    await page.getByTestId("terrain-toggle-hillshade").check();
+    await page.getByTestId("terrain-toggle-contours").check();
+    await expect(page.getByTestId("terrain-legend")).toContainText("Horn");
+    await expect(page.getByTestId("terrain-legend")).toContainText("200 m");
+
+    // Grid cell Terrain Inspector tab
+    await page.getByRole("button", { name: "Grid listesi", exact: true }).click();
+    await page.locator(".record-list button").first().click();
+    await page.locator(".inspector-tabs").getByRole("button", { name: "Topografya", exact: true }).click();
+    await expect(page.getByTestId("grid-terrain-inspector")).toBeVisible();
+    await expect(page.getByTestId("grid-terrain-inspector")).toContainText("DSM (DTM değil)");
+    await expect(page.getByTestId("grid-terrain-inspector")).toContainText("GB");
+
+    // Point Sample & Elevation Profile panels
+    await page.getByRole("button", { name: "Topografik nokta örnekleme", exact: true }).click();
+    await expect(page.getByTestId("terrain-sample-panel")).toBeVisible();
+    await page.getByRole("button", { name: "Arazi profili çiz", exact: true }).click();
+    await expect(page.getByTestId("elevation-profile-panel")).toBeVisible();
+
+    expect(errors).toEqual([]);
+  } finally {
+    await stack.close();
+  }
+});

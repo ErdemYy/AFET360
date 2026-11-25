@@ -40,4 +40,16 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - Gerçek Muğla Copernicus DEM GLO-30 Public (AWS Open Data anonim HTTPS): 6 pafta (`175,1 MB`), `10.800×7.200` mosaic, `EPSG:32635` 30 m 4 doğrulanmış COG (`elevation`, `slope`, `aspect`, `hillshade`; toplam `189,6 MB`), 229 (10 km) + 813 (5 km) = 1.042 hücre topografik özeti (`max_pixel_count_delta=0`), çevrimdışı bit-birebir yeniden üretim ve `idempotent_replay=true` doğrulandı.
   - Salt okunur Terrain API: `/api/v1/terrain/{status,datasets,assets,grids/{id}/summaries,grids/{id}/cells/{cid},sample}` aktif; otomatik dış veri toplama kapalı (`DISABLED`).
   - Frontend freeze: `apps/web/` altındaki `38/38` dosya SHA-256 doğrulamasıyla değişmeden korundu.
-- **Sonraki aşama:** Phase 3C Frontend (**NOT_STARTED** — Codex kullanım limiti yenilendiğinde [TERRAIN_FRONTEND_HANDOFF.md](TERRAIN_FRONTEND_HANDOFF.md) üzerinden yürütülecek). Phase 3 genel: `IN_PROGRESS`. Phase 4: `NOT_STARTED`.
+- **Sonraki aşama:** Phase 3C Frontend — aşağıda kaydedilmiştir.
+
+## PHASE_3C_FRONTEND_HANDOFF
+
+- **Tarih ve ajan:** 25 Kasım 2026 · Google Antigravity (Codex kullanım limiti nedeniyle kullanıcının açık yetkisiyle yalnızca Phase 3C topografya entegrasyonu için).
+- **Review dalı:** `antigravity/phase-3c-terrain-frontend` (başlangıç `main` checkpoint: `b78ad1e7ce9139c68611b7054f07d4d8ae554795`, Phase 3C Backend PR #4).
+- **Durum:** **REVIEW_REQUIRED** — Kullanıcı görsel onayı olmadan `main` dalına merge yapılmamıştır. Phase 3 genel: `IN_PROGRESS`. Phase 4: `NOT_STARTED`.
+- **Tamamlanan kapsam:**
+  - Görselleştirme karo/profil/kontur servisi (`apps/api/afet360_api/terrain/display.py`, `routes.py`): `/api/v1/terrain/display/manifest`, `/api/v1/terrain/tiles/{dem-terrarium,elevation,slope,aspect,hillshade}/{z}/{x}/{y}.png` (disk önbellekli `.local/terrain/tiles/`), `/api/v1/terrain/profile`, `/api/v1/terrain/contours`.
+  - Next.js same-origin allowlist proxy (`apps/web/app/api/research/[...path]/route.ts`) ve MapLibre 3B arazi (`raster-dem` Terrarium), 2B/3B eğim geçişi, dikey abartı (`1×..3×`), 5 topografya katmanı, sağ-alt hizalı topografya lejandı, Grid Inspector **Topografya / Terrain** sekmesi, nokta örnekleme, etkileşimli SVG arazi profili ve Copernicus DEM GLO-30 atıfı (`apps/web/app/workspace/{terrain.tsx,map-view.tsx,workspace.tsx,inspector.tsx,filters.tsx,strings.ts,workspace.css}`).
+  - Mevcut Phase 3B / 3B-R tasarımı, 4 bilimsel COG SHA-256 özeti, 2 referans PNG ve 43 Phase 3B ekran görüntüsü değiştirilmeden korundu.
+  - Doğrulama: `scripts.quality Full` **19/19 PASS** (198 Pytest, 12 Vitest, 3 Playwright, 0 ESLint uyarısı), canlı Muğla tarayıcı QA **20/20 ekran görüntüsü** (`.local/phase-3c-frontend/screenshots/`), `0` console/page/HTTP hatası, `140/140` karo `200 OK`, `14/14` responsive kombinasyonu `0` taşma.
+- **Bağımsız denetim / sonraki adım:** Kullanıcı görsel onayı sonrası (ve istenirse Codex kullanım limiti yenilendiğinde bağımsız UI/UX kod denetimi ile) Draft PR `main` dalına birleştirilerek Phase 3C kapatılacaktır. [Phase 3C Frontend Raporu](reports/PHASE_3C_FRONTEND_REPORT.md) · [Görsel QA](reports/PHASE_3C_FRONTEND_VISUAL_QA.md) · [45 Maddelik Matris](reports/PHASE_3C_FRONTEND_ACCEPTANCE_MATRIX.md)

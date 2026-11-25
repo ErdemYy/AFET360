@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Map as MapInstance, StyleSpecification, MapLayerMouseEvent, GeoJSONSource, MapGeoJSONFeature } from "maplibre-gl";
 import { collection, empty, layers, type Collection, type Layer, type Selection } from "./catalog";
+import type { TerrainDisplayManifest, TerrainOverlayId, TerrainTool } from "./terrain";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 export const colors: Record<Layer, string> = {
@@ -12,6 +13,20 @@ export const colors: Record<Layer, string> = {
 };
 export type Bounds = [number, number, number, number];
 interface Overlay { data: Collection; visible: boolean; opacity: number }
+export interface MapTerrainProps {
+  mode3d: boolean;
+  exaggeration: number;
+  manifest?: TerrainDisplayManifest;
+  visibility: Record<TerrainOverlayId, boolean>;
+  opacity: Record<TerrainOverlayId, number>;
+  contours?: Collection;
+  tool: TerrainTool;
+  samplePoint: [number, number] | null;
+  profileStart: [number, number] | null;
+  profileEnd: [number, number] | null;
+  profileCursorPoint: [number, number] | null;
+  onPick: (point: [number, number]) => void;
+}
 export interface MapActions {
   zoom: (amount: number) => void; fit: () => void; north: () => void; fly: (point: [number, number]) => void;
 }
@@ -21,7 +36,10 @@ interface Props {
   onCandidates: (items: Selection[]) => void;
   onCamera: (point: [number, number], zoom: number, bearing: number, extent: Bounds) => void;
   onStatus: (status: "loading" | "ready" | "fallback" | "unavailable") => void; retry: number;
+  terrain?: MapTerrainProps;
 }
+
+const rasterTerrainLayers = ["elevation", "slope", "aspect", "hillshade"] as const;
 
 const priority: Layer[] = ["firms-live", "firms-historical", "usgs", "weather-live", "weather-historical", "grid"];
 const hitLayer = (layer: Layer) => layer === "grid" ? "af-grid-fill" : `af-${layer}`;
@@ -72,8 +90,15 @@ export function MapView(props: Props) {
       setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
       map = new Map({
         container: elementNode, style: background(live.current.dark), center: [0, 0], zoom: 1,
-        attributionControl: false, maxPitch: 0, maxZoom: 18, canvasContextAttributes: { antialias: true },
-        transformRequest: (url) => ({ url: new URL(url).origin === tileOrigin ? url : "data:application/json,{}" }),
+        attributionControl: false, maxPitch: 68, maxZoom: 18, canvasContextAttributes: { antialias: true },
+        transformRequest: (url) => {
+          try {
+            const parsed = new URL(url, window.location.origin);
+            if (parsed.origin === tileOrigin) return { url };
+            if (parsed.origin === window.location.origin && parsed.pathname.startsWith("/api/research/terrain/")) return { url: parsed.toString() };
+          } catch { /* Block malformed URLs */ }
+          return { url: "data:application/json,{}" };
+        },
       });
       mapRef.current = map;
       map.addControl(new ScaleControl({ maxWidth: 105, unit: "metric" }), "bottom-left");
@@ -104,6 +129,11 @@ export function MapView(props: Props) {
           [extent.getWest(), extent.getSouth(), extent.getEast(), extent.getNorth()]);
       };
       const hit = (event: MapLayerMouseEvent) => {
+        const terrainTool = live.current.terrain?.tool;
+        if (terrainTool && terrainTool !== "none") {
+          live.current.terrain?.onPick([event.lngLat.lng, event.lngLat.lat]);
+          return;
+        }
         const active = priority.filter((layer) => live.current.overlays[layer].visible && live.current.overlays[layer].opacity > 0 && instance.getLayer(hitLayer(layer)));
         if (!active.length) return;
         const { x, y } = event.point;
@@ -130,6 +160,15 @@ export function MapView(props: Props) {
       instance.on("click", hit);
       let hovered: string | number | undefined;
       instance.on("mousemove", (event) => {
+        const terrainTool = live.current.terrain?.tool;
+        if (terrainTool && terrainTool !== "none") {
+          canvas.style.cursor = "crosshair";
+          if (hovered !== undefined && instance.getSource("af-grid")) {
+            instance.removeFeatureState({ source:"af-grid", id:hovered }, "hover");
+            hovered = undefined;
+          }
+          return;
+        }
         const active = priority.filter((layer) => live.current.overlays[layer].visible &&
           live.current.overlays[layer].opacity > 0 && instance.getLayer(hitLayer(layer)));
         const matches = active.length ? instance.queryRenderedFeatures(event.point, {
@@ -184,14 +223,25 @@ export function MapView(props: Props) {
     return cleanup;
   }, [initialized, dark, vector, retry]);
 
-  const { overlays, selected, bounds } = props;
+  const { overlays, selected, bounds, terrain } = props;
+  const mode3d = terrain?.mode3d ?? false;
   const firstBounds = useRef(false);
+  const prevMode3d = useRef(false);
   useEffect(() => {
     if (initialized && bounds && !firstBounds.current) {
       firstBounds.current = true;
       live.current.actions.current?.fit();
     }
   }, [initialized, bounds]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !initialized) return;
+    if (prevMode3d.current === mode3d) return;
+    prevMode3d.current = mode3d;
+    const duration = live.current.reduced || matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 450;
+    map.easeTo({ pitch: mode3d ? 54 : 0, duration });
+  }, [initialized, mode3d]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -247,10 +297,165 @@ export function MapView(props: Props) {
         map.addLayer({ id: "af-selected-point", source: "af-selection", type: "circle", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-color": "#ffffff", "circle-opacity": 0.15, "circle-radius": 11, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
       }
       void map.getSource<GeoJSONSource>("af-selection")?.setData(selected ? collection([selected.feature]) : empty);
+
+      // Phase 3C Terrain Integration (real 3D DEM, raster overlays, contours, sample/profile markers)
+      if (terrain) {
+        const ready = terrain.manifest?.status === "DISPLAY_READY";
+        const origin = window.location.origin;
+        const minzoom = terrain.manifest?.min_zoom ?? 6;
+        const maxzoom = terrain.manifest?.max_zoom ?? 13;
+        const tBounds = terrain.manifest?.bounds_wgs84;
+        const anchor = map.getLayer("af-aoi-fill") ? "af-aoi-fill" : undefined;
+
+        if (ready && terrain.mode3d) {
+          if (!map.getSource("af-terrain-dem")) {
+            map.addSource("af-terrain-dem", {
+              type: "raster-dem",
+              tiles: [`${origin}/api/research/terrain/tiles/dem-terrarium/{z}/{x}/{y}.png`],
+              tileSize: 256,
+              encoding: "terrarium",
+              minzoom,
+              maxzoom,
+              ...(tBounds ? { bounds: tBounds } : {}),
+            });
+          }
+          map.setTerrain({ source: "af-terrain-dem", exaggeration: terrain.exaggeration });
+        } else if (map.getTerrain()) {
+          map.setTerrain(null);
+        }
+
+        for (const rLayer of rasterTerrainLayers) {
+          const sid = `af-terrain-${rLayer}`;
+          const visible = ready && terrain.visibility[rLayer] && terrain.opacity[rLayer] > 0;
+          if (visible && !map.getSource(sid)) {
+            map.addSource(sid, {
+              type: "raster",
+              tiles: [`${origin}/api/research/terrain/tiles/${rLayer}/{z}/{x}/{y}.png`],
+              tileSize: 256,
+              minzoom,
+              maxzoom,
+              ...(tBounds ? { bounds: tBounds } : {}),
+            });
+            map.addLayer(
+              {
+                id: sid,
+                type: "raster",
+                source: sid,
+                paint: {
+                  "raster-opacity": terrain.opacity[rLayer] / 100,
+                  "raster-fade-duration": 0,
+                  "raster-resampling": rLayer === "aspect" ? "nearest" : "linear",
+                },
+              },
+              anchor,
+            );
+          } else if (map.getLayer(sid)) {
+            map.setLayoutProperty(sid, "visibility", visible ? "visible" : "none");
+            map.setPaintProperty(sid, "raster-opacity", terrain.opacity[rLayer] / 100);
+          }
+        }
+
+        const contourVisible = ready && terrain.visibility.contours && terrain.opacity.contours > 0;
+        if (!map.getSource("af-terrain-contours")) {
+          map.addSource("af-terrain-contours", { type: "geojson", data: terrain.contours ?? empty });
+          map.addLayer(
+            {
+              id: "af-terrain-contours-line",
+              type: "line",
+              source: "af-terrain-contours",
+              layout: { visibility: contourVisible ? "visible" : "none" },
+              paint: {
+                "line-color": dark ? "#d9c79b" : "#6c5938",
+                "line-width": ["case", ["==", ["%", ["coalesce", ["get", "elevation_m"], 0], 500], 0], 1.45, 0.7],
+                "line-opacity": (terrain.opacity.contours / 100) * (dark ? 0.72 : 0.65),
+              },
+            },
+            anchor,
+          );
+        } else {
+          void map.getSource<GeoJSONSource>("af-terrain-contours")?.setData(terrain.contours ?? empty);
+          map.setLayoutProperty("af-terrain-contours-line", "visibility", contourVisible ? "visible" : "none");
+          map.setPaintProperty("af-terrain-contours-line", "line-opacity", (terrain.opacity.contours / 100) * (dark ? 0.72 : 0.65));
+        }
+
+        const analysisFeatures = [];
+        if (terrain.profileStart && terrain.profileEnd) {
+          analysisFeatures.push({
+            type: "Feature" as const,
+            id: "profile-line",
+            geometry: { type: "LineString" as const, coordinates: [terrain.profileStart, terrain.profileEnd] },
+            properties: { kind: "profile-line" },
+          });
+        }
+        if (terrain.profileStart) {
+          analysisFeatures.push({
+            type: "Feature" as const,
+            id: "profile-start",
+            geometry: { type: "Point" as const, coordinates: terrain.profileStart },
+            properties: { kind: "profile-end" },
+          });
+        }
+        if (terrain.profileEnd) {
+          analysisFeatures.push({
+            type: "Feature" as const,
+            id: "profile-end",
+            geometry: { type: "Point" as const, coordinates: terrain.profileEnd },
+            properties: { kind: "profile-end" },
+          });
+        }
+        if (terrain.profileCursorPoint) {
+          analysisFeatures.push({
+            type: "Feature" as const,
+            id: "profile-cursor",
+            geometry: { type: "Point" as const, coordinates: terrain.profileCursorPoint },
+            properties: { kind: "profile-cursor" },
+          });
+        }
+        if (terrain.samplePoint) {
+          analysisFeatures.push({
+            type: "Feature" as const,
+            id: "sample-point",
+            geometry: { type: "Point" as const, coordinates: terrain.samplePoint },
+            properties: { kind: "sample-point" },
+          });
+        }
+        if (!map.getSource("af-terrain-analysis")) {
+          map.addSource("af-terrain-analysis", { type: "geojson", data: empty });
+          map.addLayer({
+            id: "af-terrain-profile-line",
+            type: "line",
+            source: "af-terrain-analysis",
+            filter: ["==", ["get", "kind"], "profile-line"],
+            paint: { "line-color": "#00e5dc", "line-width": 2.8, "line-dasharray": [2, 1.5] },
+          });
+          map.addLayer({
+            id: "af-terrain-profile-endpoints",
+            type: "circle",
+            source: "af-terrain-analysis",
+            filter: ["==", ["get", "kind"], "profile-end"],
+            paint: { "circle-color": "#00e5dc", "circle-radius": 5.5, "circle-stroke-color": "#08212e", "circle-stroke-width": 2 },
+          });
+          map.addLayer({
+            id: "af-terrain-profile-cursor",
+            type: "circle",
+            source: "af-terrain-analysis",
+            filter: ["==", ["get", "kind"], "profile-cursor"],
+            paint: { "circle-color": "#ffbd68", "circle-radius": 6, "circle-stroke-color": "#08212e", "circle-stroke-width": 2 },
+          });
+          map.addLayer({
+            id: "af-terrain-sample-point",
+            type: "circle",
+            source: "af-terrain-analysis",
+            filter: ["==", ["get", "kind"], "sample-point"],
+            paint: { "circle-color": "#45ffec", "circle-radius": 6.5, "circle-stroke-color": "#08212e", "circle-stroke-width": 2.2 },
+          });
+        }
+        void map.getSource<GeoJSONSource>("af-terrain-analysis")?.setData(collection(analysisFeatures));
+      }
     };
     if (map.isStyleLoaded() || map.getSource("af-selection")) sync();
     map.on("style.load", sync);
     return () => { map.off("style.load", sync); };
-  }, [initialized, overlays, selected, dark]);
+  }, [initialized, overlays, selected, dark, terrain]);
   return <div className="geo-canvas" ref={element} data-testid="map-canvas" />;
 }

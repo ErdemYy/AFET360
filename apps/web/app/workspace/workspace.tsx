@@ -1,14 +1,30 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Activity, CloudSun, Compass, Crosshair, Database, Flame, Globe2, Grid3X3, HelpCircle, Layers3, Map as MapIcon, Maximize, Minimize, Minus, Moon, PanelLeft, PanelRight, Plus, Radar, RefreshCw, Search, Settings2, ShieldCheck, Sun, X } from "lucide-react";
-import { ApiError, collection, defaults, empty, enabledIn, layers, modes, object, parseMode, readPreferences, string, type Collection, type Layer, type Mode, type Preferences, type Selection } from "./catalog";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Activity, CloudSun, Compass, Crosshair, Database, Flame, Globe2, Grid3X3, HelpCircle, Layers3, Map as MapIcon, MapPin, Maximize, Minimize, Minus, Moon, Mountain, PanelLeft, PanelRight, Plus, Radar, RefreshCw, Route, Search, Settings2, ShieldCheck, Sun, X } from "lucide-react";
+import { ApiError, collection, defaults, empty, enabledIn, get, layers, modes, object, parseMode, readPreferences, string, type Collection, type Layer, type Mode, type Preferences, type Selection } from "./catalog";
 import { noFilters, useGeography, useObservations, useSampling, withRequested, type Filters, type Range } from "./data";
 import { LayerPanel, hiddenCounts, icons } from "./filters";
 import { Inspector } from "./inspector";
 import { Inventory, useInventory } from "./inventory";
-import { MapView, colors, type Bounds, type MapActions } from "./map-view";
+import { MapView, colors, type Bounds, type MapActions, type MapTerrainProps } from "./map-view";
+import { useRemote } from "./remote";
 import { count, layerName, modeName, stateName, time, translator } from "./strings";
+import {
+  CopernicusAttribution,
+  ElevationProfilePanel,
+  TerrainLayerGroup,
+  TerrainLegend,
+  TerrainSamplePanel,
+  defaultTerrainOpacity,
+  defaultTerrainVisibility,
+  opaqueTerrainOverlays,
+  useTerrainCatalog,
+  type ElevationProfileData,
+  type TerrainOverlayId,
+  type TerrainSampleData,
+  type TerrainTool,
+} from "./terrain";
 import { BrandMark, IconButton, Note, SpatialHelp, Status, coords } from "./ui";
 import { Timeline, WorkspaceDialog } from "./workspace-controls";
 import "./workspace.css";
@@ -49,17 +65,28 @@ export default function Workspace() {
   const [listOpen, setListOpen] = useState(false);
   const [listLimit, setListLimit] = useState(12);
   const [lookup, setLookup] = useState("");
+  const [mode3d, setMode3d] = useState(false);
+  const [exaggeration, setExaggeration] = useState<1 | 1.5 | 2 | 3>(1);
+  const [terrainVis, setTerrainVis] = useState<Record<TerrainOverlayId, boolean>>(defaultTerrainVisibility);
+  const [terrainAlpha, setTerrainAlpha] = useState<Record<TerrainOverlayId, number>>(defaultTerrainOpacity);
+  const [contourInterval, setContourInterval] = useState<100 | 200 | 250>(200);
+  const [terrainTool, setTerrainTool] = useState<TerrainTool>("none");
+  const [samplePoint, setSamplePoint] = useState<[number, number] | null>(null);
+  const [profileStart, setProfileStart] = useState<[number, number] | null>(null);
+  const [profileEnd, setProfileEnd] = useState<[number, number] | null>(null);
+  const [profileCursor, setProfileCursor] = useState(0);
   const actions = useRef<MapActions>(null);
   const t = translator(preferences.locale);
   const reset = () => { setCandidates([]); setFilters(noFilters); setRange(undefined); setFilterReset((value) => value + 1); setSelection(null); setListLimit(12); setLookup(""); setWildfireMode("historical"); setWeatherMode("live"); setViewportOnly(false); };
   const clear = () => { setSelection(null); setCandidates([]); setLookup(""); };
+  const clearTerrainTools = () => { setTerrainTool("none"); setSamplePoint(null); setProfileStart(null); setProfileEnd(null); setProfileCursor(0); };
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
     const layout = matchMedia("(max-width: 1070px)");
     const applyMedia = () => setSystemDark(media.matches);
     const applyLayout = () => { setCompact(layout.matches); setDrawer(null); };
     const readMode = () => { setMode(parseMode(new URLSearchParams(location.search).get("mode"))); setSelection(null); setCandidates([]); setFilters(noFilters); setRange(undefined); setFilterReset((value) => value + 1); setDrawer(null); setViewportOnly(false); setLookup(""); };
-    const onEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setDrawer(null); };
+    const onEscape = (event: KeyboardEvent) => { if (event.key === "Escape") { setDrawer(null); setTerrainTool("none"); } };
     const starting = setTimeout(() => {
       try { setPreferences(readPreferences(localStorage.getItem(storage))); } catch { /* Preferences are optional. */ }
       applyMedia(); applyLayout(); readMode(); setHydrated(true);
@@ -86,6 +113,96 @@ export default function Workspace() {
   };
   const refresh = () => setRevision((old) => old + 1);
   const geography = useGeography(preferences.resolution, revision);
+  const terrainCatalog = useTerrainCatalog(revision);
+  const terrainManifest = terrainCatalog.manifest.data;
+  const terrainReady = terrainManifest?.status === "DISPLAY_READY";
+  const terrainStatusText = terrainCatalog.manifest.status === "loading"
+    ? t("Topografya durumu yükleniyor...", "Loading terrain status...")
+    : terrainCatalog.manifest.status === "error"
+      ? t("Topografya servisi erişilemiyor · 2B mod aktif", "Terrain service unavailable · 2D mode active")
+      : stateName(t, terrainManifest?.status ?? terrainCatalog.status.data?.status ?? "NOT_GENERATED");
+  const contoursRemote = useRemote(
+    `terrain-contours:${contourInterval}:${revision}`,
+    (signal) => get<Collection>("terrain/contours", { interval_m: contourInterval }, signal),
+    terrainReady && terrainVis.contours && !isInventory(mode),
+  );
+  const sampleKey = samplePoint ? `terrain-sample:${samplePoint[0].toFixed(5)}:${samplePoint[1].toFixed(5)}` : "terrain-sample:none";
+  const sampleRemote = useRemote(
+    sampleKey,
+    (signal) => get<TerrainSampleData>("terrain/sample", { longitude: samplePoint![0], latitude: samplePoint![1], method: "bilinear" }, signal),
+    terrainReady && samplePoint !== null,
+  );
+  const profileKey = profileStart && profileEnd
+    ? `terrain-profile:${profileStart[0].toFixed(5)},${profileStart[1].toFixed(5)}->${profileEnd[0].toFixed(5)},${profileEnd[1].toFixed(5)}`
+    : "terrain-profile:none";
+  const profileRemote = useRemote(
+    profileKey,
+    (signal) => get<ElevationProfileData>("terrain/profile", {
+      start_lon: profileStart![0], start_lat: profileStart![1],
+      end_lon: profileEnd![0], end_lat: profileEnd![1], samples: 64,
+    }, signal),
+    terrainReady && profileStart !== null && profileEnd !== null,
+  );
+  const toggleTerrainLayer = (id: TerrainOverlayId, visible: boolean) => {
+    setTerrainVis((prev) => {
+      const next = { ...prev, [id]: visible };
+      if (visible && opaqueTerrainOverlays.has(id)) {
+        for (const other of opaqueTerrainOverlays) {
+          if (other !== id) next[other] = false;
+        }
+      }
+      return next;
+    });
+  };
+  const activateTerrainTool = (tool: TerrainTool) => {
+    const next = terrainTool === tool ? "none" : tool;
+    setTerrainTool(next);
+    if (next !== "none") {
+      clear();
+      if (next === "sample") { setProfileStart(null); setProfileEnd(null); setProfileCursor(0); }
+      if (next === "profile") { setSamplePoint(null); }
+      setPreferences((value) => (value.right ? value : { ...value, right: true }));
+      if (isNarrow()) setDrawer("right");
+    }
+  };
+  const onTerrainPick = useCallback((point: [number, number]) => {
+    if (terrainTool === "sample") {
+      setSamplePoint(point);
+      setPreferences((value) => (value.right ? value : { ...value, right: true }));
+      if (isNarrow()) setDrawer("right");
+    } else if (terrainTool === "profile") {
+      if (!profileStart || (profileStart && profileEnd)) {
+        setProfileStart(point);
+        setProfileEnd(null);
+        setProfileCursor(0);
+      } else {
+        setProfileEnd(point);
+        setProfileCursor(0);
+      }
+      setPreferences((value) => (value.right ? value : { ...value, right: true }));
+      if (isNarrow()) setDrawer("right");
+    }
+  }, [terrainTool, profileStart, profileEnd]);
+  const profileCursorPoint: [number, number] | null = useMemo(() => {
+    const pts = profileRemote.data?.points;
+    if (!pts || !pts.length) return null;
+    const pt = pts[Math.min(profileCursor, pts.length - 1)];
+    return pt ? [pt.longitude, pt.latitude] : null;
+  }, [profileRemote.data, profileCursor]);
+  const mapTerrain: MapTerrainProps = useMemo(() => ({
+    mode3d: terrainReady && mode3d,
+    exaggeration,
+    manifest: terrainManifest,
+    visibility: terrainVis,
+    opacity: terrainAlpha,
+    contours: contoursRemote.data,
+    tool: terrainReady ? terrainTool : "none",
+    samplePoint,
+    profileStart,
+    profileEnd,
+    profileCursorPoint,
+    onPick: onTerrainPick,
+  }), [terrainReady, mode3d, exaggeration, terrainManifest, terrainVis, terrainAlpha, contoursRemote.data, terrainTool, samplePoint, profileStart, profileEnd, profileCursorPoint, onTerrainPick]);
   const { area, grid, gridId, metadata, cells } = geography;
   const bounds = useMemo(() => {
     const values = object(area?.properties.details).bounds;
@@ -211,11 +328,15 @@ export default function Workspace() {
           opacity={alpha} setOpacity={(layer,value) => { setAlpha((old) => ({...old,[layer]:value})); if (!value && selection?.layer === layer) clear(); }}
           filters={filters} setFilters={(patch) => { setFilters((old) => ({...old,...patch})); clear(); setListLimit(12); }} reset={reset} options={baseObs.data?.data.features ?? []}
           viewportOnly={viewportOnly} toggleViewport={() => { setViewportOnly(!viewportOnly); clear(); }}
-          seriesMode={mode === "weather" ? weatherMode : wildfireMode} setSeriesMode={switchSeries}/>
+          seriesMode={mode === "weather" ? weatherMode : wildfireMode} setSeriesMode={switchSeries}
+          terrainGroup={<TerrainLayerGroup t={t} ready={terrainReady} statusText={terrainStatusText} visibility={terrainVis} opacity={terrainAlpha}
+            contourInterval={contourInterval} onToggle={toggleTerrainLayer}
+            onOpacity={(id, value) => setTerrainAlpha((prev) => ({ ...prev, [id]: value }))}
+            onContourInterval={setContourInterval}/>}/>
         <div className="panel-foot"><Radar size={16}/><span>{t("Muğla · Araştırma pilotu","Muğla · Research pilot")}</span><small>TR-48</small></div>
       </aside>
       <section className="map-stage" data-basemap={mapStatus} aria-label={t("Etkileşimli harita","Interactive map")}>
-        <MapView overlays={overlays} selected={selected} bounds={bounds} dark={dark} vector={preferences.basemap} reduced={preferences.reduce} actions={actions}
+        <MapView overlays={overlays} selected={selected} bounds={bounds} dark={dark} vector={preferences.basemap} reduced={preferences.reduce} actions={actions} terrain={mapTerrain}
           onSelect={choose} onCandidates={(items) => {
             clear(); setCandidates(items); setFocus(false);
             setPreferences((value) => ({ ...value, right:true }));
@@ -224,6 +345,32 @@ export default function Workspace() {
         <div className="map-tools">
           <div className="tool-group"><IconButton label={t("Yakınlaştır","Zoom in")} onClick={() => actions.current?.zoom(1)}><Plus size={19}/></IconButton>
             <IconButton label={t("Uzaklaştır","Zoom out")} onClick={() => actions.current?.zoom(-1)}><Minus size={19}/></IconButton></div>
+          <div className="tool-group" data-testid="terrain-toolbar">
+            <button type="button" className="icon-button terrain-3d-btn" data-testid="toggle-3d"
+              disabled={!terrainReady} aria-pressed={terrainReady && mode3d}
+              title={terrainReady ? t("2B / 3B Arazi görünümü","2D / 3D Terrain view") : terrainStatusText}
+              aria-label={t("2B / 3B Arazi görünümü","2D / 3D Terrain view")}
+              onClick={() => setMode3d((v) => !v)}>
+              <Mountain size={15}/><span>{mode3d ? t("3B","3D") : t("2B","2D")}</span>
+            </button>
+            {terrainReady && mode3d && (
+              <select className="terrain-exag-select" data-testid="exaggeration-select"
+                aria-label={t("Dikey abartı","Vertical exaggeration")}
+                value={String(exaggeration)}
+                onChange={(e) => setExaggeration(Number(e.target.value) as 1 | 1.5 | 2 | 3)}>
+                <option value="1">1×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+                <option value="3">3×</option>
+              </select>
+            )}
+            <IconButton label={t("Topografik nokta örnekleme","Topographic point sample")}
+              disabled={!terrainReady} active={terrainTool === "sample"}
+              onClick={() => activateTerrainTool("sample")}><MapPin size={17}/></IconButton>
+            <IconButton label={t("Arazi profili çiz","Draw elevation profile")}
+              disabled={!terrainReady} active={terrainTool === "profile"}
+              onClick={() => activateTerrainTool("profile")}><Route size={17}/></IconButton>
+          </div>
           <div className="tool-group"><IconButton label={t("Araştırma alanına sığdır","Fit research AOI")} disabled={!bounds} onClick={() => actions.current?.fit()}><Crosshair size={18}/></IconButton>
             <IconButton label={t("Kuzeye döndür","Reset bearing")} onClick={() => actions.current?.north()}><Compass size={18} style={{transform:`rotate(${-(camera?.bearing ?? 0)}deg)`}}/></IconButton>
             <IconButton label={t("Vektör altlığı aç veya kapat","Toggle vector basemap")} active={preferences.basemap} onClick={() => change({basemap:!preferences.basemap})}><Layers3 size={17}/></IconButton>
@@ -239,12 +386,13 @@ export default function Workspace() {
             <IconButton label={t("Altlığı yeniden yükle","Reload basemap")} onClick={() => setMapRetry((value) => value+1)}><RefreshCw size={15}/></IconButton></div>}
         </div>
         <div className="map-bottom">
+          <TerrainLegend t={t} visibility={terrainVis} mode3d={terrainReady && mode3d} exaggeration={exaggeration} contourInterval={contourInterval}/>
           <div className="legend" aria-label={t("Harita lejandı","Map legend")}>{layers.filter((layer) => show(layer) && (alpha[layer] ?? 100) > 0).map((layer) => {
             const Icon = icons[layer];
             return <span key={layer}><Icon size={15} style={{color:colors[layer]}}/>{layerName(t,layer)}{layer === "grid" ? ` · ${preferences.resolution/1000} km` : ""}</span>;
           })}</div>
           <div className="map-credit"><span className="mono">{coords(preferences.locale,camera?.point)} · z{camera ? count(preferences.locale,camera.zoom,1) : "—"}</span>
-            <span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>{preferences.basemap && mapStatus !== "fallback" && <> · <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a></>}</span></div>
+            <span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>{preferences.basemap && mapStatus !== "fallback" && <> · <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a></>}<CopernicusAttribution t={t} attribution={terrainManifest?.attribution}/></span></div>
         </div>
       </section>
       <aside className="side-panel inspector-panel" data-open={drawer === "right"} aria-label={t("Veri inceleme","Data inspector")}>
@@ -260,7 +408,19 @@ export default function Workspace() {
               <small className="mono" title={feature.id}>{feature.id.slice(0,8)}…{feature.id.slice(-4)}</small></span>
           </button>)}</div>
         </section>}
-        {!currentCandidates.length && (selected ? <Inspector key={selected.feature.id} t={t} locale={preferences.locale} selected={selected} grid={grid} clear={clear} filters={filters} range={range} weatherStatus={inventory.weather.data}/> : <>
+        {!currentCandidates.length && (terrainTool === "sample" || samplePoint) && (
+          <TerrainSamplePanel t={t} locale={preferences.locale} point={samplePoint}
+            data={sampleRemote.data} loading={sampleRemote.status === "loading"}
+            error={sampleRemote.status === "error" ? t("Nokta örneklemesi alınamadı.","Failed to sample point.") : undefined}
+            onClear={clearTerrainTools}/>
+        )}
+        {!currentCandidates.length && (terrainTool === "profile" || profileStart) && (
+          <ElevationProfilePanel t={t} locale={preferences.locale} start={profileStart} end={profileEnd}
+            data={profileRemote.data} loading={profileRemote.status === "loading"}
+            error={profileRemote.status === "error" ? t("Arazi profili hesaplanamadı.","Failed to compute elevation profile.") : undefined}
+            cursorIndex={profileCursor} onCursor={setProfileCursor} onClear={clearTerrainTools}/>
+        )}
+        {!currentCandidates.length && !samplePoint && !profileStart && terrainTool === "none" && (selected ? <Inspector key={selected.feature.id} t={t} locale={preferences.locale} selected={selected} grid={grid} clear={clear} filters={filters} range={range} weatherStatus={inventory.weather.data}/> : <>
           {mode === "map" && <SpatialHelp t={t}/>}
           <Status remote={cells} t={t} retry={refresh}/>
           {cells.data?.partial && <Note>{t("Grid yanıtı kısmi.","Grid response is partial.")}</Note>}

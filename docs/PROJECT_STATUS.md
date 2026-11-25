@@ -22,9 +22,9 @@ Güncelleme 25 Kasım 2026.
 | Phase 3 genel | IN_PROGRESS | Phase 3A coğrafi veri altyapısı, Phase 3B ve 3C için ayrı onay. |
 | Phase 3A | CLOSED | Onaylı matrise uygun review ve main CI, `aa89da497a88a20247d72dd03c6274320fe35a2c` merge checkpoint'inde doğrulandı. |
 | Phase 3B | CLOSED | Kullanıcı 25 Kasım 2026'da Phase 3B ve 3B-R görsel teslimini onayladı. PR #3 merge (`dbb6b5bc`) ve Main CI (`45635620087`) 19/19 PASS ile kapatıldı. [Nihai kabul](reports/PHASE_3B_FINAL_ACCEPTANCE.md) · [Revizyon raporu](reports/PHASE_3B_R_REPORT.md) |
-| Phase 3C Backend (3C.1–3C.4) | ACCEPTED / CLOSED (PR merge & Main CI koşuluyla) | Copernicus DEM GLO-30 (6 Muğla paftası), `EPSG:32635` 30 m 4 COG, 229+813=1.042 grid özeti, migration `0010_terrain_raster_foundation` ve salt okunur `/api/v1/terrain/*` API doğrulandı. [Rapor](reports/PHASE_3C_BACKEND_REPORT.md) · [80 maddelik matris](reports/PHASE_3C_BACKEND_ACCEPTANCE.md) |
-| Phase 3C Frontend | NOT_STARTED | Codex kullanım limiti yenilendiğinde görsel terrain entegrasyonu yapılacak. [Codex handoff](TERRAIN_FRONTEND_HANDOFF.md) |
-| Phase 3C genel | IN_PROGRESS (BACKEND_ACCEPTED) | Backend tamamlandı; görsel entegrasyon bekleniyor. |
+| Phase 3C Backend (3C.1–3C.4) | CLOSED | PR #4 merge (`b78ad1e7ce9139c68611b7054f07d4d8ae554795`) ve Main CI (`45658580522`) 19/19 PASS ile kapatıldı. Copernicus DEM GLO-30 (6 Muğla paftası), `EPSG:32635` 30 m 4 COG, 229+813=1.042 grid özeti, migration `0010_terrain_raster_foundation` ve salt okunur `/api/v1/terrain/*` API doğrulandı. [Rapor](reports/PHASE_3C_BACKEND_REPORT.md) · [80 maddelik matris](reports/PHASE_3C_BACKEND_ACCEPTANCE.md) |
+| Phase 3C Frontend | REVIEW_REQUIRED | Kullanıcı açık onayıyla Antigravity tarafından 3B arazi (Terrarium), 5 topografya katmanı, Grid Topografya sekmesi, nokta örnekleme ve arazi profili entegre edildi. 19/19 yerel kalite kapısı ve 20/20 canlı Muğla ekran görüntüsü tamamlandı; görsel onay bekleniyor. [Rapor](reports/PHASE_3C_FRONTEND_REPORT.md) · [Görsel QA](reports/PHASE_3C_FRONTEND_VISUAL_QA.md) · [45 maddelik matris](reports/PHASE_3C_FRONTEND_ACCEPTANCE_MATRIX.md) |
+| Phase 3C genel | IN_PROGRESS (REVIEW_REQUIRED) | Backend `CLOSED`, Frontend `REVIEW_REQUIRED` (kullanıcı görsel onayı bekleniyor). |
 | Phase 4 | NOT_STARTED | Ayrı başlangıç ve bilimsel hazırlık kapıları beklenir. |
 | Phase 5–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |
 

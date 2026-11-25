@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Activity, Box, CloudSun, Flame, Grid3X3, Layers3, Scan, SlidersHorizontal } from "lucide-react";
 import { layers, object, string, type Layer, type MapFeature, type Mode, type Preferences } from "./catalog";
 import type { Filters } from "./data";
@@ -23,8 +24,9 @@ interface Props {
   opacity: Partial<Record<Layer, number>>; setOpacity: (layer: Layer, value: number) => void; filters: Filters; setFilters: (patch: Partial<Filters>) => void;
   reset: () => void; options: MapFeature[]; seriesMode: "live" | "historical"; setSeriesMode: (mode: "live" | "historical") => void;
   viewportOnly: boolean; toggleViewport: () => void; setLayer: (layer: Layer, visible: boolean) => void;
+  terrainGroup?: ReactNode;
 }
-export function LayerPanel({t, mode, tab, setTab, preferences, change, visible, loaded, counts, state, opacity, setOpacity, filters, setFilters, reset, options, seriesMode, setSeriesMode, viewportOnly, toggleViewport, setLayer}: Props) {
+export function LayerPanel({t, mode, tab, setTab, preferences, change, visible, loaded, counts, state, opacity, setOpacity, filters, setFilters, reset, options, seriesMode, setSeriesMode, viewportOnly, toggleViewport, setLayer, terrainGroup}: Props) {
   const all = t("Tümü","All");
   const actual = (key: string) => [...new Set(options.map((item) => string(object(item.properties.details)[key])).filter(Boolean))].sort().map((id): [string,string] => [id,id]);
   const names = [t("Temel katmanlar","Base layers"),t("Gözlem ve örnekler","Observations and samples"),t("Araştırma katmanları","Research layers")];
@@ -53,6 +55,7 @@ export function LayerPanel({t, mode, tab, setTab, preferences, change, visible, 
         })}
         {index === 2 && <SelectField label={t("Grid çözünürlüğü","Grid resolution")} value={String(preferences.resolution)} values={[["10000","10 km · Primary"],["5000","5 km · Sensitivity"]]} onChange={(value) => change({ resolution: value === "5000" ? 5000 : 10000 })}/>}
       </section>)}
+      {terrainGroup}
     </> : <section className="layer-group filter-group">
       <h3>{t("Sorgu kapsamı","Query scope")}</h3>
       <label className="check-field"><input type="checkbox" checked={viewportOnly} onChange={toggleViewport}/>{t("Gözlemleri harita görünümüyle sınırla", "Limit observations to the map viewport")}</label>

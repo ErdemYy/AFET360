@@ -41,6 +41,12 @@ export function stateName(t: Translate, state: string) {
     FORECAST: t("Tahmin", "Forecast"), REANALYSIS: t("Reanaliz", "Reanalysis"),
     PARTIAL: t("Kısmi", "Partial"), FRESH: t("Güncel", "Fresh"),
     LOW: t("Düşük", "Low"), NOMINAL: t("Nominal", "Nominal"), HIGH: t("Yüksek", "High"),
+    AVAILABLE: t("Kullanılabilir", "Available"), NO_DATA: t("Veri Bulunmuyor", "No Data"),
+    NO_VALID_PIXELS: t("Geçerli piksel yok", "No valid pixels"),
+    ASSET_MISSING: t("Raster varlığı eksik", "Raster asset missing"),
+    TERRAIN_AVAILABLE: t("Arazi hazır", "Terrain available"),
+    NOT_GENERATED: t("Üretilmedi", "Not generated"),
+    OUTSIDE_RASTER: t("Raster kapsamı dışı", "Outside raster"),
   } as Record<string, string>)[state] ?? state;
 }
 
