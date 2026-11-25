@@ -21,8 +21,8 @@ Güncelleme 25 Kasım 2026.
 | Phase 2 genel | CLOSED | Muğla OSM TR-48 sürüm 78 akademik pilot referansı onaylandı. |
 | Phase 3 genel | IN_PROGRESS | Phase 3A coğrafi veri altyapısı, Phase 3B ve 3C için ayrı onay. |
 | Phase 3A | CLOSED | Onaylı matrise uygun review ve main CI, `aa89da497a88a20247d72dd03c6274320fe35a2c` merge checkpoint'inde doğrulandı. |
-| Phase 3B | REVIEW_REQUIRED | Muğla haritası ve veri ekranlarının 3B-R görsel revizyonu kullanıcı incelemesinde. [Revizyon raporu](reports/PHASE_3B_R_REPORT.md) |
-| Phase 3C | NOT_STARTED | Raster ve terrain gereksinimi ayrı değerlendirilir. |
+| Phase 3B | ACCEPTED / CLOSED (PR #3 merge & Main CI koşuluyla) | Kullanıcı 25 Kasım 2026'da Phase 3B ve 3B-R görsel teslimini onayladı. Antigravity bağımsız doğrulaması ve Codex → Antigravity devri tamamlandı; kesin kapanış PR #3 merge ve Main CI başarısıyla yürürlüğe girer. [Nihai kabul](reports/PHASE_3B_FINAL_ACCEPTANCE.md) · [Revizyon raporu](reports/PHASE_3B_R_REPORT.md) |
+| Phase 3C | NOT_STARTED | DEM, raster ve topografik özet hazırlığı değerlendirildi; açık başlangıç onayı beklenir. [Hazırlık](PHASE_3_READINESS.md#phase-3c-başlangıç-hazırlığı-dem-raster-ve-topografya) |
 | Phase 4 | NOT_STARTED | Ayrı başlangıç ve bilimsel hazırlık kapıları beklenir. |
 | Phase 5–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |
 
@@ -50,4 +50,4 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
 
 [Muğla pilot referansı kabulü](MUGLA_PILOT_BOUNDARY.md). Phase 2 kapanış kayıtları PR #1 merge ve main kalite koşusunun başarısıyla yürürlüğe girer.
 
-[Phase 3A teslimi](reports/PHASE_3A_REPORT.md) · [90 maddelik kabul kaydı](reports/PHASE_3A_ACCEPTANCE.md) · [Phase 3B hazırlığı](PHASE_3_READINESS.md)
+[Phase 3A teslimi](reports/PHASE_3A_REPORT.md) · [90 maddelik kabul kaydı](reports/PHASE_3A_ACCEPTANCE.md) · [Phase 3B nihai kabulü](reports/PHASE_3B_FINAL_ACCEPTANCE.md) · [Phase 3C hazırlığı](PHASE_3_READINESS.md)

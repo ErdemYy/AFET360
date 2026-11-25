@@ -95,3 +95,10 @@ AFAD’ın yeni servis endpoint’inde sertifika zinciri ve hostname doğrulamas
 - Vektör altlık üçüncü taraf hizmet erişimine bağlı. Nötr harita, açık atıf ve tekrar deneme sağlanır. Uydu görüntüsü için edinim tarihi, çözünürlük, kapsama, kaynak hakları ve taşıma maliyeti ayrı değerlendirilir. [Altlık koşulları](MAP_BASEMAP_LICENSES.md)
 - Tarihsel meteoroloji manifest ve konum sunumu ile sınırlı. Saatlik uydu veya meteoroloji kapsamı, doğrulanmış yayın zamanı ve bilimsel as-of hazırlığı ayrı araştırma kapılarıdır. [Katman anlamları](MAP_LAYER_CONTRACTS.md)
 - Görsel kullanıcı kabulü, cihaz erişilebilirliği ve operasyonel yayına uygunluk bağımsızdır. [Görsel QA](reports/PHASE_3B_VISUAL_QA.md)
+
+## Phase 3B kapanışı sonrası açık sınırlamalar ve Phase 3C hazırlık riskleri
+
+- **Erişilebilirlik ve donanım (Phase 11):** Fiziksel mobil cihaz testi ve tam WCAG denetimi henüz yapılmadı; mevcut Phase 3B/3B-R kabulü masaüstü/emüle responsive doğrulamayı ve kullanıcı görsel onayını kapsar.
+- **Altlık ve uydu görüntüsü (R13):** OpenFreeMap vektör altlığı ve nötr fallback aktiftir; gerçek uydu görüntüsü altlığı mevcut değildir ve sahte uydu altlığı eklenmez.
+- **DEM, raster ve topografya (Phase 3C, R07/R08):** DEM edinimi, dikey datum (`EGM2008` / `WGS84`), NoData/kıyı maskesi, GDAL/PROJ ABI uyumu, 20 GiB disk ve 15 GiB RAM sınırları ile sağlayıcı lisans/erişim koşulları (Copernicus DEM GLO-30 ve alternatifleri) Phase 3C başlangıcında ayrıca doğrulanacaktır. [Phase 3C hazırlığı](PHASE_3_READINESS.md#phase-3c-başlangıç-hazırlığı-dem-raster-ve-topografya)
+- **Bilimsel veri ve model kapıları (Phase 4/7/12, R02–R05):** Tarihsel meteorolojik saatlik grafik erişimi, VIIRS gözlem kapsamı, bulut maskesi ve swath verisi, gerçek negatif eğitim etiketleri, tarihsel yayın zamanı (`published_at`) kanıtı, bağımsız bilimsel doğrulama, model eğitim yeterliliği ve AFAD kalıcı saklama/yeniden dağıtım lisansı açık kalır. [Phase 3B nihai kabulü](reports/PHASE_3B_FINAL_ACCEPTANCE.md)

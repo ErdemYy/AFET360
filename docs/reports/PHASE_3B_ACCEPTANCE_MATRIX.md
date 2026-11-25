@@ -1,6 +1,6 @@
 # Phase 3B teknik kabul matrisi
 
-REVIEW_REQUIRED. Bu tablo uygulama kanıtlarını kaydeder. Kullanıcı görsel kabulü ayrı ve beklemede.
+25 Kasım 2026. Bu tablo otomatik ve teknik uygulama kanıtlarını kaydeder. Kullanıcının 25 Kasım 2026 tarihli genel görsel teslim onayı ve PR #3 kapanış koşulları [nihai kabul kaydında](PHASE_3B_FINAL_ACCEPTANCE.md) ayrı belgelenmiştir.
 
 | # | Kriter | Sonuç | Kanıt |
 | ---: | --- | --- | --- |

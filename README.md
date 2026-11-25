@@ -21,11 +21,12 @@ AFET360, Türkiye’de meteorolojik ve mekânsal girdilerin orman yangını tehl
 | Accepted · Phase 2D | AFAD erişim probu, USGS katalog pilotu, immutable revizyonlar ve salt okunur katalog API'si |
 | Accepted · Phase 2E | Küçük tarihsel FIRMS, Open-Meteo ve ERA5 edinimleri, veri kalitesi ve manifest API'si |
 | Accepted · Phase 2F | Bütünleşik kalite doğrulaması ve Muğla OSM TR-48 akademik pilot referansı |
-| Phase 3A | Muğla research AOI v1, deterministic 10/5 km grids, source point associations and read-only geospatial API |
-| Phase 3B · REVIEW_REQUIRED | Muğla MapLibre çalışma alanı, gömülü kayıt inceleme ve vektör altlık. Koyu/açık tema ve TR/EN. |
-| Planned | Forecasting models, simulations, and research advisories |
+| Accepted · Phase 3A | Muğla research AOI v1, deterministic 10/5 km grids, source point associations and read-only geospatial API |
+| Accepted · Phase 3B / 3B-R | Muğla MapLibre çalışma alanı, gömülü kayıt inceleme, vektör altlık, koyu/açık tema ve TR/EN (PR #3 merge & Main CI ile kapanış) |
+| Planned · Phase 3C | Bounded Muğla DEM/COG raster processing and 10/5 km topographic grid summaries (NOT_STARTED) |
+| Planned · Phase 4+ | Forecasting models, simulations, and research advisories |
 
-[Muğla araştırma coğrafyası](docs/GEOSPATIAL_ARCHITECTURE.md) · [Mekânsal API](docs/GEOSPATIAL_API.md) · [Phase 3A kabulü](docs/reports/PHASE_3A_ACCEPTANCE.md)
+[Muğla araştırma coğrafyası](docs/GEOSPATIAL_ARCHITECTURE.md) · [Mekânsal API](docs/GEOSPATIAL_API.md) · [Phase 3A kabulü](docs/reports/PHASE_3A_ACCEPTANCE.md) · [Phase 3B nihai kabulü](docs/reports/PHASE_3B_FINAL_ACCEPTANCE.md) · [Phase 3C hazırlığı](docs/PHASE_3_READINESS.md)
 
 Otomatik veri toplama varsayılan olarak kapalıdır. Phase 2C, pozitif sıcak nokta saklamayı izole fixture verisiyle doğruladı. Bilimsel geçerleme, kalibrasyon ve tahmin performansı sonraki araştırma kapılarındadır. [Proje durumu](docs/PROJECT_STATUS.md) · [Yol haritası](docs/ROADMAP.md) · [Phase 2A kabulü](docs/reports/PHASE_2A_ACCEPTANCE.md) · [Phase 2B kabulü](docs/reports/PHASE_2B_ACCEPTANCE.md) · [Phase 2 nihai kabulü](docs/reports/PHASE_2_FINAL_ACCEPTANCE.md) · [Muğla pilot referansı](docs/MUGLA_PILOT_BOUNDARY.md)
 
