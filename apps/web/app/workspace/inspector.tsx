@@ -4,6 +4,7 @@ import { get, object, string, type Grid, type Hourly, type Locale, type MapFeatu
 import { items, type Filters, type Range } from "./data";
 import { useRemote } from "./remote";
 import { count, layerName, sourceName, stateName, time, type Translate } from "./strings";
+import { CellTerrainPanel } from "./terrain";
 import { Fields, IconButton, Lineage, Note, Status, coords } from "./ui";
 
 interface Props { t: Translate; locale: Locale; grid?: Grid; selected: Selection; clear: () => void; filters: Filters; range?: Range; weatherStatus?: Properties }
@@ -76,7 +77,7 @@ function CellInspector({ t, locale, grid, selected }: Props) {
   const summary = useRemote(path + "/summary", (signal) => get<Properties>(path + "/summary", {}, signal), !!grid);
   const s = summary.data ?? {};
   const d = detail.data?.properties ?? {};
-  const tabs = [t("Özet", "Overview"), t("Meteoroloji", "Weather"), t("Termal", "Thermal"), t("Deprem", "Earthquake"), t("Kalite", "Quality"), t("Kaynak", "Source")];
+  const tabs = [t("Özet", "Overview"), t("Topografya", "Terrain"), t("Meteoroloji", "Weather"), t("Termal", "Thermal"), t("Deprem", "Earthquake"), t("Kalite", "Quality"), t("Kaynak", "Source")];
   const metrics: [string, unknown, typeof CloudSun][] = [
     [t("Örnek konum", "Sample locations"), s.sampled_locations, CloudSun],
     [t("Termal tespit", "Thermal detections"), s.firms_detections, Flame],
@@ -102,17 +103,18 @@ function CellInspector({ t, locale, grid, selected }: Props) {
         [t("Analiz koordinat sistemi", "Analysis CRS"), grid ? `EPSG:${grid.details.srid}` : "—"],
       ]}/></section>
     </>}
-    {tab === 1 && <Fields rows={[[t("Tahmin çalıştırması", "Forecast runs"), numeric(locale, s.forecast_runs)], [t("Arşiv edinimi", "Archive acquisitions"), numeric(locale, s.weather_archive_acquisitions)], [t("Tahmin örnekleme", "Forecast sampling"), stateName(t, string(s.weather_sampling))], [t("Arşiv örnekleme", "Archive sampling"), stateName(t, string(s.weather_archive_sampling))]]}/>}
-    {tab === 2 && <Fields rows={[[t("Tarihsel", "Historical"), numeric(locale, s.historical_detections)], [t("Canlı ürün", "Live product"), numeric(locale, s.live_detections)], [t("Gözlem kapsamı", "Observation coverage"), stateName(t, string(s.observation_coverage))]]}/>}
-    {tab === 3 && <Fields rows={[[t("Olay sayısı", "Events"), numeric(locale, s.earthquakes)], [t("Revizyon sayısı", "Revisions"), numeric(locale, s.earthquake_revisions)]]}/>}
-    {(tab === 0 || tab === 4) && <section className="detail-block"><h3>{t("Veri kapsamı ve kalite", "Coverage and quality")}</h3><Fields rows={[
+    {tab === 1 && <CellTerrainPanel t={t} locale={locale} grid={grid} cellId={id} />}
+    {tab === 2 && <Fields rows={[[t("Tahmin çalıştırması", "Forecast runs"), numeric(locale, s.forecast_runs)], [t("Arşiv edinimi", "Archive acquisitions"), numeric(locale, s.weather_archive_acquisitions)], [t("Tahmin örnekleme", "Forecast sampling"), stateName(t, string(s.weather_sampling))], [t("Arşiv örnekleme", "Archive sampling"), stateName(t, string(s.weather_archive_sampling))]]}/>}
+    {tab === 3 && <Fields rows={[[t("Tarihsel", "Historical"), numeric(locale, s.historical_detections)], [t("Canlı ürün", "Live product"), numeric(locale, s.live_detections)], [t("Gözlem kapsamı", "Observation coverage"), stateName(t, string(s.observation_coverage))]]}/>}
+    {tab === 4 && <Fields rows={[[t("Olay sayısı", "Events"), numeric(locale, s.earthquakes)], [t("Revizyon sayısı", "Revisions"), numeric(locale, s.earthquake_revisions)]]}/>}
+    {(tab === 0 || tab === 5) && <section className="detail-block"><h3>{t("Veri kapsamı ve kalite", "Coverage and quality")}</h3><Fields rows={[
       [t("Uydu kapsamı", "Satellite coverage"), <span key="coverage" className="warning-text">UNKNOWN · {stateName(t, "UNKNOWN")}</span>],
       [t("Meteoroloji", "Weather"), stateName(t, string(s.weather_sampling))],
       [t("İlişkilendirme · UTC", "Association · UTC"), time(locale,s.latest_association_at)],
       [t("Geçerlilik · UTC", "Validity · UTC"), `${time(locale,s.valid_from)} → ${time(locale,s.valid_to)}`],
       [t("As-of uygunluğu", "As-of eligibility"), t("Uygun değil", "Ineligible")],
     ]}/></section>}
-    {tab === 5 && <Fields rows={[
+    {tab === 6 && <Fields rows={[
       [t("Grid sürümü", "Grid version"), grid?.details.version], [t("Üretim · UTC", "Generated · UTC"), time(locale, grid?.created_at)],
       [t("Algoritma", "Algorithm"), grid?.details.algorithm], [t("Manifest özeti", "Manifest checksum"), grid?.checksum],
       [t("Üst hücre", "Parent cell"), string(d.parent_cell_id) || "—"], [t("Atıf", "Attribution"), grid?.details.attribution],

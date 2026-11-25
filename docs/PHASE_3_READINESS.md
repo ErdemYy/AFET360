@@ -33,7 +33,7 @@ Phase 3C henüz başlatılmamıştır (**NOT_STARTED**). Bu bölüm yalnızca so
 | **İzole test fixture'ları** | Birim ve entegrasyon testleri dış ağa çıkmadan küçük sentetik GeoTIFF/COG fixture'ları (bilinen düzlem, sabit eğimli rampa, NoData delikli yüzey) üzerinde deterministik yükseklik/eğim/bakı ve grid agregasyonu doğrular. |
 | **Gelecek MapLibre terrain entegrasyonu** | MapLibre 3D arazi kabartması (Terrain-RGB / Terrarium tile üretimi), gölgelendirme (hillshade) ve eşyükselti görselleştirmesi, backend DEM/COG ve grid özetleri kabul edildikten sonra görsel katman olarak planlanır. |
 
-### Phase 3C ajan görev paylaşımı önerisi
+### Phase 3C kapanış ve ajan devam notu (25 Kasım 2026)
 
-- **Antigravity ile geliştirilebilecek backend/bilimsel bölümler:** Copernicus DEM lisans/erişim probu, sınırlı Muğla pafta edinim CLI'ı, SHA-256 manifest ve provenance zinciri, GDAL/rasterio tabanlı `EPSG:32635` COG üretim hattı, yükseklik/eğim/bakı ve 10 km / 5 km grid topografik özet hesaplama motoru, yeni Alembic migration (onay sonrası `0010_*`), salt okunur Geospatial/Terrain API genişletmesi, izole sentetik GeoTIFF testleri ve güvenlik/performans kapıları.
-- **Codex'e bırakılması gereken görsel/frontend bölümler:** MapLibre 3D terrain/hillshade/contour stil entegrasyonu, sağ inceleme panelinde topografik profil/eğim-bakı görsel bileşenleri, katman opaklık/lejand tasarım uyumu ve kapsamlı görsel QA.
+- Phase 3C Backend (PR #4) ve Phase 3C Frontend (PR #5) kullanıcı açık onayıyla **Google Antigravity** tarafından tamamlanmış ve **Phase 3 Genel ACCEPTED / CLOSED** (PR #5 merge & Main CI koşuluyla) durumuna alınmıştır.
+- Kullanıcı kararıyla Phase 4 geliştirme çalışmaları da **Antigravity** ile sürdürülecektir; ortak ajan protokolü gelecekte Codex bağımsız denetimi veya frontend geliştirmesi için korunur. Bkz. [PHASE_3_FINAL_ACCEPTANCE.md](reports/PHASE_3_FINAL_ACCEPTANCE.md) · [PHASE_4A_READINESS.md](PHASE_4A_READINESS.md).

@@ -23,10 +23,11 @@ AFET360, Türkiye’de meteorolojik ve mekânsal girdilerin orman yangını tehl
 | Accepted · Phase 2F | Bütünleşik kalite doğrulaması ve Muğla OSM TR-48 akademik pilot referansı |
 | Accepted · Phase 3A | Muğla research AOI v1, deterministic 10/5 km grids, source point associations and read-only geospatial API |
 | Accepted · Phase 3B / 3B-R | Muğla MapLibre çalışma alanı, gömülü kayıt inceleme, vektör altlık, koyu/açık tema ve TR/EN (`dbb6b5bc`) |
-| Accepted · Phase 3C Backend | Bounded Muğla Copernicus DEM GLO-30 (6 tiles), `EPSG:32635` 30 m COGs (elevation/slope/aspect/hillshade), 1,042 grid terrain summaries, and read-only `/api/v1/terrain/*` API (Phase 3C Frontend `NOT_STARTED`) |
-| Planned · Phase 4+ | Forecasting models, simulations, and research advisories |
+| Accepted · Phase 3C Backend | Bounded Muğla Copernicus DEM GLO-30 (6 tiles), `EPSG:32635` 30 m COGs (elevation/slope/aspect/hillshade), 1,042 grid terrain summaries, and read-only `/api/v1/terrain/*` API |
+| Accepted · Phase 3C Frontend | MapLibre 3D Terrarium terrain, elevation/slope/aspect/hillshade overlays, contours, Grid Terrain Inspector, point sampling, and SVG elevation profile (Phase 3 closed upon PR #5 merge & Main CI) |
+| Planned · Phase 4+ | Wildfire research data acquisition (Phase 4A `NOT_STARTED`), forecasting models, simulations, and research advisories |
 
-[Muğla araştırma coğrafyası](docs/GEOSPATIAL_ARCHITECTURE.md) · [Mekânsal API](docs/GEOSPATIAL_API.md) · [Terrain mimarisi](docs/TERRAIN_ARCHITECTURE.md) · [Terrain API](docs/TERRAIN_API.md) · [Phase 3C Backend raporu](docs/reports/PHASE_3C_BACKEND_REPORT.md)
+[Muğla araştırma coğrafyası](docs/GEOSPATIAL_ARCHITECTURE.md) · [Mekânsal API](docs/GEOSPATIAL_API.md) · [Terrain mimarisi](docs/TERRAIN_ARCHITECTURE.md) · [Terrain API](docs/TERRAIN_API.md) · [Phase 3 nihai kabulü](docs/reports/PHASE_3_FINAL_ACCEPTANCE.md) · [Phase 4A hazırlığı](docs/PHASE_4A_READINESS.md)
 
 Otomatik veri toplama varsayılan olarak kapalıdır. Phase 2C, pozitif sıcak nokta saklamayı izole fixture verisiyle doğruladı. Bilimsel geçerleme, kalibrasyon ve tahmin performansı sonraki araştırma kapılarındadır. [Proje durumu](docs/PROJECT_STATUS.md) · [Yol haritası](docs/ROADMAP.md) · [Phase 2A kabulü](docs/reports/PHASE_2A_ACCEPTANCE.md) · [Phase 2B kabulü](docs/reports/PHASE_2B_ACCEPTANCE.md) · [Phase 2 nihai kabulü](docs/reports/PHASE_2_FINAL_ACCEPTANCE.md) · [Muğla pilot referansı](docs/MUGLA_PILOT_BOUNDARY.md)
 

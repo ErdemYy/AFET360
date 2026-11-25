@@ -7,8 +7,20 @@ from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import Response
 from sqlalchemy import text
 
+from .display import (
+    DISPLAY_STYLE_VERSION,
+    MAX_PROFILE_SAMPLES,
+    MAX_TILE_ZOOM,
+    MIN_TILE_ZOOM,
+    VALID_DISPLAY_LAYERS,
+    generate_contours_geojson,
+    render_display_tile,
+    sample_elevation_profile,
+    tile_intersects_bounds,
+)
 from .sampling import UnsafeObjectRefError, resolve_safe_asset_path, sample_terrain_point
 
 router = APIRouter(prefix="/api/v1/terrain", tags=["terrain"])
@@ -400,6 +412,307 @@ async def sample_point(
         "attribution": ds_row["attribution"],
         "disclaimer": res.disclaimer,
     }
+
+
+@router.get("/display/manifest")
+async def terrain_display_manifest(request: Request) -> dict[str, Any]:
+    root = _storage_root(request)
+    async with request.app.state.engine.connect() as conn:
+        await conn.execute(text("SET LOCAL statement_timeout = '1500ms'"))
+        ds_row = (
+            await conn.execute(
+                text("""
+                    SELECT id, product_id, product_version, surface_type,
+                           vertical_datum, vertical_crs, nominal_resolution_m,
+                           license_ref, attribution
+                    FROM science.raster_datasets
+                    ORDER BY created_at DESC LIMIT 1
+                """)
+            )
+        ).mappings().first()
+        if ds_row is None:
+            return {"status": "NOT_GENERATED", "layers": {}}
+
+        assets = (
+            await conn.execute(
+                text("""
+                    SELECT id, asset_role, object_ref, bounds_wgs84,
+                           file_sha256, content_sha256, cog_valid
+                    FROM science.raster_assets
+                    WHERE raster_dataset_id = :ds_id
+                """),
+                {"ds_id": ds_row["id"]},
+            )
+        ).mappings().all()
+
+    by_role = {str(a["asset_role"]): dict(a) for a in assets}
+    required_roles = ("ELEVATION", "SLOPE", "ASPECT", "HILLSHADE")
+    missing = [
+        r for r in required_roles
+        if r not in by_role or not _asset_present_on_disk(root, str(by_role[r]["object_ref"]))
+    ]
+    if missing:
+        return {
+            "status": "ASSET_MISSING",
+            "dataset_id": str(ds_row["id"]),
+            "missing_roles": missing,
+            "layers": {},
+        }
+
+    bounds = by_role["ELEVATION"]["bounds_wgs84"]
+    return {
+        "status": "DISPLAY_READY",
+        "dataset_id": str(ds_row["id"]),
+        "product_id": ds_row["product_id"],
+        "product_version": ds_row["product_version"],
+        "surface_type": ds_row["surface_type"],
+        "vertical_datum": ds_row["vertical_datum"],
+        "vertical_crs": ds_row["vertical_crs"],
+        "nominal_resolution_m": ds_row["nominal_resolution_m"],
+        "style_version": DISPLAY_STYLE_VERSION,
+        "tile_crs": "EPSG:3857",
+        "min_zoom": MIN_TILE_ZOOM,
+        "max_zoom": MAX_TILE_ZOOM,
+        "bounds_wgs84": bounds,
+        "encoding": "terrarium",
+        "nodata_policy": {
+            "dem_terrarium": "Out-of-AOI pixels clamped to 0.0 m mesh baseline (R=128,G=0,B=0); not scientific elevation.",
+            "thematic_overlays": "RGBA transparent (alpha=0) for NoData; aspect flat pixels rendered neutral slate (#7b8a97).",
+        },
+        "license_ref": ds_row["license_ref"],
+        "attribution": ds_row["attribution"],
+        "layers": {
+            "dem-terrarium": {
+                "asset_id": str(by_role["ELEVATION"]["id"]),
+                "tile_url": "/api/research/terrain/tiles/dem-terrarium/{z}/{x}/{y}.png",
+                "encoding": "terrarium",
+            },
+            "elevation": {
+                "asset_id": str(by_role["ELEVATION"]["id"]),
+                "tile_url": "/api/research/terrain/tiles/elevation/{z}/{x}/{y}.png",
+                "unit": "meters",
+            },
+            "slope": {
+                "asset_id": str(by_role["SLOPE"]["id"]),
+                "tile_url": "/api/research/terrain/tiles/slope/{z}/{x}/{y}.png",
+                "unit": "degrees",
+            },
+            "aspect": {
+                "asset_id": str(by_role["ASPECT"]["id"]),
+                "tile_url": "/api/research/terrain/tiles/aspect/{z}/{x}/{y}.png",
+                "unit": "degrees_grid_north_cw",
+            },
+            "hillshade": {
+                "asset_id": str(by_role["HILLSHADE"]["id"]),
+                "tile_url": "/api/research/terrain/tiles/hillshade/{z}/{x}/{y}.png",
+                "azimuth_deg": 315.0,
+                "altitude_deg": 45.0,
+            },
+        },
+        "contours_url": "/api/research/terrain/contours",
+        "profile_url": "/api/research/terrain/profile",
+    }
+
+
+@router.get("/tiles/{layer}/{z}/{x}/{y}.png")
+async def get_terrain_tile(
+    request: Request,
+    layer: str,
+    z: int,
+    x: int,
+    y: int,
+) -> Response:
+    if layer not in VALID_DISPLAY_LAYERS:
+        raise HTTPException(status_code=404, detail="Unknown terrain display layer")
+    if not (MIN_TILE_ZOOM <= z <= MAX_TILE_ZOOM):
+        raise HTTPException(status_code=404, detail="Zoom out of bounded pilot range")
+
+    root = _storage_root(request)
+    async with request.app.state.engine.connect() as conn:
+        await conn.execute(text("SET LOCAL statement_timeout = '1500ms'"))
+        ds_row = (
+            await conn.execute(
+                text("SELECT id FROM science.raster_datasets ORDER BY created_at DESC LIMIT 1")
+            )
+        ).mappings().first()
+        if ds_row is None:
+            raise HTTPException(status_code=404, detail="No terrain dataset available")
+        assets = (
+            await conn.execute(
+                text("""
+                    SELECT asset_role, object_ref, bounds_wgs84
+                    FROM science.raster_assets
+                    WHERE raster_dataset_id = :ds_id
+                      AND asset_role IN ('ELEVATION', 'SLOPE', 'ASPECT', 'HILLSHADE')
+                """),
+                {"ds_id": ds_row["id"]},
+            )
+        ).mappings().all()
+
+    by_role = {str(a["asset_role"]): dict(a) for a in assets}
+    if "ELEVATION" not in by_role:
+        raise HTTPException(status_code=404, detail="Elevation asset missing")
+    bounds_list = by_role["ELEVATION"]["bounds_wgs84"]
+    bounds_tuple = (
+        float(bounds_list[0]),
+        float(bounds_list[1]),
+        float(bounds_list[2]),
+        float(bounds_list[3]),
+    )
+    if not tile_intersects_bounds(z, x, y, bounds_tuple):
+        raise HTTPException(status_code=404, detail="Tile outside Muğla AOI bounds")
+
+    try:
+        asset_paths = {
+            role: resolve_safe_asset_path(root, str(info["object_ref"]))
+            for role, info in by_role.items()
+        }
+    except UnsafeObjectRefError as exc:
+        raise HTTPException(status_code=500, detail="Invalid raster reference") from exc
+
+    needed = {
+        "dem-terrarium": ("ELEVATION",),
+        "elevation": ("ELEVATION",),
+        "slope": ("SLOPE",),
+        "aspect": ("ASPECT", "ELEVATION"),
+        "hillshade": ("HILLSHADE",),
+    }[layer]
+    if any(r not in asset_paths or not asset_paths[r].is_file() for r in needed):
+        raise HTTPException(status_code=404, detail="Required raster asset missing on disk")
+
+    png_bytes, cache_hit = render_display_tile(
+        layer=layer,  # type: ignore[arg-type]
+        z=z,
+        x=x,
+        y=y,
+        storage_root=root,
+        dataset_id=str(ds_row["id"]),
+        asset_paths=asset_paths,
+    )
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={
+            "Cache-Control": "public, max-age=3600",
+            "X-Terrain-Cache": "HIT" if cache_hit else "MISS",
+        },
+    )
+
+
+@router.get("/profile")
+async def get_elevation_profile(
+    request: Request,
+    start_lon: float = Query(..., ge=-180.0, le=180.0),
+    start_lat: float = Query(..., ge=-90.0, le=90.0),
+    end_lon: float = Query(..., ge=-180.0, le=180.0),
+    end_lat: float = Query(..., ge=-90.0, le=90.0),
+    samples: int = Query(default=80, ge=2, le=MAX_PROFILE_SAMPLES),
+) -> dict[str, Any]:
+    root = _storage_root(request)
+    async with request.app.state.engine.connect() as conn:
+        await conn.execute(text("SET LOCAL statement_timeout = '1500ms'"))
+        ds_row = (
+            await conn.execute(
+                text("""
+                    SELECT id, product_id, product_version, surface_type,
+                           vertical_datum, license_ref, attribution
+                    FROM science.raster_datasets ORDER BY created_at DESC LIMIT 1
+                """)
+            )
+        ).mappings().first()
+        if ds_row is None:
+            raise HTTPException(status_code=404, detail="No terrain dataset available")
+        assets = (
+            await conn.execute(
+                text("""
+                    SELECT asset_role, object_ref
+                    FROM science.raster_assets
+                    WHERE raster_dataset_id = :ds_id
+                      AND asset_role IN ('ELEVATION', 'SLOPE')
+                """),
+                {"ds_id": ds_row["id"]},
+            )
+        ).mappings().all()
+
+    by_role = {str(a["asset_role"]): str(a["object_ref"]) for a in assets}
+    if "ELEVATION" not in by_role or "SLOPE" not in by_role:
+        raise HTTPException(status_code=404, detail="Required raster assets missing")
+    try:
+        elev_path = resolve_safe_asset_path(root, by_role["ELEVATION"])
+        slope_path = resolve_safe_asset_path(root, by_role["SLOPE"])
+    except UnsafeObjectRefError as exc:
+        raise HTTPException(status_code=500, detail="Invalid raster reference") from exc
+    if not elev_path.is_file() or not slope_path.is_file():
+        raise HTTPException(status_code=404, detail="Raster assets missing on disk")
+
+    try:
+        profile = sample_elevation_profile(
+            start_lon=start_lon,
+            start_lat=start_lat,
+            end_lon=end_lon,
+            end_lat=end_lat,
+            samples=samples,
+            elevation_path=elev_path,
+            slope_path=slope_path,
+            vertical_datum=str(ds_row["vertical_datum"]),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    return {
+        "dataset_id": str(ds_row["id"]),
+        "product_id": ds_row["product_id"],
+        "product_version": ds_row["product_version"],
+        "surface_type": ds_row["surface_type"],
+        "license_ref": ds_row["license_ref"],
+        "attribution": ds_row["attribution"],
+        **profile,
+    }
+
+
+@router.get("/contours")
+async def get_terrain_contours(
+    request: Request,
+    interval_m: int = Query(default=200),
+) -> dict[str, Any]:
+    if interval_m not in (100, 200, 250):
+        raise HTTPException(status_code=422, detail="interval_m must be 100, 200, or 250")
+    root = _storage_root(request)
+    async with request.app.state.engine.connect() as conn:
+        await conn.execute(text("SET LOCAL statement_timeout = '1500ms'"))
+        ds_row = (
+            await conn.execute(
+                text("SELECT id FROM science.raster_datasets ORDER BY created_at DESC LIMIT 1")
+            )
+        ).mappings().first()
+        if ds_row is None:
+            raise HTTPException(status_code=404, detail="No terrain dataset available")
+        asset = (
+            await conn.execute(
+                text("""
+                    SELECT object_ref FROM science.raster_assets
+                    WHERE raster_dataset_id = :ds_id AND asset_role = 'ELEVATION'
+                    LIMIT 1
+                """),
+                {"ds_id": ds_row["id"]},
+            )
+        ).mappings().first()
+
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Elevation asset missing")
+    try:
+        elev_path = resolve_safe_asset_path(root, str(asset["object_ref"]))
+    except UnsafeObjectRefError as exc:
+        raise HTTPException(status_code=500, detail="Invalid raster reference") from exc
+    if not elev_path.is_file():
+        raise HTTPException(status_code=404, detail="Elevation asset missing on disk")
+
+    return generate_contours_geojson(
+        elevation_path=elev_path,
+        storage_root=root,
+        dataset_id=str(ds_row["id"]),
+        interval_m=interval_m,
+    )
 
 
 def _serialize_dataset(row: dict[str, Any]) -> dict[str, Any]:

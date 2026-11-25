@@ -18,10 +18,11 @@ Bu belge, Phase 3C backend tamamlandıktan sonra **Codex** tarafından yürütü
 - **NoData ve durumlar:** `AVAILABLE`, `PARTIAL`, `NO_VALID_PIXELS`, `NO_DATA`, `OUTSIDE_AOI`, `ASSET_MISSING` ayrı gösterilir.
 - **Zorunlu atıf:** `© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Accessed from AWS Open Data (https://registry.opendata.aws/copernicus-dem/).`
 
-## Henüz üretilmemiş görsel tile katmanları (Phase 3C Frontend adayları)
+## Phase 3C Frontend Uygulama Durumu (25 Kasım 2026)
 
-Bu oturumda **MapLibre 3D terrain tile'ları üretilmemiştir**; aşağıdaki seçenekler Codex görsel aşamasında değerlendirilmelidir:
-1. **Raster Hillshade XYZ/PMTiles:** Mevcut `hillshade.cog.tif` (`uint8 1..255`, `0=NoData`) katmanından `EPSG:3857` (zoom 6–13) yerel raster tile üretimi.
-2. **Terrain-RGB / Terrarium encoding (MapLibre `raster-dem`):** Mevcut `elevation.cog.tif` (`EGM2008`) üzerinden Mapbox Terrain-RGB (`-10000 + (R*65536 + G*256 + B)*0.1`) veya Terrarium (`(R*256 + G + B/256) - 32768`) 256/512 px PNG/WebP tile üretimi.
-3. **Eşyükselti (Contour) vektörleri:** İsteğe bağlı 50 m / 100 m kontur GeoJSON/PMTiles.
-4. **Sağ inceleme paneli (Inspector) entegrasyonu:** Seçili grid hücresinde `/api/v1/terrain/grids/{grid_id}/cells/{cell_id}` verisiyle yükseklik aralığı, eğim özeti ve dairesel bakı pusula göstergesi.
+Kullanıcı açık onayıyla Phase 3C Frontend entegrasyonu **Google Antigravity** tarafından `antigravity/phase-3c-terrain-frontend` dalında tamamlanmış olup **REVIEW_REQUIRED** durumundadır:
+
+1. **Terrarium RGB 3B Arazi & RGBA Raster Karoları:** `GET /api/v1/terrain/tiles/{dem-terrarium,elevation,slope,aspect,hillshade}/{z}/{x}/{y}.png` (`EPSG:3857`, zoom 6–13, `.local/terrain/tiles/` disk önbellekli). Bkz. [TERRAIN_DISPLAY_ARCHITECTURE.md](TERRAIN_DISPLAY_ARCHITECTURE.md), [TERRAIN_TILE_ENCODING.md](TERRAIN_TILE_ENCODING.md), [TERRAIN_DISPLAY_API.md](TERRAIN_DISPLAY_API.md).
+2. **Eşyükselti Çizgileri ve Arazi Profili:** `GET /api/v1/terrain/contours` (`100 / 200 / 250 m`) ve `GET /api/v1/terrain/profile` (maksimum 300 km).
+3. **Inspector ve Görselleştirme:** Grid Inspector **Topografya / Terrain** sekmesi, nokta örnekleme paneli, SVG arazi profili, sağ-alt hizalı topografya lejandı ve Copernicus atıfı. Bkz. [TERRAIN_VISUALIZATION_SPEC.md](TERRAIN_VISUALIZATION_SPEC.md) ve [PHASE_3C_FRONTEND_REPORT.md](reports/PHASE_3C_FRONTEND_REPORT.md).
+4. **Codex Bağımsız İnceleme Seçeneği:** Codex kullanım limiti yenilendiğinde bu dal veya merge sonrası UI/UX bağımsız denetimi yapılabilir.
