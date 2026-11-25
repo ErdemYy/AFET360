@@ -75,23 +75,27 @@ test("workspace pages grid data, inspects a cell, and supports neutral basemap",
     await page.getByRole("dialog").getByRole("button",{name:"Search",exact:true}).click();
     await expect(page.getByText(/BOUNDARY_TIE/)).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
     for (const size of [{width:768,height:1024},{width:390,height:844}]) {
       await page.setViewportSize(size);
       for (const locale of ["en","tr"]) {
         await expect(page.locator("html")).toHaveAttribute("lang",locale);
         const links = page.getByRole("navigation").getByRole("link");
         await expect(links).toHaveCount(6);
-        expect(await links.evaluateAll((items) => items.every((link) => {
+        await expect.poll(() => links.evaluateAll((items) => items.filter((link) => {
           const text = link.querySelector("span")!;
-          const content = text.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          const lines = Array.from(range.getClientRects());
           const box = link.getBoundingClientRect();
           const topbar = link.closest(".topbar")!;
           const brand = topbar.querySelector(".workspace-brand")!.getBoundingClientRect();
           const actions = topbar.querySelector(".top-actions")!.getBoundingClientRect();
-          return !!text.textContent?.trim() && box.top >= Math.max(brand.bottom,actions.bottom)
-            && content.left >= box.left && content.right <= box.right && box.right <= innerWidth
-            && link.contains(document.elementFromPoint(content.x + content.width/2,content.y + content.height/2));
-        }))).toBe(true);
+          return !text.textContent?.trim() || !lines.length || box.top < Math.max(brand.bottom,actions.bottom)
+            || box.left < 0 || box.right > innerWidth || lines.some((line) =>
+              line.left < box.left || line.right > box.right || line.top < box.top || line.bottom > box.bottom
+              || !link.contains(document.elementFromPoint(line.x + line.width/2,line.y + line.height/2)));
+        }).map((link) => link.textContent)), { message: `Navigation at ${size.width}px (${locale})` }).toEqual([]);
         await page.locator(".locale-button").click();
       }
     }

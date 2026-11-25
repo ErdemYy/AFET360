@@ -255,8 +255,9 @@
   .workspace-brand { grid-row:1; grid-column:1; justify-self:start; }
   .top-actions { grid-row:1; grid-column:2; }
   .topbar nav { grid-row:2; grid-column:1 / -1; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); margin:0; }
-  .topbar nav a { gap:6px; padding:0 4px; }
+  .topbar nav a { min-width:0; gap:6px; padding:0 4px; }
   .topbar nav a svg { flex:none; }
+  .topbar nav a span { min-width:0; white-space:normal; text-align:center; line-height:1.2; }
 }
 @media (max-width:700px) {
   .workspace { --header-height:122px; }
