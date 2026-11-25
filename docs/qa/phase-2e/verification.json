@@ -1,0 +1,87 @@
+{
+  "phase": "2E",
+  "status": "CLOSED",
+  "plans": {
+    "firms-marmaris-standard": {
+      "product": "VIIRS_NOAA20_SP",
+      "day": "2022-06-22",
+      "limit": 2097152,
+      "requests": 1
+    },
+    "mugla-historical-forecast": {
+      "product": "historical-forecast",
+      "day": "2025-06-22",
+      "limit": 16384,
+      "requests": 1
+    },
+    "mugla-era5-reanalysis": {
+      "product": "historical-weather",
+      "day": "2025-06-22",
+      "limit": 16384,
+      "requests": 1
+    }
+  },
+  "historical": {
+    "firms-marmaris-standard": {
+      "state": "ACCEPTED",
+      "observations_or_values": 138,
+      "missing": {},
+      "rejected": 0,
+      "duplicates": 0,
+      "bytes": 11206,
+      "publication_evidence": "UNKNOWN",
+      "http_status": 200,
+      "replay_checksum_match": true
+    },
+    "mugla-era5-reanalysis": {
+      "state": "ACCEPTED",
+      "observations_or_values": 48,
+      "missing": {
+        "precipitation": 0,
+        "temperature_2m": 0
+      },
+      "rejected": 0,
+      "duplicates": 0,
+      "bytes": 996,
+      "publication_evidence": "UNKNOWN",
+      "http_status": 200,
+      "replay_checksum_match": true
+    },
+    "mugla-historical-forecast": {
+      "state": "ACCEPTED",
+      "observations_or_values": 48,
+      "missing": {
+        "precipitation": 0,
+        "temperature_2m": 0
+      },
+      "rejected": 0,
+      "duplicates": 0,
+      "bytes": 997,
+      "publication_evidence": "UNKNOWN",
+      "http_status": 200,
+      "replay_checksum_match": true
+    }
+  },
+  "geometry_candidate": {
+    "relation": 223136,
+    "version": 78,
+    "osm_updated_at": "2026-11-24T22:18:22Z",
+    "country_region": "TR-48",
+    "admin_level": "4",
+    "source": "OpenStreetMap contributors",
+    "license": "ODbL 1.0",
+    "geometry_type": "Polygon",
+    "coordinates": "WGS84 lon/lat",
+    "valid": true,
+    "classification": "REFERENCE_CANDIDATE",
+    "retrieved_at": "2026-11-25T07:17:53.337330+00:00",
+    "bytes": 18091,
+    "sha256": "b4705b0a8b90e5e729636dd12b9c27b1ca9e557928e126650844d193a96430c2",
+    "simplification_degrees": 0.001
+  },
+  "targeted_tests": 14,
+  "historical_and_live_distinct": true,
+  "as_of_eligible": false,
+  "real_quarantined": 0,
+  "fixture_quarantine_pass": true
+}

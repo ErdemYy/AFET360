@@ -18,3 +18,7 @@ Yalnız kodda tanımlı sağlayıcı kimliği, HTTPS 443, tam resmi host, belirl
 Geçerli probdan sadece sonuç türü, UTC kontrol zamanı, correlation ID, HTTP kodu, bayt sayısı, format, doğrulanmış kayıt sayısı ve SHA-256 özeti saklanabilir. Son hata sonucu sınıflıdır ve ham içeriği yoktur. Kaynak yayın zamanı ve model valid time prob zamanından türetilmez. Bilimsel gözlem, eğitim, grid ve kaynak revizyonu kaydı Phase 2A probundan üretilmez. [Provenance](DATA_GOVERNANCE.md) · [Zaman semantiği](TEMPORAL_SEMANTICS.md)
 
 Credential yönetimi çevre değişkenleriyle yapılır. `.env.example` değerleri boştur. Başlıca değişkenler `AFET360_NASA_FIRMS_MAP_KEY`, `AFET360_NASA_EARTHDATA_TOKEN`, `AFET360_COPERNICUS_CDS_TOKEN`, `AFET360_COPERNICUS_CDSE_CLIENT_ID`, `AFET360_COPERNICUS_CDSE_CLIENT_SECRET` ve `AFET360_OPEN_METEO_API_KEY`. Önceki ön eksiz adlar geçiş dönemi için okunabilir, yeni adlar tercih edilir. Gerçek değerler yerel yok sayılan `.env` veya işlem ortamında kalır. [Provider hazır olma](PROVIDER_READINESS.md)
+
+## Phase 2D ve 2E sınırı
+
+USGS pilotu tek NEIC sorgusu ve 64 KiB ile sınırlıdır. AFAD yalnız TLS metadata probu sağlar. Tarihsel planlar bir çağrı ve kayıtlı ürün/tarih/konum, 16 KiB meteoroloji veya 2 MiB FIRMS gövde sınırı taşır. Arşiv için iki tam Open-Meteo host/path çifti izinlidir. Salt okunur URL'ler dış sağlayıcıya istek yapmaz. [Bütçe](HISTORICAL_DATA_ACQUISITION.md)

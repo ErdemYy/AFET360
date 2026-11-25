@@ -81,7 +81,7 @@ def readiness(
     )
     if row and row["status"] == "NOT_CONFIGURED":
         adapter_status = "NOT_CONFIGURED"
-    elif source == "nasa_firms" and row and row.get("adapter_version"):
+    elif source in {"nasa_firms", "usgs"} and row and row.get("adapter_version"):
         adapter_status = "IMPLEMENTED"
     return ProviderReadiness(
         id=source,

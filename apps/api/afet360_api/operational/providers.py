@@ -38,7 +38,7 @@ class ProviderMetadata(Contract):
     provider_id: str
     adapter_version: str
     schema_version: str
-    origin: Literal["SYNTHETIC", "OBSERVED", "FORECAST"]
+    origin: Literal["SYNTHETIC", "OBSERVED", "FORECAST", "REANALYSIS"]
     observed_at: AwareDatetime | None = None
     published_at: AwareDatetime | None = None
     valid_from: AwareDatetime

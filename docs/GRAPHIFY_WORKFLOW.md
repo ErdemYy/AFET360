@@ -48,3 +48,5 @@ Bu nedenle AFET360'ta proje kapsamlı ve çift ajan uyumlu kurulum uygulandı:
 - Codex tarafından yerleştirilen `.agents/skills/graphify/` (`SKILL.md`, `references/`, `.graphify_version`) aynen korundu; Antigravity bu beceriyi `.agents/skills/` keşif kökünden doğrudan ve değişiklik gerektirmeden keşfetti.
 - Antigravity'nin her oturumda ortak grafı sorgulaması için resmî `antigravity-rules.md` şablonu yerel Windows CLI yoluna (`.tools/bin/graphify.exe`) ve no-MCP/no-Cloud politikasına uyarlanarak `.agents/rules/graphify.md` oluşturuldu.
 - İkinci bir graf oluşturulmadı; Codex ve Antigravity aynı `graphify-out/graph.json`, `GRAPH_REPORT.md` ve `scope-manifest.json` çıktılarını paylaşır. MCP sunucusu, watch, Git hook ve Graphify Cloud kapalı tutulur. `.agents/` dizini `.graphifyignore` kapsamında graf girdilerinin dışında kalır; Git tarafından sürüm kontrolünde izlenir.
+
+Phase 2D–2F teknik belgeleri, deprem ve tarihsel pilot betikleri ve eklemeli migration kaynağı izin listesine girer. Referans poligon, ham arşiv, operasyon logları ve QA paketleri yerel hariç kapsamda kalır. Yerel AST artımı ve kapsam hash denetimi ortak Codex/Antigravity grafını korur.

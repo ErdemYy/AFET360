@@ -89,7 +89,7 @@ def test_migrations_and_drift():
             )) == 1
             assert connection.scalar(text(
                 "SELECT count(*) FROM pg_tables WHERE schemaname='operational'"
-            )) == 8
+            )) == 11
             assert connection.scalar(text(
                 "SELECT count(*) FROM pg_views WHERE schemaname='operational'"
             )) == 4
@@ -259,7 +259,7 @@ def test_operational_api_projections(queue, databases):
             assert {x["id"]: x["status"] for x in providers if x["kind"] == "EXTERNAL"} == {
                 "afad": "NOT_IMPLEMENTED", "copernicus_effis": "NOT_IMPLEMENTED",
                 "copernicus_glofas": "NOT_IMPLEMENTED", "nasa_firms": "DISABLED",
-                "open_meteo": "DISABLED", "usgs": "NOT_IMPLEMENTED",
+                "open_meteo": "DISABLED", "usgs": "DISABLED",
             }
             assert (await client.get("/health/ready")).status_code == 200
             capabilities = (await client.get("/api/v1/system/capabilities")).json()

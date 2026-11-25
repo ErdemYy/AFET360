@@ -28,7 +28,7 @@ from .science_db import database_engine, identity, migration_config
 from .quality_security import Blocked, ROOT
 
 
-REQUIRED_HEAD = "0006_firms_observations"
+REQUIRED_HEAD = "0008_historical_acquisition"
 PREVIOUS_HEAD = "0002_scientific_integrity"
 ISOLATED = re.compile(r"afet360_test_[0-9a-f]{32}\Z")
 
@@ -99,6 +99,8 @@ def fingerprint(
             ("science", "data_sources"): (
                 "bc37ae98-c736-5ec3-8b61-62113b53cd2a",
                 "2e62e60e-7b25-5e8b-a7cc-9988f8a4b211",
+                "9b44d11e-eb0f-4995-96db-1b1d9710bb45",
+                "ec11fc75-e413-48c4-ad01-5620dcaf0baa",
             ),
             ("science", "source_datasets"): (
                 "85c3b246-84ba-59f1-ac5c-462dac6af00a",
@@ -108,6 +110,9 @@ def fingerprint(
                 "3a4d620a-1767-513f-8b3d-90910f3c6a04",
                 "3a4d620a-1767-513f-8b3d-90910f3c6a05",
                 "3a4d620a-1767-513f-8b3d-90910f3c6a06",
+                "baa4535d-3182-45c3-b228-fd3acd1c0a66",
+                "4700067d-4e11-40f2-8a4a-a581bfcfa945",
+                "e6246065-1cc8-4ab2-a539-d34e44292d70",
             ),
         }
         added_ids = (
@@ -232,9 +237,9 @@ def validate_schema(engine: Engine, head: str) -> dict[str, object]:
         "head": head,
         "science_tables": 18,
         "science_views": 1,
-        "operational_tables": 8 if head == REQUIRED_HEAD else 0,
+        "operational_tables": 11 if head == REQUIRED_HEAD else 0,
         "operational_views": 4 if head == REQUIRED_HEAD else 0,
-        "enabled_triggers": 56 if head == REQUIRED_HEAD else 48,
+        "enabled_triggers": 62 if head == REQUIRED_HEAD else 48,
         "unvalidated": 0,
         "app_science_insert": True,
         "science_immutable": True,

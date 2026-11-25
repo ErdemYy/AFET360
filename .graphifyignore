@@ -155,3 +155,15 @@
 # Phase 2C technical documentation, no raw CSV or QA inputs.
 !/docs/NASA_FIRMS_INTEGRATION.md
 !/docs/WILDFIRE_OBSERVATION_MODEL.md
+
+# Phase 2D–2F technical sources only.
+!/docs/EARTHQUAKE_CATALOG_INTEGRATION.md
+!/docs/HISTORICAL_DATA_ACQUISITION.md
+!/docs/DATA_QUALITY_AND_QUARANTINE.md
+!/docs/DATASET_MANIFEST_SPEC.md
+!/docs/SCIENTIFIC_DATA_READINESS.md
+!/scripts/earthquake_pilot.py
+!/scripts/historical_pilot.py
+
+# Phase 2 final pilot metadata documentation
+!/docs/MUGLA_PILOT_BOUNDARY.md

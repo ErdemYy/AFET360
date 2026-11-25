@@ -91,3 +91,9 @@ Alembic `0003_operational_foundation` önceki science head’inden ilerler. `ope
 ## Phase 2C NASA FIRMS uydu gözlemleri
 
 `0006_firms_observations`, mevcut `science.data_sources`, `science.source_datasets` (6 VIIRS NRT/SP ürünü), `science.source_revisions`, `science.provenance_records` ve `science.observations` tablolarını yeniden kullanır. `operational.firms_ingestions` `/[REDACTED]/` URL kısıtı, SHA-256 checksum'lar, satır sayaçları, `coverage_status='UNKNOWN'` ve opsiyonel `raw_body` taşır; `operational.firms_observation_attributes` VIIRS özniteliklerini indekslenebilir biçimde `science.observations.id` ile bağlar. Her iki tablo immutable tetikleyicilere sahiptir. `afet360_app` `raw_body` sütununu okuyamaz; `afet360_ops_worker` `science.research_predictions` tablosuna yazamaz. [Gözlem modeli](WILDFIRE_OBSERVATION_MODEL.md)
+
+## Phase 2D ve Phase 2E
+
+`0007_earthquake_catalog` `operational.earthquake_revisions` ve `operational.earthquake_ingestions` ekler. Olay geometrisi mevcut `science.observations` üzerinde WGS84 nokta olarak tutulur. Revizyon ve sahiplik mevcut bilimsel tablolarla bağlıdır.
+
+`0008_historical_acquisition` immutable `operational.historical_acquisitions` ve arşiv ürün sicilini ekler. Bileşik provenance/revizyon FK ve uygulama için sütun bazlı izin kullanılır. `raw_body` uygulama rolüne açık değildir. Yeni iş türleri scheduler kapsamına alınmaz. [Veri kalitesi](DATA_QUALITY_AND_QUARANTINE.md)
