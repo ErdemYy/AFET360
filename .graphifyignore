@@ -209,3 +209,14 @@
 !/docs/TERRAIN_API.md
 !/docs/TERRAIN_STORAGE_AND_RECOVERY.md
 !/docs/TERRAIN_FRONTEND_HANDOFF.md
+
+# Phase 3C Frontend terrain display, 3D visualization, tests, and Phase 4A readiness (raw DEMs, COGs, tile cache, and screenshots remain excluded via /.local/).
+!/apps/web/lib/terrain.test.ts
+!/tests/
+!/tests/api/
+!/tests/api/test_terrain_display.py
+!/docs/TERRAIN_DISPLAY_ARCHITECTURE.md
+!/docs/TERRAIN_TILE_ENCODING.md
+!/docs/TERRAIN_DISPLAY_API.md
+!/docs/TERRAIN_VISUALIZATION_SPEC.md
+!/docs/PHASE_4A_READINESS.md

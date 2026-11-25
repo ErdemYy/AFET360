@@ -1,6 +1,6 @@
 # AFET360 — Phase 3C Frontend Kabul Matrisi (45 Kriter)
 
-- **Durum:** `REVIEW_REQUIRED` (Teknik ve görsel QA tamamlandı; nihai kabul için kullanıcı görsel onayı bekleniyor)
+- **Durum:** `ACCEPTED / CLOSED` (Kullanıcı 25 Kasım 2026'da görsel teslimi onayladı; PR #5 merge ve başarılı `main` CI koşuluyla kesinleşir)
 
 | # | Kategori | Kriter | Durum | Kanıt |
 | --- | --- | --- | --- | --- |
@@ -48,4 +48,4 @@
 | 42 | Test | Frontend `eslint` (0 uyarı), `tsc`, `vitest` (12), `next build`, `playwright` (3) PASS | PASS | `scripts.quality Full` (19/19 PASS) |
 | 43 | Güvenlik | `gitleaks`, `uv-audit`, `pnpm-audit`, `actionlint` PASS; `.local/` Git dışı | PASS | `scripts.quality Full` + `git status` |
 | 44 | QA | Canlı tarayıcıda `0` console error, `0` page error, `0` başarısız istek | PASS | `qa_metrics.json` |
-| 45 | Süreç | Görsel onay olmadan `main` merge yok; Draft PR + Review CI | REVIEW_REQUIRED | Kullanıcı görsel onayı bekleniyor |
+| 45 | Süreç | Kullanıcı görsel onayı + PR #5 merge + Main CI PASS | ACCEPTED (merge/Main CI koşuluyla) | Kullanıcı 25 Kasım 2026'da onayladı; [PHASE_3C_FINAL_ACCEPTANCE.md](PHASE_3C_FINAL_ACCEPTANCE.md) |

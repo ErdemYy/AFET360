@@ -109,3 +109,10 @@ AFAD’ın yeni servis endpoint’inde sertifika zinciri ve hostname doğrulamas
 - **Dikey datum ve kıyı/deniz maskesi:** `EGM2008` ortometrik yüksekliği (`EPSG:3855`) WGS84 elipsoitine dönüştürülmemiştir; doğrulanmış kara/deniz maskesi ve yüksek çözünürlüklü kıyı geometrisi yoktur.
 - **Yeniden dağıtım ve görsel tile kodlaması:** Ham DEM ve COG dosyaları yerel `.local/terrain/` altında kalır; kamu yeniden dağıtımı Copernicus lisans ve atıf koşullarına tabidir. MapLibre 3D terrain tile kodlaması (`Terrain-RGB` / `Terrarium`) Phase 3C Frontend (Codex) aşamasına bırakılmıştır.
 - **Süren dış kapılar:** Open-Meteo 30 Kasım 2026 grid değişikliği takibi, gerçek uydu basemap, VIIRS gözlem kapsamı, `as_of_eligible=false`, negatif eğitim etiketi, model eğitim hazırlığı, AFAD lisansı, fiziksel mobil test ve tam WCAG denetimi açık kalır. [Phase 3C Backend raporu](reports/PHASE_3C_BACKEND_REPORT.md)
+
+## Phase 3 nihai kapanışı sonrası açık teknik ve bilimsel sınırlamalar
+
+Phase 3 coğrafi altyapı kabulü (`ACCEPTED / CLOSED`), afet tahmin modellerinin bilimsel olarak doğrulandığı anlamına gelmez. Aşağıdaki 18 sınırlama çözülmüş kabul edilmez ve Phase 4+ / 7 / 11 / 12 kapılarında izlenir:
+- **Arayüz, erişilebilirlik ve altlık:** Fiziksel mobil cihaz testi, tam WCAG denetimi ve gerçek uydu basemap eksikliği.
+- **Topografya ve DEM sınırları:** DSM ile çıplak arazi DTM farkı, Copernicus DEM edinim yaşı (2011–2015), gerçek dünya düşey doğruluğu (bağımsız geodezik kontrol yok), `EGM2008` dikey datum farkı, doğrulanmış kara/deniz maskesi eksikliği ve raster yeniden dağıtım koşulları.
+- **Bilimsel doğrulama ve Phase 4 veri kapıları:** Bağımsız bilimsel doğrulama, VIIRS swath ve bulut maskesi eksikliği, `UNKNOWN` observation coverage, tarihsel yayın kanıtı (`published_at`) eksikliği, `as_of_eligible=false` zamansal uygunluk, negatif eğitim etiketi eksikliği (`0`), model eğitim hazırlığı eksikliği, AFAD lisans/saklama kısıtlamaları ve Open-Meteo 30 Kasım 2026 grid değişikliği takip maddesi. [Phase 3 nihai kabulü](reports/PHASE_3_FINAL_ACCEPTANCE.md) · [Phase 4A hazırlığı](PHASE_4A_READINESS.md)
