@@ -15,3 +15,5 @@
 - [ADR 0008 — PostgreSQL operasyonel iş kuyruğu](0008-postgresql-operational-queue.md)
 
 - [ADR 0009 — Sağlayıcı erişim probu ve veri sınırı](0009-provider-probe-boundary.md)
+
+[ADR 0010 · Muğla araştırma CRS'si](0010-mugla-research-crs.md)

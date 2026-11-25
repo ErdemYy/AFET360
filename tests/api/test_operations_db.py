@@ -83,7 +83,7 @@ def test_migrations_and_drift():
             command.check(config)
             assert connection.scalar(text(
                 "SELECT count(*) FROM pg_tables WHERE schemaname='science'"
-            )) == 18
+            )) == 23
             assert connection.scalar(text(
                 "SELECT count(*) FROM pg_views WHERE schemaname='science'"
             )) == 1

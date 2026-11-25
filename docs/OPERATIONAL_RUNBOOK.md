@@ -56,3 +56,17 @@ Yerel `.env` dosyasında `AFET360_NASA_FIRMS_MAP_KEY` tanımlı olmalıdır. Tek
 ```
 
 Komutlar proje PostgreSQL'inde kullanılır. Tek iş anahtarı ve tek deneme uygulanır. Başarılı komutun tekrarı yeni ağ isteği yapmaz. Kontrollü başarısızlık yeniden edinim planı incelemesine bırakılır. FIRMS anahtarı ortamdan okunur ve komut satırına yazılmaz. [Sınırlar](DATA_ACCESS_POLICY.md)
+
+## Muğla geospatial üretimi
+
+Migration öncesi PostgreSQL custom yedek alıp izole hedefte doğrula. Yönetim komutları yerel kabul edilmiş dosya ile çalışır. Üretim mevcut bilimsel satırları korur. Doğrulama uygulama oturumunda salt okunur yürür.
+
+```powershell
+$boundary = '.local/phase-2-def/mugla-reference.geojson'
+.\scripts\afet360.ps1 geospatial -SpatialAction validate -BoundaryPath $boundary
+.\.venv\Scripts\python.exe -m scripts.science_db upgrade
+.\scripts\afet360.ps1 geospatial -SpatialAction generate -BoundaryPath $boundary
+.\scripts\afet360.ps1 geospatial -SpatialAction verify -BoundaryPath $boundary
+```
+
+Aynı girdilerle grid kimliği ve manifest içeriği korunur. Yerel JSON kanıtı veya yedek içeriği Git'e eklenmez. [Geospatial mimari](GEOSPATIAL_ARCHITECTURE.md)

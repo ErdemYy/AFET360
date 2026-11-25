@@ -60,3 +60,7 @@ Gözlemler doğrulama düzeyi ve sınırlarıyla birlikte `quality` metadata'sı
 - `/api/v1/earthquakes/status`, `/sources`, `/events`, `/events/{event_id}` ve `/events/{event_id}/revisions`. Olay listesinde zaman, bbox, sağlayıcı, büyüklük ve tür, olay durumu ve sayfalama.
 - `/api/v1/data/quality`, `/acquisitions`, `/manifests`, `/manifests/{manifest_id}` ve `/readiness`. Kayıt ve manifest sayfalarında `limit<=100`, `offset<=10000`. Ham gövde ve kimlik bilgileri saklı kalır.
 - FIRMS listesinde `acquisition_mode=LIVE|HISTORICAL`. Tarihsel girişler canlı tazelik kartını güncellemez. [Tarihsel edinim](HISTORICAL_DATA_ACQUISITION.md)
+
+## Mekânsal katalog
+
+`/api/v1/geospatial` AOI, grid, lookup, hücre özeti ve GeoJSON katmanlarını salt okunur sunar. UTC zaman, WGS84 lon/lat, lisans eşleşmesi ve kaynak sınırları API sözleşmesinde tanımlanır. [Uç noktalar](GEOSPATIAL_API.md)

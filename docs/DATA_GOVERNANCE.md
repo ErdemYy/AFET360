@@ -41,3 +41,7 @@ USGS pilotu üçüncü taraf veya hak belirsiz katalog verisini reddeder. AFAD y
 Muğla katmanı ODbL 1.0 kaynağı ve türetilmiş snapshot hash'iyle ayrı izlenir. Kullanım ve sunum atfı © OpenStreetMap contributors. Veri olarak dağıtımda ODbL lisans bağlantısı ve geçerli bildirimler korunur. Kamuya açık sunumdan önce türetilmiş veritabanı, bağımsız katmanlardan oluşan kolektif veritabanı ve üretilmiş eser ayrımı değerlendirilir.
 
 ODbL katmanı kolektif veritabanında kendi koşullarını korur. Kamuya açık kullanılan türetilmiş veritabanı veya ondan üretilmiş eser için uygulanabilir aynı lisansla paylaşım ve makinece okunabilir kopya ya da değişiklik dosyası koşulları doğrulanır. GitHub erişim düzeyi bu incelemenin yerine geçmez. Kaynak kodu ve diğer bilimsel veri ürünleri kendi lisanslarıyla izlenir. Tile hizmeti ayrı kullanım koşullarına tabidir. [OSM telif ve atıf](https://www.openstreetmap.org/copyright) · [ODbL 1.0 §4](https://opendatacommons.org/licenses/odbl/1-0/) · [Pilot referansı](MUGLA_PILOT_BOUNDARY.md)
+
+## Phase 3A coğrafi veri kökeni
+
+Muğla pilot referansı ODbL 1.0 ve © OpenStreetMap contributors atfıyla tutulur. AOI ve grid lineage'i aynı kaynak revizyonunu izler. Üçüncü taraf payload'ları, gerçek geometri ve yedekler yerel kullanımda kalır. Kamuya açık dağıtımda türetilmiş veritabanı, kolektif veritabanı ve üretilmiş çıktı koşulları ayrı incelenir. [Coğrafi veri yönetişimi](GEOSPATIAL_ARCHITECTURE.md)

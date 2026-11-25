@@ -1,0 +1,7 @@
+# ADR 0010 · Muğla için metrik çalışma CRS'si
+
+Durum **Yürürlükte**. Phase 3A araştırma AOI v1 için EPSG:32635 kullanılır. EPSG:4326 giriş, AOI üyeliği, indeksli bbox ve RFC 7946 sunum CRS'sidir. GeoJSON eksen sırası boylam, enlemdir. `ST_Transform` koordinatları dönüştürür. `ST_SetSRID` koordinatların zaten ait olduğu CRS'yi etiketler.
+
+UTM 35N'nin boylam kapsamı 24°–30° ve merkezi 27°'dir. Muğla AOI kapsamının tamamı bu zon içindedir. 36N'nin nominal alanı 30°–36°'dir. Yerel kare grid için UTM'nin metre cinsinden doğrusal ve küçük yerel ölçek farkı uygundur. EPSG:6933 eş alan kontrol adayıdır. EPSG:4326 metrik kare üretiminde kullanılmaz. EPSG:3857 görsel basemap için olası bir CRS'dir.
+
+Phase 3A doğrulamasında kabul edilen dış halkanın tüm köşelerinde UTM ölçek faktörleri, Shapely ve pyproj alanları, WGS84 elipsoit alanı ve PostGIS dönüşümleri ölçülür. pyproj `always_xy=True` kullanır. Kabul toleransı koordinat ve mesafede 1 mm, alan karşılaştırmasında 0,1 m²'dir. Bu değerler motorlar arası sayısal tutarlılık içindir. Kaynağın sadeleştirme ve konum belirsizliği bağımsızdır. Zon dışına genişleme veya ulusal eş alan gereksinimi yeni AOI ve CRS kararı gerektirir. [Ölçüm sonuçları](../reports/PHASE_3A_REPORT.md) · [PROJ UTM](https://proj.org/en/stable/operations/projections/utm.html) · [PostGIS dönüşüm](https://postgis.net/docs/ST_Transform.html) · [pyproj eksen sırası](https://pyproj4.github.io/pyproj/stable/api/transformer.html)
