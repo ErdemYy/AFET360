@@ -18,6 +18,7 @@ export interface MapActions {
 interface Props {
   overlays: Record<Layer, Overlay>; bounds?: Bounds; dark: boolean; vector: boolean; reduced: boolean;
   selected: Selection | null; actions: RefObject<MapActions | null>; onSelect: (selection: Selection) => void;
+  onCandidates: (items: Selection[]) => void;
   onCamera: (point: [number, number], zoom: number, bearing: number, extent: Bounds) => void;
   onStatus: (status: "loading" | "ready" | "fallback" | "unavailable") => void; retry: number;
 }
@@ -28,9 +29,10 @@ const renderData = (data: Collection): Collection => collection(data.features.ma
   ...feature, properties: { ...feature.properties, af_feature_id: feature.id },
 })));
 const background = (dark: boolean): StyleSpecification => ({
-  version: 8, sources: {},
+  version: 8, sources: {}, transition: {duration:0,delay:0},
   layers: [{ id: "af-background", type: "background", paint: { "background-color": dark ? "#112530" : "#dbe8eb" } }],
 });
+const firmsLayers = new Set<Layer>(["firms-historical", "firms-live"]);
 const tileOrigin = "https://tiles.openfreemap.org";
 const palette = (style: StyleSpecification, dark: boolean): StyleSpecification => ({
   ...style,
@@ -41,8 +43,11 @@ const palette = (style: StyleSpecification, dark: boolean): StyleSpecification =
     if (layer.id === "water" && layer.type === "fill") {
       return { ...layer, paint: { ...layer.paint, "fill-color": dark ? "#0b253a" : "#a9cbd9" } };
     }
-    if (["place_city", "place_town", "place_suburb", "place_village"].includes(layer.id) && layer.type === "symbol" && dark) {
-      return { ...layer, paint: { ...layer.paint, "text-color": "#c3d9de", "text-halo-color": "#183038", "text-halo-width": 1.2 } };
+    if (layer.type === "line" && /^(boundary|admin)/.test(layer.id)) {
+      return { ...layer, paint: { ...layer.paint, "line-opacity": dark ? 0.26 : 0.4 } };
+    }
+    if (layer.type === "symbol" && ["place_city", "place_town", "place_suburb", "place_village"].includes(layer.id)) {
+      return { ...layer, paint: { ...layer.paint, "text-color": dark ? "#d5e4e7" : "#314952", "text-halo-color": dark ? "#1b333d" : "#f3f2e8", "text-halo-width": 1.4 } };
     }
     return layer;
   }),
@@ -102,9 +107,22 @@ export function MapView(props: Props) {
         const active = priority.filter((layer) => live.current.overlays[layer].visible && live.current.overlays[layer].opacity > 0 && instance.getLayer(hitLayer(layer)));
         if (!active.length) return;
         const { x, y } = event.point;
-        const found = instance.queryRenderedFeatures([[x - 4, y - 4], [x + 4, y + 4]], { layers: active.map(hitLayer) });
+        const found = instance.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], { layers: active.map(hitLayer) });
         const foundLayer = (layer: Layer) => found.find((item: MapGeoJSONFeature) => item.layer.id === hitLayer(layer));
         const layer = active.find((candidate) => foundLayer(candidate));
+        if (layer && firmsLayers.has(layer)) {
+          const matches = new globalThis.Map<string, Selection>();
+          for (const candidate of active.filter((id) => firmsLayers.has(id))) {
+            const hitIds = new Set(found.filter((item) => item.layer.id === hitLayer(candidate)).map((item) => item.properties.af_feature_id));
+            for (const feature of live.current.overlays[candidate].data.features) {
+              if (hitIds.has(feature.id)) matches.set(feature.id,{layer:candidate,feature});
+            }
+          }
+          if (matches.size > 1) {
+            live.current.onCandidates([...matches.values()]);
+            return;
+          }
+        }
         const match = layer && foundLayer(layer);
         const feature = layer && live.current.overlays[layer].data.features.find((item) => item.id === match?.properties.af_feature_id);
         if (layer && feature) live.current.onSelect({ layer, feature });
@@ -188,17 +206,17 @@ export function MapView(props: Props) {
         if (!map.getSource(id)) {
           map.addSource(id, { type: "geojson", data: renderData(overlay.data), promoteId:"af_feature_id" });
           appliedData.current.set(layer, overlay.data);
-          if (isFill || layer === "availability") map.addLayer({ id: fillId, source: id, type: "fill", paint: { "fill-color": colors[layer] } });
+          if (isFill || layer === "availability") map.addLayer({ id: fillId, source: id, type: "fill", paint: { "fill-color": colors[layer], "fill-opacity": 0 } });
           if (isPoint) {
             if (layer.startsWith("weather")) map.addLayer({ id: `${id}-link`, source: id, type: "line", filter: ["==", ["geometry-type"], "LineString"],
               paint: { "line-color": colors[layer], "line-dasharray": [2, 2], "line-width": 1.5 } });
             map.addLayer({ id, source: id, type: "circle", filter: ["==", ["geometry-type"], "Point"],
               paint: { "circle-color": ["case", ["boolean", ["get", "request_marker"], false], dark ? "#112530" : "#dbe8eb", colors[layer]],
-                "circle-radius": layer.startsWith("firms") ? 4 : 6, "circle-stroke-color": layer.startsWith("weather") ? colors[layer] : "#091a26", "circle-stroke-width": 1.5 } });
+                "circle-radius": firmsLayers.has(layer) ? ["interpolate", ["linear"], ["zoom"], 6, 2.4, 10, 3.4, 14, 5.5] : 6, "circle-stroke-color": layer.startsWith("weather") ? colors[layer] : "#091a26", "circle-stroke-width": 1.5 } });
           } else {
             map.addLayer({ id, source: id, type: "line", paint: {
-              "line-color": layer === "grid" && !dark ? "#2f7c86" : colors[layer],
-              "line-width": layer === "aoi" ? 2.6 : layer === "grid" ? ["interpolate", ["linear"], ["zoom"], 6, 0.55, 12, 1.3] : 1.1,
+              "line-color": layer === "grid" ? (dark ? "#71b1b7" : "#3e7983") : colors[layer],
+              "line-width": layer === "aoi" ? 2.6 : layer === "grid" ? ["interpolate", ["linear"], ["zoom"], 6, 0.38, 9, 0.68, 14, 1.15] : 1.1,
               ...(layer === "reference" || layer === "availability" ? { "line-dasharray": [2, 2] } : {}),
             } });
           }
@@ -213,7 +231,7 @@ export function MapView(props: Props) {
         if (isFill || layer === "availability") {
           map.setLayoutProperty(fillId, "visibility", visibility);
           map.setPaintProperty(fillId, "fill-opacity", layer === "grid"
-            ? ["case", ["boolean", ["feature-state", "hover"], false], overlay.opacity * .22, overlay.opacity * .012]
+            ? ["case", ["boolean", ["feature-state", "hover"], false], overlay.opacity * .14, 0]
             : overlay.opacity * (layer === "aoi" ? 0.055 : 0.16));
         }
         if (layer.startsWith("weather")) {
@@ -223,8 +241,9 @@ export function MapView(props: Props) {
       }
       if (!map.getSource("af-selection")) {
         map.addSource("af-selection", { type: "geojson", data: empty });
-        map.addLayer({ id: "af-selected-area", source: "af-selection", type: "fill", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#04e2dd", "fill-opacity": 0.22 } });
-        map.addLayer({ id: "af-selected-outline", source: "af-selection", type: "line", paint: { "line-color": "#04e2dd", "line-width": 3 } });
+        map.addLayer({ id: "af-selected-area", source: "af-selection", type: "fill", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#04e2dd", "fill-opacity": 0.13 } });
+        map.addLayer({ id: "af-selected-casing", source: "af-selection", type: "line", paint: { "line-color": dark ? "#08212e" : "#e8f6f5", "line-width": 5 } });
+        map.addLayer({ id: "af-selected-outline", source: "af-selection", type: "line", paint: { "line-color": dark ? "#45ffec" : "#006e78", "line-width": 2.7 } });
         map.addLayer({ id: "af-selected-point", source: "af-selection", type: "circle", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-color": "#ffffff", "circle-opacity": 0.15, "circle-radius": 11, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
       }
       void map.getSource<GeoJSONSource>("af-selection")?.setData(selected ? collection([selected.feature]) : empty);

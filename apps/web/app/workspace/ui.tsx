@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { AlertTriangle, CircleHelp, Layers3, MapPin, Radar, RefreshCw } from "lucide-react";
-import { object, string, type Locale, type Properties } from "./catalog";
+import { object, string, uuidPattern, type Locale, type Properties } from "./catalog";
 import type { Remote } from "./remote";
 import { count, stateName, time, type Translate } from "./strings";
 
@@ -16,7 +16,10 @@ export function IconButton({ label, children, onClick, active, disabled }: { lab
 }
 
 export function Fields({ rows }: { rows: [string, ReactNode][] }) {
-  return <dl className="data-fields">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? "—"}</dd></div>)}</dl>;
+  return <dl className="data-fields">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>
+    {typeof value === "string" && uuidPattern.test(value)
+      ? <span className="mono" title={value} aria-label={value}>{value.slice(0,8)}…{value.slice(-4)}</span> : value ?? "—"}
+  </dd></div>)}</dl>;
 }
 
 export function Status({ remote, t, retry }: { remote: Remote<unknown>; t: Translate; retry?: () => void }) {

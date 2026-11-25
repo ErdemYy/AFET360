@@ -21,7 +21,7 @@ Güncelleme 25 Kasım 2026.
 | Phase 2 genel | CLOSED | Muğla OSM TR-48 sürüm 78 akademik pilot referansı onaylandı. |
 | Phase 3 genel | IN_PROGRESS | Phase 3A coğrafi veri altyapısı, Phase 3B ve 3C için ayrı onay. |
 | Phase 3A | CLOSED | Onaylı matrise uygun review ve main CI, `aa89da497a88a20247d72dd03c6274320fe35a2c` merge checkpoint'inde doğrulandı. |
-| Phase 3B | REVIEW_REQUIRED | Muğla haritası ve veri ekranları görsel kullanıcı incelemesinde. [Teslim raporu](reports/PHASE_3B_REPORT.md) |
+| Phase 3B | REVIEW_REQUIRED | Muğla haritası ve veri ekranlarının 3B-R görsel revizyonu kullanıcı incelemesinde. [Revizyon raporu](reports/PHASE_3B_R_REPORT.md) |
 | Phase 3C | NOT_STARTED | Raster ve terrain gereksinimi ayrı değerlendirilir. |
 | Phase 4 | NOT_STARTED | Ayrı başlangıç ve bilimsel hazırlık kapıları beklenir. |
 | Phase 5–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |

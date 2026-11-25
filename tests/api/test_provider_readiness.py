@@ -339,3 +339,22 @@ def test_independent_readiness_status_and_staleness():
     unresolved = readiness("afad", settings(), None)
     assert unresolved.license_status == "LICENSE_REVIEW_REQUIRED"
     assert unresolved.documentation_status == "DOCUMENTATION_VERIFIED"
+
+
+def test_open_meteo_versioned_adapter_is_implemented_with_collection_disabled():
+    row = {
+        "readiness_probe": None,
+        "status": "DISABLED",
+        "adapter_version": "2B.1",
+        "last_access_success_at": None,
+    }
+    result = readiness("open_meteo", settings(), row)
+    assert result.adapter_status == "IMPLEMENTED"
+    assert result.collection_status == "DISABLED"
+    assert result.access_status == AccessState.NOT_CHECKED
+    assert (
+        readiness(
+            "open_meteo", settings(), row | {"status": "NOT_CONFIGURED"}
+        ).adapter_status
+        == "NOT_CONFIGURED"
+    )

@@ -34,6 +34,11 @@ export default function Workspace() {
   const [filterReset, setFilterReset] = useState(0);
   const [alpha, setAlpha] = useState<Partial<Record<Layer,number>>>({});
   const [selection, setSelection] = useState<Selection | null>(null);
+  const [candidates, setCandidates] = useState<Selection[]>([]);
+  const candidatePanel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (candidates.length) candidatePanel.current?.focus({ preventScroll:true });
+  }, [candidates]);
   const [dialog, setDialog] = useState<"search" | "settings" | "help" | null>(null);
   const [focus, setFocus] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -46,14 +51,14 @@ export default function Workspace() {
   const [lookup, setLookup] = useState("");
   const actions = useRef<MapActions>(null);
   const t = translator(preferences.locale);
-  const reset = () => { setFilters(noFilters); setRange(undefined); setFilterReset((value) => value + 1); setSelection(null); setListLimit(12); setLookup(""); setWildfireMode("historical"); setWeatherMode("live"); setViewportOnly(false); };
-  const clear = () => { setSelection(null); setLookup(""); };
+  const reset = () => { setCandidates([]); setFilters(noFilters); setRange(undefined); setFilterReset((value) => value + 1); setSelection(null); setListLimit(12); setLookup(""); setWildfireMode("historical"); setWeatherMode("live"); setViewportOnly(false); };
+  const clear = () => { setSelection(null); setCandidates([]); setLookup(""); };
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
     const layout = matchMedia("(max-width: 1070px)");
     const applyMedia = () => setSystemDark(media.matches);
     const applyLayout = () => { setCompact(layout.matches); setDrawer(null); };
-    const readMode = () => { setMode(parseMode(new URLSearchParams(location.search).get("mode"))); setSelection(null); setFilters(noFilters); setRange(undefined); setFilterReset((value) => value + 1); setDrawer(null); setViewportOnly(false); setLookup(""); };
+    const readMode = () => { setMode(parseMode(new URLSearchParams(location.search).get("mode"))); setSelection(null); setCandidates([]); setFilters(noFilters); setRange(undefined); setFilterReset((value) => value + 1); setDrawer(null); setViewportOnly(false); setLookup(""); };
     const onEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setDrawer(null); };
     const starting = setTimeout(() => {
       try { setPreferences(readPreferences(localStorage.getItem(storage))); } catch { /* Preferences are optional. */ }
@@ -123,6 +128,7 @@ export default function Workspace() {
   const choose = (next: Selection, jump = false) => {
     const id = string(next.feature.properties.original_id);
     const feature = (id && data[next.layer].features.find((item) => item.id === id)) || next.feature;
+    setCandidates([]);
     setSelection({ layer: next.layer, feature });
     setPreferences((value) => value.right ? value : { ...value,right:true });
     if (isNarrow()) setDrawer("right");
@@ -142,6 +148,11 @@ export default function Workspace() {
   const preview = active.flatMap((layer) => sources[layer].filtered.features.slice(0,2).map((feature) => ({layer,feature})));
   const list = mode !== "map" ? activeItems : listOpen
     ? data.grid.features.map((feature) => ({ layer:"grid" as const,feature })) : preview;
+  const currentCandidates = candidates.flatMap(({layer, feature}) => {
+    if (!show(layer) || (alpha[layer] ?? 100) === 0) return [];
+    const current = data[layer].features.find((item) => item.id === feature.id);
+    return current ? [{layer,feature:current}] : [];
+  });
   const counts = { aoi:area ? 1 : undefined, reference:metadata.get("pilot-reference")?.feature_count, grid:grid?.details.cell_count,
     availability:sampledCells && grid ? grid.details.cell_count - sampledCells.size : undefined,
     ...Object.fromEntries(records.map((id) => [id,metadata.get(id)?.feature_count])) } as Record<Layer,number|undefined>;
@@ -205,7 +216,11 @@ export default function Workspace() {
       </aside>
       <section className="map-stage" data-basemap={mapStatus} aria-label={t("Etkileşimli harita","Interactive map")}>
         <MapView overlays={overlays} selected={selected} bounds={bounds} dark={dark} vector={preferences.basemap} reduced={preferences.reduce} actions={actions}
-          onSelect={choose} onStatus={setMapStatus} retry={mapRetry} onCamera={(point,zoom,bearing,extent) => setCamera({point,zoom,bearing,extent})}/>
+          onSelect={choose} onCandidates={(items) => {
+            clear(); setCandidates(items); setFocus(false);
+            setPreferences((value) => ({ ...value, right:true }));
+            if (isNarrow()) setDrawer("right");
+          }} onStatus={setMapStatus} retry={mapRetry} onCamera={(point,zoom,bearing,extent) => setCamera({point,zoom,bearing,extent})}/>
         <div className="map-tools">
           <div className="tool-group"><IconButton label={t("Yakınlaştır","Zoom in")} onClick={() => actions.current?.zoom(1)}><Plus size={19}/></IconButton>
             <IconButton label={t("Uzaklaştır","Zoom out")} onClick={() => actions.current?.zoom(-1)}><Minus size={19}/></IconButton></div>
@@ -236,7 +251,16 @@ export default function Workspace() {
         <div className="drawer-close"><IconButton label={t("Paneli kapat","Close panel")} onClick={closeDrawer}><X size={18}/></IconButton></div>
         <div className="panel-heading inspector-heading"><Crosshair size={18}/><h2>{t("Veri inceleme","Data inspector")}</h2></div>
         {lookup && <div className="lookup-state" role="status">{lookup} · {stateName(t,lookup)}</div>}
-        {selected ? <Inspector key={selected.feature.id} t={t} locale={preferences.locale} selected={selected} grid={grid} clear={clear} filters={filters} range={range}/> : <>
+        {currentCandidates.length > 0 && <section ref={candidatePanel} tabIndex={-1} className="candidate-panel" aria-label={t("Üst üste gelen tespitler", "Overlapping detections")}>
+          <div className="section-heading"><h3>{t("Üst üste gelen tespitler", "Overlapping detections")} · {currentCandidates.length}</h3>
+            <IconButton label={t("Listeyi kapat", "Close list")} onClick={clear}><X size={17}/></IconButton></div>
+          <p>{t("Bu alandaki bir uydu gözlemini seçin.", "Select a satellite observation in this area.")}</p>
+          <div className="record-list">{currentCandidates.map(({layer,feature}) => <button key={feature.id} onClick={() => choose({layer,feature})}>
+            <Flame size={16}/><span><strong>{time(preferences.locale,feature.properties.valid_from)} UTC</strong>
+              <small className="mono" title={feature.id}>{feature.id.slice(0,8)}…{feature.id.slice(-4)}</small></span>
+          </button>)}</div>
+        </section>}
+        {!currentCandidates.length && (selected ? <Inspector key={selected.feature.id} t={t} locale={preferences.locale} selected={selected} grid={grid} clear={clear} filters={filters} range={range} weatherStatus={inventory.weather.data}/> : <>
           {mode === "map" && <SpatialHelp t={t}/>}
           <Status remote={cells} t={t} retry={refresh}/>
           {cells.data?.partial && <Note>{t("Grid yanıtı kısmi.","Grid response is partial.")}</Note>}
@@ -258,12 +282,11 @@ export default function Workspace() {
             })}</div>
             {listLimit < list.length && <button className="wide-button" onClick={() => setListLimit((n) => n+48)}>{t("Daha fazla kayıt","More records")} · {listLimit}/{list.length}</button>}
           </section>
-        </>}
+        </>)}
       </aside>
-      {isInventory(mode) && <Inventory mode={mode as "quality" | "sources"} t={t} locale={preferences.locale} inventory={inventory} grid={grid} sampled={sampling.data?.forecast.size} archive={sampling.data?.archive.size} retry={refresh}/>}
+      {isInventory(mode) && <Inventory mode={mode as "quality" | "sources"} t={t} locale={preferences.locale} inventory={inventory} grid={grid} resolution={preferences.resolution} onResolution={(resolution) => change({ resolution })} sampling={sampling} retry={refresh}/>}
     </div>
-    {!isInventory(mode) && <Timeline key={mode + wildfireMode + weatherMode + filterReset} t={t} range={range} apply={(next) => { setRange(next); clear(); }} entries={activeItems.map(({feature}) => feature)}
-      latest={active.map((id) => time(preferences.locale,metadata.get(id)?.latest_valid_at,true)).filter((date) => date !== "—").join(" · ")}/>}
+    {!isInventory(mode) && <Timeline key={mode + wildfireMode + weatherMode + filterReset} t={t} locale={preferences.locale} range={range} apply={(next) => { setRange(next); clear(); }} entries={activeItems}/>}
     <div className="workspace-status"><span><Radar size={13}/>{t("Araştırma prototipi · Resmî afet uyarısı yayımlamaz","Research prototype · No official disaster warnings")}</span><span>{t("Gözlem kapsamı","Observation coverage")} <b>UNKNOWN</b></span></div>
     {dialog && <WorkspaceDialog kind={dialog} close={() => setDialog(null)} t={t} preferences={preferences} change={change} gridId={gridId} data={data}
       reset={() => { setPreferences(defaults); setAlpha({}); setFocus(false); reset(); actions.current?.fit(); }}

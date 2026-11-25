@@ -75,7 +75,31 @@ test("workspace pages grid data, inspects a cell, and supports neutral basemap",
     await page.getByRole("dialog").getByRole("button",{name:"Search",exact:true}).click();
     await expect(page.getByText(/BOUNDARY_TIE/)).toBeVisible();
     await page.keyboard.press("Escape");
-    await page.setViewportSize({width:390,height:844});
+    for (const size of [{width:768,height:1024},{width:390,height:844}]) {
+      await page.setViewportSize(size);
+      for (const locale of ["en","tr"]) {
+        await expect(page.locator("html")).toHaveAttribute("lang",locale);
+        const links = page.getByRole("navigation").getByRole("link");
+        await expect(links).toHaveCount(6);
+        expect(await links.evaluateAll((items) => items.every((link) => {
+          const text = link.querySelector("span")!;
+          const content = text.getBoundingClientRect();
+          const box = link.getBoundingClientRect();
+          const topbar = link.closest(".topbar")!;
+          const brand = topbar.querySelector(".workspace-brand")!.getBoundingClientRect();
+          const actions = topbar.querySelector(".top-actions")!.getBoundingClientRect();
+          return !!text.textContent?.trim() && box.top >= Math.max(brand.bottom,actions.bottom)
+            && content.left >= box.left && content.right <= box.right && box.right <= innerWidth
+            && link.contains(document.elementFromPoint(content.x + content.width/2,content.y + content.height/2));
+        }))).toBe(true);
+        await page.locator(".locale-button").click();
+      }
+    }
+    await page.getByRole("navigation").getByRole("link",{name:"Data Quality"}).click();
+    await expect(page.getByRole("heading",{name:"Data Quality",exact:true})).toBeVisible();
+    await page.getByRole("navigation").getByRole("link",{name:"Data Sources"}).click();
+    await expect(page.getByRole("heading",{name:"Data Sources",exact:true})).toBeVisible();
+    await page.getByRole("navigation").getByRole("link",{name:"Main Map"}).click();
     await page.getByRole("button",{name:"Layer panel",exact:true}).click();
     await expect(page.locator(".layer-panel")).toBeVisible();
     await page.keyboard.press("Escape");

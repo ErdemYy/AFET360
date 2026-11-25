@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { CalendarDays, RefreshCw, Search, X } from "lucide-react";
-import { ApiError, coordinate, dateRange, get, object, string, uuidPattern, type Collection, type Layer, type MapFeature, type Preferences, type Selection } from "./catalog";
+import { ApiError, coordinate, dateRange, get, object, string, uuidPattern, type Collection, type Layer, type Locale, type MapFeature, type Preferences, type Selection } from "./catalog";
 import type { Range } from "./data";
 import { SelectField } from "./filters";
-import { stateName, type Translate } from "./strings";
+import { layerName, stateName, time, type Translate } from "./strings";
 import { Fields, IconButton, Note, SpatialHelp } from "./ui";
 
 function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
@@ -18,21 +18,24 @@ function Dialog({ title, close, children }: { title: string; close: () => void; 
   </dialog>;
 }
 
-export function Timeline({ t, range, apply, entries, latest }: { t: Translate; range?: Range; apply: (value?: Range) => void; entries: MapFeature[]; latest: string }) {
+export function Timeline({ t, locale, range, apply, entries }: {
+  t: Translate; locale: Locale; range?: Range; apply: (value?: Range) => void;
+  entries: { layer: Layer; feature: MapFeature }[];
+}) {
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const [invalid, setInvalid] = useState(false);
-  const days = useMemo(() => {
-    const groups = new Map<string,number>();
-    for (const item of entries) {
-      const timestamp = Date.parse(string(item.properties.valid_from));
-      if (!Number.isFinite(timestamp)) continue;
-      const day = new Date(timestamp).toISOString().slice(0,10);
-      groups.set(day,(groups.get(day) ?? 0) + 1);
-    }
-    return [...groups.entries()].sort(([left],[right]) => left.localeCompare(right)).slice(-24);
-  }, [entries]);
-  const max = Math.max(1,...days.map(([,value]) => value));
+  const windows = new Map<Layer, { from: string; to: string }>();
+  for (const { layer, feature } of entries) {
+    const from = string(feature.properties.valid_from);
+    const to = string(feature.properties.valid_to) || from;
+    if (!Number.isFinite(Date.parse(from)) || !Number.isFinite(Date.parse(to))) continue;
+    const previous = windows.get(layer);
+    windows.set(layer, {
+      from: previous && Date.parse(previous.from) < Date.parse(from) ? previous.from : from,
+      to: previous && Date.parse(previous.to) > Date.parse(to) ? previous.to : to,
+    });
+  }
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const next = dateRange(first,last);
@@ -44,11 +47,14 @@ export function Timeline({ t, range, apply, entries, latest }: { t: Translate; r
       <strong>{t("Zaman kontrolü","Time control")}</strong>
       <small>{range ? t("Tarih filtresi","Date filter") : t("Kaynak bazlı kapsam","Source-specific windows")} · UTC</small>
     </div></div>
-    <div className="time-track" aria-label={t("Kayıt günlerine göre dağılım","Distribution by record date")}>
-      <div className="histogram">{days.map(([day,value]) => <button key={day} title={`${day} · ${value}`} aria-label={`${day} · ${value}`} style={{height:`${Math.max(25,value/max*100)}%`}}
-        onClick={() => { setFirst(day); setLast(day); setInvalid(false); apply(dateRange(day,day) ?? undefined); }}/>)}</div>
-      <small>{latest || "—"}</small>
-    </div>
+    <details className="time-windows">
+      <summary>{t("Kaynak zamanları", "Source times")}</summary>
+      <div><ul>{[...windows].map(([layer, window]) => <li key={layer}>
+        <strong>{layerName(t, layer)}</strong>
+        <small>{layer === "usgs" ? t("Olay zamanı", "Origin time") : layer.startsWith("firms") ? t("Gözlem", "Observation") : t("Geçerlilik", "Validity")}
+          {" · "}{time(locale,window.from)}{window.to !== window.from && ` → ${time(locale,window.to)}`} UTC</small>
+      </li>)}</ul>{!windows.size && <p>{t("Etkin seçimde zaman kaydı yok.", "No timestamps in the active selection.")}</p>}</div>
+    </details>
     <form onSubmit={submit}>
       <input type="date" aria-label={t("Başlangıç tarihi","Start date")} value={first} onChange={(event) => setFirst(event.target.value)}/>
       <span className="time-separator">—</span>

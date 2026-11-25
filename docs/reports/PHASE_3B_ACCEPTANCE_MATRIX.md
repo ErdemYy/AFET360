@@ -66,7 +66,7 @@ REVIEW_REQUIRED. Bu tablo uygulama kanıtlarını kaydeder. Kullanıcı görsel 
 | 60 | TR/EN | PASS | Dil geçişi ve İngilizce arama/menü. Kaynak metinleri bilimsel sağlayıcı bağlamında korunuyor. |
 | 61 | 1920 × 1080 | PASS | 16 masaüstü kanıtı. |
 | 62 | 1366 × 768 | PASS | 19 numaralı ekran görüntüsü ve overflow kontrolü. |
-| 63 | Tablet | PASS | 768 × 1024, 20 numaralı ekran görüntüsü. |
+| 63 | Tablet | İlk PASS geçersiz · 3B-R PASS | İlk `20_Tablet.png` görüntüsü logo, menü ve araç çakışmasını gösteriyor. Revizyonda 768 × 1024 ve 1024 × 768, Türkçe ve İngilizce DOM sınırları ve yeni ekran görüntüleriyle doğrulandı. [Önce ve sonra](PHASE_3B_R_REPORT.md#tablet-ve-mobil) |
 | 64 | Mobil | PASS | 390 × 844, 17–18, panel ve atıf. |
 | 65 | Klavye gezinme | PASS | Tab/Enter/Escape, slider Home/End, erişilebilir kayıt seçimi. Tam WCAG denetimi yapılmadı. |
 | 66 | Reduced motion | PASS | Chromium tercih emülasyonu ve uygulama ayarı kontrolü. |
