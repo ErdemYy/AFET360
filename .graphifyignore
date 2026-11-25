@@ -164,3 +164,6 @@
 !/docs/SCIENTIFIC_DATA_READINESS.md
 !/scripts/earthquake_pilot.py
 !/scripts/historical_pilot.py
+
+# Phase 2 final pilot metadata documentation
+!/docs/MUGLA_PILOT_BOUNDARY.md

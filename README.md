@@ -20,10 +20,10 @@ AFET360, Türkiye’de meteorolojik ve mekânsal girdilerin orman yangını tehl
 | Accepted and closed · Phase 2C | NASA FIRMS VIIRS 375 m uydu termal anomali edinimi ve salt okunur gözlem API'si. Muğla pilotunda üç `EMPTY_VALID` yanıt. `coverage_status=UNKNOWN` ve `as_of_eligible=false`. |
 | Accepted · Phase 2D | AFAD erişim probu, USGS katalog pilotu, immutable revizyonlar ve salt okunur katalog API'si |
 | Accepted · Phase 2E | Küçük tarihsel FIRMS, Open-Meteo ve ERA5 edinimleri, veri kalitesi ve manifest API'si |
-| Phase 2 kapanış bağımlılığı | Muğla pilot sınırı onayı açık |
+| Accepted · Phase 2F | Bütünleşik kalite doğrulaması ve Muğla OSM TR-48 akademik pilot referansı |
 | Planned | Geospatial analysis, maps, forecasting models, simulations, and research advisories |
 
-Otomatik veri toplama varsayılan olarak kapalıdır. Phase 2C, pozitif sıcak nokta saklamayı izole fixture verisiyle doğruladı. Bilimsel geçerleme, kalibrasyon ve tahmin performansı sonraki araştırma kapılarındadır. [Proje durumu](docs/PROJECT_STATUS.md) · [Yol haritası](docs/ROADMAP.md) · [Phase 2A kabulü](docs/reports/PHASE_2A_ACCEPTANCE.md) · [Phase 2B kabulü](docs/reports/PHASE_2B_ACCEPTANCE.md) · [Phase 2C kabulü](docs/reports/PHASE_2C_ACCEPTANCE.md)
+Otomatik veri toplama varsayılan olarak kapalıdır. Phase 2C, pozitif sıcak nokta saklamayı izole fixture verisiyle doğruladı. Bilimsel geçerleme, kalibrasyon ve tahmin performansı sonraki araştırma kapılarındadır. [Proje durumu](docs/PROJECT_STATUS.md) · [Yol haritası](docs/ROADMAP.md) · [Phase 2A kabulü](docs/reports/PHASE_2A_ACCEPTANCE.md) · [Phase 2B kabulü](docs/reports/PHASE_2B_ACCEPTANCE.md) · [Phase 2 nihai kabulü](docs/reports/PHASE_2_FINAL_ACCEPTANCE.md) · [Muğla pilot referansı](docs/MUGLA_PILOT_BOUNDARY.md)
 
 ## Architecture
 

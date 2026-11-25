@@ -35,3 +35,9 @@ NASA EOSDIS VIIRS CSV yanıtları tek seferlik `--retain-raw` bayrağıyla (2 Mi
 ## Deprem ve tarihsel kayıt
 
 USGS pilotu üçüncü taraf veya hak belirsiz katalog verisini reddeder. AFAD yalnız erişim kanıtı tutar. Tarihsel planın ham gövdesi yerel DB'de sınırlı rol erişimindedir. Bilimsel metadata manifestte, karantina sabit kodla tutulur. [Manifest](DATASET_MANIFEST_SPEC.md) · [Karantina](DATA_QUALITY_AND_QUARANTINE.md)
+
+## OSM katmanının lisans ve dağıtım politikası
+
+Muğla katmanı ODbL 1.0 kaynağı ve türetilmiş snapshot hash'iyle ayrı izlenir. Kullanım ve sunum atfı © OpenStreetMap contributors. Veri olarak dağıtımda ODbL lisans bağlantısı ve geçerli bildirimler korunur. Kamuya açık sunumdan önce türetilmiş veritabanı, bağımsız katmanlardan oluşan kolektif veritabanı ve üretilmiş eser ayrımı değerlendirilir.
+
+ODbL katmanı kolektif veritabanında kendi koşullarını korur. Kamuya açık kullanılan türetilmiş veritabanı veya ondan üretilmiş eser için uygulanabilir aynı lisansla paylaşım ve makinece okunabilir kopya ya da değişiklik dosyası koşulları doğrulanır. GitHub erişim düzeyi bu incelemenin yerine geçmez. Kaynak kodu ve diğer bilimsel veri ürünleri kendi lisanslarıyla izlenir. Tile hizmeti ayrı kullanım koşullarına tabidir. [OSM telif ve atıf](https://www.openstreetmap.org/copyright) · [ODbL 1.0 §4](https://opendatacommons.org/licenses/odbl/1-0/) · [Pilot referansı](MUGLA_PILOT_BOUNDARY.md)

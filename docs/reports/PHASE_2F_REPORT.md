@@ -34,3 +34,7 @@ Phase 3 ayrı başlangıç onayı gerektirir. Phase 2 genel kapanışına ek ola
 HGM dağıtımı gösterim amaçlıdır. geoBoundaries TUR ADM1 metadata'sında kapsam lisansı ile OSM kaynak referansı ayrı inceleme gerektirir. OSM relation 223136 sürüm 78, admin level 4, TR-48 ve ODbL 1.0 doğrulandı. Sadeleştirilmiş WGS84 polygon yerel referans adayıdır. Resmî/pilot sınır kabulü, üretim AOI'si ve tile seçimi bekliyor. [HGM](https://www.harita.gov.tr/urun/turkiye-mulki-idare-sinirlari/232) · [geoBoundaries metadata](https://www.geoboundaries.org/api/current/gbOpen/TUR/ADM1/) · [OSM relation](https://www.openstreetmap.org/relation/223136) · [OSM lisansı](https://www.openstreetmap.org/copyright)
 
 Open-Meteo ICON 30 Kasım 2026 geçişinden sonra seçili nokta, model, değişken ve birim compatibility yeniden ölçülmeli. Önceki Docker olayının kök nedeni, uzun dönem attempt retention ve AFAD kullanım izni açık. [Open-Meteo DWD](https://open-meteo.com/en/docs/dwd-api) · [Risk kaydı](../RISK_REGISTER.md) · [Kabul matrisi](PHASE_2_FINAL_ACCEPTANCE.md)
+
+## Kapanış kaydı
+
+Yukarıdaki bölüm önceki inceleme anını belgeler. Sonraki kullanıcı onayı ile OSM TR-48 sürüm 78 akademik referans kabul edildi. Araştırma AOI türetimi ve tile lisansı Phase 3 ön koşuludur. [Pilot referansı](../MUGLA_PILOT_BOUNDARY.md) · [Nihai kabul](PHASE_2_FINAL_ACCEPTANCE.md)

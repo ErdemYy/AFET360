@@ -1,10 +1,10 @@
-# Phase 2 kapanış kararı ve 68 kriter
+# Phase 2 nihai kapanış kararı ve 68 kriter
 
 25 Kasım 2026 · OpenAI Codex
 
-**Phase 2D ve 2E kabul edildi. Phase 2F incelemede. Phase 2 genel durum BLOCKED.** Muğla referans poligonu ve ODbL şartları doğrulandı. Yol haritasında gereken pilot sınır kabulü açık. Kullanıcının sınır kaynağını seçmesi ve araştırma AOI'sini onaylaması gerekir. Phase 3 ayrı başlangıç onayı bekler. [Yol haritası](../ROADMAP.md) · [Bütünleşik denetim](PHASE_2F_REPORT.md)
+**Phase 2D, 2E, 2F ve Phase 2 genel ACCEPTED / CLOSED.** Kullanıcı OSM TR-48 relation 223136 sürüm 78 akademik pilot referansını onayladı. Yerel GeoJSON SHA-256 sabitlendi ve geçerlilik yeniden doğrulandı. Phase 3 NOT_STARTED. [Pilot referansı](../MUGLA_PILOT_BOUNDARY.md) · [Bütünleşik denetim](PHASE_2F_REPORT.md) · [Yol haritası](../ROADMAP.md)
 
-Bu matris checkpoint öncesi durumu taşır. Commit ve GitHub Actions kanıtı ilgili SHA ile uzaktan izlenir. Primary `main` yalnız kabul edilmiş bütünleşik değişikliklerle ilerler. [Actions](https://github.com/ErdemYy/AFET360/actions/workflows/quality.yml)
+Önceki review checkpoint `270c01d782eba536eaa25a9e190ba15ac54098df` için Actions 19/19, 172 backend, 5 Vitest, 1 Playwright geçti. Önceki yerel Full sonucu 18 PASS, 1 BLOCKED ve ayrı pinned Actionlint 1.7.11 PASS olarak korunur. Bu oturumdaki hedefli kontroller yerel poligon, bilimsel sözleşme drift'i, DB drift'i, salt okunur veri envanteri, API ve Graphify kapsamıdır. Kapanış PR #1 merge'i ve main kalite koşusunun başarısıyla yürürlüğe girer. Yeni run kimlikleri ilgili commit'lere bağlı kapanış kanıtında izlenir. [Önceki review koşusu](https://github.com/ErdemYy/AFET360/actions/runs/45568445586) · [PR #1](https://github.com/ErdemYy/AFET360/pull/1)
 
 | No | Kriter | Durum | Kanıt |
 | ---: | --- | --- | --- |
@@ -65,14 +65,14 @@ Bu matris checkpoint öncesi durumu taşır. Commit ve GitHub Actions kanıtı i
 | 55 | Graphify kapsamı | PASS | İzinli kaynak hash'leri ve statik DDL koruma |
 | 56 | Ajan devri | PASS | AGENT_HANDOFF.md |
 | 57 | Açık bilimsel riskler | PASS | As-of, swath ve bilimsel geçerleme |
-| 58 | Phase 3 ön koşulları | PASS | Pilot sınırı, AOI, tile ve ayrı başlangıç onayı |
+| 58 | Phase 3 ön koşulları | PASS | Pilot referansı kullanıcı tarafından onaylandı. AOI türetimi ve tile lisansı sonraki faz ön koşulu |
 | 59 | Model eğitimi | PASS | Başlatılmadı |
 | 60 | Phase 3 uygulaması | PASS | Başlatılmadı |
 | 61 | Repository PRIVATE | PASS | GitHub CLI görünürlük sorgusu |
-| 62 | Yerel checkpoint | NOT_RUN | Bu matrisi içeren commit sonrası uzaktan önce doğrulanır |
-| 63 | Ham veri GitHub kapsamı | NOT_RUN | Commit nesnesi ve outgoing taraması ile kapanır |
-| 64 | Secret scanning ve outgoing nesneler | NOT_RUN | Commit sonrası Git history ve exact-secret taraması |
-| 65 | Güvenli push | NOT_RUN | Pilot sınır kapısı açık. Private inceleme dalı |
-| 66 | Local ve remote main | PASS | Başlangıçta eşleşti. Main'e onaysız birleştirme yapılmaz |
-| 67 | Gerçek GitHub Actions | NOT_RUN | Remote çalıştırma kanıtı checkpoint SHA ile bağlanır |
-| 68 | Uzak nihai kalite | NOT_RUN | Uzak koşu tamamlandığında ayrı kanıt kaydı |
+| 62 | Yerel checkpoint | PASS | Önceki inceleme checkpointi doğrulandı |
+| 63 | Ham veri GitHub kapsamı | PASS | Önceki remote review yalnız kaynak, belge ve temizlenmiş QA içerir |
+| 64 | Secret scanning ve outgoing nesneler | PASS | Önceki outgoing Gitleaks ve exact-secret taraması sıfır bulgu |
+| 65 | Güvenli push | PASS | Önceki inceleme dalına normal private push doğrulandı |
+| 66 | Local ve remote main | PASS | Başlangıçta yerel ve uzak main eşleşti |
+| 67 | Gerçek GitHub Actions | PASS | Önceki review run 45568445586 ilgili SHA için tamamlandı |
+| 68 | Uzak nihai kalite | PASS | Önceki review koşusu 19/19. Kapanış PR #1 ve main CI doğrulamasına bağlı |

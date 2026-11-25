@@ -11,7 +11,7 @@ Bu matris teknik erişim, hak, zaman ve kapsama kapılarını ayırır. Pilot se
 | Previous Runs / Single Runs | Resmî belgeler mevcut. | Bu pilotta alınmadı. Arşiv kapsamı model bazlı. | Sabit lead-time ve UTC başlangıçlı koşu ayrı. Yayın kanıtı gerekir. | Kaynak koşu, yayın, 24/48/72 saat eşleştirmesi. |
 | ERA5 reanaliz | 2 değişken şeması. CC BY 4.0 veri atfı ve upstream atıf incelemesi. | Bir gün, bir nokta, 48 değer. | Retrospektif açıklayıcı aday. Strict as-of kapalı. | Reanaliz ve tahmin benchmark'larının ayrılması. |
 | VIIRS swath / cloud mask | Ürün ve hesap seçimi açık. | Edinim yok. | Etiket için kapsama bilinmiyor. | L2 geçiş, valid fraction ve bulut eşiği. |
-| Muğla idari sınırı / research AOI | ODbL aday geometri doğrulandı. Resmî sınır onayı açık. | Yerel WGS84 referans. | Üretim veya gözlem maskesi olarak seçilmedi. | Kaynak, aktarım hakkı ve AOI onayı. |
+| Muğla idari sınırı / research AOI | ODbL kaynak geometrisi akademik pilot için onaylandı. | Yerel WGS84 referans. | Araştırma AOI ve coverage ayrı ürünler. | AOI türetimi, yayın ve tile koşulları. |
 | 10 km ana grid / 5 km duyarlılık | Phase 3A bileşenleri. | Üretilmedi. | Etiket ve feature hizalama bekliyor. | Yerel UTM orijini, metadata ve sınır duyarlılığı. |
 | DEM / land cover | DEM kaynak şartları belgeli. Örtü ürün seçimi ve hak incelemesi açık. | Edinim yok. | Feature uygunluğu ölçülmedi. | Küçük izinli sahne, sürüm, CRS ve NoData. |
 | EFFIS/FWI | Sağlayıcı kanıtı ve değişken uygunluğu incelemede. | Edinim yok. | FWI için gerekli değişken ve vade doğrulanmalı. | Model/kaynak sürümü, birim, araştırma hedefi ve meteorolojik coverage. |
