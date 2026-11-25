@@ -85,8 +85,8 @@ Yerel Full'da sabit Gitleaks sürümünün indirilmesi ayrı BLOCKED kaydıdır.
 | 73 | Unit ve integration testleri başarılı. | PASS | Yerel Full, 182 backend, 5 Vitest, 1 Playwright |
 | 74 | Nihai kalite kapıları değerlendirildi. | PASS | Yerel Full, 182 backend, 5 Vitest, 1 Playwright |
 | 75 | Güvenlik denetimi başarılı. | NOT_RUN | Actionlint, bağımlılık denetimi ve eşdeğer pinned gitleaks |
-| 76 | Graphify güncellendi. | PASS | 170 dosya scope hash kontrolü, 1.389 düğüm ve 3.787 ilişki |
-| 77 | Graphify kapsamı doğrulandı. | PASS | 170 dosya scope hash kontrolü, 1.389 düğüm ve 3.787 ilişki |
+| 76 | Graphify güncellendi. | PASS | 170 dosya scope hash kontrolü, 1.389 düğüm ve 3.796 ilişki |
+| 77 | Graphify kapsamı doğrulandı. | PASS | 170 dosya scope hash kontrolü, 1.389 düğüm ve 3.796 ilişki |
 | 78 | Önceki QA dosyaları korundu. | PASS | Başlangıç SHA-256 ve Git ağaç karşılaştırması |
 | 79 | Frontend görsel tasarımı değiştirilmedi. | PASS | Başlangıç SHA-256 ve Git ağaç karşılaştırması |
 | 80 | AGENT_HANDOFF.md güncellendi. | PASS | Ajan handoff |

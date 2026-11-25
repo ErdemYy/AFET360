@@ -453,13 +453,13 @@
     "id": 76,
     "criterion": "Graphify güncellendi.",
     "status": "PASS",
-    "evidence": "170 dosya scope hash kontrolü, 1.389 düğüm ve 3.787 ilişki"
+    "evidence": "170 dosya scope hash kontrolü, 1.389 düğüm ve 3.796 ilişki"
   },
   {
     "id": 77,
     "criterion": "Graphify kapsamı doğrulandı.",
     "status": "PASS",
-    "evidence": "170 dosya scope hash kontrolü, 1.389 düğüm ve 3.787 ilişki"
+    "evidence": "170 dosya scope hash kontrolü, 1.389 düğüm ve 3.796 ilişki"
   },
   {
     "id": 78,

@@ -56,7 +56,7 @@ Migration head `0009_geospatial_foundation`. Boş kurulum, izole downgrade/upgra
 
 İlk yerel Full koşusu eski bilimsel tablo sayısı beklentisi nedeniyle 18 PASS / 1 FAIL gösterdi. Beklenti migration'ın eklemeli katalog kapsamına güncellendi. Son yerel Full 182 benzersiz backend testi içerir. Phase 3A kapsamı 9 geometri parametresi ve 1 izole API/DB entegrasyon testi. 5 Vitest, 1 Playwright, üretim build, migration ve sözleşme drift, restore, Ruff, mypy, bağımlılık denetimleri ve actionlint geçti. Gitleaks sürüm edinimi son Full kaydında BLOCKED kaldı. Önceki Full'da checksum ile doğrulanmış aynı v8.30.0 yürütülebilir dosyası son review snapshot ve Git geçmişinde eşdeğer güncel tarama için kullanılır. [Kabul matrisi ve kapanış](PHASE_3A_ACCEPTANCE.md)
 
-Graphify yerel artımlı AST, Markdown ve statik DDL ile 170 kaynak, 1.389 düğüm ve 3.787 ilişkiye güncellendi. Ham kaynak, türetilmiş koordinat dosyası, sır, yedek ve QA graf kapsamı dışıdır. Kaynak ağacı ve uzak CI kanıtı kapanışla eşleştirilir. [Graphify iş akışı](../GRAPHIFY_WORKFLOW.md)
+Graphify yerel artımlı AST, Markdown ve statik DDL ile 170 kaynak, 1.389 düğüm ve 3.796 ilişkiye güncellendi. Ham kaynak, türetilmiş koordinat dosyası, sır, yedek ve QA graf kapsamı dışıdır. Kaynak ağacı ve uzak CI kanıtı kapanışla eşleştirilir. [Graphify iş akışı](../GRAPHIFY_WORKFLOW.md)
 
 ## Phase 3B devri
 
