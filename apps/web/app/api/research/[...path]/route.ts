@@ -13,7 +13,7 @@ const allowed = [
 ];
 const queryKeys = new Set("grid_id aoi_id resolution limit offset start end bbox longitude latitude location variable source confidence acquisition_mode satellite provider min_magnitude magnitude_type".split(" "));
 
-export async function GET(request: Request, context: RouteContext<"/api/research/[...path]">) {
+export async function GET(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const path = (await context.params).path.join("/");
   if (!allowed.some((rule) => rule.test(path))) return Response.json({}, { status: 404 });
   const search = new URL(request.url).searchParams;

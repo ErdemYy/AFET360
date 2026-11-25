@@ -129,27 +129,27 @@
     {
       "name": "frontend-lint",
       "status": "PASS",
-      "duration_seconds": 5.422
+      "duration_seconds": 4.562
     },
     {
       "name": "frontend-typecheck",
       "status": "PASS",
-      "duration_seconds": 2.641
+      "duration_seconds": 2.579
     },
     {
       "name": "vitest",
       "status": "PASS",
-      "duration_seconds": 1.203
+      "duration_seconds": 1.125
     },
     {
       "name": "frontend-build",
       "status": "PASS",
-      "duration_seconds": 5.25
+      "duration_seconds": 5.156
     },
     {
       "name": "playwright",
       "status": "PASS",
-      "duration_seconds": 12.109,
+      "duration_seconds": 13.39,
       "tests": {
         "unique": 2,
         "executions": 2,
@@ -159,5 +159,6 @@
       }
     }
   ],
+  "clean_typecheck_without_next_generated_types": "PASS",
   "scientific_validation": "NOT_RUN"
 }
