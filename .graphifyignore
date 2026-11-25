@@ -195,3 +195,17 @@
 !/docs/FRONTEND_ARCHITECTURE.md
 !/docs/FRONTEND_DESIGN_SYSTEM.md
 /Design/
+
+# Phase 3C Backend terrain engine, migration, CLI, and technical documentation (raw DEMs and COGs remain excluded via /.local/).
+!/apps/api/afet360_api/terrain/
+!/apps/api/afet360_api/terrain/*.py
+!/scripts/terrain.py
+!/docs/TERRAIN_ARCHITECTURE.md
+!/docs/DEM_SOURCE_POLICY.md
+!/docs/RASTER_ACQUISITION.md
+!/docs/RASTER_PROCESSING_SPEC.md
+!/docs/TERRAIN_DERIVATION_METHODS.md
+!/docs/TERRAIN_GRID_FEATURES.md
+!/docs/TERRAIN_API.md
+!/docs/TERRAIN_STORAGE_AND_RECOVERY.md
+!/docs/TERRAIN_FRONTEND_HANDOFF.md
