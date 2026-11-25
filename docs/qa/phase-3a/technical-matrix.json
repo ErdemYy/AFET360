@@ -1,0 +1,542 @@
+[
+  {
+    "id": 1,
+    "criterion": "Phase 2 kabulü korunuyor.",
+    "status": "PASS",
+    "evidence": "Sabit başlangıç, Phase 2 kapanışı ve GitHub görünürlüğü"
+  },
+  {
+    "id": 2,
+    "criterion": "Başlangıç Git checkpoint'i doğrulandı.",
+    "status": "PASS",
+    "evidence": "Sabit başlangıç, Phase 2 kapanışı ve GitHub görünürlüğü"
+  },
+  {
+    "id": 3,
+    "criterion": "Private GitHub repository doğrulandı.",
+    "status": "PASS",
+    "evidence": "Sabit başlangıç, Phase 2 kapanışı ve GitHub görünürlüğü"
+  },
+  {
+    "id": 4,
+    "criterion": "Kabul edilmiş Muğla GeoJSON bulundu.",
+    "status": "PASS",
+    "evidence": "Yerel dosya SHA-256, OSM sicili ve AOI manifesti"
+  },
+  {
+    "id": 5,
+    "criterion": "GeoJSON checksum eşleşiyor.",
+    "status": "PASS",
+    "evidence": "Yerel dosya SHA-256, OSM sicili ve AOI manifesti"
+  },
+  {
+    "id": 6,
+    "criterion": "OSM relation ve version metadata korunuyor.",
+    "status": "PASS",
+    "evidence": "Yerel dosya SHA-256, OSM sicili ve AOI manifesti"
+  },
+  {
+    "id": 7,
+    "criterion": "ODbL lisans ve atıf korunuyor.",
+    "status": "PASS",
+    "evidence": "Yerel dosya SHA-256, OSM sicili ve AOI manifesti"
+  },
+  {
+    "id": 8,
+    "criterion": "Referans geometry ile research AOI ayrı tutuluyor.",
+    "status": "PASS",
+    "evidence": "Yerel dosya SHA-256, OSM sicili ve AOI manifesti"
+  },
+  {
+    "id": 9,
+    "criterion": "Geometri doğrulama çalışıyor.",
+    "status": "PASS",
+    "evidence": "Shapely doğrulama, izole sentetik regresyon ve PostGIS kısıtları"
+  },
+  {
+    "id": 10,
+    "criterion": "Invalid geometry yönetimi güvenli.",
+    "status": "PASS",
+    "evidence": "Shapely doğrulama, izole sentetik regresyon ve PostGIS kısıtları"
+  },
+  {
+    "id": 11,
+    "criterion": "CRS kararı gerekçelendirildi.",
+    "status": "PASS",
+    "evidence": "CRS ADR, gerçek bounds, PostGIS/pyproj karşılaştırması"
+  },
+  {
+    "id": 12,
+    "criterion": "CRS transform doğrulandı.",
+    "status": "PASS",
+    "evidence": "CRS ADR, gerçek bounds, PostGIS/pyproj karşılaştırması"
+  },
+  {
+    "id": 13,
+    "criterion": "Axis order doğrulandı.",
+    "status": "PASS",
+    "evidence": "CRS ADR, gerçek bounds, PostGIS/pyproj karşılaştırması"
+  },
+  {
+    "id": 14,
+    "criterion": "Round-trip dönüşüm toleransı doğrulandı.",
+    "status": "PASS",
+    "evidence": "CRS ADR, gerçek bounds, PostGIS/pyproj karşılaştırması"
+  },
+  {
+    "id": 15,
+    "criterion": "Metrik alan hesaplaması doğrulandı.",
+    "status": "PASS",
+    "evidence": "CRS ADR, gerçek bounds, PostGIS/pyproj karşılaştırması"
+  },
+  {
+    "id": 16,
+    "criterion": "Metrik mesafe hesaplaması doğrulandı.",
+    "status": "PASS",
+    "evidence": "CRS ADR, gerçek bounds, PostGIS/pyproj karşılaştırması"
+  },
+  {
+    "id": 17,
+    "criterion": "Research AOI sürümlendi.",
+    "status": "PASS",
+    "evidence": "AOI v1 kimliği, provenance ve kaynak revizyonu"
+  },
+  {
+    "id": 18,
+    "criterion": "AOI provenance korundu.",
+    "status": "PASS",
+    "evidence": "AOI v1 kimliği, provenance ve kaynak revizyonu"
+  },
+  {
+    "id": 19,
+    "criterion": "10 km primary grid üretildi.",
+    "status": "PASS",
+    "evidence": "Gerçek grid manifesti, geometrik ölçümler, parent denetimi ve offline replay"
+  },
+  {
+    "id": 20,
+    "criterion": "5 km sensitivity grid üretildi.",
+    "status": "PASS",
+    "evidence": "Gerçek grid manifesti, geometrik ölçümler, parent denetimi ve offline replay"
+  },
+  {
+    "id": 21,
+    "criterion": "Grid origin deterministik.",
+    "status": "PASS",
+    "evidence": "Gerçek grid manifesti, geometrik ölçümler, parent denetimi ve offline replay"
+  },
+  {
+    "id": 22,
+    "criterion": "Grid cell kimlikleri deterministik.",
+    "status": "PASS",
+    "evidence": "Gerçek grid manifesti, geometrik ölçümler, parent denetimi ve offline replay"
+  },
+  {
+    "id": 23,
+    "criterion": "Full square ve clipped geometry ayrılıyor.",
+    "status": "PASS",
+    "evidence": "Gerçek grid manifesti, geometrik ölçümler, parent denetimi ve offline replay"
+  },
+  {
+    "id": 24,
+    "criterion": "Sınır hücreleri doğru temsil ediliyor.",
+    "status": "PASS",
+    "evidence": "Gerçek grid manifesti, geometrik ölçümler, parent denetimi ve offline replay"
+  },
+  {
+    "id": 25,
+    "criterion": "Intersection fraction doğrulandı.",
+    "status": "PASS",
+    "evidence": "Gerçek grid manifesti, geometrik ölçümler, parent denetimi ve offline replay"
+  },
+  {
+    "id": 26,
+    "criterion": "Grid geometry validity doğrulandı.",
+    "status": "PASS",
+    "evidence": "Gerçek grid manifesti, geometrik ölçümler, parent denetimi ve offline replay"
+  },
+  {
+    "id": 27,
+    "criterion": "Grid SRID doğrulandı.",
+    "status": "PASS",
+    "evidence": "Gerçek grid manifesti, geometrik ölçümler, parent denetimi ve offline replay"
+  },
+  {
+    "id": 28,
+    "criterion": "Beklenmeyen overlap bulunmuyor.",
+    "status": "PASS",
+    "evidence": "Gerçek grid manifesti, geometrik ölçümler, parent denetimi ve offline replay"
+  },
+  {
+    "id": 29,
+    "criterion": "Grid union ve AOI tutarlılığı doğrulandı.",
+    "status": "PASS",
+    "evidence": "Gerçek grid manifesti, geometrik ölçümler, parent denetimi ve offline replay"
+  },
+  {
+    "id": 30,
+    "criterion": "Parent-child mapping doğrulandı.",
+    "status": "PASS",
+    "evidence": "Gerçek grid manifesti, geometrik ölçümler, parent denetimi ve offline replay"
+  },
+  {
+    "id": 31,
+    "criterion": "Grid manifest oluşturuldu.",
+    "status": "PASS",
+    "evidence": "Gerçek grid manifesti, geometrik ölçümler, parent denetimi ve offline replay"
+  },
+  {
+    "id": 32,
+    "criterion": "Offline regeneration doğrulandı.",
+    "status": "PASS",
+    "evidence": "Gerçek grid manifesti, geometrik ölçümler, parent denetimi ve offline replay"
+  },
+  {
+    "id": 33,
+    "criterion": "Mükerrer grid generation engellendi.",
+    "status": "PASS",
+    "evidence": "Gerçek grid manifesti, geometrik ölçümler, parent denetimi ve offline replay"
+  },
+  {
+    "id": 34,
+    "criterion": "Meteorolojik spatial association çalışıyor.",
+    "status": "PASS",
+    "evidence": "288 aktif ilişki, Phase 2 satır parmak izi, gerçek API ve sentetik sınır regresyonu"
+  },
+  {
+    "id": 35,
+    "criterion": "Requested ve returned location ayrımı korunuyor.",
+    "status": "PASS",
+    "evidence": "288 aktif ilişki, Phase 2 satır parmak izi, gerçek API ve sentetik sınır regresyonu"
+  },
+  {
+    "id": 36,
+    "criterion": "Örneklenmemiş hücreler NoData olarak gösteriliyor.",
+    "status": "PASS",
+    "evidence": "288 aktif ilişki, Phase 2 satır parmak izi, gerçek API ve sentetik sınır regresyonu"
+  },
+  {
+    "id": 37,
+    "criterion": "FIRMS gerçek tarihsel gözlemleri eşleştirildi.",
+    "status": "PASS",
+    "evidence": "288 aktif ilişki, Phase 2 satır parmak izi, gerçek API ve sentetik sınır regresyonu"
+  },
+  {
+    "id": 38,
+    "criterion": "Farklı FIRMS gözlemleri korunuyor.",
+    "status": "PASS",
+    "evidence": "288 aktif ilişki, Phase 2 satır parmak izi, gerçek API ve sentetik sınır regresyonu"
+  },
+  {
+    "id": 39,
+    "criterion": "AOI dışı kayıtlar doğru temsil ediliyor.",
+    "status": "PASS",
+    "evidence": "288 aktif ilişki, Phase 2 satır parmak izi, gerçek API ve sentetik sınır regresyonu"
+  },
+  {
+    "id": 40,
+    "criterion": "Boundary point assignment deterministik.",
+    "status": "PASS",
+    "evidence": "288 aktif ilişki, Phase 2 satır parmak izi, gerçek API ve sentetik sınır regresyonu"
+  },
+  {
+    "id": 41,
+    "criterion": "Historical/live ayrımı korunuyor.",
+    "status": "PASS",
+    "evidence": "288 aktif ilişki, Phase 2 satır parmak izi, gerçek API ve sentetik sınır regresyonu"
+  },
+  {
+    "id": 42,
+    "criterion": "USGS spatial association veya OUTSIDE_AOI durumu doğrulandı.",
+    "status": "PASS",
+    "evidence": "288 aktif ilişki, Phase 2 satır parmak izi, gerçek API ve sentetik sınır regresyonu"
+  },
+  {
+    "id": 43,
+    "criterion": "Event/revision ayrımı korunuyor.",
+    "status": "PASS",
+    "evidence": "288 aktif ilişki, Phase 2 satır parmak izi, gerçek API ve sentetik sınır regresyonu"
+  },
+  {
+    "id": 44,
+    "criterion": "AFAD license gate korunuyor.",
+    "status": "PASS",
+    "evidence": "288 aktif ilişki, Phase 2 satır parmak izi, gerçek API ve sentetik sınır regresyonu"
+  },
+  {
+    "id": 45,
+    "criterion": "UNKNOWN observation coverage korunuyor.",
+    "status": "PASS",
+    "evidence": "288 aktif ilişki, Phase 2 satır parmak izi, gerçek API ve sentetik sınır regresyonu"
+  },
+  {
+    "id": 46,
+    "criterion": "Negatif label üretilmedi.",
+    "status": "PASS",
+    "evidence": "288 aktif ilişki, Phase 2 satır parmak izi, gerçek API ve sentetik sınır regresyonu"
+  },
+  {
+    "id": 47,
+    "criterion": "as_of_eligible=false sınırlamaları korunuyor.",
+    "status": "PASS",
+    "evidence": "288 aktif ilişki, Phase 2 satır parmak izi, gerçek API ve sentetik sınır regresyonu"
+  },
+  {
+    "id": 48,
+    "criterion": "Geospatial status API çalışıyor.",
+    "status": "PASS",
+    "evidence": "Geospatial API sözleşmesi, gerçek katalog ve izole HTTP/PostGIS testleri"
+  },
+  {
+    "id": 49,
+    "criterion": "Research AOI API çalışıyor.",
+    "status": "PASS",
+    "evidence": "Geospatial API sözleşmesi, gerçek katalog ve izole HTTP/PostGIS testleri"
+  },
+  {
+    "id": 50,
+    "criterion": "Grid API çalışıyor.",
+    "status": "PASS",
+    "evidence": "Geospatial API sözleşmesi, gerçek katalog ve izole HTTP/PostGIS testleri"
+  },
+  {
+    "id": 51,
+    "criterion": "Grid cell detail çalışıyor.",
+    "status": "PASS",
+    "evidence": "Geospatial API sözleşmesi, gerçek katalog ve izole HTTP/PostGIS testleri"
+  },
+  {
+    "id": 52,
+    "criterion": "Point lookup çalışıyor.",
+    "status": "PASS",
+    "evidence": "Geospatial API sözleşmesi, gerçek katalog ve izole HTTP/PostGIS testleri"
+  },
+  {
+    "id": 53,
+    "criterion": "Bbox filtering çalışıyor.",
+    "status": "PASS",
+    "evidence": "Geospatial API sözleşmesi, gerçek katalog ve izole HTTP/PostGIS testleri"
+  },
+  {
+    "id": 54,
+    "criterion": "GeoJSON serialization geçerli.",
+    "status": "PASS",
+    "evidence": "Geospatial API sözleşmesi, gerçek katalog ve izole HTTP/PostGIS testleri"
+  },
+  {
+    "id": 55,
+    "criterion": "Layer metadata hazır.",
+    "status": "PASS",
+    "evidence": "Geospatial API sözleşmesi, gerçek katalog ve izole HTTP/PostGIS testleri"
+  },
+  {
+    "id": 56,
+    "criterion": "Lisans ve atıf metadata doğru.",
+    "status": "PASS",
+    "evidence": "Geospatial API sözleşmesi, gerçek katalog ve izole HTTP/PostGIS testleri"
+  },
+  {
+    "id": 57,
+    "criterion": "Pagination ve sorgu limitleri çalışıyor.",
+    "status": "PASS",
+    "evidence": "Geospatial API sözleşmesi, gerçek katalog ve izole HTTP/PostGIS testleri"
+  },
+  {
+    "id": 58,
+    "criterion": "Geçersiz input davranışı güvenli.",
+    "status": "PASS",
+    "evidence": "Geospatial API sözleşmesi, gerçek katalog ve izole HTTP/PostGIS testleri"
+  },
+  {
+    "id": 59,
+    "criterion": "Spatial SQL parameterized.",
+    "status": "PASS",
+    "evidence": "Geospatial API sözleşmesi, gerçek katalog ve izole HTTP/PostGIS testleri"
+  },
+  {
+    "id": 60,
+    "criterion": "Credential sızıntısı bulunmuyor.",
+    "status": "NOT_RUN",
+    "evidence": "Güncel eşdeğer gitleaks ve outgoing nesne taraması"
+  },
+  {
+    "id": 61,
+    "criterion": "Migration başarılı.",
+    "status": "PASS",
+    "evidence": "Migration, şema drift, izole restore, roller ve DB parmak izleri"
+  },
+  {
+    "id": 62,
+    "criterion": "Spatial index'ler doğrulandı.",
+    "status": "PASS",
+    "evidence": "Migration, şema drift, izole restore, roller ve DB parmak izleri"
+  },
+  {
+    "id": 63,
+    "criterion": "Schema drift bulunmuyor.",
+    "status": "PASS",
+    "evidence": "Migration, şema drift, izole restore, roller ve DB parmak izleri"
+  },
+  {
+    "id": 64,
+    "criterion": "Contract drift bulunmuyor.",
+    "status": "PASS",
+    "evidence": "Migration, şema drift, izole restore, roller ve DB parmak izleri"
+  },
+  {
+    "id": 65,
+    "criterion": "İzole restore doğrulandı.",
+    "status": "PASS",
+    "evidence": "Migration, şema drift, izole restore, roller ve DB parmak izleri"
+  },
+  {
+    "id": 66,
+    "criterion": "Mevcut DB volume korundu.",
+    "status": "PASS",
+    "evidence": "Migration, şema drift, izole restore, roller ve DB parmak izleri"
+  },
+  {
+    "id": 67,
+    "criterion": "Önceki meteorolojik veriler korundu.",
+    "status": "PASS",
+    "evidence": "Migration, şema drift, izole restore, roller ve DB parmak izleri"
+  },
+  {
+    "id": 68,
+    "criterion": "Önceki FIRMS kayıtları korundu.",
+    "status": "PASS",
+    "evidence": "Migration, şema drift, izole restore, roller ve DB parmak izleri"
+  },
+  {
+    "id": 69,
+    "criterion": "Önceki USGS kayıtları korundu.",
+    "status": "PASS",
+    "evidence": "Migration, şema drift, izole restore, roller ve DB parmak izleri"
+  },
+  {
+    "id": 70,
+    "criterion": "SourceRevision ve provenance korundu.",
+    "status": "PASS",
+    "evidence": "Migration, şema drift, izole restore, roller ve DB parmak izleri"
+  },
+  {
+    "id": 71,
+    "criterion": "Gerçek runtime spatial generation başarılı.",
+    "status": "PASS",
+    "evidence": "Geliştirme volume üzerinde gerçek grid ve 288 aktif ilişki"
+  },
+  {
+    "id": 72,
+    "criterion": "Performans ölçümleri gerçekleştirildi.",
+    "status": "PASS",
+    "evidence": "11 sıralı API çağrısı, gerçek PostGIS EXPLAIN ve üretim zamanları"
+  },
+  {
+    "id": 73,
+    "criterion": "Unit ve integration testleri başarılı.",
+    "status": "PASS",
+    "evidence": "Yerel Full, 182 backend, 5 Vitest, 1 Playwright"
+  },
+  {
+    "id": 74,
+    "criterion": "Nihai kalite kapıları değerlendirildi.",
+    "status": "PASS",
+    "evidence": "Yerel Full, 182 backend, 5 Vitest, 1 Playwright"
+  },
+  {
+    "id": 75,
+    "criterion": "Güvenlik denetimi başarılı.",
+    "status": "NOT_RUN",
+    "evidence": "Actionlint, bağımlılık denetimi ve eşdeğer pinned gitleaks"
+  },
+  {
+    "id": 76,
+    "criterion": "Graphify güncellendi.",
+    "status": "PASS",
+    "evidence": "170 dosya scope hash kontrolü, 1.389 düğüm ve 3.796 ilişki"
+  },
+  {
+    "id": 77,
+    "criterion": "Graphify kapsamı doğrulandı.",
+    "status": "PASS",
+    "evidence": "170 dosya scope hash kontrolü, 1.389 düğüm ve 3.796 ilişki"
+  },
+  {
+    "id": 78,
+    "criterion": "Önceki QA dosyaları korundu.",
+    "status": "PASS",
+    "evidence": "Başlangıç SHA-256 ve Git ağaç karşılaştırması"
+  },
+  {
+    "id": 79,
+    "criterion": "Frontend görsel tasarımı değiştirilmedi.",
+    "status": "PASS",
+    "evidence": "Başlangıç SHA-256 ve Git ağaç karşılaştırması"
+  },
+  {
+    "id": 80,
+    "criterion": "AGENT_HANDOFF.md güncellendi.",
+    "status": "PASS",
+    "evidence": "Ajan handoff"
+  },
+  {
+    "id": 81,
+    "criterion": "Phase 3B başlangıç ön koşulları belgelendi.",
+    "status": "PASS",
+    "evidence": "Phase 3B teknik hazırlık ve tile şartları"
+  },
+  {
+    "id": 82,
+    "criterion": "Model eğitimine başlanmadı.",
+    "status": "PASS",
+    "evidence": "Mevcut kod kapsamı, DB boş tahmin/envanter ve kapalı schedule"
+  },
+  {
+    "id": 83,
+    "criterion": "Otomatik dış veri toplama kapalı.",
+    "status": "PASS",
+    "evidence": "Mevcut kod kapsamı, DB boş tahmin/envanter ve kapalı schedule"
+  },
+  {
+    "id": 84,
+    "criterion": "Phase 3B başlatılmadı.",
+    "status": "PASS",
+    "evidence": "Mevcut kod kapsamı, DB boş tahmin/envanter ve kapalı schedule"
+  },
+  {
+    "id": 85,
+    "criterion": "Güvenli review checkpoint oluşturuldu.",
+    "status": "NOT_RUN",
+    "evidence": "Güvenli review commit ve outgoing blob kapsamı"
+  },
+  {
+    "id": 86,
+    "criterion": "GitHub review branch push başarılı.",
+    "status": "NOT_RUN",
+    "evidence": "Private review dalı ve origin head"
+  },
+  {
+    "id": 87,
+    "criterion": "Review CI başarılı.",
+    "status": "NOT_RUN",
+    "evidence": "PR head ile eşleşen tamamlanmış Review CI"
+  },
+  {
+    "id": 88,
+    "criterion": "Pull request güvenli şekilde birleştirildi.",
+    "status": "NOT_RUN",
+    "evidence": "Merge commit ve parent doğrulaması"
+  },
+  {
+    "id": 89,
+    "criterion": "Main CI başarılı.",
+    "status": "NOT_RUN",
+    "evidence": "Merge SHA ile eşleşen tamamlanmış main CI"
+  },
+  {
+    "id": 90,
+    "criterion": "Yerel ve uzak main eşleşiyor.",
+    "status": "NOT_RUN",
+    "evidence": "Yerel, origin ve ls-remote main SHA karşılaştırması"
+  }
+]

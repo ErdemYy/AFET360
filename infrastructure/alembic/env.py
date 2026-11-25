@@ -3,7 +3,8 @@ from sqlalchemy import Connection
 
 from afet360_api.operational.models import SCHEMA as OPERATIONAL_SCHEMA
 from afet360_api.operational.models import metadata as operational_metadata
-from afet360_api.science.models import Base, SCHEMA
+from afet360_api.science.models import SCHEMA
+from afet360_api.science.geospatial_models import metadata as science_metadata
 
 
 def include_name(name, type_, parent_names):
@@ -20,7 +21,7 @@ context.configure(
     connection=connection,
     version_table="afet360_alembic_version",
     version_table_schema="public",
-    target_metadata=[Base.metadata, operational_metadata],
+    target_metadata=[science_metadata, operational_metadata],
     include_schemas=True,
     include_name=include_name,
     compare_type=True,

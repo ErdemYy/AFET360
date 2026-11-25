@@ -97,3 +97,7 @@ Alembic `0003_operational_foundation` önceki science head’inden ilerler. `ope
 `0007_earthquake_catalog` `operational.earthquake_revisions` ve `operational.earthquake_ingestions` ekler. Olay geometrisi mevcut `science.observations` üzerinde WGS84 nokta olarak tutulur. Revizyon ve sahiplik mevcut bilimsel tablolarla bağlıdır.
 
 `0008_historical_acquisition` immutable `operational.historical_acquisitions` ve arşiv ürün sicilini ekler. Bileşik provenance/revizyon FK ve uygulama için sütun bazlı izin kullanılır. `raw_body` uygulama rolüne açık değildir. Yeni iş türleri scheduler kapsamına alınmaz. [Veri kalitesi](DATA_QUALITY_AND_QUARANTINE.md)
+
+## Phase 3A mekânsal ekler
+
+`0009_geospatial_foundation` referans, AOI manifesti, grid manifesti, hücre metrikleri ve ilişkiler için beş append-only tablo ekler. Mevcut geometry tabloları kullanılır. GiST 4326 sorgularını, B-tree grid/provider/mod/zaman sorgularını taşır. Yönetilen üretim owner oturumundadır. API rolü yeni tablolara SELECT, worker yazma yetkisine sahip değildir. [Veritabanı ve grid tasarımı](GEOSPATIAL_ARCHITECTURE.md)

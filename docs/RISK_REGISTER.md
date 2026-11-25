@@ -79,3 +79,13 @@ AFAD’ın yeni servis endpoint’inde sertifika zinciri ve hostname doğrulamas
 - Muğla OSM/TR-48 sürüm 78 akademik referans olarak kabul edildi. Araştırma AOI türetimi, dış dağıtım ve tile kullanım koşulları açık. [Pilot referansı](MUGLA_PILOT_BOUNDARY.md)
 - 30 Kasım 2026 ICON native grid geçişi sonrası gerçek çözünürlük, örnek noktası, birim ve değişken gerilemesi kontrol edilmeli.
 - Gerçek yayımlanma ve gözlem fırsatı kanıtı bulunmayan örnekler eğitim ve katı as-of için uygun değildir. [Bilimsel matris](SCIENTIFIC_DATA_READINESS.md)
+
+## Phase 3A açık riskleri
+
+| Risk | Durum ve sınır |
+| --- | --- |
+| Basemap, tile, stil ve terrain hakları | Phase 3B öncesi ayrı onay. [Tile ön inceleme](PHASE_3_READINESS.md) |
+| Kıyı, ada, su ve kara maskesi | Açık. Nominatim sadeleştirmesi ile akademik referans kullanılır. |
+| Örnekleme ve kaynak kapsaması | Üç hava noktası, iki tarihsel edinim. FIRMS swath ve bulut bilinmiyor, as-of false. |
+| Ulusal ölçek ve yüksek eşzamanlı yük | Pilot benchmark ölçüldü. Ulusal CRS ve kapasite ayrı araştırma gerektirir. |
+| Veri hakları ve bilimsel geçerleme | AFAD saklama/paylaşım hakkı, meteoroloji yayın zamanı ve model doğrulaması açık. |

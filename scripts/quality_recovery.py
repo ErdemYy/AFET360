@@ -28,7 +28,7 @@ from .science_db import database_engine, identity, migration_config
 from .quality_security import Blocked, ROOT
 
 
-REQUIRED_HEAD = "0008_historical_acquisition"
+REQUIRED_HEAD = "0009_geospatial_foundation"
 PREVIOUS_HEAD = "0002_scientific_integrity"
 ISOLATED = re.compile(r"afet360_test_[0-9a-f]{32}\Z")
 
@@ -179,7 +179,13 @@ def catalog(connection: Connection) -> dict[str, object]:
                    has_table_privilege('afet360_ops_worker','science.observations','INSERT')
                        AS worker_observation_insert,
                    NOT has_column_privilege('afet360_app','operational.firms_ingestions','raw_body','SELECT')
-                       AS app_no_raw_firms
+                       AS app_no_raw_firms,
+                   has_table_privilege('afet360_app','science.spatial_associations','SELECT')
+                       AS app_spatial_read,
+                   NOT has_table_privilege('afet360_app','science.spatial_associations','INSERT')
+                       AS app_no_spatial_insert,
+                   NOT has_table_privilege('afet360_ops_worker','science.spatial_associations','INSERT')
+                       AS worker_no_spatial_insert
         """)
             )
             .mappings()
@@ -235,11 +241,11 @@ def validate_schema(engine: Engine, head: str) -> dict[str, object]:
         details = catalog(connection)
     expected = {
         "head": head,
-        "science_tables": 18,
+        "science_tables": 23 if head == REQUIRED_HEAD else 18,
         "science_views": 1,
         "operational_tables": 11 if head == REQUIRED_HEAD else 0,
         "operational_views": 4 if head == REQUIRED_HEAD else 0,
-        "enabled_triggers": 62 if head == REQUIRED_HEAD else 48,
+        "enabled_triggers": 73 if head == REQUIRED_HEAD else 48,
         "unvalidated": 0,
         "app_science_insert": True,
         "science_immutable": True,
@@ -256,6 +262,9 @@ def validate_schema(engine: Engine, head: str) -> dict[str, object]:
             app_no_raw_weather=True,
             worker_observation_insert=True,
             app_no_raw_firms=True,
+            app_spatial_read=True,
+            app_no_spatial_insert=True,
+            worker_no_spatial_insert=True,
         )
     if any(details[key] != value for key, value in expected.items()):
         raise RuntimeError("Restored catalog or role grants diverged")

@@ -1,0 +1,145 @@
+{
+  "baseline_commit": "d8fc87ed6065d9b35342e7ad497490f22eebf0db",
+  "preserved_frontend_files": 19,
+  "preserved_previous_qa_files": 33,
+  "aoi": {
+    "bounds": [
+      27.118267,
+      36.2350456,
+      29.7932051,
+      37.6017545
+    ],
+    "area_m2": 17755270990.746803,
+    "geometry_checksum": "2a4a205599b109a24ba80132fc3caaa384b945afb626001fe32f789e197ef4e1",
+    "source_checksum": "5db83beccb27d3b9a368a432ff847c501de94133d833cae4af6a3aa063adc693",
+    "version": 78,
+    "attribution": "© OpenStreetMap contributors",
+    "license": "ODbL 1.0"
+  },
+  "grids": [
+    {
+      "checksum": "3c518d8e7baef53511c0a0a430f9c7935762fbb7ed1eb33ccfa8b9760c815261",
+      "verification": {
+        "count": 229,
+        "unique_geometry": 229,
+        "invalid": 0,
+        "gap_m2": 0.0,
+        "outside_m2": 3.146670223941328e-06,
+        "overlap_m2": 2.288818359375e-05,
+        "partial": 107
+      },
+      "resolution_m": 10000
+    },
+    {
+      "checksum": "28e60a067d29e4b4ee665d574264894a332d0d7f42e4396f9bd1ac8b0142dc23",
+      "verification": {
+        "count": 813,
+        "unique_geometry": 813,
+        "invalid": 0,
+        "gap_m2": 0.0,
+        "outside_m2": 5.840591448702526e-06,
+        "overlap_m2": 5.340576171875e-05,
+        "partial": 211
+      },
+      "resolution_m": 5000
+    }
+  ],
+  "active_association_version": 2,
+  "active_association_counts": [
+    {
+      "resolution_m": 5000,
+      "record_type": "EARTHQUAKE",
+      "mode": "HISTORICAL",
+      "status": "ASSIGNED",
+      "count": 1
+    },
+    {
+      "resolution_m": 5000,
+      "record_type": "FIRMS",
+      "mode": "HISTORICAL",
+      "status": "ASSIGNED",
+      "count": 138
+    },
+    {
+      "resolution_m": 5000,
+      "record_type": "WEATHER",
+      "mode": "LIVE",
+      "status": "ASSIGNED",
+      "count": 3
+    },
+    {
+      "resolution_m": 5000,
+      "record_type": "WEATHER_ARCHIVE",
+      "mode": "HISTORICAL",
+      "status": "ASSIGNED",
+      "count": 2
+    },
+    {
+      "resolution_m": 10000,
+      "record_type": "EARTHQUAKE",
+      "mode": "HISTORICAL",
+      "status": "ASSIGNED",
+      "count": 1
+    },
+    {
+      "resolution_m": 10000,
+      "record_type": "FIRMS",
+      "mode": "HISTORICAL",
+      "status": "ASSIGNED",
+      "count": 138
+    },
+    {
+      "resolution_m": 10000,
+      "record_type": "WEATHER",
+      "mode": "LIVE",
+      "status": "ASSIGNED",
+      "count": 3
+    },
+    {
+      "resolution_m": 10000,
+      "record_type": "WEATHER_ARCHIVE",
+      "mode": "HISTORICAL",
+      "status": "ASSIGNED",
+      "count": 2
+    }
+  ],
+  "parent_links": 813,
+  "negative_labels": 0,
+  "coverage": "UNKNOWN",
+  "as_of_eligible": false,
+  "db_head": "0009_geospatial_foundation",
+  "rows_preserved": true,
+  "idempotency": true,
+  "post_migration_restore": {
+    "bytes": 524138,
+    "seconds": 1.172,
+    "fingerprint_and_regeneration_match": true
+  },
+  "local_quality": {
+    "ruff-lint": "PASS",
+    "ruff-format": "PASS",
+    "mypy": "PASS",
+    "pytest": "PASS",
+    "science-generated": "PASS",
+    "uv-lock": "PASS",
+    "frontend-lint": "PASS",
+    "frontend-typecheck": "PASS",
+    "science-ts": "PASS",
+    "vitest": "PASS",
+    "isolated-operations": "PASS",
+    "migration-drift": "PASS",
+    "backup-restore": "PASS",
+    "frontend-build": "PASS",
+    "playwright": "PASS",
+    "gitleaks": "BLOCKED",
+    "uv-audit": "PASS",
+    "pnpm-audit": "PASS",
+    "actionlint": "PASS"
+  },
+  "graph": {
+    "files": 170,
+    "nodes": 1389,
+    "links": 3796,
+    "hash_mismatches": 0
+  }
+}

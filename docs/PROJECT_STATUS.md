@@ -19,7 +19,10 @@ Güncelleme 25 Kasım 2026.
 | Phase 2E | CLOSED | Kısıtlı tarihsel pilotlar, manifest ve karantina. Bilimsel as-of uygunluğu false. |
 | Phase 2F | CLOSED | Bütünleşik doğrulama tamamlandı. |
 | Phase 2 genel | CLOSED | Muğla OSM TR-48 sürüm 78 akademik pilot referansı onaylandı. |
-| Phase 3 | NOT_STARTED | Ayrı başlangıç onayı, AOI türetimi ve tile koşulları beklenir. |
+| Phase 3 genel | IN_PROGRESS | Phase 3A coğrafi veri altyapısı, Phase 3B ve 3C için ayrı onay. |
+| Phase 3A | ACCEPTED/CLOSED koşullu | Kabul matrisi, aynı review head üzerinde başarılı CI, merge ve eşleşen başarılı main koşusu ile yürürlüğe girer. |
+| Phase 3B | NOT_STARTED | Etkileşimli harita, basemap ve tile koşulları için ayrı başlangıç onayı beklenir. |
+| Phase 3C | NOT_STARTED | Raster ve terrain gereksinimi ayrı değerlendirilir. |
 | Phase 4–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |
 
 Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript, MapLibre, FastAPI modüler monolit ve bağımsız işçiler, PostgreSQL/PostGIS, Python 3.12, Node.js 24 LTS, Docker Compose ve WSL 2, CPU önceliği, 24/48/72 saat, TR/EN ve proje kapsamlı Graphify. Bilimsel eşikler adaydır. FIRMS erişimi ile meteorolojik arşiv, yayın zamanı ve bilimsel geçerleme riskleri açıktır. [Teslim raporu](reports/PHASE_0_REPORT.md) · [Risk kaydı](RISK_REGISTER.md)
@@ -45,3 +48,5 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
 [Phase 2D](reports/PHASE_2D_REPORT.md) · [Phase 2E](reports/PHASE_2E_REPORT.md) · [Phase 2F](reports/PHASE_2F_REPORT.md) · [Phase 2 kabul matrisi](reports/PHASE_2_FINAL_ACCEPTANCE.md)
 
 [Muğla pilot referansı kabulü](MUGLA_PILOT_BOUNDARY.md). Phase 2 kapanış kayıtları PR #1 merge ve main kalite koşusunun başarısıyla yürürlüğe girer.
+
+[Phase 3A teslimi](reports/PHASE_3A_REPORT.md) · [90 maddelik kabul kaydı](reports/PHASE_3A_ACCEPTANCE.md) · [Phase 3B hazırlığı](PHASE_3_READINESS.md)

@@ -1,14 +1,17 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position=0)]
-    [ValidateSet('bootstrap','dev','stop','status','test','lint','typecheck','build','database-check','operations-setup','operations-smoke','verify')]
+    [ValidateSet('bootstrap','dev','stop','status','test','lint','typecheck','build','database-check','operations-setup','operations-smoke','verify','geospatial')]
     [string]$Action,
     [ValidateSet('all','api','web','db','worker','scheduler')]
     [string]$Service = 'all',
     [switch]$SyntheticJobs,
     [ValidateSet("Quick","Full","Integration","Security")]
     [string]$Profile = "Quick",
-    [string]$OutputDirectory
+    [string]$OutputDirectory,
+    [ValidateSet('validate','generate','verify')]
+    [string]$SpatialAction = 'verify',
+    [string]$BoundaryPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -292,6 +295,10 @@ try {
         'operations-setup' { Run $venv @('-B','-m','scripts.provision_operations') }
         'operations-smoke' { Run $venv @('-B','-m','scripts.operations_smoke') }
         'database-check' { Run $venv @((Join-Path $PSScriptRoot 'database_check.py')) }
+        'geospatial' {
+            if (!$BoundaryPath) { throw 'Specify the local accepted GeoJSON with -BoundaryPath.' }
+            Run $venv @('-B','-m','scripts.geospatial',$SpatialAction,'--reference',$BoundaryPath)
+        }
     }
 } finally {
     if ($operationLock) { $operationLock.Dispose() }

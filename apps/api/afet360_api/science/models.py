@@ -191,6 +191,7 @@ class CellRow(Identified, Base):
     __tablename__ = "spatial_cells"
     __table_args__ = (
         UniqueConstraint("grid_id", "row", "column", name="uq_cell_coordinates"),
+        UniqueConstraint("grid_id", "id", name="uq_cell_grid_id"),
         CheckConstraint(geography_bounds("geometry"), name="geometry"),
         Index("ix_cell_geometry", "geometry", postgresql_using="gist"),
     )

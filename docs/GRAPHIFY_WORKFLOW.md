@@ -50,3 +50,7 @@ Bu nedenle AFET360'ta proje kapsamlı ve çift ajan uyumlu kurulum uygulandı:
 - İkinci bir graf oluşturulmadı; Codex ve Antigravity aynı `graphify-out/graph.json`, `GRAPH_REPORT.md` ve `scope-manifest.json` çıktılarını paylaşır. MCP sunucusu, watch, Git hook ve Graphify Cloud kapalı tutulur. `.agents/` dizini `.graphifyignore` kapsamında graf girdilerinin dışında kalır; Git tarafından sürüm kontrolünde izlenir.
 
 Phase 2D–2F teknik belgeleri, deprem ve tarihsel pilot betikleri ve eklemeli migration kaynağı izin listesine girer. Referans poligon, ham arşiv, operasyon logları ve QA paketleri yerel hariç kapsamda kalır. Yerel AST artımı ve kapsam hash denetimi ortak Codex/Antigravity grafını korur.
+
+## Phase 3A mekânsal kapsam
+
+Coğrafi rota, PostGIS sorguları, grid CLI, immutable DDL ve teknik sözleşmeler yerel artımlı kapsam içindedir. Kabul edilen geometri, türetilmiş koordinatlar, QA ve yedekler Graphify girişinden hariçtir. Eski AST ve statik belge kanıtı korunur. Sürüm bağlamı ve dosya hash'leri kapsam manifestinde tutulur.
