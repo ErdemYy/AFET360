@@ -1,0 +1,407 @@
+{
+  "frontend_freeze": {
+    "checked_files": 38,
+    "mismatches": 0
+  },
+  "scientific_baseline_before": {
+    "spatial_associations": 576,
+    "weather_forecasts": 1314,
+    "observations": 139,
+    "source_revisions": 11,
+    "provenance_records": 11,
+    "research_predictions": 0,
+    "prediction_outcomes": 0,
+    "earthquake_revisions": 1
+  },
+  "scientific_counts_after": {
+    "spatial_associations": 576,
+    "weather_forecasts": 1314,
+    "observations": 139,
+    "source_revisions": 12,
+    "provenance_records": 12,
+    "research_predictions": 0,
+    "prediction_outcomes": 0,
+    "earthquake_revisions": 1,
+    "raster_datasets": 1,
+    "raster_assets": 4,
+    "grid_terrain_summaries": 1042
+  },
+  "elevation_pixel_stats": {
+    "valid_pixels": 19728136,
+    "nodata_pixels": 20130227,
+    "min_m": -3.258,
+    "max_m": 3012.471,
+    "mean_m": 418.423,
+    "median_m": 213.155,
+    "p10_m": 0.0,
+    "p90_m": 1156.715
+  },
+  "slope_pixel_stats": {
+    "valid_pixels": 19728136,
+    "min_deg": 0.0,
+    "max_deg": 72.409,
+    "mean_deg": 10.702,
+    "median_deg": 8.305,
+    "p90_deg": 26.737
+  },
+  "real_benchmark": {
+    "completed_at_utc": "2026-11-25T16:27:56.650045+00:00",
+    "offline_mode": true,
+    "provider": "copernicus_dem",
+    "product_id": "COP-DEM_GLO-30-DGED",
+    "product_version": "GLO-30-Public-COG-v1",
+    "tile_count": 6,
+    "raw_download_bytes": 175105454,
+    "raw_tiles": [
+      {
+        "tile_id": "Copernicus_DSM_COG_10_N36_00_E027_00_DEM",
+        "object_ref": "terrain/raw/Copernicus_DSM_COG_10_N36_00_E027_00_DEM.tif",
+        "file_size_bytes": 9250656,
+        "sha256": "667232bf9107b94af3979b751e49f079a4af37c13b79bbacb4a76d0ffe2b19ee",
+        "content_sha256": "864657d94ef62bb153a2b0980f6f03285ca9bac7748f7597ca9f05b6f39043f7",
+        "width": 3600,
+        "height": 3600,
+        "crs": "EPSG:4326",
+        "reused_existing": true
+      },
+      {
+        "tile_id": "Copernicus_DSM_COG_10_N36_00_E028_00_DEM",
+        "object_ref": "terrain/raw/Copernicus_DSM_COG_10_N36_00_E028_00_DEM.tif",
+        "file_size_bytes": 15291505,
+        "sha256": "e143475bc1f943744dedd8c18d2e1926158b9fdb3e4f39f2cbe7f680391a4e10",
+        "content_sha256": "3d52bbb0646e7b4579187458f7ab0da4880ab43e83c9980dc2c1a35cdab590bf",
+        "width": 3600,
+        "height": 3600,
+        "crs": "EPSG:4326",
+        "reused_existing": true
+      },
+      {
+        "tile_id": "Copernicus_DSM_COG_10_N36_00_E029_00_DEM",
+        "object_ref": "terrain/raw/Copernicus_DSM_COG_10_N36_00_E029_00_DEM.tif",
+        "file_size_bytes": 32129849,
+        "sha256": "cc432c13d001bba3a49c7c3683c2eaa2276da7dafcd3c69ca1ee68aab569df21",
+        "content_sha256": "340c9f7f7b6058a47ce630f6fc2db18a5bc22d73ad97088091bd87c2ef7b207e",
+        "width": 3600,
+        "height": 3600,
+        "crs": "EPSG:4326",
+        "reused_existing": true
+      },
+      {
+        "tile_id": "Copernicus_DSM_COG_10_N37_00_E027_00_DEM",
+        "object_ref": "terrain/raw/Copernicus_DSM_COG_10_N37_00_E027_00_DEM.tif",
+        "file_size_bytes": 34497652,
+        "sha256": "3aecaa74d2db4489b5207f2e37c57e533fa986ceb023090051a8ac9de0c143f8",
+        "content_sha256": "cd3197a6d3f96003c637301024b0afef85de3eb09172aa4526d6fc34d0c07567",
+        "width": 3600,
+        "height": 3600,
+        "crs": "EPSG:4326",
+        "reused_existing": true
+      },
+      {
+        "tile_id": "Copernicus_DSM_COG_10_N37_00_E028_00_DEM",
+        "object_ref": "terrain/raw/Copernicus_DSM_COG_10_N37_00_E028_00_DEM.tif",
+        "file_size_bytes": 43820832,
+        "sha256": "908bf3631240ebeb7784f09e5fd98db3988ebff3138ca086b158617c0b43392f",
+        "content_sha256": "2f47ffa732042f47ecc65830b4784ce29abd092b0d55d13e8fbf2b4c04f4a044",
+        "width": 3600,
+        "height": 3600,
+        "crs": "EPSG:4326",
+        "reused_existing": true
+      },
+      {
+        "tile_id": "Copernicus_DSM_COG_10_N37_00_E029_00_DEM",
+        "object_ref": "terrain/raw/Copernicus_DSM_COG_10_N37_00_E029_00_DEM.tif",
+        "file_size_bytes": 40114960,
+        "sha256": "2d87a3e2509d1a43ddce8c6aeee9e2e0c0f9f3fe1fe2645ba4110d2f0582c3f5",
+        "content_sha256": "e2e4afb626904f4403ed7a1a6360f661a29e07351f2de07ff01040e150324ba4",
+        "width": 3600,
+        "height": 3600,
+        "crs": "EPSG:4326",
+        "reused_existing": true
+      }
+    ],
+    "mosaic": {
+      "width": 10800,
+      "height": 7200,
+      "crs": "EPSG:4326",
+      "file_size_bytes": 168776053
+    },
+    "derived_cogs": {
+      "ELEVATION": {
+        "cog_valid": true,
+        "issues": [],
+        "file_sha256": "95ba071df74c98199573870ce02b37510b6252c2ec8ad4f15195811add568b84",
+        "content_sha256": "339fcfd44eea0ec03be0d9023bc629e2d45d611ec153dbda67211984dcf2b2a5",
+        "file_size_bytes": 51955001,
+        "width": 7951,
+        "height": 5013,
+        "crs": "EPSG:32635",
+        "vertical_datum": "EGM2008",
+        "valid_pixel_count": 19728136,
+        "total_pixel_count": 39858363,
+        "valid_pixel_fraction": 0.494956,
+        "overviews": [
+          2,
+          4,
+          8,
+          16,
+          32
+        ],
+        "compression": "DEFLATE"
+      },
+      "SLOPE": {
+        "cog_valid": true,
+        "issues": [],
+        "file_sha256": "926d9f16a813852ee90305cd4e5dfeef7c20b6a8da13857eabcdca79ca4a3259",
+        "content_sha256": "4ed6c7cd8dba3b90d19a2cc987f7b3d64eff064dc290a4dac1f26657cac63016",
+        "file_size_bytes": 60973350,
+        "width": 7951,
+        "height": 5013,
+        "crs": "EPSG:32635",
+        "vertical_datum": "EGM2008",
+        "valid_pixel_count": 19728136,
+        "total_pixel_count": 39858363,
+        "valid_pixel_fraction": 0.494956,
+        "overviews": [
+          2,
+          4,
+          8,
+          16,
+          32
+        ],
+        "compression": "DEFLATE"
+      },
+      "ASPECT": {
+        "cog_valid": true,
+        "issues": [],
+        "file_sha256": "3c9867cc813ca24ed6e4eb7745032421fa130f91c75fabda177deb48c752c48d",
+        "content_sha256": "d62235f8c7c464e4e3f3d6ddf79c132525b0b4e32a09716578f370968cdc37ff",
+        "file_size_bytes": 60519844,
+        "width": 7951,
+        "height": 5013,
+        "crs": "EPSG:32635",
+        "vertical_datum": "EGM2008",
+        "valid_pixel_count": 13800044,
+        "total_pixel_count": 39858363,
+        "valid_pixel_fraction": 0.346227,
+        "overviews": [
+          2,
+          4,
+          8,
+          16,
+          32
+        ],
+        "compression": "DEFLATE"
+      },
+      "HILLSHADE": {
+        "cog_valid": true,
+        "issues": [],
+        "file_sha256": "256a40d03ab432bfba7bbfd58bbbc71ed8ddd93ad9c47013527e0940b7820dd1",
+        "content_sha256": "4981fef67edab9f85a7ae45d40573e73140002aee8c63f0681ccd8e7f5569b86",
+        "file_size_bytes": 16138570,
+        "width": 7951,
+        "height": 5013,
+        "crs": "EPSG:32635",
+        "vertical_datum": "EGM2008",
+        "valid_pixel_count": 19728136,
+        "total_pixel_count": 39858363,
+        "valid_pixel_fraction": 0.494956,
+        "overviews": [
+          2,
+          4,
+          8,
+          16,
+          32
+        ],
+        "compression": "DEFLATE"
+      }
+    },
+    "grid_summaries": {
+      "10000m": {
+        "grid_id": "1fe5a5cd-8f12-527a-917f-3a5f215fcef4",
+        "cell_count": 229,
+        "available": 229,
+        "partial": 0,
+        "no_valid_pixels": 0,
+        "min_cell_elev_mean_m": 0.0,
+        "max_cell_elev_mean_m": 2550.121,
+        "max_cell_slope_mean_deg": 27.264
+      },
+      "5000m": {
+        "grid_id": "f06023b1-8a87-570a-8cac-102bfed91857",
+        "cell_count": 813,
+        "available": 813,
+        "partial": 0,
+        "no_valid_pixels": 0,
+        "min_cell_elev_mean_m": -0.344,
+        "max_cell_elev_mean_m": 2603.201,
+        "max_cell_slope_mean_deg": 29.404
+      }
+    },
+    "parent_child_consistency": {
+      "compared_parents": 229,
+      "max_mean_elevation_diff_m": 7.8e-05,
+      "mean_elevation_diff_m": 2.1e-05,
+      "max_pixel_count_delta": 0
+    },
+    "persistence": {
+      "raster_dataset_id": "696da7d2-3bf6-5fe6-bc1a-732c8574a8a6",
+      "source_revision_id": "2467293a-cc34-575a-9727-cdac817141f7",
+      "provenance_id": "39351ec4-4e5d-56a3-b761-c0eaaf25d5c7",
+      "asset_ids": {
+        "ELEVATION": "e608224f-fd00-553b-8eb4-af384fa5c6ba",
+        "SLOPE": "63ff7414-1977-58a9-9d69-62585d0d126e",
+        "ASPECT": "f1fb908e-3429-55ff-b6b8-08e09ede2087",
+        "HILLSHADE": "e5180fbe-7468-553e-8ae1-75f04d3ebd4d"
+      },
+      "inserted_dataset": 0,
+      "inserted_assets": 0,
+      "inserted_summaries": 0,
+      "idempotent_replay": true
+    },
+    "disk_usage": {
+      "raw_bytes": 175105454,
+      "processed_bytes": 189586765,
+      "peak_temp_bytes": 257042332,
+      "total_terrain_bytes": 364702769
+    },
+    "python_tracemalloc_peak_bytes": 3512123681,
+    "timings": {
+      "plan_s": 0.009,
+      "acquire_and_validate_s": 1.985,
+      "mosaic_s": 11.773,
+      "derive_and_cog_s": 33.099,
+      "cog_validation_s": 0.014,
+      "zonal_10000m_s": 2.763,
+      "zonal_5000m_s": 5.268,
+      "persist_s": 2.205,
+      "total_s": 57.476
+    }
+  },
+  "api_latencies_ms": {
+    "status": 50.1,
+    "datasets": 6.4,
+    "assets": 9.57,
+    "summaries_10km": 7.67,
+    "sample_mugla_nearest": 35.73,
+    "sample_mugla_bilinear": 20.7,
+    "sample_outside": 9.17
+  },
+  "api_status": {
+    "status": "TERRAIN_AVAILABLE",
+    "datasets": 1,
+    "assets": 4,
+    "assets_present_on_disk": 4,
+    "assets_missing_on_disk": 0,
+    "grid_summaries": 1042,
+    "automatic_collection_enabled": false,
+    "surface_type": "DSM",
+    "vertical_datum": "EGM2008",
+    "processing_crs": "EPSG:32635",
+    "scientific_use": "INPUT_COVARIATES_ONLY"
+  },
+  "sample_mugla_point_bilinear": {
+    "status": "AVAILABLE",
+    "dataset_id": "696da7d2-3bf6-5fe6-bc1a-732c8574a8a6",
+    "product_id": "COP-DEM_GLO-30-DGED",
+    "product_version": "GLO-30-Public-COG-v1",
+    "surface_type": "DSM",
+    "longitude": 28.365,
+    "latitude": 37.216,
+    "projected_x": 621111.023,
+    "projected_y": 4119707.036,
+    "projected_crs": "EPSG:32635",
+    "vertical_datum": "EGM2008",
+    "method": "bilinear",
+    "aspect_method": "nearest_only",
+    "elevation_m": 667.7072,
+    "slope_deg": 4.0955,
+    "aspect_deg": 142.146,
+    "elevation_unit": "meters",
+    "slope_unit": "degrees",
+    "aspect_unit": "degrees_grid_north_cw",
+    "license_ref": "https://spacedata.copernicus.eu/documents/20126/0/CSCDI_License_Terms.pdf",
+    "attribution": "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Accessed from AWS Open Data (https://registry.opendata.aws/copernicus-dem/).",
+    "disclaimer": "30 m DSM raster pixel sample (EGM2008 orthometric height); not a geodetic field survey or engineering elevation benchmark."
+  },
+  "sample_outside_point": {
+    "status": "OUTSIDE_AOI",
+    "dataset_id": "696da7d2-3bf6-5fe6-bc1a-732c8574a8a6",
+    "product_id": "COP-DEM_GLO-30-DGED",
+    "product_version": "GLO-30-Public-COG-v1",
+    "surface_type": "DSM",
+    "longitude": 26.0,
+    "latitude": 35.0,
+    "projected_x": 408746.747,
+    "projected_y": 3873499.851,
+    "projected_crs": "EPSG:32635",
+    "vertical_datum": "EGM2008",
+    "method": "nearest",
+    "aspect_method": "nearest_only",
+    "elevation_m": null,
+    "slope_deg": null,
+    "aspect_deg": null,
+    "elevation_unit": "meters",
+    "slope_unit": "degrees",
+    "aspect_unit": "degrees_grid_north_cw",
+    "license_ref": "https://spacedata.copernicus.eu/documents/20126/0/CSCDI_License_Terms.pdf",
+    "attribution": "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Accessed from AWS Open Data (https://registry.opendata.aws/copernicus-dem/).",
+    "disclaimer": "30 m DSM raster pixel sample (EGM2008 orthometric height); not a geodetic field survey or engineering elevation benchmark."
+  },
+  "sample_10km_cell_summary": {
+    "grid_id": "1fe5a5cd-8f12-527a-917f-3a5f215fcef4",
+    "cell_id": "003f4236-6dea-5668-98dd-4708530d354e",
+    "raster_dataset_id": "696da7d2-3bf6-5fe6-bc1a-732c8574a8a6",
+    "algorithm_version": "terrain_v1_horn_30m_epsg32635",
+    "source_revision_id": "2467293a-cc34-575a-9727-cdac817141f7",
+    "provenance_id": "39351ec4-4e5d-56a3-b761-c0eaaf25d5c7",
+    "product_id": "COP-DEM_GLO-30-DGED",
+    "product_version": "GLO-30-Public-COG-v1",
+    "surface_type": "DSM",
+    "vertical_datum": "EGM2008",
+    "quality_status": "AVAILABLE",
+    "inclusion_policy": "PIXEL_CENTER_IN_CLIPPED",
+    "coverage": {
+      "expected_pixel_count": 111222,
+      "valid_elevation_pixels": 111222,
+      "nodata_elevation_pixels": 0,
+      "valid_elevation_fraction": 1.0,
+      "valid_slope_pixels": 111222,
+      "valid_slope_fraction": 1.0,
+      "valid_aspect_pixels": 104579,
+      "flat_pixel_count": 6643,
+      "undefined_aspect_pixels": 6643,
+      "valid_aspect_fraction": 0.940273
+    },
+    "elevation_m": {
+      "min": -0.4275,
+      "max": 1000.038,
+      "mean": 591.6557,
+      "median": 682.5733,
+      "std": 296.6061,
+      "range": 1000.4655,
+      "p10": 7.3225,
+      "p90": 886.3087
+    },
+    "slope_deg": {
+      "min": 0.0,
+      "max": 64.9126,
+      "mean": 12.1749,
+      "median": 9.6728,
+      "std": 10.6195,
+      "p90": 27.6133,
+      "flat_pixel_fraction": 0.059727
+    },
+    "aspect_deg": {
+      "circular_mean": 125.592819,
+      "mean_resultant_length": 0.113374,
+      "mean_sin": 0.092192,
+      "mean_cos": -0.065986,
+      "dominant_sector": null,
+      "reliable_direction": false
+    },
+    "license_ref": "https://spacedata.copernicus.eu/documents/20126/0/CSCDI_License_Terms.pdf",
+    "attribution": "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Accessed from AWS Open Data (https://registry.opendata.aws/copernicus-dem/).",
+    "computed_at": "2026-11-25T16:26:01.581152+00:00"
+  }
+}
