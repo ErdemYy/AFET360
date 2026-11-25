@@ -1,0 +1,84 @@
+{
+  "browser": "Edge Chromium with WebGL, software rendering permitted",
+  "contexts": [
+    "local FastAPI and OpenFreeMap",
+    "local FastAPI with injected tile and API errors"
+  ],
+  "viewports": [
+    [
+      1920,
+      1080
+    ],
+    [
+      1440,
+      900
+    ],
+    [
+      1366,
+      768
+    ],
+    [
+      1280,
+      800
+    ],
+    [
+      768,
+      1024
+    ],
+    [
+      390,
+      844
+    ]
+  ],
+  "checks": {
+    "map": "PASS",
+    "firms": "PASS",
+    "weather": "PASS",
+    "earthquake": "PASS",
+    "inventory": "PASS",
+    "controls": "PASS",
+    "responsive": "PASS",
+    "fallback": "PASS",
+    "console": "PASS"
+  },
+  "timings_ms": {
+    "aoi_response": 702,
+    "grid_10km_from_navigation": 1440,
+    "initial_basemap_and_active_layers": 3879,
+    "theme_01": 1468,
+    "grid_5km_switch": 894,
+    "cell_click_to_inspector": 90,
+    "theme_13": 899,
+    "grid_toggle_to_legend": 66,
+    "theme_03": 1451,
+    "theme_15": 967,
+    "theme_05": 1534,
+    "theme_07": 922,
+    "theme_09": 165,
+    "theme_11": 65,
+    "theme_17": 1450
+  },
+  "request_counts": {
+    "desktop": {
+      "other": 58,
+      "research": 98,
+      "tiles": 386
+    },
+    "injected-failures": {
+      "other": 50,
+      "research": 15,
+      "tiles": 1
+    }
+  },
+  "normal_console_errors": 0,
+  "expected_injected_errors": 2,
+  "supplemental": {
+    "zoom_compass": "PASS",
+    "reference_toggle": "PASS",
+    "wildfire_advanced_filters": "PASS",
+    "magnitude_filters": "PASS",
+    "point_canvas_selection": "PASS",
+    "js_heap_mib": 37.8,
+    "viewport_filter": "PASS"
+  }
+}

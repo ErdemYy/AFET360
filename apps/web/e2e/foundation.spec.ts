@@ -27,7 +27,7 @@ test("real stack renders, reports outages, and recovers", async ({ page, request
       await route.continue();
     }, { times: 1 });
     try {
-      await page.goto(stack.baseWeb, { waitUntil: "domcontentloaded" });
+      await page.goto(stack.baseWeb + "/system", { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { name: "Platform Foundation" })).toBeVisible();
       await expect(page.getByText("Bağlantılar kontrol ediliyor.")).toBeVisible();
     } finally {

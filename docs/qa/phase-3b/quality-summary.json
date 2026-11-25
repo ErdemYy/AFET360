@@ -1,0 +1,163 @@
+{
+  "full": {
+    "counts": {
+      "PASS": 19,
+      "FAIL": 0,
+      "BLOCKED": 0,
+      "NOT_RUN": 0
+    },
+    "checks": [
+      {
+        "name": "ruff-lint",
+        "status": "PASS",
+        "duration_seconds": 0.203
+      },
+      {
+        "name": "ruff-format",
+        "status": "PASS",
+        "duration_seconds": 0.172
+      },
+      {
+        "name": "mypy",
+        "status": "PASS",
+        "duration_seconds": 20.313
+      },
+      {
+        "name": "pytest",
+        "status": "PASS",
+        "duration_seconds": 25.234,
+        "tests": {
+          "unique": 182,
+          "executions": 182,
+          "passed": 182,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "name": "science-generated",
+        "status": "PASS",
+        "duration_seconds": 0.438
+      },
+      {
+        "name": "uv-lock",
+        "status": "PASS",
+        "duration_seconds": 0.062
+      },
+      {
+        "name": "frontend-lint",
+        "status": "PASS",
+        "duration_seconds": 4.735
+      },
+      {
+        "name": "frontend-typecheck",
+        "status": "PASS",
+        "duration_seconds": 2.109
+      },
+      {
+        "name": "science-ts",
+        "status": "PASS",
+        "duration_seconds": 0.641
+      },
+      {
+        "name": "vitest",
+        "status": "PASS",
+        "duration_seconds": 1.171,
+        "tests": {
+          "unique": 9,
+          "executions": 9,
+          "passed": 9,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "name": "isolated-operations",
+        "status": "PASS",
+        "duration_seconds": 41.844
+      },
+      {
+        "name": "migration-drift",
+        "status": "PASS",
+        "duration_seconds": 2.344
+      },
+      {
+        "name": "backup-restore",
+        "status": "PASS",
+        "duration_seconds": 11.344
+      },
+      {
+        "name": "frontend-build",
+        "status": "PASS",
+        "duration_seconds": 12.047
+      },
+      {
+        "name": "playwright",
+        "status": "PASS",
+        "duration_seconds": 15.281,
+        "tests": {
+          "unique": 2,
+          "executions": 2,
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "name": "gitleaks",
+        "status": "PASS",
+        "duration_seconds": 99.203
+      },
+      {
+        "name": "uv-audit",
+        "status": "PASS",
+        "duration_seconds": 6.797
+      },
+      {
+        "name": "pnpm-audit",
+        "status": "PASS",
+        "duration_seconds": 3.203
+      },
+      {
+        "name": "actionlint",
+        "status": "PASS",
+        "duration_seconds": 6.0
+      }
+    ]
+  },
+  "after_final_ui_changes": [
+    {
+      "name": "frontend-lint",
+      "status": "PASS",
+      "duration_seconds": 5.422
+    },
+    {
+      "name": "frontend-typecheck",
+      "status": "PASS",
+      "duration_seconds": 2.641
+    },
+    {
+      "name": "vitest",
+      "status": "PASS",
+      "duration_seconds": 1.203
+    },
+    {
+      "name": "frontend-build",
+      "status": "PASS",
+      "duration_seconds": 5.25
+    },
+    {
+      "name": "playwright",
+      "status": "PASS",
+      "duration_seconds": 12.109,
+      "tests": {
+        "unique": 2,
+        "executions": 2,
+        "passed": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    }
+  ],
+  "scientific_validation": "NOT_RUN"
+}

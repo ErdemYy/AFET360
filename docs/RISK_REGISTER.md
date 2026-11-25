@@ -89,3 +89,9 @@ AFAD’ın yeni servis endpoint’inde sertifika zinciri ve hostname doğrulamas
 | Örnekleme ve kaynak kapsaması | Üç hava noktası, iki tarihsel edinim. FIRMS swath ve bulut bilinmiyor, as-of false. |
 | Ulusal ölçek ve yüksek eşzamanlı yük | Pilot benchmark ölçüldü. Ulusal CRS ve kapasite ayrı araştırma gerektirir. |
 | Veri hakları ve bilimsel geçerleme | AFAD saklama/paylaşım hakkı, meteoroloji yayın zamanı ve model doğrulaması açık. |
+
+## Phase 3B inceleme riskleri
+
+- Vektör altlık üçüncü taraf hizmet erişimine bağlı. Nötr harita, açık atıf ve tekrar deneme sağlanır. Uydu görüntüsü için edinim tarihi, çözünürlük, kapsama, kaynak hakları ve taşıma maliyeti ayrı değerlendirilir. [Altlık koşulları](MAP_BASEMAP_LICENSES.md)
+- Tarihsel meteoroloji manifest ve konum sunumu ile sınırlı. Saatlik uydu veya meteoroloji kapsamı, doğrulanmış yayın zamanı ve bilimsel as-of hazırlığı ayrı araştırma kapılarıdır. [Katman anlamları](MAP_LAYER_CONTRACTS.md)
+- Görsel kullanıcı kabulü, cihaz erişilebilirliği ve operasyonel yayına uygunluk bağımsızdır. [Görsel QA](reports/PHASE_3B_VISUAL_QA.md)

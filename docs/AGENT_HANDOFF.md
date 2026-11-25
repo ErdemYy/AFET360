@@ -2,7 +2,9 @@
 
 25 Kasım 2026 · Son ajan OpenAI Codex
 
-Phase 2D–2F ve Phase 2 genel kabul kaydı CLOSED. Phase 3A başlangıcı doğrulanmış Phase 2 merge commit'i `d8fc87ed6065d9b35342e7ad497490f22eebf0db` üzerindedir. Phase 3 IN_PROGRESS. Phase 3A kabulü review CI, merge ve başarılı main CI koşuluna bağlıdır. Phase 3B ve 3C NOT_STARTED. [Kapanış koşulu ve kanıt](reports/PHASE_3A_ACCEPTANCE.md)
+Phase 3 genel durumu IN_PROGRESS. Phase 3A CLOSED ve main checkpoint `aa89da497a88a20247d72dd03c6274320fe35a2c`. Phase 3B kullanıcı görsel incelemesinde ve durumu REVIEW_REQUIRED. Uygulama kökünde MapLibre çalışma alanı, `/system` altında sistem sağlık ekranı var. Review dalı `codex/phase-3b-professional-map`. Phase 3C ve Phase 4 NOT_STARTED. [Phase 3B teslimi](reports/PHASE_3B_REPORT.md) · [Phase 3A kabulü](reports/PHASE_3A_ACCEPTANCE.md)
+
+Phase 3B gerçek pilot kayıtlarını Next.js salt okunur araştırma rotası üzerinden gösteriyor. Otomatik veri toplama kapalı. Koyu ve açık vektör altlık ve nötr kesinti görünümü doğrulama kapsamına alındı. Tarihsel meteoroloji, manifest ve konum olarak, canlı tahminler saatlik seri olarak sunulur. [Frontend mimarisi](FRONTEND_ARCHITECTURE.md) · [Görsel QA](reports/PHASE_3B_VISUAL_QA.md)
 
 Muğla araştırma AOI v1 ve EPSG:32635 üzerinde 229 primary/813 sensitivity hücre üretildi. Kontrollü komut ve salt okunur API kaynak revizyonu, provenance, ODbL ve UNKNOWN coverage bilgisini korur. 138 tarihsel FIRMS tespiti, 3 tahmin çalıştırması, 2 weather arşiv edinimi ve 1 tarihsel USGS episantrı iki çözünürlükte ilişkilendirildi. Migration `0009_geospatial_foundation`. Üretim yerel kabul edilmiş GeoJSON ile çevrimdışıdır. [Phase 3A raporu](reports/PHASE_3A_REPORT.md) · [Harita handoff](PHASE_3_READINESS.md)
 

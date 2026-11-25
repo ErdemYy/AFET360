@@ -20,10 +20,11 @@ Güncelleme 25 Kasım 2026.
 | Phase 2F | CLOSED | Bütünleşik doğrulama tamamlandı. |
 | Phase 2 genel | CLOSED | Muğla OSM TR-48 sürüm 78 akademik pilot referansı onaylandı. |
 | Phase 3 genel | IN_PROGRESS | Phase 3A coğrafi veri altyapısı, Phase 3B ve 3C için ayrı onay. |
-| Phase 3A | ACCEPTED/CLOSED koşullu | Kabul matrisi, aynı review head üzerinde başarılı CI, merge ve eşleşen başarılı main koşusu ile yürürlüğe girer. |
-| Phase 3B | NOT_STARTED | Etkileşimli harita, basemap ve tile koşulları için ayrı başlangıç onayı beklenir. |
+| Phase 3A | CLOSED | Onaylı matrise uygun review ve main CI, `aa89da497a88a20247d72dd03c6274320fe35a2c` merge checkpoint'inde doğrulandı. |
+| Phase 3B | REVIEW_REQUIRED | Muğla haritası ve veri ekranları görsel kullanıcı incelemesinde. [Teslim raporu](reports/PHASE_3B_REPORT.md) |
 | Phase 3C | NOT_STARTED | Raster ve terrain gereksinimi ayrı değerlendirilir. |
-| Phase 4–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |
+| Phase 4 | NOT_STARTED | Ayrı başlangıç ve bilimsel hazırlık kapıları beklenir. |
+| Phase 5–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |
 
 Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript, MapLibre, FastAPI modüler monolit ve bağımsız işçiler, PostgreSQL/PostGIS, Python 3.12, Node.js 24 LTS, Docker Compose ve WSL 2, CPU önceliği, 24/48/72 saat, TR/EN ve proje kapsamlı Graphify. Bilimsel eşikler adaydır. FIRMS erişimi ile meteorolojik arşiv, yayın zamanı ve bilimsel geçerleme riskleri açıktır. [Teslim raporu](reports/PHASE_0_REPORT.md) · [Risk kaydı](RISK_REGISTER.md)
 

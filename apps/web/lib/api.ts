@@ -1,7 +1,7 @@
 import type { ZodType } from "zod";
 import { capabilities, info, readiness, type StatusSnapshot } from "./status";
 
-function baseUrl(raw: string | undefined): URL {
+export function apiBaseUrl(raw: string | undefined): URL {
   if (!raw) throw new Error("Missing API configuration");
   const url = new URL(raw);
   if (url.protocol !== "http:" || !["127.0.0.1", "[::1]"].includes(url.hostname) ||
@@ -28,7 +28,7 @@ async function request<T>(
 
 export async function getStatus(rawUrl: string | undefined): Promise<StatusSnapshot> {
   try {
-    const url = baseUrl(rawUrl);
+    const url = apiBaseUrl(rawUrl);
     const signal = AbortSignal.timeout(4500);
     const [systemInfo, db, features] = await Promise.all([
       request(url, "/api/v1/system/info", info, signal),

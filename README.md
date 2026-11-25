@@ -22,7 +22,8 @@ AFET360, Türkiye’de meteorolojik ve mekânsal girdilerin orman yangını tehl
 | Accepted · Phase 2E | Küçük tarihsel FIRMS, Open-Meteo ve ERA5 edinimleri, veri kalitesi ve manifest API'si |
 | Accepted · Phase 2F | Bütünleşik kalite doğrulaması ve Muğla OSM TR-48 akademik pilot referansı |
 | Phase 3A | Muğla research AOI v1, deterministic 10/5 km grids, source point associations and read-only geospatial API |
-| Planned | Interactive maps, forecasting models, simulations, and research advisories |
+| Phase 3B · REVIEW_REQUIRED | Muğla MapLibre çalışma alanı, gömülü kayıt inceleme ve vektör altlık. Koyu/açık tema ve TR/EN. |
+| Planned | Forecasting models, simulations, and research advisories |
 
 [Muğla araştırma coğrafyası](docs/GEOSPATIAL_ARCHITECTURE.md) · [Mekânsal API](docs/GEOSPATIAL_API.md) · [Phase 3A kabulü](docs/reports/PHASE_3A_ACCEPTANCE.md)
 
@@ -32,14 +33,16 @@ Otomatik veri toplama varsayılan olarak kapalıdır. Phase 2C, pozitif sıcak n
 
 ```mermaid
 flowchart LR
-    Browser --> Web["Next.js foundation UI"]
-    Web --> API["FastAPI read-only status"]
+    Browser --> Web["Next.js / MapLibre"]
+    Web --> API["FastAPI read-only catalogues"]
     API --> DB[("PostgreSQL / PostGIS")]
     Scheduler --> DB
     Worker --> DB
     Probe["Phase 2A operator probe"] --> Sources["Allowlisted HTTPS sources"]
     Probe --> DB
 ```
+
+Yerel harita `http://127.0.0.1:3000/` adresinde, bağlantı ve platform durumu `/system` altında açılır. [Harita mimarisi](docs/FRONTEND_ARCHITECTURE.md) · [Phase 3B teslimi](docs/reports/PHASE_3B_REPORT.md)
 
 Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic, PostgreSQL/PostGIS, Next.js, React, TypeScript, pnpm, uv, and Docker Compose. Scientific records and operational job/probe records have separate schemas and roles. [System architecture](docs/SYSTEM_ARCHITECTURE.md) · [Decisions](docs/adr/README.md) · [API contracts](docs/API_CONTRACTS.md)
 
