@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AFET360 | Platform Foundation",
-  description: "AFET360 yerel sistem doğrulama ekranı",
+  title: "AFET360 | Coğrafi Afet İstihbaratı",
+  description: "Muğla araştırma haritası ve bilimsel veri kataloğu",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

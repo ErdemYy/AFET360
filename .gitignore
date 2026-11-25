@@ -64,3 +64,6 @@ next-env.d.ts
 *.dump
 *.pgdump
 *.p12
+
+# User-supplied design references
+/Design/References/

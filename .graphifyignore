@@ -175,3 +175,23 @@
 !/docs/GEOSPATIAL_API.md
 !/docs/PHASE_3_READINESS.md
 !/docs/adr/0010-mugla-research-crs.md
+
+# Phase 3B UI, bounded route, and hand-authored tests.
+!/apps/web/app/workspace/
+!/apps/web/app/workspace/*.ts
+!/apps/web/app/workspace/*.tsx
+!/apps/web/app/system/
+!/apps/web/app/system/page.tsx
+!/apps/web/app/api/research/
+!/apps/web/app/api/research/*/
+!/apps/web/app/api/research/*/route.ts
+!/apps/web/e2e/
+!/apps/web/e2e/workspace.spec.ts
+!/apps/web/lib/map-catalog.test.ts
+!/docs/PHASE_3B_DESIGN_SPEC.md
+!/docs/PHASE_3B_REFERENCE_ANALYSIS.md
+!/docs/MAP_LAYER_CONTRACTS.md
+!/docs/MAP_BASEMAP_LICENSES.md
+!/docs/FRONTEND_ARCHITECTURE.md
+!/docs/FRONTEND_DESIGN_SYSTEM.md
+/Design/

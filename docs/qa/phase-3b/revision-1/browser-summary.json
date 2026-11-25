@@ -1,0 +1,188 @@
+{
+  "checks": {
+    "grid_ids": "PASS",
+    "firms_chooser_and_utc": {
+      "result": "PASS",
+      "unique_hits": 58
+    },
+    "weather_chart": "PASS",
+    "quality": "PASS",
+    "providers": "PASS",
+    "responsive": "PASS",
+    "fallback": "PASS",
+    "console": "PASS"
+  },
+  "sizes": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "locale": "tr",
+      "issues": [],
+      "navFont": "13px",
+      "brandBottom": 51.5,
+      "menuTop": 0,
+      "toolsBottom": 48.5
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "locale": "en",
+      "issues": [],
+      "navFont": "13px",
+      "brandBottom": 51.5,
+      "menuTop": 0,
+      "toolsBottom": 48.5
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "tr",
+      "issues": [],
+      "navFont": "13px",
+      "brandBottom": 51.5,
+      "menuTop": 0,
+      "toolsBottom": 48.5
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "locale": "en",
+      "issues": [],
+      "navFont": "13px",
+      "brandBottom": 51.5,
+      "menuTop": 0,
+      "toolsBottom": 48.5
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "locale": "tr",
+      "issues": [],
+      "navFont": "13px",
+      "brandBottom": 51.5,
+      "menuTop": 0,
+      "toolsBottom": 48.5
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "locale": "en",
+      "issues": [],
+      "navFont": "13px",
+      "brandBottom": 51.5,
+      "menuTop": 0,
+      "toolsBottom": 48.5
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "locale": "tr",
+      "issues": [],
+      "navFont": "13px",
+      "brandBottom": 51.5,
+      "menuTop": 0,
+      "toolsBottom": 48.5
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "locale": "en",
+      "issues": [],
+      "navFont": "13px",
+      "brandBottom": 51.5,
+      "menuTop": 0,
+      "toolsBottom": 48.5
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "locale": "tr",
+      "issues": [],
+      "navFont": "13px",
+      "brandBottom": 49,
+      "menuTop": 58,
+      "toolsBottom": 46
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "locale": "en",
+      "issues": [],
+      "navFont": "13px",
+      "brandBottom": 49,
+      "menuTop": 58,
+      "toolsBottom": 46
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "locale": "tr",
+      "issues": [],
+      "navFont": "13px",
+      "brandBottom": 49,
+      "menuTop": 58,
+      "toolsBottom": 46
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "locale": "en",
+      "issues": [],
+      "navFont": "13px",
+      "brandBottom": 49,
+      "menuTop": 58,
+      "toolsBottom": 46
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "locale": "tr",
+      "issues": [],
+      "navFont": "12px",
+      "brandBottom": 40.5,
+      "menuTop": 49,
+      "toolsBottom": 41.5
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "locale": "en",
+      "issues": [],
+      "navFont": "12px",
+      "brandBottom": 40.5,
+      "menuTop": 49,
+      "toolsBottom": 41.5
+    }
+  ],
+  "typography": {
+    ".layer-row": "13px",
+    ".panel-heading h2": "16px",
+    ".data-fields dt": "12px",
+    ".topbar nav a": "13px",
+    ".inspector-identity p": "11px"
+  },
+  "shots": [
+    "01_Main_Map_Dark",
+    "01_Main_Map_Light",
+    "03_FIRMS_Dark",
+    "03_FIRMS_Light",
+    "17_Overlapping_Detections",
+    "20_Detection_Selected",
+    "18_Timeline_UTC",
+    "05_Weather_Dark",
+    "05_Weather_Light",
+    "07_Data_Quality_Dark",
+    "07_Data_Quality_Light",
+    "09_Data_Sources_Dark",
+    "09_Data_Sources_Light",
+    "15_Desktop_1366",
+    "16_Compact_1024",
+    "11_Tablet_768_Dark",
+    "11_Tablet_768_Light",
+    "13_Mobile_390_Dark",
+    "13_Mobile_390_Light",
+    "21_Mobile_Source_Times",
+    "19_Basemap_Fallback"
+  ],
+  "errors": []
+}

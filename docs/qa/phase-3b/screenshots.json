@@ -1,0 +1,137 @@
+{
+  "source": "Local Edge Chromium, live FastAPI, user review only",
+  "files": [
+    {
+      "name": "01_Main_Map_Dark.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "236089ccedb8bcdb6ea885eea4d0ae90109a67122ebb5ef7090ba862a19d3e88"
+    },
+    {
+      "name": "02_Main_Map_Light.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "33f761f8fbcba2c04b2d82e53e4180fdc9c1853200b7149b88570a60879f4816"
+    },
+    {
+      "name": "03_Wildfire_Dark.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "1d3136859bb46cd42a4a97f1b46f96540570cd44a6185661193d93edd5600825"
+    },
+    {
+      "name": "04_Wildfire_Light.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "b34d18884359f3965d9f67e6382c39e09de2137f11a487911e829f27e3661a27"
+    },
+    {
+      "name": "05_Weather_Dark.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "87c7ba94ff49b38dfb3c9cfce95a482398136ab109b3b6e20c0522badeffd5f5"
+    },
+    {
+      "name": "06_Weather_Light.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "ecfebc466e139f641224de1f7a24ba56e92268ae059c96c4681dd96d49471f12"
+    },
+    {
+      "name": "07_Earthquake_Dark.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "234191b89f1b7095cd298260317421bf02cb47a224f9932b25993d55c869e795"
+    },
+    {
+      "name": "08_Earthquake_Light.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "3db19e6da61bb6300cdb23a9424c76ab0b08499ea89ab48f9b289928eb872e3c"
+    },
+    {
+      "name": "09_Data_Quality_Dark.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "576fd9c1332d8ac0e398ccb7cb2d7e83ecc20c43d194e654bd3b693f1e0a89fb"
+    },
+    {
+      "name": "10_Data_Quality_Light.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "3368a9088c8dcd9584bb655466096e44e35c9f28a17cefc6e7ed89ef90878a59"
+    },
+    {
+      "name": "11_Data_Sources_Dark.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "78e9401a40025419466880e1696f691fcc98f7f8134718497a4102b70fc760c3"
+    },
+    {
+      "name": "12_Data_Sources_Light.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "da19bb222d7065a88e1d558b18f725205771dbc15d3a3fd3ebdb6501effbaefb"
+    },
+    {
+      "name": "13_Grid_Inspector_Dark.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "09ceeb2c2dafb194bae4e8462c916770ad59e746ed19f7427179c3643d40e027"
+    },
+    {
+      "name": "14_Grid_Inspector_Light.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "2211fb8f09316466fb60a32fe61b2103642050da7889a651f4d9e17daab319ee"
+    },
+    {
+      "name": "15_Layers_And_Filters_Dark.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "768a3d6aa6f9c74a6ada5772432f751f7c676f3646d0f9d5ddd6e85b19d0b194"
+    },
+    {
+      "name": "16_Layers_And_Filters_Light.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "e87a3615afb9c8469565b13c3806e51de9604ded6d4444f60c95655f2a491b9d"
+    },
+    {
+      "name": "17_Mobile_Dark.png",
+      "width": 390,
+      "height": 844,
+      "sha256": "228de7f9f7c6235a820aa2baacb4d7f8e43f98c5bfd959a54f1685c584886b06"
+    },
+    {
+      "name": "18_Mobile_Light.png",
+      "width": 390,
+      "height": 844,
+      "sha256": "ffe1aeba19164f22412abc2bdc11b351dc120d26bfbce5380b3f7ebe7f667db5"
+    },
+    {
+      "name": "19_Desktop_1366.png",
+      "width": 1366,
+      "height": 768,
+      "sha256": "542561cd7a19f56176c43e386cdecf341a782ece5dbf9e77a677b6978df0932a"
+    },
+    {
+      "name": "20_Tablet.png",
+      "width": 768,
+      "height": 1024,
+      "sha256": "64c72b724a90a9b9a53bbb0dea5bb83b777bd148e2db12cb9e30b8e51d1eb1e2"
+    },
+    {
+      "name": "21_Basemap_Fallback.png",
+      "width": 1440,
+      "height": 900,
+      "sha256": "403fa01c538c1c79b426f83310c88b9bfe3b4dab3d1f12074a1fc33c2bc1fdf7"
+    },
+    {
+      "name": "22_Empty_State.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "3fd7181709df2a121fdac0fb6bd3848022d502f46d25e9909d6872f5557d66b2"
+    }
+  ]
+}

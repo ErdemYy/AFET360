@@ -1,0 +1,131 @@
+{
+  "files": [
+    {
+      "name": "01_Main_Map_Dark.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "8afb664e9f5ffea0a53e9908cee8e067059e350cef6ba887231b3278e37fc222"
+    },
+    {
+      "name": "01_Main_Map_Light.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "f6a70d30e1b07752633a0938abed7085af901c3c4f9cff462d0bb95a5582fd0e"
+    },
+    {
+      "name": "03_FIRMS_Dark.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "98792a6b6ab52b547708a3f44214b422cc6819019d9388ceef98947b83409be6"
+    },
+    {
+      "name": "03_FIRMS_Light.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "8620cd30904e544651f98f170474e7a1cdf3169161c02ce892e1498aeebab9a0"
+    },
+    {
+      "name": "05_Weather_Dark.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "5a9ce56386fb0fb2d9146cb482bec70943105d5f3c85d8e7ca517ac976659cbd"
+    },
+    {
+      "name": "05_Weather_Light.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "a1dce26d7e6e7e52dd0ba5e340e89d374e8d338a00416b53e6027337df1fe972"
+    },
+    {
+      "name": "07_Data_Quality_Dark.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "416dd1fee9214ee4bdc8f9ad8967639d95a1fefe79b7003bd5193c156f04158b"
+    },
+    {
+      "name": "07_Data_Quality_Light.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "786864ed59ed9c690a3950eaf27d12221bd54aa26cda563c38ac2a62d9e30ca8"
+    },
+    {
+      "name": "09_Data_Sources_Dark.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "a9c5dbf1953ed4317fd6df2d743def22264afb582c1e98094581b5693d696ac7"
+    },
+    {
+      "name": "09_Data_Sources_Light.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "6188c9777b9aaeb76b67c998a72c144590992dba4d104a5eab6d9de588cab3a6"
+    },
+    {
+      "name": "11_Tablet_768_Dark.png",
+      "width": 768,
+      "height": 1024,
+      "sha256": "314c7990a0fb46f4b62115bd376079565c35cc63adb0bf161621b0cad87af9fe"
+    },
+    {
+      "name": "11_Tablet_768_Light.png",
+      "width": 768,
+      "height": 1024,
+      "sha256": "0366e0525510c8a6e5300fe9e313d3610ff6bd03d447c5aee8a5330c59941d56"
+    },
+    {
+      "name": "13_Mobile_390_Dark.png",
+      "width": 390,
+      "height": 844,
+      "sha256": "0677be602c8273b946c20d0eb9aa92bfeabde6bcce2109ff582ed380bdedf407"
+    },
+    {
+      "name": "13_Mobile_390_Light.png",
+      "width": 390,
+      "height": 844,
+      "sha256": "239c750c7a6f237f6534550f28f230d8168925559381278ec24bddff0bd331ca"
+    },
+    {
+      "name": "15_Desktop_1366.png",
+      "width": 1366,
+      "height": 768,
+      "sha256": "b03709ff5ae1a2dca7aed63bb4e59efc7c80ae8dad97206084df0ffb0f08edc6"
+    },
+    {
+      "name": "16_Compact_1024.png",
+      "width": 1024,
+      "height": 768,
+      "sha256": "20578043cc6ab03b88f86b36a01bd0aeb67ade3a5b63ca7fb1176452ad02e0ae"
+    },
+    {
+      "name": "17_Overlapping_Detections.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "1f593f0521fb6905a65afdf296f961ecd2e7811bc4630311f38e847b46be1095"
+    },
+    {
+      "name": "18_Timeline_UTC.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "2467fb2daa8875dce4e63085fadc4f88ce937cd139126e14ae3035553c8771fc"
+    },
+    {
+      "name": "19_Basemap_Fallback.png",
+      "width": 1440,
+      "height": 900,
+      "sha256": "eed90cc18f10fb56df0bdaff25482c51bea8ea717af0de3a3fd210ee823486d3"
+    },
+    {
+      "name": "20_Detection_Selected.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "5e95bf531c2f66d3bf9a5e092895787a8d501cdff5c716df2bc0e0a6bdd9a119"
+    },
+    {
+      "name": "21_Mobile_Source_Times.png",
+      "width": 390,
+      "height": 844,
+      "sha256": "7250b262bd4b9f4ead95bab9d355f6cacfcd53b282f90d82359b92f1852e33ce"
+    }
+  ],
+  "browser": "Edge Chromium · real local FastAPI"
+}
