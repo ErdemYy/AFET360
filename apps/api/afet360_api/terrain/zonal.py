@@ -12,8 +12,8 @@ import numpy as np
 import rasterio
 from rasterio.features import geometry_mask
 from rasterio.windows import from_bounds
-from shapely.geometry import mapping
-from shapely.geometry.base import BaseGeometry
+from shapely.geometry import mapping  # type: ignore[import-untyped]
+from shapely.geometry.base import BaseGeometry  # type: ignore[import-untyped]
 
 from .catalog import (
     ASPECT_NODATA,

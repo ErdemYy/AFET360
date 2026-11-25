@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from shapely import wkb
+from shapely import wkb  # type: ignore[import-untyped]
 from sqlalchemy import Connection, text
 
 from afet360_api.terrain.catalog import (

@@ -17,9 +17,9 @@ from rasterio.merge import merge as rio_merge
 from rasterio.transform import Affine
 from rasterio.warp import calculate_default_transform, reproject
 from rasterio.windows import Window
-from shapely.geometry import mapping
-from shapely.geometry.base import BaseGeometry
-from shapely.ops import transform as shp_transform
+from shapely.geometry import mapping  # type: ignore[import-untyped]
+from shapely.geometry.base import BaseGeometry  # type: ignore[import-untyped]
+from shapely.ops import transform as shp_transform  # type: ignore[import-untyped]
 
 from .catalog import (
     ASPECT_NODATA,
