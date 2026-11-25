@@ -29,3 +29,7 @@ Bu güvence revizyon ve kayıt metadata'sı düzeyindedir. Gerçek sağlayıcı 
 ## Canlı Open-Meteo Forecast API
 
 UTC edinim zamanı ölçülür. Model başlatma, issue, yayın ve sağlayıcı veriye erişim zamanı canlı yanıtla kanıtlanmadığı için bilinmeyen kalır. İşlem süresi `generationtime_ms` zaman damgası değildir. Kapsama bir sonraki UTC saat etiketinden başlar. Tam saat için birincil altı değişken birlikte bulunmalıdır. Edinim üzerinden 9 saat geçince veri `STALE`; koşunun yaşı `UNKNOWN_RUN_TIME`. 24/48/72 saat kapsaması ve ilk eksiksiz ardışık ufuk tazelikten bağımsızdır. `valid_at`, anlık ve önceki saat toplama etiketlerini ortak saatte hizalar. Birikim ve maksimumun bilimsel aralığı önceki saattir. [Veri modeli](METEOROLOGICAL_DATA_MODEL.md)
+
+## Canlı NASA FIRMS VIIRS Area API
+
+`acq_date` ve sıfır dolgulu UTC `acq_time` (`0035` → `00:35Z`) birleştirilerek `observed_at` UTC olarak saklanır; `retrieved_at` AFET360'ın HTTP alım zamanıdır. Sağlayıcı yayın (`published_at`) ve erişilebilirlik (`available_at`) zamanları Area API ile kanıtlanamadığı için `null`, `evidence=UNKNOWN` ve `as_of_eligible=false` kalır. Edinim tazeliği (`STALE` ≥ 12 saat) ile gözlem zamanı (`latest_observed_at`) ayrı raporlanır. [Gözlem modeli](WILDFIRE_OBSERVATION_MODEL.md)

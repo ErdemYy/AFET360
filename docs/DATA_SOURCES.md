@@ -79,3 +79,7 @@ Bu oturumda yalnız belge ve açık GeoJSON katalog metadata’sı kontrol edild
 Open-Meteo Forecast API ile üç Muğla pilot noktasından `icon_global` istendi. Historical Weather reanalizi, Historical Forecast birleştirilmiş arşivi, Previous Runs sabit lead-time serisini ve Single Runs ayrı model koşusunu temsil eder. Arşiv izinleri ve yayın/erişim kanıtı Phase 2E ve Phase 4 için açık kalır. [Ürün karşılaştırması ve resmî kaynaklar](OPEN_METEO_INTEGRATION.md)
 
 Mevcut FIRMS kılavuzu MAP_KEY'i kullanıcı e-postasıyla edinme, yerel ortamda saklama, sensör/ürün sürümleri ve kapsam sınırı için yeterli başlangıç bilgisi verir. Phase 2C incelemesinde NASA e-posta adımı, VIIRS SNPP/NOAA-20/NOAA-21, termal tespit, UTC edinim, confidence, FRP, gözlem kapsaması, revizyon, hak ve atıf bilgilerinin ürün bazında karşılaştırılması gerekir. Pilot sınırlayıcı kutu araştırma AOI'sinden ayrıdır. Anahtar yokken `AUTH_REQUIRED`. [Hazır olma](PROVIDER_READINESS.md) · [NASA VIIRS alanları](https://firms.modaps.eosdis.nasa.gov/content/descriptions/FIRMS_VIIRS_Firehotspots.html)
+
+## Phase 2C NASA FIRMS VIIRS doğrulaması
+
+Canlı Data Availability (`data_id,min_date,max_date`, 12 kaynak) ve `mapkey_status` (`5.000 transaction / 10 dk`) doğrulandı. Altı VIIRS 375 m ürünü (`VIIRS_SNPP_NRT/SP`, `VIIRS_NOAA20_NRT/SP`, `VIIRS_NOAA21_NRT/SP`) ayrı dataset kayıtlarıyla tanımlandı. Muğla pilot istek kutusu (`27.2,36.3,29.7,37.6`) resmî il sınırı veya gözlem maskesi değildir. [NASA FIRMS entegrasyonu](NASA_FIRMS_INTEGRATION.md)

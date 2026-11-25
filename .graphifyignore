@@ -151,3 +151,7 @@
 # Phase 2B technical documentation, no payload or QA inputs.
 !/docs/OPEN_METEO_INTEGRATION.md
 !/docs/METEOROLOGICAL_DATA_MODEL.md
+
+# Phase 2C technical documentation, no raw CSV or QA inputs.
+!/docs/NASA_FIRMS_INTEGRATION.md
+!/docs/WILDFIRE_OBSERVATION_MODEL.md

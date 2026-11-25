@@ -27,3 +27,7 @@ Erişim probu istek başarısı ve temel şema kontrolünü kaydeder. Bu kanıtt
 ## Canlı meteoroloji makbuzu
 
 CC BY 4.0 Open-Meteo pilot ham JSON'u açık tek seferlik tutma seçeneğiyle, 16 KiB/iş sınırında ve yerel PostgreSQL'de kalır. Sadece yetkili worker/veritabanı sahibi okuyabilir. Uygulama rolü güvenli makbuz sütunlarını okur. Schedule ham veri tutmaz. Makbuz SHA-256, istek imzası, parser sürümü, lisans/atıf ve provenance referansıyla normalizasyonu izler. Ham gövde ve tam meteorolojik seri Git, Graphify ve QA belgelerine alınmaz. [Entegrasyon ve lisans](OPEN_METEO_INTEGRATION.md)
+
+## Canlı NASA FIRMS makbuzu (Phase 2C)
+
+NASA EOSDIS VIIRS CSV yanıtları tek seferlik `--retain-raw` bayrağıyla (2 MiB/iş üst sınırı) yalnız yerel PostgreSQL `operational.firms_ingestions` tablosunda kalır; schedule ham CSV tutamaz ve `afet360_app` `raw_body` sütununu okuyamaz. `MAP_KEY` path segmentinde `/[REDACTED]/` ile maskelenir; ham CSV, anahtar ve tam URL Git, Graphify ve QA belgelerine alınmaz. [NASA FIRMS entegrasyonu](NASA_FIRMS_INTEGRATION.md)

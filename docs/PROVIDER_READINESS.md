@@ -21,3 +21,5 @@ Her komut en fazla bir gerçek istek yapar. `--record` ile mevcut worker erişim
 4. **AFAD ve Muğla sınırı.** Bu ortamda güncel AFAD endpoint’inde güvenli TLS çalıştı. Sistem sertifika değişikliği gerekmedi. Açık veri lisansı/yeniden dağıtım hakkı ve seçilecek il sınırının yazılı kullanım koşulu ilgili fazda ayrı onay gerektiriyor. [Kaynak envanteri](DATA_SOURCES.md)
 
 `open_meteo` operasyonel kaydı adaptör sürümü `2B.1` ve varsayılan `DISABLED` toplama durumu taşır. Önceki erişim probu ile başarılı meteorolojik edinim ayrı kayıtlardır. `GET /api/v1/weather/status` ikisini ayrı alanlarda gösterir. [Entegrasyon](OPEN_METEO_INTEGRATION.md)
+
+`nasa_firms` operasyonel kaydı adaptör sürümü `2C.1`, `IMPLEMENTED` adaptör durumu ve varsayılan `DISABLED` toplama durumu taşır. Canlı Data Availability probu `data_id,min_date,max_date` şemasıyla `ACCESS_VERIFIED` doğrulandı. `GET /api/v1/wildfire/observations/status` erişim probu ile son uydu edinimini ayrı gösterir. [NASA FIRMS entegrasyonu](NASA_FIRMS_INTEGRATION.md)

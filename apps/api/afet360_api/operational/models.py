@@ -1,9 +1,9 @@
 from sqlalchemy import (
-    Boolean, CheckConstraint, Column, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, LargeBinary, MetaData,
-    String, Table, UniqueConstraint, Uuid, text,
+    Boolean, CheckConstraint, Column, DateTime, Double, ForeignKey, ForeignKeyConstraint, Index, Integer, LargeBinary,
+    MetaData, String, Table, UniqueConstraint, Uuid, text,
 )
 from geoalchemy2 import Geometry
-from afet360_api.science.models import ForecastRunRow, ProvenanceRow
+from afet360_api.science.models import ForecastRunRow, ObservationRow, ProvenanceRow
 from sqlalchemy.dialects.postgresql import JSONB
 
 
@@ -49,7 +49,10 @@ jobs = Table(
     Column("error_summary", String(64)),
     Column("result", JSONB(none_as_null=True)),
     UniqueConstraint("idempotency_key", name="uq_job_idempotency"),
-    CheckConstraint("kind IN ('SYNTHETIC_PROBE','OPEN_METEO_FORECAST') AND payload_version = 1", name="ck_job_type"),
+    CheckConstraint(
+        "kind IN ('SYNTHETIC_PROBE','OPEN_METEO_FORECAST','NASA_FIRMS_INGESTION') AND payload_version = 1",
+        name="ck_job_type",
+    ),
     CheckConstraint("jsonb_typeof(payload) = 'object' AND octet_length(payload::text) <= 4096",
                     name="ck_job_payload"),
     CheckConstraint(
@@ -106,14 +109,19 @@ schedules = Table(
     Column("updated_at", utc_timestamp, nullable=False, server_default=clock),
     CheckConstraint(
         "interval_seconds BETWEEN 5 AND 86400 AND misfire_policy = 'COALESCE' "
-        "AND kind IN ('SYNTHETIC_PROBE','OPEN_METEO_FORECAST') AND jsonb_typeof(payload)='object' "
-        "AND octet_length(payload::text)<=4096",
+        "AND kind IN ('SYNTHETIC_PROBE','OPEN_METEO_FORECAST','NASA_FIRMS_INGESTION') "
+        "AND jsonb_typeof(payload)='object' AND octet_length(payload::text)<=4096",
         name="ck_schedule_configuration",
     ),
     CheckConstraint(
         "kind <> 'OPEN_METEO_FORECAST' OR (interval_seconds >= 21600 AND "
         "payload @> '{\"retain_raw\": false}'::jsonb)",
         name="ck_weather_schedule_budget",
+    ),
+    CheckConstraint(
+        "kind <> 'NASA_FIRMS_INGESTION' OR (interval_seconds >= 3600 AND "
+        "payload @> '{\"retain_raw\": false}'::jsonb)",
+        name="ck_firms_schedule_budget",
     ),
 )
 Index("ix_schedules_due", schedules.c.next_run_at, schedules.c.id, postgresql_where=text("enabled"))
@@ -200,3 +208,95 @@ weather_ingestions = Table(
 Index("ix_weather_receipt_location", weather_ingestions.c.location_id,
       weather_ingestions.c.retrieved_at.desc(), weather_ingestions.c.job_id.desc())
 Index("ix_weather_receipt_run", weather_ingestions.c.forecast_run_id, weather_ingestions.c.retrieved_at.desc())
+
+firms_ingestions = Table(
+    "firms_ingestions", metadata,
+    Column("job_id", Uuid, ForeignKey(jobs.c.id), primary_key=True),
+    Column("source_revision_id", Uuid, nullable=False),
+    Column("provenance_id", Uuid, nullable=False),
+    Column("source_id", String(32), nullable=False),
+    Column("product_family", String(16), nullable=False),
+    Column("satellite", String(32), nullable=False),
+    Column("instrument", String(16), nullable=False),
+    Column("bbox_id", String(32), nullable=False),
+    Column("bbox_geometry", Geometry("POLYGON", srid=4326, spatial_index=False), nullable=False),
+    Column("day_range", Integer, nullable=False),
+    Column("requested_date", String(10)),
+    Column("retrieved_at", utc_timestamp, nullable=False),
+    Column("request_url_redacted", String(512), nullable=False),
+    Column("request_signature", String(64), nullable=False),
+    Column("http_status", Integer, nullable=False),
+    Column("response_format", String(24), nullable=False),
+    Column("http_attempts", Integer, nullable=False),
+    Column("response_bytes", Integer, nullable=False),
+    Column("response_sha256", String(64), nullable=False),
+    Column("canonical_sha256", String(64), nullable=False),
+    Column("parser_version", String(64), nullable=False),
+    Column("documentation_url", String(256), nullable=False),
+    Column("documentation_reviewed", String(10), nullable=False),
+    Column("accepted_row_count", Integer, nullable=False),
+    Column("rejected_row_count", Integer, nullable=False),
+    Column("duplicate_row_count", Integer, nullable=False),
+    Column("coverage_status", String(24), nullable=False),
+    Column("raw_body", LargeBinary),
+    ForeignKeyConstraint(
+        ["provenance_id", "source_revision_id"], [ProvenanceRow.id, ProvenanceRow.source_revision_id],
+        name="fk_firms_ingestion_provenance",
+    ),
+    CheckConstraint(
+        "source_id IN ('VIIRS_SNPP_NRT','VIIRS_SNPP_SP','VIIRS_NOAA20_NRT',"
+        "'VIIRS_NOAA20_SP','VIIRS_NOAA21_NRT','VIIRS_NOAA21_SP') "
+        "AND product_family IN ('NRT','STANDARD') AND instrument = 'VIIRS' "
+        "AND bbox_id = 'mugla-pilot-bbox' AND day_range BETWEEN 1 AND 5 "
+        "AND (requested_date IS NULL OR requested_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') "
+        "AND request_url_redacted LIKE '%/[REDACTED]/%' "
+        "AND request_signature ~ '^[0-9a-f]{64}$' "
+        "AND response_sha256 ~ '^[0-9a-f]{64}$' AND canonical_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND http_status = 200 AND response_format IN ('text/csv','text/plain') "
+        "AND http_attempts BETWEEN 1 AND 3 AND response_bytes BETWEEN 1 AND 2097152 "
+        "AND accepted_row_count >= 0 AND rejected_row_count >= 0 AND duplicate_row_count >= 0 "
+        "AND coverage_status = 'UNKNOWN' "
+        "AND (raw_body IS NULL OR octet_length(raw_body) = response_bytes)",
+        name="ck_firms_receipt",
+    ),
+    CheckConstraint(
+        "NOT ST_IsEmpty(bbox_geometry) AND ST_IsValid(bbox_geometry)",
+        name="ck_firms_receipt_geometry",
+    ),
+)
+Index("ix_firms_receipt_source", firms_ingestions.c.source_id,
+      firms_ingestions.c.retrieved_at.desc(), firms_ingestions.c.job_id.desc())
+Index("ix_firms_receipt_revision", firms_ingestions.c.source_revision_id,
+      firms_ingestions.c.retrieved_at.desc())
+
+firms_observation_attributes = Table(
+    "firms_observation_attributes", metadata,
+    Column("observation_id", Uuid, ForeignKey(ObservationRow.id), primary_key=True),
+    Column("source_revision_id", Uuid, nullable=False),
+    Column("ingestion_job_id", Uuid, ForeignKey(jobs.c.id), nullable=False),
+    Column("source_id", String(32), nullable=False),
+    Column("product_family", String(16), nullable=False),
+    Column("satellite", String(32), nullable=False),
+    Column("instrument", String(16), nullable=False),
+    Column("product_version", String(32), nullable=False),
+    Column("bright_ti4_k", Double, nullable=False),
+    Column("bright_ti5_k", Double, nullable=False),
+    Column("scan_km", Double, nullable=False),
+    Column("track_km", Double, nullable=False),
+    Column("raw_confidence", String(16), nullable=False),
+    Column("confidence_class", String(16), nullable=False),
+    Column("frp_mw", Double, nullable=False),
+    Column("daynight", String(1), nullable=False),
+    Column("anomaly_type", Integer),
+    CheckConstraint(
+        "source_id IN ('VIIRS_SNPP_NRT','VIIRS_SNPP_SP','VIIRS_NOAA20_NRT',"
+        "'VIIRS_NOAA20_SP','VIIRS_NOAA21_NRT','VIIRS_NOAA21_SP') "
+        "AND product_family IN ('NRT','STANDARD') AND instrument = 'VIIRS' "
+        "AND confidence_class IN ('LOW','NOMINAL','HIGH') AND daynight IN ('D','N') "
+        "AND bright_ti4_k > 0 AND bright_ti5_k > 0 AND scan_km > 0 AND track_km > 0 AND frp_mw >= 0 "
+        "AND (anomaly_type IS NULL OR anomaly_type BETWEEN 0 AND 3)",
+        name="ck_firms_obs_attributes",
+    ),
+)
+Index("ix_firms_obs_source_conf", firms_observation_attributes.c.source_id,
+      firms_observation_attributes.c.confidence_class)

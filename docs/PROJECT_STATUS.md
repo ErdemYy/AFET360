@@ -1,6 +1,6 @@
 # Proje durumu
 
-Güncelleme 24 Kasım 2026.
+Güncelleme 25 Kasım 2026.
 
 | Faz | Durum | Açıklama |
 | --- | --- | --- |
@@ -14,8 +14,9 @@ Güncelleme 24 Kasım 2026.
 | Phase 1 genel | CLOSED | Yerel teknik temel ACCEPTED. Uzak CI sonucu GitHub kurulum raporunda izlenir. |
 | Phase 2A | CLOSED | Kullanıcı talebindeki koşullara göre 24 Kasım 2026’da ACCEPTED olarak kaydedildi. Kaynak sicili, sınırlı erişim probları ve salt okunur provider readiness doğrulandı. |
 | Phase 2B | CLOSED | 24 Kasım 2026'da ACCEPTED ve CLOSED olarak kaydedildi. Üç açıkça etiketlenmiş Muğla noktasında kontrollü Open-Meteo pilotu, 1.314 saatlik değer, çevrimdışı replay ve salt okunur meteoroloji API'si doğrulandı. `as_of_eligible=false` sınırlaması korunur. |
-| Phase 2C | NOT_STARTED | NASA FIRMS Wildfire Observation Intelligence. `AUTH_REQUIRED` (`AFET360_NASA_FIRMS_MAP_KEY` eksik) ve ayrı kullanıcı başlangıç onayı beklenir. |
-| Phase 2D–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |
+| Phase 2C | CLOSED | Bağımsız denetimle ACCEPTED. Üç canlı Muğla FIRMS yanıtı `EMPTY_VALID`. Pozitif gözlem saklama izole fixture ile doğrulandı. `coverage_status=UNKNOWN` ve `as_of_eligible=false` korunur. |
+| Phase 2D | NOT_STARTED | AFAD/USGS erişim, hak ve katalog meta-model hazırlığı ayrı başlangıç onayı bekliyor. |
+| Phase 2E–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |
 
 Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript, MapLibre, FastAPI modüler monolit ve bağımsız işçiler, PostgreSQL/PostGIS, Python 3.12, Node.js 24 LTS, Docker Compose ve WSL 2, CPU önceliği, 24/48/72 saat, TR/EN ve proje kapsamlı Graphify. Bilimsel eşikler adaydır. FIRMS erişimi ile meteorolojik arşiv, yayın zamanı ve bilimsel geçerleme riskleri açıktır. [Teslim raporu](reports/PHASE_0_REPORT.md) · [Risk kaydı](RISK_REGISTER.md)
 
@@ -34,3 +35,5 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
 [Phase 2A teslimi](reports/PHASE_2A_REPORT.md) · [Kabul kaydı](reports/PHASE_2A_ACCEPTANCE.md) · [Provider readiness](PROVIDER_READINESS.md)
 
 [Phase 2B teslimi](reports/PHASE_2B_REPORT.md) · [Kabul kaydı](reports/PHASE_2B_ACCEPTANCE.md) · [Open-Meteo entegrasyonu](OPEN_METEO_INTEGRATION.md)
+
+[Phase 2C teslimi](reports/PHASE_2C_REPORT.md) · [Bağımsız denetim](reports/PHASE_2C_CODEX_AUDIT.md) · [Kabul kaydı](reports/PHASE_2C_ACCEPTANCE.md) · [NASA FIRMS entegrasyonu](NASA_FIRMS_INTEGRATION.md) · [Gözlem modeli](WILDFIRE_OBSERVATION_MODEL.md) · [Devir teslim](AGENT_HANDOFF.md)

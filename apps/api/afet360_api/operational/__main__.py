@@ -1,4 +1,5 @@
 import argparse
+from datetime import date as Date
 import os
 from pathlib import Path
 import sys
@@ -10,7 +11,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from afet360_api.config import get_settings
 from afet360_api.logging_setup import configure_logging
 
-from .contracts import IdempotencyConflict, JobRequest, JobType, SyntheticPayload, WeatherPayload
+from .contracts import FirmsPayload, IdempotencyConflict, JobRequest, JobType, SyntheticPayload, WeatherPayload
+from .firms_catalog import SCHEDULE_SECONDS as FIRMS_SCHEDULE_SECONDS, VIIRS_SOURCES
 from .queue import JobQueue
 from .runtime import create_worker_engine, run_process
 from .weather_catalog import LOCATIONS, SCHEDULE_SECONDS
@@ -37,6 +39,15 @@ def main() -> None:
     weather.add_argument("--retain-raw", action="store_true")
     weather_schedule = actions.add_parser("schedule-weather")
     weather_schedule.add_argument("--location", choices=LOCATIONS, required=True)
+    firms = actions.add_parser("enqueue-firms")
+    firms.add_argument("--source", choices=tuple(VIIRS_SOURCES), required=True)
+    firms.add_argument("--day-range", type=int, default=1, choices=range(1, 6))
+    firms.add_argument("--date", type=Date.fromisoformat, default=None)
+    firms.add_argument("--key", required=True)
+    firms.add_argument("--retain-raw", action="store_true")
+    firms_schedule = actions.add_parser("schedule-firms")
+    firms_schedule.add_argument("--source", choices=tuple(VIIRS_SOURCES), required=True)
+    firms_schedule.add_argument("--day-range", type=int, default=1, choices=range(1, 6))
     actions.add_parser("cancel").add_argument("job_id", type=UUID)
     actions.add_parser("disable-schedule").add_argument("schedule_id", type=UUID)
     args = parser.parse_args()
@@ -51,6 +62,12 @@ def main() -> None:
             and (args.action == "enqueue-weather" or settings.open_meteo_schedule_enabled)
         ):
             sys.exit("Enable the local Open-Meteo pilot explicitly before queuing work.")
+        if args.action in {"enqueue-firms", "schedule-firms"} and not (
+            settings.env == "development" and settings.nasa_firms_pilot_enabled
+            and settings.firms_map_key_configured()
+            and (args.action == "enqueue-firms" or settings.nasa_firms_schedule_enabled)
+        ):
+            sys.exit("Configure MAP_KEY and enable the local NASA FIRMS pilot explicitly before queuing work.")
         engine = create_worker_engine(settings)
         queue = JobQueue(engine)
         try:
@@ -73,6 +90,20 @@ def main() -> None:
                 )))
             elif args.action == "schedule-weather":
                 print(queue.create_schedule(WeatherPayload(location_id=args.location), SCHEDULE_SECONDS))
+            elif args.action == "enqueue-firms":
+                print(queue.enqueue(JobRequest(
+                    kind=JobType.NASA_FIRMS_INGESTION, key=args.key,
+                    payload=FirmsPayload(
+                        source_id=args.source, day_range=args.day_range,
+                        date=args.date, retain_raw=args.retain_raw,
+                    ),
+                    timeout_seconds=30, max_attempts=1,
+                )))
+            elif args.action == "schedule-firms":
+                print(queue.create_schedule(
+                    FirmsPayload(source_id=args.source, day_range=args.day_range, retain_raw=False),
+                    FIRMS_SCHEDULE_SECONDS,
+                ))
             elif args.action == "cancel":
                 state = queue.cancel(args.job_id)
                 if state is None:

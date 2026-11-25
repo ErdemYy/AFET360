@@ -12,6 +12,7 @@ from .config import Settings, get_settings
 from .database import create_engine
 from .operational.routes import router as operational_router
 from .operational.weather_routes import router as weather_router
+from .operational.wildfire_routes import router as wildfire_router
 from .routes import router
 
 logger = logging.getLogger("afet360.api")
@@ -50,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(router)
     app.include_router(operational_router)
     app.include_router(weather_router)
+    app.include_router(wildfire_router)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(

@@ -28,7 +28,7 @@ from .science_db import database_engine, identity, migration_config
 from .quality_security import Blocked, ROOT
 
 
-REQUIRED_HEAD = "0005_weather_forecast"
+REQUIRED_HEAD = "0006_firms_observations"
 PREVIOUS_HEAD = "0002_scientific_integrity"
 ISOLATED = re.compile(r"afet360_test_[0-9a-f]{32}\Z")
 
@@ -96,13 +96,30 @@ def fingerprint(
         if not include_heartbeats and (schema, table) == ("operational", "workers"):
             continue
         catalog_ids = {
-            ("science", "data_sources"): "bc37ae98-c736-5ec3-8b61-62113b53cd2a",
-            ("science", "source_datasets"): "85c3b246-84ba-59f1-ac5c-462dac6af00a",
+            ("science", "data_sources"): (
+                "bc37ae98-c736-5ec3-8b61-62113b53cd2a",
+                "2e62e60e-7b25-5e8b-a7cc-9988f8a4b211",
+            ),
+            ("science", "source_datasets"): (
+                "85c3b246-84ba-59f1-ac5c-462dac6af00a",
+                "3a4d620a-1767-513f-8b3d-90910f3c6a01",
+                "3a4d620a-1767-513f-8b3d-90910f3c6a02",
+                "3a4d620a-1767-513f-8b3d-90910f3c6a03",
+                "3a4d620a-1767-513f-8b3d-90910f3c6a04",
+                "3a4d620a-1767-513f-8b3d-90910f3c6a05",
+                "3a4d620a-1767-513f-8b3d-90910f3c6a06",
+            ),
         }
-        added_id = catalog_ids.get((schema, table)) if exclude_weather_catalog else None
+        added_ids = (
+            catalog_ids.get((schema, table)) if exclude_weather_catalog else None
+        )
         restrict = (
-            sql.SQL(" WHERE id <> {}::uuid").format(sql.Literal(added_id))
-            if added_id
+            sql.SQL(" WHERE id NOT IN ({})").format(
+                sql.SQL(", ").join(
+                    sql.SQL("{}::uuid").format(sql.Literal(i)) for i in added_ids
+                )
+            )
+            if added_ids
             else sql.SQL("")
         )
         query = sql.SQL("""
@@ -153,7 +170,11 @@ def catalog(connection: Connection) -> dict[str, object]:
                    has_table_privilege('afet360_ops_worker','science.weather_forecasts','INSERT')
                        AS worker_weather_insert,
                    NOT has_column_privilege('afet360_app','operational.weather_ingestions','raw_body','SELECT')
-                       AS app_no_raw_weather
+                       AS app_no_raw_weather,
+                   has_table_privilege('afet360_ops_worker','science.observations','INSERT')
+                       AS worker_observation_insert,
+                   NOT has_column_privilege('afet360_app','operational.firms_ingestions','raw_body','SELECT')
+                       AS app_no_raw_firms
         """)
             )
             .mappings()
@@ -211,9 +232,9 @@ def validate_schema(engine: Engine, head: str) -> dict[str, object]:
         "head": head,
         "science_tables": 18,
         "science_views": 1,
-        "operational_tables": 6 if head == REQUIRED_HEAD else 0,
+        "operational_tables": 8 if head == REQUIRED_HEAD else 0,
         "operational_views": 4 if head == REQUIRED_HEAD else 0,
-        "enabled_triggers": 52 if head == REQUIRED_HEAD else 48,
+        "enabled_triggers": 56 if head == REQUIRED_HEAD else 48,
         "unvalidated": 0,
         "app_science_insert": True,
         "science_immutable": True,
@@ -228,6 +249,8 @@ def validate_schema(engine: Engine, head: str) -> dict[str, object]:
             worker_no_delete=True,
             worker_weather_insert=True,
             app_no_raw_weather=True,
+            worker_observation_insert=True,
+            app_no_raw_firms=True,
         )
     if any(details[key] != value for key, value in expected.items()):
         raise RuntimeError("Restored catalog or role grants diverged")

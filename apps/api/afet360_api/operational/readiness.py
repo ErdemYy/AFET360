@@ -41,7 +41,7 @@ class ProviderReadiness(Contract):
     documentation_url: str
     documentation_status: Literal["DOCUMENTATION_VERIFIED", "UNVERIFIED"]
     documentation_checked_on: date
-    adapter_status: Literal["NOT_IMPLEMENTED", "NOT_CONFIGURED"]
+    adapter_status: Literal["NOT_IMPLEMENTED", "NOT_CONFIGURED", "IMPLEMENTED"]
     credential_requirement: CredentialRequirement
     credential_configured: bool | None = None
     access_status: AccessState
@@ -76,6 +76,13 @@ def readiness(
         and datetime.now(UTC) - probe.checked_at > STALE_AFTER
     ):
         access = AccessState.STALE
+    adapter_status: Literal["NOT_IMPLEMENTED", "NOT_CONFIGURED", "IMPLEMENTED"] = (
+        "NOT_IMPLEMENTED"
+    )
+    if row and row["status"] == "NOT_CONFIGURED":
+        adapter_status = "NOT_CONFIGURED"
+    elif source == "nasa_firms" and row and row.get("adapter_version"):
+        adapter_status = "IMPLEMENTED"
     return ProviderReadiness(
         id=source,
         name=profile.name,
@@ -84,9 +91,7 @@ def readiness(
         if profile.docs_verified
         else "UNVERIFIED",
         documentation_checked_on=DOCUMENTATION_CHECKED_ON,
-        adapter_status="NOT_CONFIGURED"
-        if row and row["status"] == "NOT_CONFIGURED"
-        else "NOT_IMPLEMENTED",
+        adapter_status=adapter_status,
         credential_requirement=profile.credential,
         credential_configured=configured,
         access_status=access,
@@ -109,7 +114,7 @@ async def provider_readiness(
 ) -> list[ProviderReadiness]:
     result = await connection.execute(
         text("""
-        SELECT id, status, readiness_probe, last_access_success_at
+        SELECT id, status, adapter_version, readiness_probe, last_access_success_at
         FROM operational.provider_status WHERE kind='EXTERNAL'
     """)
     )

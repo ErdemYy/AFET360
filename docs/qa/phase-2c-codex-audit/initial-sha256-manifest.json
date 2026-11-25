@@ -1,0 +1,157 @@
+{
+  "head": "f8b0999171963b8f439f40ddf5cf9786f891b935",
+  "files": {
+    ".env.example": {
+      "sha256": "85317782462c09a5280d21f85e31817ccf22cfa4b6a4816e5e815c0a91c9ac67",
+      "bytes": 815
+    },
+    ".graphifyignore": {
+      "sha256": "7cdd5969253e5ad67c87457ae21a849676f22fd4b2937dfe37bf787a2a8f7b93",
+      "bytes": 4458
+    },
+    "README.md": {
+      "sha256": "cb1c9c20da26fb9d9029d074d40aebb069b8a8cf8514bc18df096922d3ee5d99",
+      "bytes": 5920
+    },
+    "apps/api/afet360_api/config.py": {
+      "sha256": "c4decbfe186d1339fd27208cfec94699c7a9dc1fcb3a9e7627f2b2118db30aba",
+      "bytes": 4517
+    },
+    "apps/api/afet360_api/main.py": {
+      "sha256": "eed3251ddaf760359efc8540907c46ded4c635a3c450a78822a766c1b5f47c08",
+      "bytes": 2595
+    },
+    "apps/api/afet360_api/operational/__main__.py": {
+      "sha256": "677a0f7af25f2c6dac0d85fdb2f39d897f6cd19dfc5d25fac2f8394144fc9f07",
+      "bytes": 6599
+    },
+    "apps/api/afet360_api/operational/contracts.py": {
+      "sha256": "4c1ce212952683e0351fc5b3ac2c5b2c2838a1f87c319a15b29292c7783457d4",
+      "bytes": 4493
+    },
+    "apps/api/afet360_api/operational/firms_catalog.py": {
+      "sha256": "3b679cad51dce0504a95487c69642893df221f8e26e2c55eaf71304d3125542d",
+      "bytes": 8112
+    },
+    "apps/api/afet360_api/operational/firms_storage.py": {
+      "sha256": "a6df2963327e5e55e2a97750b2455b59d7e5b0737425444920521449d9cfad8d",
+      "bytes": 8366
+    },
+    "apps/api/afet360_api/operational/models.py": {
+      "sha256": "b0a4968e6e7922b477302f314af9c68ac867700281e621d3dea6398aeaa10e17",
+      "bytes": 15804
+    },
+    "apps/api/afet360_api/operational/nasa_firms.py": {
+      "sha256": "40a4a79ae091df65799f1f9bb0808c5efb6e9eb1c30b7ef5f4de1b434abd0e81",
+      "bytes": 14898
+    },
+    "apps/api/afet360_api/operational/probe_targets.py": {
+      "sha256": "cf2e03e4ecf620f7639e79f983c59ea6fa3d9a7056028f7a9bf2bd67c5c5d200",
+      "bytes": 9202
+    },
+    "apps/api/afet360_api/operational/provider_http.py": {
+      "sha256": "2e3c812d1c8b376ee41961aa1e622b171aa09c47565595a077b4bbd2e11acb0b",
+      "bytes": 12604
+    },
+    "apps/api/afet360_api/operational/queue.py": {
+      "sha256": "37b767a1a7344627015480e37da5fb5bd1b59287b31af9f06c24f18294314976",
+      "bytes": 14469
+    },
+    "apps/api/afet360_api/operational/runtime.py": {
+      "sha256": "02c52585452797148c542bd2b5f7d91b6238e64ff279b8422ed1176c525c195c",
+      "bytes": 12304
+    },
+    "apps/api/afet360_api/operational/wildfire_routes.py": {
+      "sha256": "ad1d995e4a38abf0dd83314ed089466bb4b4db2a839a62f675ad0e4c90ba48d0",
+      "bytes": 16649
+    },
+    "docs/AGENT_HANDOFF.md": {
+      "sha256": "68fd64799e1b902a38d932463cf390bb025db050ed2fd6f69e53c8069cdbd4c4",
+      "bytes": 5943
+    },
+    "docs/API_CONTRACTS.md": {
+      "sha256": "edd4d65d4714fd72f07d629e6421697a1079c1f356b1cf9691292fca2a21675b",
+      "bytes": 5462
+    },
+    "docs/DATABASE_SCHEMA.md": {
+      "sha256": "19f26c5ad68baf8f835913e2562981ae1c5f723cbcf1f66166b3099a3428dfdf",
+      "bytes": 12586
+    },
+    "docs/DATA_CONTRACTS.md": {
+      "sha256": "82ecfb6d5cff85745b630bbbf0fcbf6c17af08a71d57c5b4516e8e8ce8a9911b",
+      "bytes": 9766
+    },
+    "docs/DATA_GOVERNANCE.md": {
+      "sha256": "f990f4b618e1dac3b85c75e9fb6cc28fceb66667cf134c900c648a2cc55bf866",
+      "bytes": 4693
+    },
+    "docs/DATA_SOURCES.md": {
+      "sha256": "068ab103637c0e5e70abd94340aad04990e0c58451b63a6e70c5d436a1376903",
+      "bytes": 26362
+    },
+    "docs/NASA_FIRMS_INTEGRATION.md": {
+      "sha256": "94d082642462583d107e90982d0f6aeff648ae5d8c1244435cba4907a1b3aa0f",
+      "bytes": 4327
+    },
+    "docs/OPERATIONAL_RUNBOOK.md": {
+      "sha256": "0d2e6f2db833e128c874107db8aff4e518c0350219a6c1a96c81e53d9f3ec9e3",
+      "bytes": 4575
+    },
+    "docs/PROJECT_STATUS.md": {
+      "sha256": "62fd97c72d828949d785c75fe6a69bcc65b85ea87d3d3039b6f1bca77fe3215a",
+      "bytes": 3816
+    },
+    "docs/PROVIDER_READINESS.md": {
+      "sha256": "4129cf94590f117eedb409ebb87d9caae8b4c9e454bb9ee4d9120f89c79aa286",
+      "bytes": 3625
+    },
+    "docs/RISK_REGISTER.md": {
+      "sha256": "e79cab3afb647eb9f61be02a7734ba427a5101c11f03942826984d58f4a18ac3",
+      "bytes": 9761
+    },
+    "docs/ROADMAP.md": {
+      "sha256": "e4743069a1d62aa2421a26ed8fc27018f82908974a4dd427def61dadfa80a1ae",
+      "bytes": 10512
+    },
+    "docs/TEMPORAL_SEMANTICS.md": {
+      "sha256": "f91d98ce5736af8edd93bfb8eef4fcfa531ab6082944d9e9006ad930cb20cd3d",
+      "bytes": 4709
+    },
+    "docs/WILDFIRE_OBSERVATION_MODEL.md": {
+      "sha256": "224d1770c240ce67ae6086388a25e5e039f88fe6bc9ea779e1fc6bbb5ebf15d2",
+      "bytes": 3510
+    },
+    "docs/qa/phase-2c/initial-sha256-manifest.json": {
+      "sha256": "87f50dc99df2f37dedbb2bc09d15c8d33f7a14ffb366a199e9efd971fdf211dd",
+      "bytes": 6037
+    },
+    "docs/qa/phase-2c/verification.json": {
+      "sha256": "c530a8c595ab4646b386f1d9d21aab83168ff1b0751faafadcdde7e3ab66ac3e",
+      "bytes": 15510
+    },
+    "docs/reports/PHASE_2C_REPORT.md": {
+      "sha256": "4155c917db2fd9ac594b4df3a6caf60830d0035ae1cc0131db039f679be5a45d",
+      "bytes": 10911
+    },
+    "infrastructure/alembic/versions/0006_firms_observations.py": {
+      "sha256": "c8d8d2694ee9af8253e04211858747a97c6fc69df0b4c369a6e7bc8aa94c0a8a",
+      "bytes": 12339
+    },
+    "scripts/quality_recovery.py": {
+      "sha256": "0c9e1d3efeedc1f0b9db440381620085ee706db22571c8b077c110352d3cc80f",
+      "bytes": 21428
+    },
+    "tests/api/test_operations_db.py": {
+      "sha256": "eb41221c62e4da2a6f1ddddb31dfedfc6d4d37673a893796ff8fbd707561d9b2",
+      "bytes": 12097
+    },
+    "tests/api/test_wildfire_firms.py": {
+      "sha256": "5c36f4d82d7face8335c101307d460ff9ba7c02be1a59f6761db384575e876d9",
+      "bytes": 12982
+    },
+    "tests/api/test_wildfire_firms_db.py": {
+      "sha256": "ee931454d02ae00de1afff8a928501d1ba344763e342f0c708063a4dc056075d",
+      "bytes": 12228
+    }
+  }
+}

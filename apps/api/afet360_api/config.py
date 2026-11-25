@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     )
     open_meteo_pilot_enabled: bool = False
     open_meteo_schedule_enabled: bool = False
+    nasa_firms_pilot_enabled: bool = False
+    nasa_firms_schedule_enabled: bool = False
     open_meteo_api_key: SecretStr | None = Field(
         None, validation_alias=AliasChoices("AFET360_OPEN_METEO_API_KEY", "OPEN_METEO_API_KEY"),
     )

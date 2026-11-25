@@ -15,9 +15,10 @@ AFET360, Türkiye’de meteorolojik ve mekânsal girdilerin orman yangını tehl
 | Accepted · Phase 1 | Local system diagnostics, PostgreSQL/PostGIS, versioned scientific contracts, Alembic migrations, persistent jobs, worker and scheduler, synthetic tests, and quality gates |
 | Accepted · Phase 2A | Source registry and readiness API, bounded provider access probes, and local credential configuration |
 | Accepted · Phase 2B | Controlled Open-Meteo live forecast pilot at three Muğla sample points and read-only meteorology API (`as_of_eligible=false` preserved) |
-| Planned | NASA FIRMS active fire observations (Phase 2C, not started), geospatial analysis, flood, earthquake, landslide, simulations, cascading hazards, and research advisories |
+| Accepted and closed · Phase 2C | NASA FIRMS VIIRS 375 m uydu termal anomali edinimi ve salt okunur gözlem API'si. Muğla pilotunda üç `EMPTY_VALID` yanıt. `coverage_status=UNKNOWN` ve `as_of_eligible=false`. |
+| Planned | AFAD/USGS catalog readiness (Phase 2D, not started), geospatial analysis, flood, earthquake, landslide, simulations, cascading hazards, and research advisories |
 
-Real data collection stays disabled by default. Current checks cover the software foundation, provider reachability, and the bounded Phase 2B forecast pilot. Scientific validation, calibration, and forecast performance are future research gates. [Current status](docs/PROJECT_STATUS.md) · [Roadmap](docs/ROADMAP.md) · [Phase 2A kabulü](docs/reports/PHASE_2A_ACCEPTANCE.md) · [Phase 2B kabulü](docs/reports/PHASE_2B_ACCEPTANCE.md)
+Otomatik veri toplama varsayılan olarak kapalıdır. Phase 2C, pozitif sıcak nokta saklamayı izole fixture verisiyle doğruladı. Bilimsel geçerleme, kalibrasyon ve tahmin performansı sonraki araştırma kapılarındadır. [Proje durumu](docs/PROJECT_STATUS.md) · [Yol haritası](docs/ROADMAP.md) · [Phase 2A kabulü](docs/reports/PHASE_2A_ACCEPTANCE.md) · [Phase 2B kabulü](docs/reports/PHASE_2B_ACCEPTANCE.md) · [Phase 2C kabulü](docs/reports/PHASE_2C_ACCEPTANCE.md)
 
 ## Architecture
 

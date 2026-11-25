@@ -10,7 +10,7 @@ from sqlalchemy import Connection, Engine, RowMapping, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from .contracts import (
-    ERROR_SUMMARIES, RETRYABLE, ErrorClass, IdempotencyConflict, JobExecutionContext,
+    ERROR_SUMMARIES, RETRYABLE, ErrorClass, FirmsPayload, IdempotencyConflict, JobExecutionContext,
     JobRequest, JobState, JobType, SyntheticPayload, WeatherPayload, retry_delay,
 )
 from .models import attempts, jobs, providers, schedules, workers
@@ -180,7 +180,7 @@ class JobQueue:
             state = JobState.FAILED
         retrying = state == JobState.RETRY_WAIT
         delay = retry_delay(row["attempt_count"], random(), retry_after)
-        if row["kind"] == JobType.OPEN_METEO_FORECAST:
+        if row["kind"] in {JobType.OPEN_METEO_FORECAST, JobType.NASA_FIRMS_INGESTION}:
             delay = max(delay, retry_after)
         available = now + timedelta(seconds=delay)
         attempt_outcome = state.value
@@ -229,12 +229,21 @@ class JobQueue:
                 return JobState.CANCELLED
             return current
 
-    def create_schedule(self, payload: SyntheticPayload | WeatherPayload, interval_seconds: int) -> UUID:
+    def create_schedule(
+        self, payload: SyntheticPayload | WeatherPayload | FirmsPayload, interval_seconds: int
+    ) -> UUID:
         schedule_id = uuid4()
+        kind = (
+            JobType.OPEN_METEO_FORECAST
+            if isinstance(payload, WeatherPayload)
+            else JobType.NASA_FIRMS_INGESTION
+            if isinstance(payload, FirmsPayload)
+            else JobType.SYNTHETIC_PROBE
+        )
         with self.engine.begin() as connection:
             connection.execute(insert(schedules).values(
                 id=schedule_id,
-                kind=JobType.OPEN_METEO_FORECAST if isinstance(payload, WeatherPayload) else JobType.SYNTHETIC_PROBE,
+                kind=kind,
                 payload=payload.model_dump(mode="json"),
                 interval_seconds=interval_seconds,
             ))
@@ -261,10 +270,18 @@ class JobQueue:
                 slot, following = next_schedule_slot(row["next_run_at"], now, row["interval_seconds"])
                 correlation = uuid4()
                 kind = JobType(row["kind"])
-                weather = kind == JobType.OPEN_METEO_FORECAST
-                payload = (WeatherPayload if weather else SyntheticPayload).model_validate(row["payload"])
+                payload: SyntheticPayload | WeatherPayload | FirmsPayload
+                if kind == JobType.OPEN_METEO_FORECAST:
+                    payload = WeatherPayload.model_validate(row["payload"])
+                    timeout = 20
+                elif kind == JobType.NASA_FIRMS_INGESTION:
+                    payload = FirmsPayload.model_validate(row["payload"])
+                    timeout = 30
+                else:
+                    payload = SyntheticPayload.model_validate(row["payload"])
+                    timeout = 10
                 job = self._enqueue(connection, JobRequest(
-                    kind=kind, payload=payload, timeout_seconds=20 if weather else 10,
+                    kind=kind, payload=payload, timeout_seconds=timeout,
                     key=f"schedule:{row['id']}:{int(slot.timestamp())}", available_at=slot,
                 ), correlation)
                 connection.execute(update(schedules).where(schedules.c.id == row["id"]).values(

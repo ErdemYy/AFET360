@@ -3,6 +3,7 @@
 import asyncio
 from csv import Error as CsvError
 from collections.abc import Awaitable, Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -33,6 +34,16 @@ from .probe_targets import Endpoint, ProbeFailure, check_target, endpoint
 
 logger = logging.getLogger("afet360.provider")
 Resolver = Callable[[str], Awaitable[list[str]]]
+_firms_request = ContextVar("firms_request", default=False)
+
+
+def _allow_transport_log(_record: logging.LogRecord) -> bool:
+    # httpcore traces unfiltered response headers, including redirect URLs.
+    return not _firms_request.get()
+
+
+for _transport_logger in ("httpcore.connection", "httpcore.http11", "httpx"):
+    logging.getLogger(_transport_logger).addFilter(_allow_transport_log)
 
 
 async def resolve(host: str) -> list[str]:
@@ -129,7 +140,7 @@ class ProviderHttpClient:
         if (
             not 1 <= max_attempts <= 3
             or not 0 < total_seconds <= 30
-            or not 1 <= max_bytes <= 16_384
+            or not 1 <= max_bytes <= 2_097_152
         ):
             raise ValueError("Invalid probe budget")
         self.max_attempts = max_attempts
@@ -178,17 +189,25 @@ class ProviderHttpClient:
                 "timeout": {"connect": 4, "read": 5, "write": 4, "pool": 4},
             },
         )
+        credential = (
+            target.url.path.split("/")[4].encode("ascii")
+            if source == ProbeName.NASA_FIRMS
+            else None
+        )
+        log_token = _firms_request.set(credential is not None)
         try:
             response = await self.transport.handle_async_request(request)
             try:
-                return await self._payload(response, target)
+                return await self._payload(response, target, credential)
             finally:
                 await response.aclose()
         except httpx.TransportError as exc:
             raise ProbeFailure(transport_failure(exc)) from None
+        finally:
+            _firms_request.reset(log_token)
 
     async def _payload(
-        self, response: httpx.Response, target: Endpoint
+        self, response: httpx.Response, target: Endpoint, credential: bytes | None
     ) -> tuple[bytes, MEDIA, int]:
         code = response.status_code
         if 300 <= code < 400:
@@ -218,7 +237,7 @@ class ProviderHttpClient:
         if length is not None and (
             not length.isascii()
             or not length.isdecimal()
-            or len(length) > 6
+            or len(length) > 7
             or int(length) > self.max_bytes
         ):
             raise ProbeFailure(ProbeError.RESPONSE_SIZE, code)
@@ -232,6 +251,10 @@ class ProviderHttpClient:
                 raise ValueError("Empty document")
             payload = bytes(body)
             count = target.validate(payload)
+            if credential is not None and credential in payload:
+                raise ValueError("Response contains credential")
+        except ProbeFailure:
+            raise
         except (
             ValueError,
             KeyError,
@@ -293,6 +316,13 @@ class ProviderHttpClient:
 
     async def fetch_forecast(self, target: Endpoint) -> HttpDocument:
         result, failure, _ = await self._retrieve(ProbeName.OPEN_METEO, target)
+        if failure is not None:
+            raise failure
+        assert result is not None
+        return result
+
+    async def fetch_firms(self, target: Endpoint) -> HttpDocument:
+        result, failure, _ = await self._retrieve(ProbeName.NASA_FIRMS, target)
         if failure is not None:
             raise failure
         assert result is not None

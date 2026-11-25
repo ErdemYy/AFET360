@@ -89,7 +89,7 @@ def test_migrations_and_drift():
             )) == 1
             assert connection.scalar(text(
                 "SELECT count(*) FROM pg_tables WHERE schemaname='operational'"
-            )) == 6
+            )) == 8
             assert connection.scalar(text(
                 "SELECT count(*) FROM pg_views WHERE schemaname='operational'"
             )) == 4
@@ -163,6 +163,11 @@ def test_lease_expiration_and_fencing(queue, databases):
     assert reclaimed is not None and reclaimed.context.attempt == 2
     assert reclaimed.context.lease_token != claim.context.lease_token
     assert queue.complete(claim.context, error=ErrorClass.PERMANENT) is None
+
+    def fail_if_called(_connection):
+        pytest.fail("A stale lease may not publish")
+
+    assert queue.complete(claim.context, publish=fail_if_called) is None
     assert queue.complete(reclaimed.context, error=ErrorClass.PERMANENT) == JobState.FAILED
     with owner.connect() as conn:
         assert conn.execute(text(
@@ -253,7 +258,7 @@ def test_operational_api_projections(queue, databases):
             assert len(providers) == 7
             assert {x["id"]: x["status"] for x in providers if x["kind"] == "EXTERNAL"} == {
                 "afad": "NOT_IMPLEMENTED", "copernicus_effis": "NOT_IMPLEMENTED",
-                "copernicus_glofas": "NOT_IMPLEMENTED", "nasa_firms": "NOT_IMPLEMENTED",
+                "copernicus_glofas": "NOT_IMPLEMENTED", "nasa_firms": "DISABLED",
                 "open_meteo": "DISABLED", "usgs": "NOT_IMPLEMENTED",
             }
             assert (await client.get("/health/ready")).status_code == 200

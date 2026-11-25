@@ -65,3 +65,10 @@ AFAD’ın yeni servis endpoint’inde sertifika zinciri ve hostname doğrulamas
 - Üç deneme noktasının temsil gücü sınırlı. Sağlayıcının kara hücresi ve planlanan native grid değişimi konum ve kaynak çözünürlüğü incelemesi gerektirir.
 - İkincil değişkenlerin gerçek Muğla kapsamı, meteorolojik doğruluk, kalibrasyon ve 24/48/72 saat performans karşılaştırması açık. Canlı kapsama yalnız kayıt bütünlüğünü ölçer.
 - Sağlayıcı kota, erişim ve şema değişikliği kontrollü işletimi etkileyebilir. Geçici hatalarda kuyruk ve tazelik metadata'sı izlenir. Ticari kullanım için ayrı erişim gereklidir. [Entegrasyon](OPEN_METEO_INTEGRATION.md)
+
+## Phase 2C açık riskleri
+
+- **Gözlem kapsamı (ObservationCoverage) bilinmiyor:** FIRMS Area API yalnız tespit edilen sıcak noktaları döner; bulut, uydu geçiş geometrisi ve sensör kapsaması maskesi henüz ayrı uydu ürününden elde edilmedi. Boş yanıt negatif etiket kanıtı değildir.
+- **Suomi-NPP NRT teslimi sona erdi.** 24 Kasım 2026 Data Availability sorgusunda `max_date=2026-11-02` görüldü. NASA son teslim tarihini 2 Kasım olarak açıkladı. Sonraki güncel pilot için NOAA-20 ve NOAA-21 adaydır. [NASA FIRMS duyurusu](https://firms.modaps.eosdis.nasa.gov/content/notifications/firms/news.html)
+- **Yayın / erişilebilirlik kanıtı eksik:** Area API yanıtı `published_at`/`available_at` sağlamadığından `as_of_eligible=false` korunur.
+- **Muğla pilot bbox sınırı:** `27.2,36.3,29.7,37.6` istek kutusu resmî il sınırı veya 5/10 km üretim grid'i yerine geçmez. [NASA FIRMS entegrasyonu](NASA_FIRMS_INTEGRATION.md)

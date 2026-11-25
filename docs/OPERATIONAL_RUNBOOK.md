@@ -41,3 +41,7 @@ $env:AFET360_OPEN_METEO_SCHEDULE_ENABLED = 'false'
 Sonucu operasyon işleri ve `/api/v1/weather/status` üzerinden kontrol et. Ham yanıt gerekiyorsa tek seferlik işe `--retain-raw` eklenebilir. Tamamlanınca pilot bayrağını false yapıp worker'ı yeniden başlat. API ve scheduler kendi süreç ortamlarını kullanır.
 
 6 saatlik schedule açıkça pilot ve schedule bayrakları true iken `schedule-weather --location <pilot-kimliği>` komutuyla tanımlanır. Her nokta için tek tanım oluştur. Worker ile scheduler yeniden başlatıldığında ortam bayrakları etkinleşir. Durdurmak için `disable-schedule <uuid>` kullan ve schedule bayrağı false ile scheduler'ı yeniden başlat. Birikmiş tek seferlik işler `cancel <uuid>` ile iptal edilebilir. [Erişim ve lisans](OPEN_METEO_INTEGRATION.md)
+
+## NASA FIRMS tek seferlik yerel pilot (Phase 2C)
+
+Yerel `.env` dosyasında `AFET360_NASA_FIRMS_MAP_KEY` tanımlı olmalıdır. Tek seferlik Muğla pilot işi için `AFET360_NASA_FIRMS_PILOT_ENABLED=true` ve `AFET360_NASA_FIRMS_SCHEDULE_ENABLED=false` ile worker başlatılıp `.\.venv\Scripts\python.exe -B -m afet360_api.operational enqueue-firms --source VIIRS_NOAA20_NRT --day-range 1 --key firms:pilot:001` çalıştırılır (ham saklama gerekirse `--retain-raw`). İşlem bitince pilot bayrağı `false` ile worker yeniden başlatılır. 3 saatlik schedule yalnız açık opt-in ile `schedule-firms --source <VIIRS_SOURCE>` üzerinden tanımlanır ve ham veri tutmaz. [NASA FIRMS entegrasyonu](NASA_FIRMS_INTEGRATION.md)

@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date as Date, datetime
 from enum import StrEnum
 from hashlib import sha256
 import json
@@ -7,6 +7,8 @@ from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+
+from .firms_catalog import BboxId, FirmsSourceId
 
 
 class JobState(StrEnum):
@@ -21,6 +23,7 @@ class JobState(StrEnum):
 class JobType(StrEnum):
     SYNTHETIC_PROBE = "SYNTHETIC_PROBE"
     OPEN_METEO_FORECAST = "OPEN_METEO_FORECAST"
+    NASA_FIRMS_INGESTION = "NASA_FIRMS_INGESTION"
 
 
 class ErrorClass(StrEnum):
@@ -76,12 +79,20 @@ class WeatherPayload(Contract):
     retain_raw: Annotated[bool, Field(strict=True)] = False
 
 
+class FirmsPayload(Contract):
+    source_id: FirmsSourceId
+    bbox_id: BboxId = "mugla-pilot-bbox"
+    day_range: Annotated[int, Field(strict=True, ge=1, le=5)] = 1
+    date: Date | None = None
+    retain_raw: Annotated[bool, Field(strict=True)] = False
+
+
 JobKey = Annotated[str, Field(min_length=1, max_length=96, pattern=r"^[a-zA-Z0-9_.:-]+$")]
 
 
 class JobRequest(Contract):
     kind: JobType = JobType.SYNTHETIC_PROBE
-    payload: SyntheticPayload | WeatherPayload
+    payload: SyntheticPayload | WeatherPayload | FirmsPayload
     payload_version: Literal[1] = 1
     key: JobKey
     priority: Annotated[int, Field(ge=-20, le=20)] = 0
@@ -91,7 +102,12 @@ class JobRequest(Contract):
 
     @model_validator(mode="after")
     def match_kind(self) -> Self:
-        if (self.kind == JobType.OPEN_METEO_FORECAST) != isinstance(self.payload, WeatherPayload):
+        expected = {
+            JobType.SYNTHETIC_PROBE: SyntheticPayload,
+            JobType.OPEN_METEO_FORECAST: WeatherPayload,
+            JobType.NASA_FIRMS_INGESTION: FirmsPayload,
+        }[self.kind]
+        if not isinstance(self.payload, expected):
             raise ValueError("Job kind and payload do not match")
         return self
 

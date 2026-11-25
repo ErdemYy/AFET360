@@ -1,0 +1,152 @@
+{
+  "phase": "2C",
+  "captured_at_utc": "2026-11-24T18:38:42.030048+00:00",
+  "git_head": "f8b0999171963b8f439f40ddf5cf9786f891b935",
+  "file_count": 36,
+  "files": {
+    ".agents/skills/graphify/SKILL.md": {
+      "sha256": "a9eaf7ae3f8edba0eabcfd7b9ee532aa6e9ab967ce8d774fd2129494ef294100",
+      "bytes": 52188
+    },
+    "apps/api/afet360_api/operational/contracts.py": {
+      "sha256": "a73f9e5d684fed441bf1f88c792950a66aad0ae823113ed4c7ed84b16293028c",
+      "bytes": 3929
+    },
+    "apps/api/afet360_api/operational/models.py": {
+      "sha256": "50121d8dc529b9a4f8a28dcb9f9909047c84f07b28552a7008d1a6180b6fb3cd",
+      "bytes": 10401
+    },
+    "apps/api/afet360_api/operational/open_meteo.py": {
+      "sha256": "18fffbc55bc1e4812b3cc3adc9d7ed2fe863a43e41654752ca094bd409500bec",
+      "bytes": 7158
+    },
+    "apps/api/afet360_api/operational/probe_targets.py": {
+      "sha256": "d6e94a8cf90ea581361bba08e79215c644a4806b6f5069897f9f4883683bdba6",
+      "bytes": 8628
+    },
+    "apps/api/afet360_api/operational/provider_http.py": {
+      "sha256": "7e2604a648eb7e6f28ab852309d05c94ef6ce6e8b8948855574f39a78a7f914b",
+      "bytes": 12283
+    },
+    "apps/api/afet360_api/operational/queue.py": {
+      "sha256": "98ee81b9086583828e159e41e229ba76ff9f7a0e74ed50dbeec3982f33b8bb82",
+      "bytes": 13859
+    },
+    "apps/api/afet360_api/operational/runtime.py": {
+      "sha256": "2d942bd20a0dd8399c6a130b38e6ba4c69781a8b5c4e993940f787ec5e02beb5",
+      "bytes": 10641
+    },
+    "apps/api/afet360_api/operational/weather_catalog.py": {
+      "sha256": "90636bd3e6bebbc34f82c730e4c61f12eba35e3090be43a907872db0f345bcaf",
+      "bytes": 5092
+    },
+    "apps/api/afet360_api/operational/weather_routes.py": {
+      "sha256": "270fbec07e37a56abeb2ec1e9bcb598d4f06e423f019807f2636d7a8183e7b26",
+      "bytes": 14360
+    },
+    "apps/api/afet360_api/operational/weather_storage.py": {
+      "sha256": "ffb1a940b71921305683929a50698c661b5f36310a95ab533b23969addb4df37",
+      "bytes": 6969
+    },
+    "apps/api/afet360_api/science/models.py": {
+      "sha256": "bd527c60fe167d01818bbb9690a43ef8d31e996ba5c6daf350bc0fff25bd2a14",
+      "bytes": 23465
+    },
+    "apps/api/afet360_api/science/observations.py": {
+      "sha256": "5be9f70949bc37db55c6edf12a53b1cb8eb871c4d76e59f69b5c27646ac24aa1",
+      "bytes": 4370
+    },
+    "apps/api/afet360_api/science/repository.py": {
+      "sha256": "b8ee1c3cd9c4df886f07eb6d643d57b1ebea30fde29f9a0b97eb684a421ce11b",
+      "bytes": 11092
+    },
+    "apps/web/app/api/platform/route.ts": {
+      "sha256": "bdc4edc8cc6c713b2fa5a1ee683dd346ba036720ed35fcb124c762076e63b381",
+      "bytes": 270
+    },
+    "apps/web/app/favicon.ico": {
+      "sha256": "5bb2952e2757c3b45aa1698a7ec0a23408f986c8d00a89c1d52dbd247904fa48",
+      "bytes": 4286
+    },
+    "apps/web/app/globals.css": {
+      "sha256": "c9f049cff1dc063cb50bad467bee8e62a5829764d2f06da8396905f6aafbfe89",
+      "bytes": 1418
+    },
+    "apps/web/app/layout.tsx": {
+      "sha256": "dc055c717ea8e6cc7bf9ad44f14b19564cf316235516ffb6849a5e9ab6005c0b",
+      "bytes": 354
+    },
+    "apps/web/app/page.tsx": {
+      "sha256": "237b889a0796b849ae9d06677abddb20490543692998775393827361000033d3",
+      "bytes": 436
+    },
+    "apps/web/app/status-panel.tsx": {
+      "sha256": "10e015b03cadc0b50ed5ddae31cae83b156ee334934daf5194fb33d9c40d2d68",
+      "bytes": 3781
+    },
+    "apps/web/lib/api.test.ts": {
+      "sha256": "3425a8fc76c1ee5b98ff54ed5086817084b8e92a3c7f8b004d3cd08541bac885",
+      "bytes": 2242
+    },
+    "apps/web/lib/api.ts": {
+      "sha256": "171d720e20e30310b0b688d7706ed7fd23d81b9726f4789dbf9aad0ed65070ed",
+      "bytes": 1842
+    },
+    "apps/web/lib/status.ts": {
+      "sha256": "b7ae32535bbff37460157e61fdb5d3e39297bdd612f2705ab6a4e8f79e0db349",
+      "bytes": 1290
+    },
+    "apps/web/package.json": {
+      "sha256": "88403c88101b4f7c2e9428bb62617d6b3501d401d03f842bcf34fb41e25ec752",
+      "bytes": 683
+    },
+    "apps/web/proxy.ts": {
+      "sha256": "41bf12c3747192cd8d17258d72ca0f3e86d7f52147e7b113762e4ce528f33997",
+      "bytes": 350
+    },
+    "docs/qa/agent-handoff/graphify-queries.json": {
+      "sha256": "132617280938f6066ca83c5a7eae5354414bb76f4d42dca41cf3db8dcd46b1b5",
+      "bytes": 10183
+    },
+    "docs/qa/agent-handoff/initial-sha256-manifest.json": {
+      "sha256": "f77e6a45ab8d65b2107d49289ddeb28c694a57611ed154d91b51dc8ef939c3c4",
+      "bytes": 8005
+    },
+    "docs/qa/agent-handoff/live-smoke-verification.json": {
+      "sha256": "de3fabd4f89e635be5f86ac7646f15255caf227465f1913ce0ea6cd91fc5790e",
+      "bytes": 21900
+    },
+    "docs/qa/phase-2a/acceptance-verification.json": {
+      "sha256": "dade6b61478212b3caa6090469949bacb8b872d4e39fe9f26fcceb67631b35a8",
+      "bytes": 1534
+    },
+    "docs/qa/phase-2a/file-integrity-manifest.json": {
+      "sha256": "cc3923d1ed50ad18e262826e91784bc51b305a17fbeb2d5e6efde14d3429e4e5",
+      "bytes": 45200
+    },
+    "docs/qa/phase-2a/github-first-push-verification.json": {
+      "sha256": "181fd373ab83120de9a9af4da5a8d46835c1b473bee195c953f685e1d1fbcf83",
+      "bytes": 6390
+    },
+    "docs/qa/phase-2a/github-initial-verification.json": {
+      "sha256": "3948b277a82ffcd962b974bc89195af641a59c602d7e6f85f1eef033441f3c97",
+      "bytes": 2632
+    },
+    "docs/qa/phase-2a/verification.json": {
+      "sha256": "890364fbad70e2dbfab2cdda4030d16ee0e0191a9b2a2822fbcfe121c6c8bd5e",
+      "bytes": 11877
+    },
+    "docs/qa/phase-2b/verification.json": {
+      "sha256": "f551477779d49aff272b04a613f9a5ca62ed1e14ed82b17583dddf6d51767292",
+      "bytes": 8117
+    },
+    "docs/reports/PHASE_2B_ACCEPTANCE.md": {
+      "sha256": "5560f854f52dc084e4ddc6322563d126f34e9b99a703be24d891eaa9099d8057",
+      "bytes": 6445
+    },
+    "docs/reports/PHASE_2B_REPORT.md": {
+      "sha256": "d114c8c17bdd0ca2289ff0776f14082fecd721f3d4abc581c8b7158ad6e91dd8",
+      "bytes": 11533
+    }
+  }
+}

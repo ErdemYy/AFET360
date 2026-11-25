@@ -14,7 +14,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from afet360_api.config import Settings
 
-from .contracts import ERROR_SUMMARIES, ErrorClass, JobError, JobExecutionContext, JobType, SyntheticPayload, WeatherPayload
+from .contracts import (
+    ERROR_SUMMARIES, ErrorClass, FirmsPayload, JobError, JobExecutionContext, JobType,
+    SyntheticPayload, WeatherPayload,
+)
+from .firms_catalog import MAX_CSV_BYTES, PROVIDER as FIRMS_PROVIDER
+from .firms_storage import publish_firms_batch
+from .nasa_firms import NasaFirmsAdapter
 from .providers import (
     Handler, ProviderConfiguration, ProviderMetadata, SYNTHETIC_PROVIDER, SyntheticAdapter, handlers,
 )
@@ -60,7 +66,10 @@ def event(
 
 
 async def invoke(
-    claim: Claim, registry: dict[JobType, Handler], weather: OpenMeteoAdapter | None = None,
+    claim: Claim,
+    registry: dict[JobType, Handler],
+    weather: OpenMeteoAdapter | None = None,
+    firms: NasaFirmsAdapter | None = None,
 ) -> ProviderMetadata | Publish:
     try:
         kind = JobType(claim.kind)
@@ -78,6 +87,16 @@ async def invoke(
         async with asyncio.timeout(claim.context.timeout_seconds):
             forecast = await weather.fetch(forecast_payload)
         return partial(publish_forecast, payload=forecast_payload, context=claim.context, fetched=forecast)
+    if kind == JobType.NASA_FIRMS_INGESTION:
+        if firms is None:
+            raise JobError(ErrorClass.CONFIGURATION_ERROR)
+        try:
+            firms_payload = FirmsPayload.model_validate(claim.payload)
+        except ValidationError:
+            raise JobError(ErrorClass.VALIDATION_ERROR) from None
+        async with asyncio.timeout(claim.context.timeout_seconds):
+            batch = await firms.fetch(firms_payload)
+        return partial(publish_firms_batch, payload=firms_payload, context=claim.context, fetched=batch)
     try:
         payload = SyntheticPayload.model_validate(claim.payload)
     except ValidationError:
@@ -94,7 +113,7 @@ async def invoke(
 
 async def execute(
     queue: JobQueue, claim: Claim, registry: dict[JobType, Handler], stopping: Callable[[], bool],
-    weather: OpenMeteoAdapter | None = None,
+    weather: OpenMeteoAdapter | None = None, firms: NasaFirmsAdapter | None = None,
 ) -> None:
     context = claim.context
     worker_id = context.worker_id
@@ -104,9 +123,15 @@ async def execute(
     error = None
     retry_after = 0
     interrupted = False
-    provider = PROVIDER if claim.kind == JobType.OPEN_METEO_FORECAST else SYNTHETIC_PROVIDER
+    provider = (
+        PROVIDER
+        if claim.kind == JobType.OPEN_METEO_FORECAST
+        else FIRMS_PROVIDER
+        if claim.kind == JobType.NASA_FIRMS_INGESTION
+        else SYNTHETIC_PROVIDER
+    )
     event("job_claimed", kind="WORKER", worker=worker_id, context=context, provider_id=provider)
-    task = asyncio.create_task(invoke(claim, registry, weather))
+    task = asyncio.create_task(invoke(claim, registry, weather, firms))
     try:
         while not task.done():
             await asyncio.wait({task}, timeout=POLL_SECONDS)
@@ -162,11 +187,24 @@ async def serve(
     worker_id = uuid4()
     registry = handlers(environment, synthetic_enabled)
     pilot = settings is not None and environment == "development" and settings.open_meteo_pilot_enabled
+    firms_pilot = settings is not None and environment == "development" and settings.nasa_firms_pilot_enabled
     client = ProviderHttpClient(max_attempts=1) if pilot and kind == "WORKER" else None
+    firms_client = (
+        ProviderHttpClient(max_attempts=1, total_seconds=25, max_bytes=MAX_CSV_BYTES)
+        if firms_pilot and kind == "WORKER"
+        else None
+    )
     weather = OpenMeteoAdapter(client) if client is not None else None
+    firms = (
+        NasaFirmsAdapter(firms_client, settings)
+        if firms_client is not None and settings is not None
+        else None
+    )
     active_kinds = set(registry)
     if weather is not None or (pilot and settings is not None and settings.open_meteo_schedule_enabled):
         active_kinds.add(JobType.OPEN_METEO_FORECAST)
+    if firms is not None or (firms_pilot and settings is not None and settings.nasa_firms_schedule_enabled):
+        active_kinds.add(JobType.NASA_FIRMS_INGESTION)
     registered = False
     last_heartbeat = 0.0
     backoff = POLL_SECONDS
@@ -192,7 +230,7 @@ async def serve(
                         if not stopping():
                             claim = queue.claim(worker_id, active_kinds)
                             if claim:
-                                await execute(queue, claim, registry, stopping, weather)
+                                await execute(queue, claim, registry, stopping, weather, firms)
                                 backoff = POLL_SECONDS
                                 continue
                     else:
@@ -209,6 +247,8 @@ async def serve(
     finally:
         if client is not None:
             await client.transport.aclose()
+        if firms_client is not None:
+            await firms_client.transport.aclose()
         if registered:
             try:
                 queue.heartbeat(worker_id, stopped=True)

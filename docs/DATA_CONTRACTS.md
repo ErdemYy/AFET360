@@ -71,3 +71,7 @@ Yakın geçmişte tespit olmadığında pencere kendiliğinden negatif etiket al
 ## Phase 2B meteoroloji
 
 Mevcut `ForecastRun` sözleşmesi başlatma zamanı ister. Open-Meteo canlı `OpenMeteoSnapshot`, `FORECAST` kökeniyle aynı bilimsel saklamaya gider ve bilinmeyen model koşusu ile issue zamanını null taşır. `WeatherForecast` sonlu sayısal değeri korur. Null kaynak örneği yokluk ve kalite metadata'sında temsil edilir. [Veri modeli](METEOROLOGICAL_DATA_MODEL.md)
+
+## Phase 2C uydu sıcak nokta gözlemleri
+
+NASA FIRMS VIIRS tespitleri mevcut `Observation` (`origin=OBSERVED`, `kind=ACTIVE_FIRE`) ve `ActiveFireDetection` sözleşmelerini bozmadan yeniden kullanır; VIIRS'e özgü ek alanlar (`bright_ti5_k`, `scan_km`, `track_km`, `raw_confidence`, `daynight`, `anomaly_type`) `operational.firms_observation_attributes` içinde indekslenir. Area API yanıtından `ObservationCoverage` veya `OBSERVED_NEGATIVE` etiketi üretilmez. [Gözlem modeli](WILDFIRE_OBSERVATION_MODEL.md)

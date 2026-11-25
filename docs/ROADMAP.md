@@ -46,7 +46,7 @@ Phase 1B sürümlü kaynak, geometri, gözlem kapsamı ve tahmin kayıt altyapı
 
 Phase 1C yerel operasyon altyapısı incelemede. Phase 1D CI kapıları ve Phase 2 gerçek veri ayrı başlangıç onayı bekler. [Operasyon mimarisi](OPERATIONAL_ARCHITECTURE.md)
 
-Phase 1D ve Phase 1 genel kabulü kapandı. Phase 2A erişim hazırlığı ve Phase 2B Open-Meteo pilotu kabul edilerek kapandı. Phase 2C (`NOT_STARTED`) ve sonraki ürün başlangıçları ayrı onay bekler. [Phase 2 hazırlığı](PHASE_2_READINESS.md)
+Phase 1D ve Phase 1 genel kabulü kapandı. Phase 2A erişim hazırlığı, Phase 2B Open-Meteo pilotu ve Phase 2C NASA FIRMS VIIRS pilotu kabul edilerek kapandı. Phase 2D `NOT_STARTED` ve ayrı başlangıç onayı bekliyor. [Phase 2 hazırlığı](PHASE_2_READINESS.md)
 
 ## Phase 2 ürün kapıları
 
@@ -54,9 +54,9 @@ Phase 1D ve Phase 1 genel kabulü kapandı. Phase 2A erişim hazırlığı ve Ph
 | --- | --- |
 | 2A | Kaynak sicili, hak ve erişim hazırlığı, sınırlı metadata probları. |
 | 2B | Open-Meteo meteorolojik tahmin girdilerinin kontrollü edinimi. |
-| 2C | FIRMS aktif gözlem erişimi ve ayrı gözlem kapsaması. |
+| 2C | FIRMS aktif gözlem erişimi ve bilinmeyen gözlem kapsamının temsili. Swath ve bulut maskesi kanıtı sonraki bilimsel edinim kapısında. |
 | 2D | AFAD/USGS erişim, lisans ve katalog meta-model hazırlığı. İzinli katalog uygulamasının kapsam kararı Phase 7 ile eşgüdümlü. |
 | 2E | Kontrollü tarihsel edinim, kalite, lineage ve karantina. |
 | 2F | Canlı kaynak entegrasyon kabulü, kapsam/rate limit ve idempotency kanıtı. |
 
-Phase 2A, önceki 2A erişim ve kaynak kaydı hedefini ayrıntılandırır. Phase 2B kabul edilerek kapandı. 2C (`NOT_STARTED`) ve 2D–2F uygulaması ayrı kullanıcı başlangıç onayına bağlı. [Kaynaklar](DATA_SOURCES.md)
+Phase 2A–2C kabul kayıtları proje durumunda yer alır. 2D–2F uygulaması ayrı kullanıcı başlangıç onayına bağlıdır. [Kaynaklar](DATA_SOURCES.md) · [Phase 2D kapsam önerisi](reports/PHASE_2C_CODEX_AUDIT.md#phase-2d-kapsam-önerisi)

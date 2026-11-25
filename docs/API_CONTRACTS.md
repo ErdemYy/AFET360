@@ -43,3 +43,14 @@ GET /api/v1/operations/providers/readiness ve GET /api/v1/operations/providers/r
 | `GET /api/v1/weather/forecasts/{run_id}/hourly?location=mugla-central` | Saklanan saatlik değerler. İsteğe bağlı birincil `variable`, eşli `start` ve `end` ISO 8601 zamanları. En çok 73 saatlik yarı açık aralık. |
 
 Sayfa üst sınırı 100 ve offset üst sınırı 10.000. `next_offset` varsa sonraki sayfayı gösterir. Geçersiz giriş 422, bulunmayan snapshot 404, DB erişim hatası 503. İstekler yalnız yerel doğrulanmış `FORECAST` snapshot'larını okur. Yanıt şemaları OpenAPI'de Weather grubundadır. [Veri modeli](METEOROLOGICAL_DATA_MODEL.md)
+
+## Salt okunur orman yangını uydu gözlemleri (Phase 2C)
+
+| Uç nokta | Kapsam |
+| --- | --- |
+| `GET /api/v1/wildfire/observations/status` | Erişim probu, boolean `credential_configured`, pilot bbox, kaynak bazlı tazelik ve `coverage_status=UNKNOWN` döner. |
+| `GET /api/v1/wildfire/observations/sources` | Altı VIIRS 375 m NRT ve Standard ürün kataloğu. |
+| `GET /api/v1/wildfire/observations` | Sayfalanmış (`limit<=100`, `offset<=10000`) gözlem listesi; `source`, `satellite`, `confidence`, UTC `start`/`end` (≤ 31 gün), `bbox` (`west,south,east,north`) ve `format=json\|geojson` destekler. |
+| `GET /api/v1/wildfire/observations/{observation_id}` | Tek gözlem detayı, provenance ve `/[REDACTED]/` maskelenmiş makbuz. |
+
+Gözlemler doğrulama düzeyi ve sınırlarıyla birlikte `quality` metadata'sını taşır. Tümü reddedilen bir edinimin kaynak durumu `INVALID_ROWS` olur. API, makbuzlarda maskeli URL ile metadata sunar. [Gözlem modeli](WILDFIRE_OBSERVATION_MODEL.md)

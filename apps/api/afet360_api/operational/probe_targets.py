@@ -150,14 +150,17 @@ def afad(body: bytes) -> int:
 
 
 def firms(body: bytes) -> int:
-    reader = csv.DictReader(StringIO(body.decode("utf-8-sig")), strict=True)
-    if reader.fieldnames is None or not {"source", "min_date", "max_date"}.issubset(
-        reader.fieldnames
-    ):
+    text = body.decode("utf-8-sig")
+    if "invalid map_key" in text.lower():
+        raise ProbeFailure(ProbeError.HTTP_AUTH, 200)
+    reader = csv.DictReader(StringIO(text), strict=True)
+    fields = set(reader.fieldnames or ())
+    key_col = "data_id" if "data_id" in fields else "source" if "source" in fields else None
+    if key_col is None or not {"min_date", "max_date"}.issubset(fields):
         raise InvalidDocument()
     count = 0
     for row in reader:
-        if not row["source"] or count >= 100:
+        if not row[key_col] or count >= 100:
             raise InvalidDocument()
         first = datetime.fromisoformat(row["min_date"])
         last = datetime.fromisoformat(row["max_date"])
@@ -247,10 +250,20 @@ EXACT_PATHS = {
 }
 
 
+FIRMS_PATH_RE = re.compile(
+    r"^/api/(?:"
+    r"data_availability/csv/[A-Za-z0-9_-]{16,128}/ALL"
+    r"|area/csv/[A-Za-z0-9_-]{16,128}/"
+    r"(?:VIIRS_SNPP_NRT|VIIRS_SNPP_SP|VIIRS_NOAA20_NRT|VIIRS_NOAA20_SP|VIIRS_NOAA21_NRT|VIIRS_NOAA21_SP)/"
+    r"-?[0-9]+(?:\.[0-9]+)?,-?[0-9]+(?:\.[0-9]+)?,-?[0-9]+(?:\.[0-9]+)?,-?[0-9]+(?:\.[0-9]+)?/"
+    r"[1-5](?:/[0-9]{4}-[0-9]{2}-[0-9]{2})?"
+    r")$"
+)
+
+
 def check_target(name: ProbeName, url: httpx.URL) -> None:
     valid = (
-        re.fullmatch(r"/api/data_availability/csv/[A-Za-z0-9_-]{16,128}/ALL", url.path)
-        and not url.query
+        FIRMS_PATH_RE.fullmatch(url.path) is not None and not url.query
         if name == ProbeName.NASA_FIRMS
         else url.path == EXACT_PATHS[name]
     )
