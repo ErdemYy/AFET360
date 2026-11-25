@@ -10,6 +10,8 @@ from fastapi.responses import JSONResponse
 
 from .config import Settings, get_settings
 from .database import create_engine
+from .operational.earthquake_routes import router as earthquake_router
+from .operational.historical_routes import router as historical_router
 from .operational.routes import router as operational_router
 from .operational.weather_routes import router as weather_router
 from .operational.wildfire_routes import router as wildfire_router
@@ -52,6 +54,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(operational_router)
     app.include_router(weather_router)
     app.include_router(wildfire_router)
+    app.include_router(earthquake_router)
+    app.include_router(historical_router)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(

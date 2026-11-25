@@ -3,7 +3,7 @@ from sqlalchemy import (
     MetaData, String, Table, UniqueConstraint, Uuid, text,
 )
 from geoalchemy2 import Geometry
-from afet360_api.science.models import ForecastRunRow, ObservationRow, ProvenanceRow
+from afet360_api.science.models import ForecastRunRow, ObservationRow, ProvenanceRow, RevisionRow
 from sqlalchemy.dialects.postgresql import JSONB
 
 
@@ -50,7 +50,7 @@ jobs = Table(
     Column("result", JSONB(none_as_null=True)),
     UniqueConstraint("idempotency_key", name="uq_job_idempotency"),
     CheckConstraint(
-        "kind IN ('SYNTHETIC_PROBE','OPEN_METEO_FORECAST','NASA_FIRMS_INGESTION') AND payload_version = 1",
+        "kind IN ('SYNTHETIC_PROBE','OPEN_METEO_FORECAST','NASA_FIRMS_INGESTION','EARTHQUAKE_PILOT','HISTORICAL_PILOT') AND payload_version = 1",
         name="ck_job_type",
     ),
     CheckConstraint("jsonb_typeof(payload) = 'object' AND octet_length(payload::text) <= 4096",
@@ -300,3 +300,65 @@ firms_observation_attributes = Table(
 )
 Index("ix_firms_obs_source_conf", firms_observation_attributes.c.source_id,
       firms_observation_attributes.c.confidence_class)
+
+
+earthquake_revisions = Table(
+    "earthquake_revisions", metadata,
+    Column("revision_id", Uuid, ForeignKey(RevisionRow.id), primary_key=True),
+    Column("observation_id", Uuid, ForeignKey(ObservationRow.id), nullable=False, unique=True),
+    Column("event_id", Uuid, nullable=False),
+    Column("provider", String(8), nullable=False),
+    Column("updated_at", utc_timestamp),
+    Column("magnitude", Double, nullable=False),
+    Column("magnitude_type", String(32)),
+    Column("event_status", String(32)),
+    Column("attributes", JSONB, nullable=False),
+    CheckConstraint("provider = 'usgs' AND jsonb_typeof(attributes) = 'object'", name="ck_earthquake_rights"),
+)
+Index("ix_earthquake_event_revision", earthquake_revisions.c.event_id, earthquake_revisions.c.updated_at.desc())
+
+earthquake_ingestions = Table(
+    "earthquake_ingestions", metadata,
+    Column("job_id", Uuid, ForeignKey(jobs.c.id), primary_key=True),
+    Column("retrieved_at", utc_timestamp, nullable=False),
+    Column("raw_sha256", String(64), nullable=False),
+    Column("request_sha256", String(64), nullable=False),
+    Column("revision_ids", JSONB, nullable=False),
+    Column("record_count", Integer, nullable=False),
+    Column("response_bytes", Integer, nullable=False),
+    CheckConstraint(
+        "record_count BETWEEN 0 AND 4 AND response_bytes BETWEEN 1 AND 65536 "
+        "AND raw_sha256 ~ '^[0-9a-f]{64}$' AND request_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND jsonb_typeof(revision_ids)='array' AND jsonb_array_length(revision_ids)=record_count",
+        name="ck_earthquake_receipt",
+    ),
+)
+
+
+historical_acquisitions = Table(
+    "historical_acquisitions", metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("job_id", Uuid, ForeignKey(jobs.c.id), nullable=False, unique=True),
+    Column("plan_id", String(40), nullable=False),
+    Column("provider", String(16), nullable=False),
+    Column("retrieved_at", utc_timestamp, nullable=False),
+    Column("source_revision_id", Uuid),
+    Column("provenance_id", Uuid),
+    Column("quality_status", String(16), nullable=False),
+    Column("manifest", JSONB, nullable=False),
+    Column("raw_body", LargeBinary),
+    ForeignKeyConstraint(
+        ["provenance_id", "source_revision_id"], [ProvenanceRow.id, ProvenanceRow.source_revision_id],
+        name="fk_historical_provenance",
+    ),
+    CheckConstraint(
+        "((quality_status = 'QUARANTINED' AND source_revision_id IS NULL AND provenance_id IS NULL) OR "
+        "(quality_status IN ('ACCEPTED','PARTIAL','EMPTY_VALID') AND source_revision_id IS NOT NULL "
+        "AND provenance_id IS NOT NULL)) AND jsonb_typeof(manifest)='object' "
+        "AND provider IN ('nasa_firms','open_meteo') AND "
+        "(raw_body IS NULL OR (provider='open_meteo' AND quality_status IN ('ACCEPTED','PARTIAL') "
+        "AND octet_length(raw_body) BETWEEN 1 AND 16384))",
+        name="ck_historical_acquisition",
+    ),
+)
+Index("ix_historical_plan", historical_acquisitions.c.plan_id, historical_acquisitions.c.retrieved_at.desc())

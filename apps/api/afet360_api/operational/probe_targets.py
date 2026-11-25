@@ -261,15 +261,24 @@ FIRMS_PATH_RE = re.compile(
 )
 
 
+ARCHIVE_TARGETS = {
+    ("historical-forecast-api.open-meteo.com", "/v1/forecast"),
+    ("archive-api.open-meteo.com", "/v1/archive"),
+}
+
+
 def check_target(name: ProbeName, url: httpx.URL) -> None:
     valid = (
         FIRMS_PATH_RE.fullmatch(url.path) is not None and not url.query
         if name == ProbeName.NASA_FIRMS
         else url.path == EXACT_PATHS[name]
     )
+    allowed_host = url.host == ALLOWED_HOSTS[name]
+    if name == ProbeName.OPEN_METEO and (url.host, url.path) in ARCHIVE_TARGETS:
+        allowed_host = valid = True
     if (
         url.scheme != "https"
-        or url.host != ALLOWED_HOSTS[name]
+        or not allowed_host
         or url.port not in (None, 443)
         or url.userinfo
         or url.fragment

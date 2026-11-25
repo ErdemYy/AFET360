@@ -72,3 +72,10 @@ AFAD’ın yeni servis endpoint’inde sertifika zinciri ve hostname doğrulamas
 - **Suomi-NPP NRT teslimi sona erdi.** 24 Kasım 2026 Data Availability sorgusunda `max_date=2026-11-02` görüldü. NASA son teslim tarihini 2 Kasım olarak açıkladı. Sonraki güncel pilot için NOAA-20 ve NOAA-21 adaydır. [NASA FIRMS duyurusu](https://firms.modaps.eosdis.nasa.gov/content/notifications/firms/news.html)
 - **Yayın / erişilebilirlik kanıtı eksik:** Area API yanıtı `published_at`/`available_at` sağlamadığından `as_of_eligible=false` korunur.
 - **Muğla pilot bbox sınırı:** `27.2,36.3,29.7,37.6` istek kutusu resmî il sınırı veya 5/10 km üretim grid'i yerine geçmez. [NASA FIRMS entegrasyonu](NASA_FIRMS_INTEGRATION.md)
+
+## Phase 2D–2F açık noktaları
+
+- AFAD TLS probu geçti. Önceki TLS arızasının kök nedeni ile gerçek katalog saklama ve dağıtım hakkı açık.
+- Muğla OSM/TR-48 geometri ve lisans adayı doğrulandı. Araştırma veya üretim sınırı kabulü ile tile kullanım koşulu açık.
+- 30 Kasım 2026 ICON native grid geçişi sonrası gerçek çözünürlük, örnek noktası, birim ve değişken gerilemesi kontrol edilmeli.
+- Gerçek yayımlanma ve gözlem fırsatı kanıtı bulunmayan örnekler eğitim ve katı as-of için uygun değildir. [Bilimsel matris](SCIENTIFIC_DATA_READINESS.md)

@@ -15,11 +15,15 @@ from sqlalchemy.exc import SQLAlchemyError
 from afet360_api.config import Settings
 
 from .contracts import (
-    ERROR_SUMMARIES, ErrorClass, FirmsPayload, JobError, JobExecutionContext, JobType,
+    ERROR_SUMMARIES, EarthquakePayload, ErrorClass, FirmsPayload, HistoricalPayload, JobError, JobExecutionContext, JobType,
     SyntheticPayload, WeatherPayload,
 )
+from .earthquake import fetch_earthquakes
+from .earthquake_storage import publish_earthquakes
 from .firms_catalog import MAX_CSV_BYTES, PROVIDER as FIRMS_PROVIDER
 from .firms_storage import publish_firms_batch
+from .historical import fetch_historical
+from .historical_storage import publish_historical
 from .nasa_firms import NasaFirmsAdapter
 from .providers import (
     Handler, ProviderConfiguration, ProviderMetadata, SYNTHETIC_PROVIDER, SyntheticAdapter, handlers,
@@ -70,6 +74,8 @@ async def invoke(
     registry: dict[JobType, Handler],
     weather: OpenMeteoAdapter | None = None,
     firms: NasaFirmsAdapter | None = None,
+    catalog_client: ProviderHttpClient | None = None,
+    historical_settings: Settings | None = None,
 ) -> ProviderMetadata | Publish:
     try:
         kind = JobType(claim.kind)
@@ -97,6 +103,26 @@ async def invoke(
         async with asyncio.timeout(claim.context.timeout_seconds):
             batch = await firms.fetch(firms_payload)
         return partial(publish_firms_batch, payload=firms_payload, context=claim.context, fetched=batch)
+    if kind == JobType.EARTHQUAKE_PILOT:
+        if catalog_client is None:
+            raise JobError(ErrorClass.CONFIGURATION_ERROR)
+        try:
+            catalog_payload = EarthquakePayload.model_validate(claim.payload)
+        except ValidationError:
+            raise JobError(ErrorClass.VALIDATION_ERROR) from None
+        async with asyncio.timeout(claim.context.timeout_seconds):
+            catalog = await fetch_earthquakes(catalog_client, catalog_payload)
+        return partial(publish_earthquakes, context=claim.context, fetched=catalog)
+    if kind == JobType.HISTORICAL_PILOT:
+        if catalog_client is None or historical_settings is None:
+            raise JobError(ErrorClass.CONFIGURATION_ERROR)
+        try:
+            archive = HistoricalPayload.model_validate(claim.payload)
+        except ValidationError:
+            raise JobError(ErrorClass.VALIDATION_ERROR) from None
+        async with asyncio.timeout(claim.context.timeout_seconds):
+            fetched = await fetch_historical(catalog_client, historical_settings, archive.plan_id)
+        return partial(publish_historical, context=claim.context, plan_id=archive.plan_id, fetched=fetched)
     try:
         payload = SyntheticPayload.model_validate(claim.payload)
     except ValidationError:
@@ -114,6 +140,8 @@ async def invoke(
 async def execute(
     queue: JobQueue, claim: Claim, registry: dict[JobType, Handler], stopping: Callable[[], bool],
     weather: OpenMeteoAdapter | None = None, firms: NasaFirmsAdapter | None = None,
+    catalog_client: ProviderHttpClient | None = None,
+    historical_settings: Settings | None = None,
 ) -> None:
     context = claim.context
     worker_id = context.worker_id
@@ -128,10 +156,13 @@ async def execute(
         if claim.kind == JobType.OPEN_METEO_FORECAST
         else FIRMS_PROVIDER
         if claim.kind == JobType.NASA_FIRMS_INGESTION
+        else "usgs" if claim.kind == JobType.EARTHQUAKE_PILOT
         else SYNTHETIC_PROVIDER
     )
+    if claim.kind == JobType.HISTORICAL_PILOT:
+        provider = "historical"
     event("job_claimed", kind="WORKER", worker=worker_id, context=context, provider_id=provider)
-    task = asyncio.create_task(invoke(claim, registry, weather, firms))
+    task = asyncio.create_task(invoke(claim, registry, weather, firms, catalog_client, historical_settings))
     try:
         while not task.done():
             await asyncio.wait({task}, timeout=POLL_SECONDS)

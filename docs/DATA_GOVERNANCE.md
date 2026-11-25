@@ -31,3 +31,7 @@ CC BY 4.0 Open-Meteo pilot ham JSON'u açık tek seferlik tutma seçeneğiyle, 1
 ## Canlı NASA FIRMS makbuzu (Phase 2C)
 
 NASA EOSDIS VIIRS CSV yanıtları tek seferlik `--retain-raw` bayrağıyla (2 MiB/iş üst sınırı) yalnız yerel PostgreSQL `operational.firms_ingestions` tablosunda kalır; schedule ham CSV tutamaz ve `afet360_app` `raw_body` sütununu okuyamaz. `MAP_KEY` path segmentinde `/[REDACTED]/` ile maskelenir; ham CSV, anahtar ve tam URL Git, Graphify ve QA belgelerine alınmaz. [NASA FIRMS entegrasyonu](NASA_FIRMS_INTEGRATION.md)
+
+## Deprem ve tarihsel kayıt
+
+USGS pilotu üçüncü taraf veya hak belirsiz katalog verisini reddeder. AFAD yalnız erişim kanıtı tutar. Tarihsel planın ham gövdesi yerel DB'de sınırlı rol erişimindedir. Bilimsel metadata manifestte, karantina sabit kodla tutulur. [Manifest](DATASET_MANIFEST_SPEC.md) · [Karantina](DATA_QUALITY_AND_QUARANTINE.md)

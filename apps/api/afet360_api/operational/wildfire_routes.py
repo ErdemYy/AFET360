@@ -116,6 +116,7 @@ class WildfireObservationStatus(Contract):
     automatic_collection_enabled: bool
     pilot_bbox: PilotBboxInfo
     total_stored_observations: int
+    historical_observation_count: int
     coverage_status: Literal["UNKNOWN"] = "UNKNOWN"
     negative_labels_generated: Literal[False] = False
     as_of_eligible: Literal[False] = False
@@ -139,6 +140,7 @@ class HotspotObservationItem(Contract):
     satellite: str
     instrument: str
     product_version: str
+    acquisition_mode: Literal["LIVE", "HISTORICAL"]
     observed_at: UtcTime
     retrieved_at: UtcTime
     published_at: UtcTime | None = None
@@ -268,6 +270,7 @@ async def status(request: Request, connection: Database) -> WildfireObservationS
                     canonical_sha256, parser_version, accepted_row_count, rejected_row_count,
                     duplicate_row_count, coverage_status
                 FROM operational.firms_ingestions
+                WHERE requested_date IS NULL
                 ORDER BY source_id, retrieved_at DESC, job_id DESC
                 """)
             )
@@ -281,9 +284,12 @@ async def status(request: Request, connection: Database) -> WildfireObservationS
         (
             await connection.execute(
                 text("""
-                SELECT a.source_id, count(*) AS cnt, max(o.observed_at) AS latest_obs
+                SELECT a.source_id, count(*) FILTER (WHERE i.requested_date IS NULL) AS cnt,
+                    count(*) FILTER (WHERE i.requested_date IS NOT NULL) AS historical,
+                    max(o.observed_at) FILTER (WHERE i.requested_date IS NULL) AS latest_obs
                 FROM operational.firms_observation_attributes a
                 JOIN science.observations o ON o.id = a.observation_id
+                JOIN operational.firms_ingestions i ON i.job_id=a.ingestion_job_id
                 WHERE o.origin = 'OBSERVED' AND o.kind = 'ACTIVE_FIRE'
                 GROUP BY a.source_id
                 """)
@@ -296,6 +302,7 @@ async def status(request: Request, connection: Database) -> WildfireObservationS
         row["source_id"]: (int(row["cnt"]), row["latest_obs"]) for row in counts_rows
     }
 
+    historical = sum(int(row["historical"]) for row in counts_rows)
     now = datetime.now(UTC)
     source_statuses: list[SourceStatus] = []
     total_obs = 0
@@ -352,7 +359,8 @@ async def status(request: Request, connection: Database) -> WildfireObservationS
         pilot_enabled=pilot,
         automatic_collection_enabled=pilot and settings.nasa_firms_schedule_enabled,
         pilot_bbox=_pilot_bbox_info(),
-        total_stored_observations=total_obs,
+        total_stored_observations=total_obs + historical,
+        historical_observation_count=historical,
         sources=source_statuses,
     )
 
@@ -361,6 +369,7 @@ OBS_SELECT = """
     SELECT o.id AS observation_id, o.source_revision_id, o.provenance_id,
            a.ingestion_job_id, o.external_id, a.source_id, a.product_family,
            a.satellite, a.instrument, a.product_version, o.observed_at,
+           CASE WHEN i.requested_date IS NULL THEN 'LIVE' ELSE 'HISTORICAL' END AS acquisition_mode,
            r.ingested_at AS retrieved_at, r.published_at, r.available_at,
            r.evidence AS availability_evidence, o.quality,
            ST_X(o.location) AS lon, ST_Y(o.location) AS lat,
@@ -368,6 +377,7 @@ OBS_SELECT = """
            a.raw_confidence, a.confidence_class, a.frp_mw, a.daynight, a.anomaly_type
     FROM science.observations o
     JOIN operational.firms_observation_attributes a ON a.observation_id = o.id
+    JOIN operational.firms_ingestions i ON i.job_id=a.ingestion_job_id
     JOIN science.source_revisions r ON r.id = o.source_revision_id
     WHERE o.origin = 'OBSERVED' AND o.kind = 'ACTIVE_FIRE'
 """
@@ -379,6 +389,7 @@ async def list_observations(
     source: FirmsSourceId | None = None,
     satellite: str | None = Query(default=None, max_length=32),
     confidence: ConfidenceClass | None = None,
+    acquisition_mode: Literal["LIVE", "HISTORICAL"] | None = None,
     start: UtcTime | None = None,
     end: UtcTime | None = None,
     bbox: str | None = Query(default=None, max_length=64),
@@ -397,6 +408,9 @@ async def list_observations(
     if source is not None:
         query += " AND a.source_id = :source"
         params["source"] = source
+    if acquisition_mode is not None:
+        query += " AND (i.requested_date IS NULL) = :live"
+        params["live"] = acquisition_mode == "LIVE"
     if satellite is not None:
         query += " AND a.satellite = :satellite"
         params["satellite"] = satellite

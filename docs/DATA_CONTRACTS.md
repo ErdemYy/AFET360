@@ -75,3 +75,7 @@ Mevcut `ForecastRun` sözleşmesi başlatma zamanı ister. Open-Meteo canlı `Op
 ## Phase 2C uydu sıcak nokta gözlemleri
 
 NASA FIRMS VIIRS tespitleri mevcut `Observation` (`origin=OBSERVED`, `kind=ACTIVE_FIRE`) ve `ActiveFireDetection` sözleşmelerini bozmadan yeniden kullanır; VIIRS'e özgü ek alanlar (`bright_ti5_k`, `scan_km`, `track_km`, `raw_confidence`, `daynight`, `anomaly_type`) `operational.firms_observation_attributes` içinde indekslenir. Area API yanıtından `ObservationCoverage` veya `OBSERVED_NEGATIVE` etiketi üretilmez. [Gözlem modeli](WILDFIRE_OBSERVATION_MODEL.md)
+
+## Katalog ve arşiv metadata
+
+Provider event ID ve immutable revizyon, oluş ve güncelleme UTC alanlarını ayırır. Sürüm, kanıt, kalite, erişim ve lisans için mevcut bilimsel SourceRevision/ProvenanceRecord katmanı kullanılır. Tarihsel kalite ve manifest uygulama içi v1 sözleşmeleridir. Kabul edilmiş Phase 1B üretilen sözleşme paketi korunur. [Manifest](DATASET_MANIFEST_SPEC.md) · [Deprem semantiği](EARTHQUAKE_CATALOG_INTEGRATION.md)

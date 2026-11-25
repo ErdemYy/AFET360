@@ -45,3 +45,14 @@ Sonucu operasyon işleri ve `/api/v1/weather/status` üzerinden kontrol et. Ham 
 ## NASA FIRMS tek seferlik yerel pilot (Phase 2C)
 
 Yerel `.env` dosyasında `AFET360_NASA_FIRMS_MAP_KEY` tanımlı olmalıdır. Tek seferlik Muğla pilot işi için `AFET360_NASA_FIRMS_PILOT_ENABLED=true` ve `AFET360_NASA_FIRMS_SCHEDULE_ENABLED=false` ile worker başlatılıp `.\.venv\Scripts\python.exe -B -m afet360_api.operational enqueue-firms --source VIIRS_NOAA20_NRT --day-range 1 --key firms:pilot:001` çalıştırılır (ham saklama gerekirse `--retain-raw`). İşlem bitince pilot bayrağı `false` ile worker yeniden başlatılır. 3 saatlik schedule yalnız açık opt-in ile `schedule-firms --source <VIIRS_SOURCE>` üzerinden tanımlanır ve ham veri tutmaz. [NASA FIRMS entegrasyonu](NASA_FIRMS_INTEGRATION.md)
+
+## Tek seferlik katalog ve tarihsel planlar
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.earthquake_pilot
+.\.venv\Scripts\python.exe -m scripts.historical_pilot firms-marmaris-standard
+.\.venv\Scripts\python.exe -m scripts.historical_pilot mugla-historical-forecast
+.\.venv\Scripts\python.exe -m scripts.historical_pilot mugla-era5-reanalysis
+```
+
+Komutlar proje PostgreSQL'inde kullanılır. Tek iş anahtarı ve tek deneme uygulanır. Başarılı komutun tekrarı yeni ağ isteği yapmaz. Kontrollü başarısızlık yeniden edinim planı incelemesine bırakılır. FIRMS anahtarı ortamdan okunur ve komut satırına yazılmaz. [Sınırlar](DATA_ACCESS_POLICY.md)

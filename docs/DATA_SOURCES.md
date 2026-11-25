@@ -83,3 +83,7 @@ Mevcut FIRMS kılavuzu MAP_KEY'i kullanıcı e-postasıyla edinme, yerel ortamda
 ## Phase 2C NASA FIRMS VIIRS doğrulaması
 
 Canlı Data Availability (`data_id,min_date,max_date`, 12 kaynak) ve `mapkey_status` (`5.000 transaction / 10 dk`) doğrulandı. Altı VIIRS 375 m ürünü (`VIIRS_SNPP_NRT/SP`, `VIIRS_NOAA20_NRT/SP`, `VIIRS_NOAA21_NRT/SP`) ayrı dataset kayıtlarıyla tanımlandı. Muğla pilot istek kutusu (`27.2,36.3,29.7,37.6`) resmî il sınırı veya gözlem maskesi değildir. [NASA FIRMS entegrasyonu](NASA_FIRMS_INTEGRATION.md)
+
+## Deprem ve tarihsel edinim
+
+AFAD için TLS metadata probu, USGS için izinli ve sınırlı gerçek NEIC pilotu uygulanır. NASA FIRMS Standard ile Open-Meteo tarihsel tahmin ve ERA5 reanalizi ayrı edinim planlarında tutulur. Ürün, hak, şema ve bilimsel kullanım ayrıntıları ilgili teknik belgelerdedir. [Katalog](EARTHQUAKE_CATALOG_INTEGRATION.md) · [Tarihsel edinim](HISTORICAL_DATA_ACQUISITION.md)

@@ -315,7 +315,10 @@ class ProviderHttpClient:
         return result, failure, attempts
 
     async def fetch_forecast(self, target: Endpoint) -> HttpDocument:
-        result, failure, _ = await self._retrieve(ProbeName.OPEN_METEO, target)
+        return await self.fetch(ProbeName.OPEN_METEO, target)
+
+    async def fetch(self, source: ProbeName, target: Endpoint) -> HttpDocument:
+        result, failure, _ = await self._retrieve(source, target)
         if failure is not None:
             raise failure
         assert result is not None

@@ -1,0 +1,299 @@
+{
+  "phase": "2F",
+  "status": "REVIEW_REQUIRED",
+  "phase_2_final": "BLOCKED_PILOT_BOUNDARY_ACCEPTANCE",
+  "initial_checkpoint": "a68cc437e109773f73ce0c688526195ee961aeca",
+  "initial_tracked_files": 248,
+  "local_full": {
+    "counts": {
+      "PASS": 18,
+      "FAIL": 0,
+      "BLOCKED": 1,
+      "NOT_RUN": 0
+    },
+    "checks": [
+      {
+        "name": "ruff-lint",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 0.188
+      },
+      {
+        "name": "ruff-format",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 0.172
+      },
+      {
+        "name": "mypy",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 22.187
+      },
+      {
+        "name": "pytest",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 29.485,
+        "tests": {
+          "unique": 172,
+          "executions": 172,
+          "passed": 172,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "name": "science-generated",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 0.609
+      },
+      {
+        "name": "uv-lock",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 0.047
+      },
+      {
+        "name": "frontend-lint",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 54.109
+      },
+      {
+        "name": "frontend-typecheck",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 9.969
+      },
+      {
+        "name": "science-ts",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 0.812
+      },
+      {
+        "name": "vitest",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 5.907,
+        "tests": {
+          "unique": 5,
+          "executions": 5,
+          "passed": 5,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "name": "isolated-operations",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 44.953
+      },
+      {
+        "name": "migration-drift",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 2.406
+      },
+      {
+        "name": "backup-restore",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 12.359
+      },
+      {
+        "name": "frontend-build",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 17.875
+      },
+      {
+        "name": "playwright",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 15.063,
+        "tests": {
+          "unique": 1,
+          "executions": 1,
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "name": "gitleaks",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 19.984
+      },
+      {
+        "name": "uv-audit",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 0.563,
+        "summary": {
+          "audited_packages": 40,
+          "vulnerabilities": 0,
+          "adverse_statuses": 0
+        }
+      },
+      {
+        "name": "pnpm-audit",
+        "status": "PASS",
+        "exit_code": 0,
+        "duration_seconds": 1.078,
+        "summary": {
+          "vulnerabilities": {
+            "info": 0,
+            "low": 0,
+            "moderate": 0,
+            "high": 0,
+            "critical": 0
+          },
+          "dependencies": 61,
+          "devDependencies": 353,
+          "optionalDependencies": 91,
+          "totalDependencies": 451
+        }
+      },
+      {
+        "name": "actionlint",
+        "status": "BLOCKED",
+        "exit_code": null,
+        "duration_seconds": 26.0,
+        "reason": "Pinned tool release is unavailable"
+      }
+    ]
+  },
+  "local_actionlint_cached_pin": "PASS",
+  "final_quality_api_targeted_cases": 2,
+  "recovery": {
+    "historical_archive": "PASS",
+    "fixture": "PASS",
+    "development_fingerprint_equal": true
+  },
+  "graphify": {
+    "graphify_version": "0.9.118",
+    "nodes": 1287,
+    "links": 3414,
+    "communities": 98,
+    "confidence_counts": {
+      "EXTRACTED": 3171,
+      "INFERRED": 243
+    },
+    "preserved_static_schema_nodes": 49,
+    "files": 159,
+    "hash_mismatches": 0
+  },
+  "local_key_scan": {
+    "graph": 332,
+    "qa": 31,
+    "frontend": 438,
+    "local_service_logs": 12,
+    "matches": 0
+  },
+  "integrity": {
+    "protected_files_unchanged": 64,
+    "credential_db_table_matches": 0,
+    "credential_database_tables_scanned": 9
+  },
+  "integration": {
+    "historical": {
+      "firms-marmaris-standard": {
+        "state": "ACCEPTED",
+        "observations_or_values": 138,
+        "missing": {},
+        "rejected": 0,
+        "duplicates": 0,
+        "bytes": 11206,
+        "publication_evidence": "UNKNOWN",
+        "http_status": 200,
+        "replay_checksum_match": true
+      },
+      "mugla-era5-reanalysis": {
+        "state": "ACCEPTED",
+        "observations_or_values": 48,
+        "missing": {
+          "precipitation": 0,
+          "temperature_2m": 0
+        },
+        "rejected": 0,
+        "duplicates": 0,
+        "bytes": 996,
+        "publication_evidence": "UNKNOWN",
+        "http_status": 200,
+        "replay_checksum_match": true
+      },
+      "mugla-historical-forecast": {
+        "state": "ACCEPTED",
+        "observations_or_values": 48,
+        "missing": {
+          "precipitation": 0,
+          "temperature_2m": 0
+        },
+        "rejected": 0,
+        "duplicates": 0,
+        "bytes": 997,
+        "publication_evidence": "UNKNOWN",
+        "http_status": 200,
+        "replay_checksum_match": true
+      }
+    },
+    "db": {
+      "operational.weather_ingestions": 3,
+      "science.weather_forecasts": 1314,
+      "science.forecast_runs": 3,
+      "operational.firms_ingestions": 4,
+      "operational.firms_observation_attributes": 138,
+      "science.source_revisions": 10,
+      "science.provenance_records": 10,
+      "science.observation_coverage": 0,
+      "science.research_predictions": 0,
+      "scheduled_enabled": 0,
+      "operational.earthquake_ingestions": 1,
+      "operational.earthquake_revisions": 1,
+      "operational.historical_acquisitions": 3,
+      "firms_live_empty": 3,
+      "quarantined": 0,
+      "negative_labels": 0
+    },
+    "baseline_data_fingerprints_equal": true,
+    "app_raw_select": false,
+    "unvalidated_constraints": 0,
+    "api": {
+      "http://127.0.0.1:3000/": 200,
+      "/health/ready": 200,
+      "/docs": 200,
+      "/openapi.json": 200,
+      "/api/v1/operations": 200,
+      "/api/v1/operations/providers/readiness/open_meteo": 200,
+      "/api/v1/operations/providers/readiness/nasa_firms": 200,
+      "/api/v1/operations/providers/readiness/usgs": 200,
+      "/api/v1/operations/providers/readiness/afad": 200,
+      "/api/v1/weather/forecasts/latest?location=mugla-central": 200,
+      "/api/v1/weather/forecasts/latest?location=mugla-coast": 200,
+      "/api/v1/weather/forecasts/latest?location=mugla-inland": 200,
+      "/api/v1/weather/status": 200,
+      "/api/v1/wildfire/observations/status": 200,
+      "/api/v1/wildfire/observations?acquisition_mode=LIVE": 200,
+      "/api/v1/wildfire/observations?acquisition_mode=HISTORICAL&limit=1": 200,
+      "/api/v1/wildfire/observations/fe21efbd-f907-546c-82b9-c874c030680b": 200,
+      "/api/v1/earthquakes/status": 200,
+      "/api/v1/earthquakes/sources": 200,
+      "/api/v1/earthquakes/events": 200,
+      "/api/v1/earthquakes/events?provider=afad": 200,
+      "/api/v1/earthquakes/events/acc0bed6-0b12-5630-9ff6-cc2040b720cc": 200,
+      "/api/v1/earthquakes/events/acc0bed6-0b12-5630-9ff6-cc2040b720cc/revisions": 200,
+      "/api/v1/data/acquisitions": 200,
+      "/api/v1/data/quality": 200,
+      "/api/v1/data/readiness": 200,
+      "/api/v1/data/manifests?limit=1": 200,
+      "/api/v1/data/manifests/0787b7e1-d741-548d-8b31-4c916a3acf44": 200,
+      "/api/v1/data/manifests?limit=101": 422
+    },
+    "automatic_collection_enabled": false
+  }
+}

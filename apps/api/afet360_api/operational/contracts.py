@@ -24,6 +24,8 @@ class JobType(StrEnum):
     SYNTHETIC_PROBE = "SYNTHETIC_PROBE"
     OPEN_METEO_FORECAST = "OPEN_METEO_FORECAST"
     NASA_FIRMS_INGESTION = "NASA_FIRMS_INGESTION"
+    EARTHQUAKE_PILOT = "EARTHQUAKE_PILOT"
+    HISTORICAL_PILOT = "HISTORICAL_PILOT"
 
 
 class ErrorClass(StrEnum):
@@ -87,12 +89,23 @@ class FirmsPayload(Contract):
     retain_raw: Annotated[bool, Field(strict=True)] = False
 
 
+class EarthquakePayload(Contract):
+    catalog: Literal["usgs"]
+
+
+HistoricalPlan = Literal["firms-marmaris-standard", "mugla-historical-forecast", "mugla-era5-reanalysis"]
+
+
+class HistoricalPayload(Contract):
+    plan_id: HistoricalPlan
+
+
 JobKey = Annotated[str, Field(min_length=1, max_length=96, pattern=r"^[a-zA-Z0-9_.:-]+$")]
 
 
 class JobRequest(Contract):
     kind: JobType = JobType.SYNTHETIC_PROBE
-    payload: SyntheticPayload | WeatherPayload | FirmsPayload
+    payload: SyntheticPayload | WeatherPayload | FirmsPayload | EarthquakePayload | HistoricalPayload
     payload_version: Literal[1] = 1
     key: JobKey
     priority: Annotated[int, Field(ge=-20, le=20)] = 0
@@ -106,6 +119,8 @@ class JobRequest(Contract):
             JobType.SYNTHETIC_PROBE: SyntheticPayload,
             JobType.OPEN_METEO_FORECAST: WeatherPayload,
             JobType.NASA_FIRMS_INGESTION: FirmsPayload,
+            JobType.EARTHQUAKE_PILOT: EarthquakePayload,
+            JobType.HISTORICAL_PILOT: HistoricalPayload,
         }[self.kind]
         if not isinstance(self.payload, expected):
             raise ValueError("Job kind and payload do not match")

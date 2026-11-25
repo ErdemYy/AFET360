@@ -8,6 +8,8 @@ AFET360 explores how meteorological forecasts, satellite observations, and geosp
 
 AFET360, Türkiye’de meteorolojik ve mekânsal girdilerin orman yangını tehlikesi araştırmasına katkısını inceleyen bir platformdur. Muğla pilotu için veri kökenini, zaman ayrımlarını ve yeniden üretilebilir deneyleri aynı altyapıda tutar. [Türkçe proje vizyonu](docs/PROJECT_VISION.md) · [Araştırma protokolü](docs/research/README.md)
 
+[![AFET360 quality](https://github.com/ErdemYy/AFET360/actions/workflows/quality.yml/badge.svg)](https://github.com/ErdemYy/AFET360/actions/workflows/quality.yml)
+
 ## Current scope
 
 | Status | Capability |
@@ -16,7 +18,10 @@ AFET360, Türkiye’de meteorolojik ve mekânsal girdilerin orman yangını tehl
 | Accepted · Phase 2A | Source registry and readiness API, bounded provider access probes, and local credential configuration |
 | Accepted · Phase 2B | Controlled Open-Meteo live forecast pilot at three Muğla sample points and read-only meteorology API (`as_of_eligible=false` preserved) |
 | Accepted and closed · Phase 2C | NASA FIRMS VIIRS 375 m uydu termal anomali edinimi ve salt okunur gözlem API'si. Muğla pilotunda üç `EMPTY_VALID` yanıt. `coverage_status=UNKNOWN` ve `as_of_eligible=false`. |
-| Planned | AFAD/USGS catalog readiness (Phase 2D, not started), geospatial analysis, flood, earthquake, landslide, simulations, cascading hazards, and research advisories |
+| Accepted · Phase 2D | AFAD erişim probu, USGS katalog pilotu, immutable revizyonlar ve salt okunur katalog API'si |
+| Accepted · Phase 2E | Küçük tarihsel FIRMS, Open-Meteo ve ERA5 edinimleri, veri kalitesi ve manifest API'si |
+| Phase 2 kapanış bağımlılığı | Muğla pilot sınırı onayı açık |
+| Planned | Geospatial analysis, maps, forecasting models, simulations, and research advisories |
 
 Otomatik veri toplama varsayılan olarak kapalıdır. Phase 2C, pozitif sıcak nokta saklamayı izole fixture verisiyle doğruladı. Bilimsel geçerleme, kalibrasyon ve tahmin performansı sonraki araştırma kapılarındadır. [Proje durumu](docs/PROJECT_STATUS.md) · [Yol haritası](docs/ROADMAP.md) · [Phase 2A kabulü](docs/reports/PHASE_2A_ACCEPTANCE.md) · [Phase 2B kabulü](docs/reports/PHASE_2B_ACCEPTANCE.md) · [Phase 2C kabulü](docs/reports/PHASE_2C_ACCEPTANCE.md)
 

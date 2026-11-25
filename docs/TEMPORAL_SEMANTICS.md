@@ -33,3 +33,7 @@ UTC edinim zamanı ölçülür. Model başlatma, issue, yayın ve sağlayıcı v
 ## Canlı NASA FIRMS VIIRS Area API
 
 `acq_date` ve sıfır dolgulu UTC `acq_time` (`0035` → `00:35Z`) birleştirilerek `observed_at` UTC olarak saklanır; `retrieved_at` AFET360'ın HTTP alım zamanıdır. Sağlayıcı yayın (`published_at`) ve erişilebilirlik (`available_at`) zamanları Area API ile kanıtlanamadığı için `null`, `evidence=UNKNOWN` ve `as_of_eligible=false` kalır. Edinim tazeliği (`STALE` ≥ 12 saat) ile gözlem zamanı (`latest_observed_at`) ayrı raporlanır. [Gözlem modeli](WILDFIRE_OBSERVATION_MODEL.md)
+
+## Deprem ve tarihsel arşiv
+
+Katalog origin, sağlayıcı update ve retrieval zamanları bağımsızdır. Update zamanı geçmişte erişilebilirliği kanıtlamaz. Historical Forecast derleme, ERA5 reanalizdir. Manifestin aralığı planın UTC etiketlerini ifade eder. Yağışın önceki saat toplamı olduğu saklama ve yorum sırasında korunur. Geçmiş yayın kanıtı olmayan her iki örneğin strict as-of uygunluğu false. [Arşiv](HISTORICAL_DATA_ACQUISITION.md)

@@ -54,3 +54,9 @@ Sayfa üst sınırı 100 ve offset üst sınırı 10.000. `next_offset` varsa so
 | `GET /api/v1/wildfire/observations/{observation_id}` | Tek gözlem detayı, provenance ve `/[REDACTED]/` maskelenmiş makbuz. |
 
 Gözlemler doğrulama düzeyi ve sınırlarıyla birlikte `quality` metadata'sını taşır. Tümü reddedilen bir edinimin kaynak durumu `INVALID_ROWS` olur. API, makbuzlarda maskeli URL ile metadata sunar. [Gözlem modeli](WILDFIRE_OBSERVATION_MODEL.md)
+
+## Deprem ve tarihsel veri
+
+- `/api/v1/earthquakes/status`, `/sources`, `/events`, `/events/{event_id}` ve `/events/{event_id}/revisions`. Olay listesinde zaman, bbox, sağlayıcı, büyüklük ve tür, olay durumu ve sayfalama.
+- `/api/v1/data/quality`, `/acquisitions`, `/manifests`, `/manifests/{manifest_id}` ve `/readiness`. Kayıt ve manifest sayfalarında `limit<=100`, `offset<=10000`. Ham gövde ve kimlik bilgileri saklı kalır.
+- FIRMS listesinde `acquisition_mode=LIVE|HISTORICAL`. Tarihsel girişler canlı tazelik kartını güncellemez. [Tarihsel edinim](HISTORICAL_DATA_ACQUISITION.md)

@@ -97,13 +97,17 @@ class JobQueue:
                 error_class=health.error_class if health else None,
             ))
 
-    def claim(self, worker_id: UUID, kinds: Collection[JobType] | None = None) -> Claim | None:
+    def claim(
+        self, worker_id: UUID, kinds: Collection[JobType] | None = None, *,
+        job_id: UUID | None = None,
+    ) -> Claim | None:
         with self.engine.begin() as connection:
             row = connection.execute(
                 select(jobs).where(
                     jobs.c.state.in_((JobState.PENDING, JobState.RETRY_WAIT)),
                     jobs.c.available_at <= func.statement_timestamp(),
                     *([jobs.c.kind.in_(kinds)] if kinds is not None else []),
+                    *([jobs.c.id == job_id] if job_id is not None else []),
                 ).order_by(jobs.c.priority.desc(), jobs.c.available_at, jobs.c.id)
                 .limit(1).with_for_update(skip_locked=True)
             ).mappings().first()
