@@ -5,6 +5,7 @@ from collections.abc import Callable
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import subprocess
@@ -269,7 +270,23 @@ class Quality:
                 },
                 timeout=120,
             )
-        return code, {"tests": self.test_result(name)}
+        detail: dict[str, object] = {"tests": self.test_result(name)}
+        report = self.output / name
+        if code and report.is_file():
+            # Publish source positions only. JUnit failure messages can contain values.
+            pattern = re.compile(
+                r"\b(?:foundation|workspace)\.spec\.ts:\d{1,4}:\d{1,4}\b"
+            )
+            xml = ElementTree.parse(report)
+            detail["failure_locations"] = sorted(
+                {
+                    match
+                    for kind in ("failure", "error")
+                    for element in xml.iter(kind)
+                    for match in pattern.findall(element.text or "")
+                }
+            )
+        return code, detail
 
     def run(self) -> int:
         standard, database, build, security = (
