@@ -9,16 +9,19 @@ from pathlib import Path
 from typing import Any
 
 from afet360_api.operational.firms_catalog import FirmsSourceId
+from afet360_api.wildfire.cds_client import run_cds_pilot
 from afet360_api.wildfire.coverage_feasibility import (
     run_coverage_and_ndvi_pilot,
     run_effis_burned_area_pilot,
 )
+from afet360_api.wildfire.earthdata_coverage import run_authenticated_earthdata_pilots
 from afet360_api.wildfire.grid import load_mugla_context
 from afet360_api.wildfire.land_cover import acquire_and_process_worldcover
 from afet360_api.wildfire.meteorology_archive import (
     acquire_era5_multiyear_reanalysis,
     acquire_historical_forecast_pilot,
 )
+from afet360_api.wildfire.nwp_feasibility import run_historical_nwp_feasibility
 from afet360_api.wildfire.readiness import evaluate_phase4a_readiness
 from afet360_api.wildfire.thermal_archive import (
     STANDARD_ARCHIVE_WINDOWS,
@@ -49,7 +52,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="AFET360 Phase 4A Wildfire Data Acquisition CLI")
     parser.add_argument(
         "stage",
-        choices=["pilot", "thermal", "meteorology", "coverage", "landcover", "readiness", "all"],
+        choices=[
+            "pilot",
+            "thermal",
+            "meteorology",
+            "coverage",
+            "landcover",
+            "cds-pilot",
+            "earthdata-pilot",
+            "nwp-probe",
+            "readiness",
+            "all",
+        ],
         help="Acquisition or evaluation stage to run",
     )
     parser.add_argument(
@@ -62,7 +76,8 @@ def main() -> None:
 
     env = _load_env()
     firms_key = env.get("NASA_FIRMS_MAP_KEY") or env.get("AFET360_NASA_FIRMS_MAP_KEY") or ""
-    earthdata_ok = _is_configured(env.get("NASA_EARTHDATA_TOKEN"))
+    earthdata_token = env.get("EARTHDATA_TOKEN") or env.get("NASA_EARTHDATA_TOKEN") or ""
+    earthdata_ok = _is_configured(earthdata_token)
 
     raw_root = args.base_dir / "raw"
     proc_root = args.base_dir / "processed"
@@ -166,6 +181,44 @@ def main() -> None:
             "nodata_pixels": wc["land_sea_mask_candidate"]["nodata_pixels"],
         }))
 
+    if args.stage == "cds-pilot":
+        cds = run_cds_pilot(
+            raw_dir=raw_root / "cds",
+            processed_dir=proc_root / "meteorology",
+            manifest_dir=man_root,
+        )
+        print("CDS PILOT DONE:", json.dumps({
+            "datasets": {k: {"status": v["status"], "bytes": v["file_size_bytes"]} for k, v in cds["datasets"].items()},
+            "comparison": cds.get("cds_vs_open_meteo_comparison"),
+        }))
+        return
+
+    if args.stage == "earthdata-pilot":
+        ed = run_authenticated_earthdata_pilots(
+            bearer_token=earthdata_token,
+            ctx=ctx,
+            raw_dir=raw_root / "earthdata",
+            processed_dir=proc_root / "coverage",
+            manifest_dir=man_root,
+        )
+        print("EARTHDATA PILOT DONE:", json.dumps({
+            "auth_verified": ed["earthdata_auth_verified"],
+            "downloads": {k: v.get("status") for k, v in ed["downloads"].items()},
+            "has_ndvi": bool(ed.get("ndvi_evi_pilot_analysis")),
+        }))
+        return
+
+    if args.stage == "nwp-probe":
+        nwp = run_historical_nwp_feasibility(
+            processed_dir=proc_root / "meteorology",
+            manifest_dir=man_root,
+        )
+        print("NWP PROBE DONE:", json.dumps({
+            "probes": {k: v.get("http_status") for k, v in nwp["probes"].items()},
+            "modes": nwp["experiment_modes_readiness"],
+        }))
+        return
+
     if args.stage in {"readiness", "all"}:
         def _load(p: Path) -> dict[str, Any]:
             return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
@@ -177,11 +230,15 @@ def main() -> None:
             coverage_pilot=_load(proc_root / "coverage/coverage_and_ndvi_cmr_pilot.json"),
             effis_pilot=_load(proc_root / "coverage/effis_burned_areas_pilot.json"),
             worldcover_summary=_load(proc_root / "land_cover/worldcover_2021_grid_summaries.json"),
+            cds_pilot=_load(proc_root / "meteorology/cds_pilot_summary.json"),
+            earthdata_pilot=_load(proc_root / "coverage/earthdata_authenticated_pilot.json"),
+            nwp_feasibility=_load(proc_root / "meteorology/historical_nwp_feasibility.json"),
             output_path=proc_root / "phase4a_readiness_summary.json",
         )
         print("READINESS DONE:", json.dumps({
             "software_pipeline_readiness": report["software_pipeline_readiness"],
             "scientific_training_readiness": report["scientific_training_readiness"],
+            "readiness_flags": report["readiness_flags"],
             "blocking_gates": [b["gate"] for b in report["blocking_scientific_gates"]],
         }))
 

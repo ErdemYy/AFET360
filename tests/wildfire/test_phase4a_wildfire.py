@@ -28,6 +28,17 @@ from afet360_api.wildfire.catalog import (
     ms_to_kmh,
     wind_components_from_speed_dir,
 )
+from afet360_api.wildfire.cds_client import (
+    deaccumulate_era5_land_daily_reset,
+    relative_humidity_from_t_td_c,
+    validate_and_extract_netcdf,
+)
+from afet360_api.wildfire.earthdata_coverage import (
+    TRUSTED_EARTHDATA_AUTH_HOSTS,
+    VIIRS_14IMG_FIRE_MASK_CLASSES,
+    analyze_viirs_14img_fire_mask,
+    analyze_vnp13a1_ndvi_pilot,
+)
 from afet360_api.wildfire.grid import GridCell, MuglaSpatialContext, _build_square_grid
 from afet360_api.wildfire.land_cover import (
     LandCoverError,
@@ -353,9 +364,13 @@ def test_readiness_never_marks_training_ready_when_coverage_or_as_of_blocked(tmp
         coverage_pilot={"pixel_level_cloud_mask_acquired": False, "total_cmr_granules_matched": 21, "ndvi_evi_feasibility": {"VNP13A1": {}}},
         effis_pilot={"status": "COMPLETED", "feature_count": 5},
         worldcover_summary={"primary_grid_count": 229, "sensitivity_grid_count": 813, "land_sea_mask_candidate": {"land_pixels": 100}},
+        earthdata_pilot={"earthdata_auth_verified": True},
         output_path=tmp_path / "readiness.json",
     )
     assert report["software_pipeline_readiness"] == "READY"
+    assert len(report["readiness_flags"]) == 10
+    assert report["readiness_flags"]["MULTI_YEAR_COVERAGE_READY"] != "READY"
+    assert report["readiness_flags"]["STRICT_AS_OF_READY"] == "BLOCKED"
     assert report["scientific_training_readiness"] != "TRAINING_READY"
     assert report["strict_as_of_supervised_training_readiness"] == "BLOCKED"
     assert report["sufficiency_metrics"]["negative_training_labels_generated"] == 0
@@ -374,3 +389,81 @@ def test_catalog_and_resource_budget_guardrails() -> None:
     write_atomic_json(p, {"id": str(uuid4())})
     assert json.loads(p.read_text(encoding="utf-8"))["id"]
     p.unlink(missing_ok=True)
+
+
+def test_cds_rh_derivation_era5_land_deaccumulation_and_netcdf_validation(tmp_path: Path) -> None:
+    import h5py
+
+    # Equal temperature and dewpoint -> 100% RH
+    assert relative_humidity_from_t_td_c(25.0, 25.0) == pytest.approx(100.0)
+    # Hot dry Muğla summer (35 C, 10 C dewpoint) -> ~21.7% RH
+    rh = relative_humidity_from_t_td_c(35.0, 10.0)
+    assert 20.0 <= rh <= 24.0
+
+    # ERA5-Land daily reset at index 0 and 24
+    cum = [0.2, 0.5, 0.5] + [0.5] * 21 + [0.1, 0.4]
+    hourly = deaccumulate_era5_land_daily_reset(cum)
+    assert hourly[0] == pytest.approx(0.2)
+    assert hourly[1] == pytest.approx(0.3)
+    assert hourly[2] == pytest.approx(0.0)
+    assert hourly[24] == pytest.approx(0.1)
+    assert hourly[25] == pytest.approx(0.3)
+
+    # HTML error rejected; valid HDF5/NetCDF-4 accepted
+    bad = tmp_path / "err.nc"
+    bad.write_bytes(b"<html>502 Bad Gateway</html>")
+    with pytest.raises(ValueError, match="not valid NetCDF"):
+        validate_and_extract_netcdf(bad, tmp_path / "out")
+
+    good = tmp_path / "valid.nc"
+    with h5py.File(good, "w") as f:
+        f.create_dataset("t2m", data=np.array([[[300.15]]], dtype=np.float32))
+    assert validate_and_extract_netcdf(good, tmp_path / "out") == [good]
+
+
+def test_earthdata_host_allowlist_viirs_fire_mask_and_ndvi_decoding(tmp_path: Path) -> None:
+    import h5py
+
+    assert "data.lpdaac.earthdatacloud.nasa.gov" in TRUSTED_EARTHDATA_AUTH_HOSTS
+    assert "d1nklfio7vscoe.cloudfront.net" not in TRUSTED_EARTHDATA_AUTH_HOSTS
+    assert VIIRS_14IMG_FIRE_MASK_CLASSES[4] == "clouds"
+    assert VIIRS_14IMG_FIRE_MASK_CLASSES[5] == "clear_land"
+    assert VIIRS_14IMG_FIRE_MASK_CLASSES[9] == "high_confidence_fire"
+
+    # Synthetic VIIRS 14IMG + 03IMG pair
+    ctx = _synthetic_spatial_context()
+    fm_path = tmp_path / "VJ114IMG_syn.nc"
+    geo_path = tmp_path / "VJ103IMG_syn.nc"
+    fm_arr = np.array([[5, 5, 4, 8], [1, 3, 5, 9]], dtype=np.uint8)
+    lat_arr = np.full((2, 4), 37.05, dtype=np.float64)
+    lon_arr = np.full((2, 4), 28.30, dtype=np.float64)
+    with h5py.File(fm_path, "w") as f:
+        f.create_dataset("fire mask", data=fm_arr)
+        f.create_dataset("FP_latitude", data=np.array([37.05, 37.05]))
+        f.create_dataset("FP_longitude", data=np.array([28.30, 28.30]))
+    with h5py.File(geo_path, "w") as gf:
+        g = gf.create_group("geolocation_data")
+        g.create_dataset("latitude", data=lat_arr)
+        g.create_dataset("longitude", data=lon_arr)
+
+    res = analyze_viirs_14img_fire_mask(fire_mask_nc=fm_path, geolocation_nc=geo_path, ctx=ctx)
+    cov = res["aoi_pixel_coverage"]
+    assert cov["geolocation_matched"] is True
+    assert cov["aoi_class_counts"]["clear_land"] == 3
+    assert cov["aoi_class_counts"]["clouds"] == 1
+    assert cov["aoi_class_counts"]["high_confidence_fire"] == 1
+    assert cov["aoi_clear_observation_opportunity_fraction"] == pytest.approx(5 / 6, abs=1e-5)
+
+    # Synthetic VNP13A1 NDVI/EVI HDF5 with scale factor 0.0001 and fill -15000
+    ndvi_h5 = tmp_path / "VNP13A1_syn.h5"
+    with h5py.File(ndvi_h5, "w") as nf:
+        df = nf.create_group("HDFEOS/GRIDS/VIIRS_Grid_16Day_VI_500m/Data Fields")
+        df.create_dataset("500 m 16 days NDVI", data=np.array([[4000, 6000], [-15000, 2000]], dtype=np.int32))
+        df.create_dataset("500 m 16 days EVI", data=np.array([[2500, 3500], [-15000, 1000]], dtype=np.int32))
+        df.create_dataset("500 m 16 days pixel reliability", data=np.array([[0, 0], [-1, 3]], dtype=np.int16))
+
+    ndvi_res = analyze_vnp13a1_ndvi_pilot(ndvi_h5)
+    assert ndvi_res["good_quality_ndvi_stats"]["count"] == 2
+    assert ndvi_res["good_quality_ndvi_stats"]["mean"] == pytest.approx(0.5)
+    assert ndvi_res["pixel_reliability_counts"]["cloudy"] == 1
+    assert ndvi_res["pixel_reliability_counts"]["fill_nodata"] == 1

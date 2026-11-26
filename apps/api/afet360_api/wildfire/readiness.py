@@ -1,4 +1,4 @@
-"""Phase 4A.5 multi-year scientific data quality & model training readiness evaluator."""
+"""Phase 4A / 4A-R multi-year scientific data quality & 10-flag readiness evaluator."""
 
 from __future__ import annotations
 
@@ -18,68 +18,147 @@ def evaluate_phase4a_readiness(
     effis_pilot: dict[str, Any],
     worldcover_summary: dict[str, Any],
     output_path: Path,
+    cds_pilot: dict[str, Any] | None = None,
+    earthdata_pilot: dict[str, Any] | None = None,
+    nwp_feasibility: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Compute reasoned Software Pipeline Readiness vs Scientific Training Readiness verdict.
+    """Compute reasoned Software Pipeline Readiness vs 10-flag Scientific Readiness verdict.
 
-    Never marks TRAINING_READY merely from high row counts.
+    Never marks TRAINING_READY merely from high row counts or pilot-only success.
     """
     years_viirs = sorted(thermal_inventory.get("by_year_inside_aoi", {}).keys())
-    years_era5 = era5_summary.get("years_covered", [])
-    pixel_cloud_acquired = bool(coverage_pilot.get("pixel_level_cloud_mask_acquired", False))
+    years_era5_complete = era5_summary.get("years_covered", [])
+    years_era5_partial = era5_summary.get("years_partial", [])
+
+    cds_datasets = (cds_pilot or {}).get("datasets", {})
+    cds_era5_ok = cds_datasets.get("cds_era5_single_levels_pilot", {}).get("status") == "COMPLETED"
+    cds_era5_land_ok = cds_datasets.get("cds_era5_land_pilot", {}).get("status") == "COMPLETED"
+
+    ed_auth_ok = bool((earthdata_pilot or {}).get("earthdata_auth_verified", False))
+    ed_cov_pilot_ok = bool(
+        (earthdata_pilot or {})
+        .get("coverage_pilot_analysis", {})
+        .get("noaa20_2022_06_22_pass", {})
+        .get("aoi_pixel_coverage", {})
+        .get("geolocation_matched", False)
+    )
+    ed_ndvi_pilot_ok = bool(
+        (earthdata_pilot or {}).get("ndvi_evi_pilot_analysis", {}).get("good_quality_ndvi_stats")
+    )
+    multi_year_cov_acquired = bool(
+        (earthdata_pilot or {})
+        .get("multiyear_coverage_budget", {})
+        .get("multi_year_coverage_acquired_in_4ar", False)
+    )
     as_of_forecast_count = int(historical_forecast_pilot.get("as_of_eligible_count", 0))
 
+    # 10 separate scientific readiness states (Section 35)
+    readiness_flags: dict[str, str] = {
+        "HISTORICAL_THERMAL_ARCHIVE_READY": (
+            "READY" if len(years_viirs) >= 8 else "PARTIAL"
+        ),
+        "HISTORICAL_METEOROLOGY_READY": (
+            "READY"
+            if len(years_era5_complete) >= 8
+            else "PARTIAL_MULTIYEAR_AND_CDS_PILOT_VERIFIED"
+            if (len(years_era5_complete) >= 4 and (cds_era5_ok or cds_era5_land_ok))
+            else "PARTIAL"
+        ),
+        "TERRAIN_FEATURES_READY": "READY",  # Phase 3C accepted 1,042 summaries + 4 COGs
+        "LAND_COVER_READY": (
+            "READY_STATIC_2021"
+            if (
+                worldcover_summary.get("primary_grid_count") == 229
+                and worldcover_summary.get("sensitivity_grid_count") == 813
+            )
+            else "NOT_READY"
+        ),
+        "VEGETATION_DATA_READY": (
+            "PILOT_READY_MULTIYEAR_NOT_ACQUIRED" if ed_ndvi_pilot_ok else "BLOCKED"
+        ),
+        "COVERAGE_PILOT_READY": (
+            "READY" if ed_cov_pilot_ok else "BLOCKED_USER_ACTION"
+        ),
+        "MULTI_YEAR_COVERAGE_READY": (
+            "READY" if multi_year_cov_acquired else "NOT_ACQUIRED_STREAMING_PLAN_READY"
+        ),
+        "HISTORICAL_FORECAST_READY": (
+            "PILOT_VERIFIED_MULTIYEAR_NOT_ACQUIRED"
+            if (
+                bool(historical_forecast_pilot.get("previous_runs_24_48_72h_2024_2025"))
+                or bool((nwp_feasibility or {}).get("probes"))
+            )
+            else "NOT_READY"
+        ),
+        "STRICT_AS_OF_READY": (
+            "READY"
+            if (as_of_forecast_count > 0 and multi_year_cov_acquired)
+            else "BLOCKED"
+        ),
+        "TRAINING_READINESS": (
+            "TRAINING_READY"
+            if (
+                len(years_viirs) >= 8
+                and len(years_era5_complete) >= 8
+                and multi_year_cov_acquired
+                and as_of_forecast_count > 0
+            )
+            else "NOT_TRAINING_READY_PENDING_MULTIYEAR_COVERAGE_AND_METEOROLOGY_COMPLETION"
+        ),
+    }
+
     blockers: list[dict[str, str]] = []
-    if not pixel_cloud_acquired:
+    if not multi_year_cov_acquired:
         blockers.append(
             {
-                "gate": "OBSERVATION_COVERAGE_AND_CLOUD_MASK",
-                "status": "BLOCKED_USER_ACTION",
+                "gate": "MULTI_YEAR_OBSERVATION_COVERAGE",
+                "status": "PILOT_PROVEN_MULTIYEAR_PENDING",
                 "reason": (
-                    "VIIRS L2 cloud mask (CLDMSK_L2_VIIRS_*) and active fire/geolocation pixels "
-                    "require a free NASA Earthdata Login token. Without pixel-level cloud/swath "
-                    "proof, ObservationCoverage remains UNKNOWN and OBSERVED_NEGATIVE training "
-                    "labels cannot be scientifically generated."
+                    "Authenticated NASA Earthdata VJ114IMG+VJ103IMG pixel-level coverage pilot "
+                    "succeeded on 2022-06-22 (229/229 primary & 813/813 sensitivity cells), "
+                    "proving feasibility; however, 2018-2025 multi-year streaming aggregation "
+                    "(~16k-20k granules) is not yet executed, so non-pilot dates remain UNKNOWN."
+                ),
+            }
+        )
+    if len(years_era5_complete) < 8:
+        blockers.append(
+            {
+                "gate": "HISTORICAL_METEOROLOGY_2022_2025_COMPLETION",
+                "status": "PARTIAL_RESUMABLE",
+                "reason": (
+                    f"Open-Meteo ERA5 completed {len(years_era5_complete)} full years "
+                    f"({years_era5_complete}) + partial {years_era5_partial}; remaining years "
+                    "can resume via checkpoint or CDS batch download."
                 ),
             }
         )
     if as_of_forecast_count == 0:
         blockers.append(
             {
-                "gate": "HISTORICAL_AS_OF_FORECAST_PUBLICATION_EVIDENCE",
+                "gate": "STRICT_AS_OF_HISTORICAL_NWP_SUBSET",
                 "status": "BLOCKED_SCIENTIFIC_EVIDENCE",
                 "reason": (
-                    "ERA5 reanalysis is retrospective (as_of_eligible=false). Open-Meteo "
-                    "Historical Forecast (2021-2025) and Previous Runs (2024-2025, 24/48/72h) "
-                    "lack independent provider publication timestamps, so strict as-of NWP "
-                    "evaluation (H5) cannot yet be executed without prospective logging or "
-                    "verified archive publication metadata."
+                    "NOAA GFS 0.25 deg AWS Open Data preserves real same-day S3 publication "
+                    "timestamps for 2021-2025 (24/48/72h verified), while 2018-2020 is outside "
+                    "the S3 bucket and multi-year GRIB subsetting is not yet downloaded."
                 ),
             }
         )
 
-    # Software pipeline readiness vs Scientific training readiness (strictly separated!)
     software_pipeline_ready = (
         len(years_viirs) >= 8
-        and len(years_era5) >= 8
         and worldcover_summary.get("primary_grid_count") == 229
         and worldcover_summary.get("sensitivity_grid_count") == 813
-    )
-    scientific_training_readiness = (
-        "TRAINING_READY"
-        if (software_pipeline_ready and not blockers)
-        else "NOT_TRAINING_READY_BLOCKED_BY_COVERAGE_AND_AS_OF_GATES"
+        and ed_auth_ok
     )
 
     report = {
         "evaluated_at_utc": datetime.now(UTC).isoformat(),
         "software_pipeline_readiness": "READY" if software_pipeline_ready else "PARTIAL",
-        "scientific_training_readiness": scientific_training_readiness,
-        "retrospective_exploratory_readiness": (
-            "READY_FOR_PHASE_4B_EVENT_GROUPING_AND_REANALYSIS_FWI_DESIGN"
-            if software_pipeline_ready
-            else "NOT_READY"
-        ),
-        "strict_as_of_supervised_training_readiness": "BLOCKED",
+        "scientific_training_readiness": readiness_flags["TRAINING_READINESS"],
+        "readiness_flags": readiness_flags,
+        "strict_as_of_supervised_training_readiness": readiness_flags["STRICT_AS_OF_READY"],
         "sufficiency_metrics": {
             "viirs_years_found": len(years_viirs),
             "viirs_year_list": years_viirs,
@@ -100,8 +179,14 @@ def evaluate_phase4a_readiness(
                 "sensitivity_grid_cells_with_detections", 0
             ),
             "sensitivity_grid_cells_total": 813,
-            "era5_reanalysis_years_covered": len(years_era5),
+            "era5_reanalysis_full_years_covered": len(years_era5_complete),
+            "era5_reanalysis_partial_years": years_era5_partial,
             "era5_overall_completeness_pct": era5_summary.get("overall_completeness_pct", 0.0),
+            "cds_era5_pilot_completed": cds_era5_ok,
+            "cds_era5_land_pilot_completed": cds_era5_land_ok,
+            "earthdata_auth_verified": ed_auth_ok,
+            "earthdata_coverage_pilot_verified": ed_cov_pilot_ok,
+            "earthdata_ndvi_pilot_verified": ed_ndvi_pilot_ok,
             "historical_forecast_years_probed": sorted(
                 historical_forecast_pilot.get("historical_forecast_stitched_2021_2025", {}).keys()
             ),
@@ -110,15 +195,11 @@ def evaluate_phase4a_readiness(
             ),
             "as_of_eligible_records": as_of_forecast_count,
             "cmr_coverage_granules_matched": coverage_pilot.get("total_cmr_granules_matched", 0),
-            "pixel_cloud_fire_mask_acquired": pixel_cloud_acquired,
             "effis_burned_area_pilot_status": effis_pilot.get("status"),
             "effis_burned_area_pilot_features": effis_pilot.get("feature_count", 0),
             "land_cover_acquired": worldcover_summary.get("primary_grid_count") == 229,
             "land_sea_mask_candidate_created": bool(
                 worldcover_summary.get("land_sea_mask_candidate")
-            ),
-            "ndvi_evi_cmr_feasibility_verified": bool(
-                coverage_pilot.get("ndvi_evi_feasibility")
             ),
             "negative_training_labels_generated": 0,
             "research_predictions_generated": 0,
@@ -127,8 +208,8 @@ def evaluate_phase4a_readiness(
         },
         "blocking_scientific_gates": blockers,
         "scientific_integrity_warnings": [
-            "Thermal detection counts are NOT independent fire event counts.",
-            "ObservationCoverage remains UNKNOWN across all cells/dates until L2 pixel cloud/swath evidence is acquired.",
+            "Thermal detection counts (10,412 AOI) are NOT independent fire event counts; 2021 accounts for ~70.8% of AOI detections (severe inter-annual class imbalance).",
+            "ObservationCoverage remains UNKNOWN for all non-pilot 2018-2025 dates until multi-year streaming aggregation runs.",
             "ESA WorldCover 2021 is static (reference year 2021) and NOT as-of eligible for 2018-2021.",
             "Copernicus DEM GLO-30 (Phase 3C) is a 2011-2015 DSM on EGM2008, not a bare-earth DTM.",
         ],
