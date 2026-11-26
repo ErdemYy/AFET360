@@ -47,3 +47,10 @@
 - **Strict `as-of` Readiness:** **`BLOCKED`** (`strict_as_of_eligible_count = 0`)
 - **Tamamlananlar:** VIIRS 2018–2025 (`READY`), Terrain 1.042 hücre (`READY`), WorldCover 2021 (`READY_STATIC_2021`), 3-platform × 3-koşul Streaming Coverage Pilot (`READY`), Open-Meteo ERA5 2018–2022 5 tam yıl (`2.059.728` satır), CDS ERA5 & ERA5-Land pilotları, NOAA GFS 0,25° GRIB2 pilotu, Muğla-only VNP13A1 NDVI/EVI ayrıştırması (`82.703` px).
 - **Kalan Bilimsel Kapılar:** (1) Çok yıllı VIIRS gözlem kapsamı çalıştırması (Seçenek A/B/C kullanıcı kararı), (2) 2023–2025 meteoroloji tamamlama (Open-Meteo kota veya CDS 8-yıllık `~0,63 GiB` batch), (3) 2021–2025 NOAA GFS GRIB2 altküme indirimi ve `as-of` yayın politikası kararı. [Phase 4A-R2 raporu](reports/PHASE_4A_R2_REPORT.md)
+
+## 5. Phase 4A-R3 Güncel 10-Bayraklı Hazırlık Özeti
+
+- **Software Pipeline Readiness:** **`READY`**
+- **Scientific Training Readiness:** **`NOT_TRAINING_READY_PENDING_MULTIYEAR_COVERAGE_AND_METEOROLOGY_COMPLETION`**
+- **Strict `as-of` Readiness:** **`BLOCKED`** (`strict_as_of_eligible_count = 0`)
+- **Phase 4A-R3 İlerlemeleri:** Open-Meteo ERA5 `2.322.528` satır / `25.547.808` skaler (2018–2022 tam + 2023 3/5); CDS ERA5-Land aylık üretim `2020-02` tamam (`4,66 MiB`, 96 ay tahmini `0,437 GiB`); NOAA GFS `1.826/1.826` gün S3 doğrulaması + Temmuz 2021 `6` gün üretim altkümesi (`12,35 GiB` Mayıs–Ekim bütçe içi); VNP13A1 resmî v002 QA düzeltmesi (`snow_ice=0`) + `20/240` granül streaming (`1,141 GiB → 91 KiB`); VIIRS 2021–2025 Mayıs–Ekim kesin `7.613` AOI çifti + `14` ardışık doğrulama çifti (`2,396 GiB → 109,94 KiB`, `194/193/191` nitelikli hücre, `0` negatif etiket). [Phase 4A-R3 raporu](reports/PHASE_4A_R3_REPORT.md) · [Çok yıllı edinim planı](WILDFIRE_MULTIYEAR_ACQUISITION_PLAN.md)

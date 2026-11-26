@@ -21,6 +21,10 @@ def evaluate_phase4a_readiness(
     cds_pilot: dict[str, Any] | None = None,
     earthdata_pilot: dict[str, Any] | None = None,
     nwp_feasibility: dict[str, Any] | None = None,
+    cds_era5_land_monthly: dict[str, Any] | None = None,
+    gfs_production: dict[str, Any] | None = None,
+    ndvi_streaming: dict[str, Any] | None = None,
+    coverage_blocks: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Compute reasoned Software Pipeline Readiness vs 10-flag Scientific Readiness verdict.
 
@@ -51,6 +55,11 @@ def evaluate_phase4a_readiness(
         .get("multi_year_coverage_acquired_in_4ar", False)
     )
     as_of_forecast_count = int(historical_forecast_pilot.get("as_of_eligible_count", 0))
+    cds_monthly_completed = int((cds_era5_land_monthly or {}).get("completed_month_count", 0))
+    gfs_prod_runs = int((gfs_production or {}).get("completed_runs_total", 0))
+    ndvi_stream_completed = int((ndvi_streaming or {}).get("completed_granules_total", 0))
+    ndvi_stream_planned = int((ndvi_streaming or {}).get("planned_granules", 0))
+    cov_blocks_pairs = int((coverage_blocks or {}).get("total_pairs_processed_this_run", 0))
 
     # 10 separate scientific readiness states (Section 35)
     readiness_flags: dict[str, str] = {
@@ -59,7 +68,9 @@ def evaluate_phase4a_readiness(
         ),
         "HISTORICAL_METEOROLOGY_READY": (
             "READY"
-            if len(years_era5_complete) >= 8
+            if (len(years_era5_complete) >= 8 or cds_monthly_completed >= 96)
+            else "PARTIAL_MULTIYEAR_AND_CDS_MONTHLY_IN_PROGRESS"
+            if (len(years_era5_complete) >= 5 and cds_monthly_completed > 0)
             else "PARTIAL_MULTIYEAR_AND_CDS_PILOT_VERIFIED"
             if (len(years_era5_complete) >= 4 and (cds_era5_ok or cds_era5_land_ok))
             else "PARTIAL"
@@ -74,16 +85,28 @@ def evaluate_phase4a_readiness(
             else "NOT_READY"
         ),
         "VEGETATION_DATA_READY": (
-            "PILOT_READY_MULTIYEAR_NOT_ACQUIRED" if ed_ndvi_pilot_ok else "BLOCKED"
+            "READY_2021_2025"
+            if (ndvi_stream_planned > 0 and ndvi_stream_completed >= ndvi_stream_planned)
+            else "PARTIAL_STREAMING_2021_2025_IN_PROGRESS"
+            if ndvi_stream_completed > 1
+            else "PILOT_READY_MULTIYEAR_NOT_ACQUIRED"
+            if ed_ndvi_pilot_ok
+            else "BLOCKED"
         ),
         "COVERAGE_PILOT_READY": (
-            "READY" if ed_cov_pilot_ok else "BLOCKED_USER_ACTION"
+            "READY_CONTIGUOUS_BLOCKS_VERIFIED"
+            if cov_blocks_pairs > 0
+            else "READY"
+            if ed_cov_pilot_ok
+            else "BLOCKED_USER_ACTION"
         ),
         "MULTI_YEAR_COVERAGE_READY": (
-            "READY" if multi_year_cov_acquired else "NOT_ACQUIRED_STREAMING_PLAN_READY"
+            "READY" if multi_year_cov_acquired else "NOT_ACQUIRED_PRODUCTION_PLAN_READY"
         ),
         "HISTORICAL_FORECAST_READY": (
-            "PILOT_VERIFIED_MULTIYEAR_NOT_ACQUIRED"
+            "PARTIAL_RETROSPECTIVE_GFS_PRODUCTION_IN_PROGRESS"
+            if gfs_prod_runs > 0
+            else "PILOT_VERIFIED_MULTIYEAR_NOT_ACQUIRED"
             if (
                 bool(historical_forecast_pilot.get("previous_runs_24_48_72h_2024_2025"))
                 or bool((nwp_feasibility or {}).get("probes"))

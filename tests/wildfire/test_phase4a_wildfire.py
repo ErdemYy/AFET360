@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 import json
 from pathlib import Path
 from uuid import uuid4
@@ -29,13 +29,23 @@ from afet360_api.wildfire.catalog import (
     wind_components_from_speed_dir,
 )
 from afet360_api.wildfire.cds_client import (
+    ERA5_LAND_VAR_GROUPS,
     deaccumulate_era5_land_daily_reset,
+    deaccumulate_era5_land_series,
+    expected_hours_in_month,
+    get_process_rss_bytes,
+    plan_era5_land_monthly_chunks,
     relative_humidity_from_t_td_c,
     validate_and_extract_netcdf,
+    validate_era5_land_monthly_netcdf,
 )
 from afet360_api.wildfire.coverage_streaming import (
+    COVERAGE_QUALIFICATION_PROTOCOL,
     StreamingGranuleLedger,
+    VIIRS_COVERAGE_PAIRS,
     compute_coverage_metrics,
+    evaluate_outcome_window_continuity,
+    pair_fire_and_geo_entries,
     safe_cleanup_temp_file,
 )
 from afet360_api.wildfire.earthdata_coverage import (
@@ -45,9 +55,16 @@ from afet360_api.wildfire.earthdata_coverage import (
     analyze_vnp13a1_ndvi_pilot,
 )
 from afet360_api.wildfire.gfs_pilot import (
+    CANDIDATE_06Z_ISSUE_LEADS,
     compute_effective_lead_hours,
+    parse_apcp_accumulation_interval,
     parse_grib2_idx,
     select_wildfire_grib_ranges,
+)
+from afet360_api.wildfire.vegetation_aoi import (
+    VNP13A1_FILL_VALUES,
+    VNP13A1_PIXEL_RELIABILITY_MAP,
+    decode_vnp13a1_vi_quality_bits,
 )
 from afet360_api.wildfire.grid import GridCell, MuglaSpatialContext, _build_square_grid
 from afet360_api.wildfire.land_cover import (
@@ -567,3 +584,230 @@ def test_noaa_gfs_idx_parsing_range_selection_and_effective_lead() -> None:
     avail_dt = datetime(2022, 6, 22, 3, 47, 17, tzinfo=UTC)
     assert compute_effective_lead_hours(init_dt, 24, avail_dt) == pytest.approx(20.21, abs=0.01)
     assert compute_effective_lead_hours(init_dt, 72, avail_dt) == pytest.approx(68.21, abs=0.01)
+
+
+def test_cds_era5_land_leap_year_deaccumulation_and_monthly_netcdf_validation(tmp_path: Path) -> None:
+    import h5py
+
+    # Leap-year completeness check
+    assert expected_hours_in_month(2020, 2) == 696
+    assert expected_hours_in_month(2024, 2) == 696
+    assert expected_hours_in_month(2021, 2) == 672
+    assert len(plan_era5_land_monthly_chunks(2018, 2025)) == 96
+    assert len(ERA5_LAND_VAR_GROUPS) == 5
+
+    # Verify 00:00 UTC carries previous day's 24h total and 01:00 UTC resets
+    start_dt = datetime(2020, 2, 1, 0, tzinfo=UTC)
+    ts_list = [start_dt + timedelta(hours=h) for h in range(48)]
+    # Synthetic cumulative ssrd (J/m2): 00:00 = 10e6 (prev day), 01:00 = 0.5e6 (reset), ..., 00:00 next day = 12e6
+    vals = np.zeros((48, 2, 2), dtype=np.float64)
+    vals[0] = 10_000_000.0
+    for h in range(1, 25):
+        vals[h] = h * 500_000.0
+    for h in range(25, 48):
+        vals[h] = (h - 24) * 400_000.0
+    deacc, audit = deaccumulate_era5_land_series(vals, ts_list, unit_scale=1e-6)
+    assert audit["first_step_00_utc_masked_for_boundary"] is True
+    assert np.isnan(deacc[0, 0, 0])
+    assert deacc[1, 0, 0] == pytest.approx(0.5)  # 01:00 UTC reset
+    assert deacc[2, 0, 0] == pytest.approx(0.5)  # 02:00 UTC diff
+    assert deacc[24, 0, 0] == pytest.approx(0.5)  # next day 00:00 UTC diff from 23:00
+    assert deacc[25, 0, 0] == pytest.approx(0.4)  # next day 01:00 UTC reset
+    assert audit["verified_00_to_01_reset_transitions"] == 2
+
+    # Build a synthetic leap-year 2020-02 NetCDF-4 file (696 hours, 2x2 grid with 1 sea NaN cell)
+    nc_path = tmp_path / "era5_land_2020_02.nc"
+    n_h = 696
+    t_epoch = [int((datetime(2020, 2, 1, 0, tzinfo=UTC) + timedelta(hours=h)).timestamp()) for h in range(n_h)]
+    with h5py.File(nc_path, "w") as f:
+        f.create_dataset("latitude", data=np.array([37.0, 36.9]))
+        f.create_dataset("longitude", data=np.array([28.0, 28.1]))
+        t_ds = f.create_dataset("valid_time", data=np.array(t_epoch, dtype=np.int64))
+        t_ds.attrs["units"] = b"seconds since 1970-01-01"
+        t2m = np.full((n_h, 2, 2), 290.15, dtype=np.float32)
+        t2m[:, 1, 1] = np.nan  # 1 sea cell
+        ds_t = f.create_dataset("t2m", data=t2m)
+        ds_t.attrs["units"] = b"K"
+        tp = np.zeros((n_h, 2, 2), dtype=np.float32)
+        tp[:, 1, 1] = np.nan
+        f.create_dataset("tp", data=tp).attrs["units"] = b"m"
+        ssrd = np.zeros((n_h, 2, 2), dtype=np.float32)
+        ssrd[:, 1, 1] = np.nan
+        f.create_dataset("ssrd", data=ssrd).attrs["units"] = b"J m**-2"
+
+    res = validate_era5_land_monthly_netcdf(nc_path, tmp_path / "ext", year=2020, month=2)
+    assert res["is_leap_year"] is True
+    assert res["as_of_eligible"] is False
+    assert res["data_origin"] == "REANALYSIS"
+    assert res["temporal"]["expected_hours"] == 696
+    assert res["temporal"]["actual_hours"] == 696
+    assert res["temporal"]["missing_hours"] == 0
+    assert res["temporal"]["duplicate_timestamps"] == 0
+    assert res["temporal"]["complete"] is True
+    assert res["native_grid"]["valid_land_cells"] == 3
+    assert res["native_grid"]["missing_sea_cells"] == 1
+    assert res["unit_conversion_checks"]["t2m_c"]["mean"] == pytest.approx(17.0, abs=0.05)
+
+
+def test_gfs_apcp_accumulation_interval_and_06z_issue_leads() -> None:
+    assert CANDIDATE_06Z_ISSUE_LEADS == (12, 30, 54, 78)
+    init_dt = datetime(2021, 7, 15, 0, 0, tzinfo=UTC)
+    acc = parse_apcp_accumulation_interval("24-30 hour acc fcst", init_dt)
+    assert acc["acc_start_hour"] == 24
+    assert acc["acc_end_hour"] == 30
+    assert acc["acc_duration_hours"] == 6
+    assert acc["acc_start_utc"] == "2021-07-16T00:00:00+00:00"
+    assert acc["acc_end_utc"] == "2021-07-16T06:00:00+00:00"
+
+    # Verify 06:00 UTC issue time + 24/48/72h maps exactly to f030/f054/f078
+    issue_dt = datetime(2021, 7, 15, 6, 0, tzinfo=UTC)
+    for lead, expected_h in ((30, 24), (54, 48), (78, 72)):
+        valid_dt = init_dt + timedelta(hours=lead)
+        assert (valid_dt - issue_dt).total_seconds() / 3600.0 == expected_h
+
+
+def test_vnp13a1_official_v002_qa_rank_keys_and_vi_quality_bitfield() -> None:
+    # Verify official VNP13A1 v002 rank keys (NOT MODIS MOD13A1!)
+    assert VNP13A1_PIXEL_RELIABILITY_MAP[0] == "excellent"
+    assert VNP13A1_PIXEL_RELIABILITY_MAP[1] == "good"
+    assert VNP13A1_PIXEL_RELIABILITY_MAP[2] == "acceptable"  # NOT snow_ice!
+    assert VNP13A1_PIXEL_RELIABILITY_MAP[8] == "snow_ice"
+    assert VNP13A1_PIXEL_RELIABILITY_MAP[9] == "cloud"
+    assert VNP13A1_PIXEL_RELIABILITY_MAP[-4] == "water"
+    assert -15000 in VNP13A1_FILL_VALUES and -13000 in VNP13A1_FILL_VALUES
+
+    # Decode 16-bit VI Quality bitfield:
+    # 0b0000_1000_0000_0000 -> land_water=001 (land), modland=00 (good), snow=0, shadow=0
+    land_good = 0b0000_1000_0000_0000
+    # bit 14 = 1 (possible snow/ice), modland=01
+    snow_flag = (1 << 14) | 0b01
+    qa_arr = np.array([land_good, snow_flag, 65535], dtype=np.uint16)
+    decoded = decode_vnp13a1_vi_quality_bits(qa_arr)
+    assert decoded["total_pixels"] == 3
+    assert decoded["fill_65535"] == 1
+    assert decoded["modland_00_good"] == 1
+    assert decoded["land_only_flag_001"] == 1
+    assert decoded["possible_snow_ice_bit14_yes"] == 1
+
+
+def test_viirs_granule_pairing_detects_missing_duplicates_and_invalid_footprints() -> None:
+    # Minimal spatial context with Muğla-like polygon
+    aoi = Polygon([(27.2, 36.3), (29.7, 36.3), (29.7, 37.5), (27.2, 37.5), (27.2, 36.3)])
+
+    class _DummyCtx:
+        aoi_wgs84 = aoi
+
+    valid_poly = [["36.0 27.0 36.0 30.0 38.0 30.0 38.0 27.0 36.0 27.0"]]
+    fire_entries = [
+        {
+            "id": "F1",
+            "title": "VNP14IMG.A2021196.1100.002",
+            "time_start": "2021-07-15T11:00:00Z",
+            "time_end": "2021-07-15T11:06:00Z",
+            "day_night_flag": "DAY",
+            "granule_size": "1.2",
+            "polygons": valid_poly,
+            "links": [{"rel": "http://esipfed.org/ns/fedsearch/1.1/data#", "href": "https://example.org/f1.nc"}],
+        },
+        {
+            # Duplicate fire timestamp
+            "id": "F1_DUP",
+            "title": "VNP14IMG.A2021196.1100.002",
+            "time_start": "2021-07-15T11:00:00Z",
+            "granule_size": "1.2",
+            "polygons": valid_poly,
+            "links": [],
+        },
+        {
+            # Missing geo counterpart
+            "id": "F2_ORPHAN",
+            "title": "VNP14IMG.A2021196.2300.002",
+            "time_start": "2021-07-15T23:00:00Z",
+            "granule_size": "1.0",
+            "polygons": valid_poly,
+            "links": [],
+        },
+        {
+            # Invalid footprint
+            "id": "F3_BADPOLY",
+            "title": "VNP14IMG.A2021196.1200.002",
+            "time_start": "2021-07-15T12:00:00Z",
+            "granule_size": "1.0",
+            "polygons": [],
+            "links": [],
+        },
+    ]
+    geo_entries = [
+        {
+            "id": "G1",
+            "title": "VNP03IMG.A2021196.1100.002",
+            "time_start": "2021-07-15T11:00:00Z",
+            "granule_size": "170.0",
+            "links": [{"rel": "http://esipfed.org/ns/fedsearch/1.1/data#", "href": "https://example.org/g1.nc"}],
+        },
+        {
+            "id": "G3",
+            "title": "VNP03IMG.A2021196.1200.002",
+            "time_start": "2021-07-15T12:00:00Z",
+            "granule_size": "170.0",
+            "links": [],
+        },
+        {
+            # Missing fire counterpart
+            "id": "G4_ORPHAN",
+            "title": "VNP03IMG.A2021196.0100.002",
+            "time_start": "2021-07-15T01:00:00Z",
+            "granule_size": "170.0",
+            "links": [],
+        },
+    ]
+    res = pair_fire_and_geo_entries(
+        fire_entries,
+        geo_entries,
+        ctx=_DummyCtx(),  # type: ignore[arg-type]
+        pair_spec=VIIRS_COVERAGE_PAIRS[0],
+    )
+    assert res["matched_pairs_aoi"] == 1
+    assert res["duplicate_fire_timestamps"] == 1
+    assert res["missing_geo_counterpart"] == 1
+    assert res["missing_fire_counterpart"] == 1
+    assert res["invalid_or_missing_footprints"] == 1
+
+
+def test_outcome_window_continuity_rejects_single_pixel_and_preserves_unknown() -> None:
+    issue_dt = datetime(2021, 7, 15, 6, 0, tzinfo=UTC)
+    cells = ["c1", "c2", "c3"]
+    # c1 has 2 qualifying passes in 24h; c2 has only 1 single-pixel intersection (must be rejected!); c3 is unobserved
+    records = [
+        {
+            "cell_key": "c1",
+            "platform": "Suomi-NPP",
+            "acquisition_utc": "2021-07-15T11:00:00Z",
+            "metrics": {"land_sky_denominator": 45, "land_observation_opportunity": 0.95},
+        },
+        {
+            "cell_key": "c1",
+            "platform": "NOAA-20",
+            "acquisition_utc": "2021-07-15T23:30:00Z",
+            "metrics": {"land_sky_denominator": 50, "land_observation_opportunity": 0.90},
+        },
+        {
+            "cell_key": "c2",
+            "platform": "Suomi-NPP",
+            "acquisition_utc": "2021-07-15T11:00:00Z",
+            "metrics": {"land_sky_denominator": 1, "land_observation_opportunity": 1.0},  # 1 pixel only!
+        },
+    ]
+    res = evaluate_outcome_window_continuity(
+        pass_cell_records=records,
+        candidate_issue_utc=issue_dt,
+        all_primary_cell_keys=cells,
+        protocol=COVERAGE_QUALIFICATION_PROTOCOL,
+    )
+    w24 = res["windows"]["24h"]
+    assert w24["qualifying_observation_opportunity_cells"] == 1
+    assert w24["low_pixel_intersection_rejected_cells"] == 1
+    assert w24["unobserved_cells_kept_unknown"] == 1
+    assert w24["multi_granule_overlap_cells"] == 1
+    assert w24["negative_training_labels_generated"] == 0
+    assert get_process_rss_bytes() > 0

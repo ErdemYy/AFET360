@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
+import gzip
+import json
 import math
 from pathlib import Path
+import re
+import time
+import tracemalloc
 from typing import Any
+import xml.etree.ElementTree as ET
 
 import httpx
 import numpy as np
@@ -14,6 +20,7 @@ import rasterio
 from rasterio.windows import from_bounds as window_from_bounds
 
 from .catalog import kelvin_to_celsius
+from .cds_client import get_process_rss_bytes
 from .manifests import (
     AcquisitionManifest,
     deterministic_provenance_id,
@@ -276,4 +283,423 @@ def run_noaa_gfs_grib2_pilot(
         },
     }
     write_atomic_json(processed_dir / "noaa_gfs_grib2_pilot.json", summary)
+    return summary
+
+
+# Candidate 06:00 UTC forecast_issue_time leads for 00Z cycle:
+# - f012 (12Z same day, local 15:00 TRT afternoon fire-weather peak)
+# - f030 (+24h target boundary from 06Z)
+# - f054 (+48h target boundary from 06Z)
+# - f078 (+72h target boundary from 06Z)
+CANDIDATE_06Z_ISSUE_LEADS: tuple[int, ...] = (12, 30, 54, 78)
+
+
+def parse_apcp_accumulation_interval(
+    lead_desc: str, init_utc: datetime
+) -> dict[str, Any]:
+    """Parse GRIB2 .idx accumulation description (e.g. '24-30 hour acc fcst') into exact UTC bounds."""
+    m = re.search(r"(\d+)-(\d+)\s+hour\s+acc", lead_desc, flags=re.IGNORECASE)
+    if m:
+        start_h, end_h = int(m.group(1)), int(m.group(2))
+        return {
+            "raw_lead_desc": lead_desc,
+            "acc_start_hour": start_h,
+            "acc_end_hour": end_h,
+            "acc_duration_hours": end_h - start_h,
+            "acc_start_utc": (init_utc + timedelta(hours=start_h)).isoformat(),
+            "acc_end_utc": (init_utc + timedelta(hours=end_h)).isoformat(),
+        }
+    m_single = re.search(r"(\d+)\s+hour\s+fcst", lead_desc, flags=re.IGNORECASE)
+    if m_single:
+        h = int(m_single.group(1))
+        return {
+            "raw_lead_desc": lead_desc,
+            "acc_start_hour": h,
+            "acc_end_hour": h,
+            "acc_duration_hours": 0,
+            "acc_start_utc": (init_utc + timedelta(hours=h)).isoformat(),
+            "acc_end_utc": (init_utc + timedelta(hours=h)).isoformat(),
+        }
+    return {
+        "raw_lead_desc": lead_desc,
+        "acc_start_hour": None,
+        "acc_end_hour": None,
+        "acc_duration_hours": None,
+        "acc_start_utc": None,
+        "acc_end_utc": None,
+    }
+
+
+def audit_gfs_daily_archive_availability(
+    *,
+    start_year: int = 2021,
+    end_year: int = 2025,
+    processed_dir: Path,
+) -> dict[str, Any]:
+    """Audit real day-by-day NOAA GFS 0.25 deg AWS S3 archive availability across 2021-2025.
+
+    Uses S3 ListObjectsV2 (delimiter='/') on prefix 'gfs.YYYY' to enumerate actual daily
+    directories without assuming completeness from a single annual HTTP 200 sample.
+    """
+    processed_dir.mkdir(parents=True, exist_ok=True)
+    by_year: dict[str, Any] = {}
+    total_expected = 0
+    total_present = 0
+    total_missing = 0
+
+    with httpx.Client(timeout=30.0, verify=True) as client:
+        for yr in range(start_year, end_year + 1):
+            expected_dates = set()
+            d = date(yr, 1, 1)
+            end_d = date(yr, 12, 31)
+            while d <= end_d:
+                expected_dates.add(d.strftime("%Y%m%d"))
+                d += timedelta(days=1)
+
+            present_dates: set[str] = set()
+            token: str | None = None
+            while True:
+                params: dict[str, str] = {
+                    "list-type": "2",
+                    "prefix": f"gfs.{yr}",
+                    "delimiter": "/",
+                    "max-keys": "1000",
+                }
+                if token:
+                    params["continuation-token"] = token
+                resp = client.get(GFS_BASE, params=params)
+                if resp.status_code != 200:
+                    break
+                root = ET.fromstring(resp.text)
+                ns = {"s3": "http://s3.amazonaws.com/doc/2006-03-01/"}
+                for cp in root.findall("s3:CommonPrefixes/s3:Prefix", ns):
+                    if cp.text and cp.text.startswith("gfs."):
+                        day_str = cp.text[4:].rstrip("/")
+                        if len(day_str) == 8 and day_str.isdigit():
+                            present_dates.add(day_str)
+                is_trunc = root.findtext("s3:IsTruncated", default="false", namespaces=ns)
+                token = root.findtext("s3:NextContinuationToken", default=None, namespaces=ns)
+                if is_trunc.lower() != "true" or not token:
+                    break
+
+            missing_dates = sorted(expected_dates - present_dates)
+            total_expected += len(expected_dates)
+            total_present += len(present_dates & expected_dates)
+            total_missing += len(missing_dates)
+            by_year[str(yr)] = {
+                "expected_days": len(expected_dates),
+                "present_days": len(present_dates & expected_dates),
+                "missing_days_count": len(missing_dates),
+                "completeness_pct": round(100.0 * len(present_dates & expected_dates) / max(1, len(expected_dates)), 2),
+                "missing_dates_sample": missing_dates[:20],
+                "first_present_date": min(present_dates) if present_dates else None,
+                "last_present_date": max(present_dates) if present_dates else None,
+            }
+
+    report = {
+        "audited_at_utc": datetime.now(UTC).isoformat(),
+        "source": GFS_BASE,
+        "dataset": "NOAA NCEP GFS 0.25 deg deterministic (GEFS excluded)",
+        "years": [start_year, end_year],
+        "total_expected_days": total_expected,
+        "total_present_days": total_present,
+        "total_missing_days": total_missing,
+        "overall_completeness_pct": round(100.0 * total_present / max(1, total_expected), 2),
+        "by_year": by_year,
+        "caveat": (
+            "Directory presence confirms gfs.YYYYMMDD prefix exists in AWS S3; per-cycle 00Z "
+            "and per-lead .idx/.grib2 completeness is verified during actual byte-range acquisition."
+        ),
+    }
+    write_atomic_json(processed_dir / "noaa_gfs_2021_2025_daily_availability.json", report)
+    return report
+
+
+def run_noaa_gfs_production_acquisition(
+    *,
+    raw_dir: Path,
+    processed_dir: Path,
+    manifest_dir: Path,
+    start_date: date = date(2021, 7, 1),
+    end_date: date = date(2021, 7, 31),
+    cycle: str = "00",
+    leads: tuple[int, ...] = CANDIDATE_06Z_ISSUE_LEADS,
+    max_transfer_bytes: int = 20 * 1024**3,  # Strict <= 20 GiB cap
+    max_wall_seconds: float | None = 600.0,
+) -> dict[str, Any]:
+    """Controlled deterministic NOAA GFS 0.25 deg production acquisition for Muğla spatial subset.
+
+    - Uses HTTP Range byte-range requests via .idx (never downloads full global GRIB2 files).
+    - Decodes Muğla [27.0..30.0E, 36.0..38.0N] subset, writes compact compressed JSONL.gz per run.
+    - Preserves init_utc, s3_last_modified_utc, retrieved_at, lead_hours, valid_utc,
+      APCP accumulation start/end, source message SHA-256, derived subset SHA-256, and provenance.
+    - Strictly keeps strict_as_of_eligible=False unless independent operational publication proof exists.
+    - Cleans own temporary single-message GRIB2 buffer after Muğla subset extraction.
+    """
+    temp_dir = raw_dir / "gfs_prod_temp"
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = processed_dir / "gfs_production"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    manifest_dir.mkdir(parents=True, exist_ok=True)
+
+    cp_path = out_dir / "gfs_production_checkpoint.json"
+    state: dict[str, Any] = (
+        json.loads(cp_path.read_text(encoding="utf-8"))
+        if cp_path.is_file()
+        else {"runs": {}, "total_network_bytes": 0, "updated_at": None}
+    )
+
+    def _save_cp() -> None:
+        state["updated_at"] = datetime.now(UTC).isoformat()
+        write_atomic_json(cp_path, state)
+
+    days: list[date] = []
+    cur = start_date
+    while cur <= end_date:
+        days.append(cur)
+        cur += timedelta(days=1)
+
+    t0 = time.perf_counter()
+    bytes_this_run = 0
+    runs_completed_this_run = 0
+    peak_rss_bytes = get_process_rss_bytes()
+    peak_traced_bytes = 0
+    stop_reason: str | None = None
+
+    with httpx.Client(timeout=45.0, follow_redirects=True, verify=True) as client:
+        for d in days:
+            run_date = d.strftime("%Y%m%d")
+            run_key = f"gfs:{run_date}:{cycle}z"
+            out_gz = out_dir / f"gfs_mugla_{run_date}_{cycle}z.jsonl.gz"
+
+            if state["runs"].get(run_key, {}).get("status") == "COMPLETED" and out_gz.is_file():
+                continue
+
+            if int(state.get("total_network_bytes", 0)) >= max_transfer_bytes:
+                stop_reason = f"Reached max_transfer_bytes={max_transfer_bytes} budget limit"
+                break
+            if max_wall_seconds is not None and (time.perf_counter() - t0) >= max_wall_seconds:
+                stop_reason = f"Reached max_wall_seconds={max_wall_seconds}s safety limit"
+                break
+
+            init_dt = datetime(d.year, d.month, d.day, int(cycle), 0, tzinfo=UTC)
+            issue_candidate_dt = datetime(d.year, d.month, d.day, 6, 0, tzinfo=UTC)
+            tracemalloc.start()
+            run_bytes = 0
+            rows: list[dict[str, Any]] = []
+            missing_leads: list[str] = []
+            t_run0 = time.perf_counter()
+
+            for lead in leads:
+                f_tag = f"f{lead:03d}"
+                grib_url = f"{GFS_BASE}/gfs.{run_date}/{cycle}/atmos/gfs.t{cycle}z.pgrb2.0p25.{f_tag}"
+                idx_url = f"{grib_url}.idx"
+                r_idx = client.get(idx_url)
+                if r_idx.status_code != 200:
+                    missing_leads.append(f_tag)
+                    continue
+                lm_hdr = r_idx.headers.get("last-modified")
+                etag_hdr = r_idx.headers.get("etag")
+                avail_dt = parsedate_to_datetime(lm_hdr).astimezone(UTC) if lm_hdr else None
+                idx_records = parse_grib2_idx(r_idx.text)
+                selected = select_wildfire_grib_ranges(idx_records)
+                valid_dt = init_dt + timedelta(hours=lead)
+                eff_lead_from_s3 = (
+                    compute_effective_lead_hours(init_dt, lead, avail_dt) if avail_dt else None
+                )
+                horizon_from_06z = round((valid_dt - issue_candidate_dt).total_seconds() / 3600.0, 2)
+
+                for var_key, rec in selected.items():
+                    start_b = rec["start_byte"]
+                    end_b = rec["end_byte"]
+                    range_hdr = f"bytes={start_b}-{end_b}" if end_b is not None else f"bytes={start_b}-"
+                    r_msg = client.get(grib_url, headers={"Range": range_hdr})
+                    if r_msg.status_code not in {200, 206}:
+                        continue
+                    msg_bytes = r_msg.content
+                    if not msg_bytes.startswith(b"GRIB"):
+                        continue
+                    retrieved_dt = datetime.now(UTC)
+                    run_bytes += len(msg_bytes)
+
+                    tmp_msg = temp_dir / f"tmp_{run_date}_{cycle}z_{f_tag}_{var_key}.grib2"
+                    write_atomic_bytes(tmp_msg, msg_bytes)
+                    msg_sha = file_sha256(tmp_msg)
+                    try:
+                        with rasterio.open(tmp_msg) as src:
+                            win = window_from_bounds(27.0, 36.0, 30.0, 38.0, src.transform)
+                            arr = np.asarray(src.read(1, window=win), dtype=np.float64)
+                            if src.nodata is not None:
+                                arr = np.where(arr == src.nodata, np.nan, arr)
+                            unit = src.tags(1).get("GRIB_UNIT", "")
+                            if var_key == "t2m" and np.any(np.isfinite(arr)) and float(np.nanmean(arr)) > 150.0:
+                                arr = arr - 273.15
+                                norm_unit = "degC"
+                            elif var_key == "rh2m":
+                                norm_unit = "%"
+                            elif var_key in {"u10", "v10"}:
+                                norm_unit = "m/s"
+                            else:
+                                norm_unit = "kg/m^2 (mm)"
+                            valid = arr[np.isfinite(arr)]
+                            subset_vals = [
+                                [None if not math.isfinite(float(v)) else round(float(v), 4) for v in row]
+                                for row in arr
+                            ]
+                    finally:
+                        if tmp_msg.is_file():
+                            tmp_msg.unlink()
+
+                    acc_info = (
+                        parse_apcp_accumulation_interval(rec["lead_desc"], init_dt)
+                        if var_key == "apcp"
+                        else None
+                    )
+                    rows.append(
+                        {
+                            "dataset": "noaa_gfs_0p25_deterministic",
+                            "model_version": "NCEP GFS v16 (AWS Open Data)",
+                            "data_origin": "FORECAST",
+                            "initialization_utc": init_dt.isoformat(),
+                            "candidate_issue_time_utc": issue_candidate_dt.isoformat(),
+                            "original_publication_evidence": "ABSENT_ARCHIVE_METADATA_ONLY",
+                            "archive_object_metadata": {
+                                "s3_last_modified_utc": avail_dt.isoformat() if avail_dt else None,
+                                "s3_etag": etag_hdr,
+                            },
+                            "retrieved_at_utc": retrieved_dt.isoformat(),
+                            "strict_as_of_eligible": False,
+                            "lead_hours": lead,
+                            "valid_time_utc": valid_dt.isoformat(),
+                            "horizon_from_06z_issue_hours": horizon_from_06z,
+                            "effective_lead_from_s3_hours": eff_lead_from_s3,
+                            "accumulation_interval": acc_info,
+                            "variable": var_key,
+                            "grib_var": rec["var"],
+                            "level": rec["level"],
+                            "native_unit": unit,
+                            "normalized_unit": norm_unit,
+                            "native_grid": "0.25 deg global cropped to Mugla [27.0..30.0E, 36.0..38.0N]",
+                            "subset_shape": [len(subset_vals), len(subset_vals[0]) if subset_vals else 0],
+                            "valid_cells": int(valid.size),
+                            "mean": round(float(np.mean(valid)), 4) if valid.size else None,
+                            "min": round(float(np.min(valid)), 4) if valid.size else None,
+                            "max": round(float(np.max(valid)), 4) if valid.size else None,
+                            "source_message_bytes": len(msg_bytes),
+                            "source_message_sha256": msg_sha,
+                            "mugla_grid_values": subset_vals,
+                        }
+                    )
+
+            jsonl_bytes = "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows).encode("utf-8")
+            write_atomic_bytes(out_gz, gzip.compress(jsonl_bytes, compresslevel=6))
+            derived_sha = file_sha256(out_gz)
+            run_sec = round(time.perf_counter() - t_run0, 2)
+            _, peak_traced = tracemalloc.get_traced_memory()
+            tracemalloc.stop()
+            peak_traced_bytes = max(peak_traced_bytes, peak_traced)
+            peak_rss_bytes = max(peak_rss_bytes, get_process_rss_bytes())
+
+            bytes_this_run += run_bytes
+            state["total_network_bytes"] = int(state.get("total_network_bytes", 0)) + run_bytes
+            rev_id = deterministic_revision_id("noaa_gfs_0p25_prod", f"gfs.{run_date}.{cycle}z", ",".join(map(str, leads)), derived_sha)
+            prov_id = deterministic_provenance_id(rev_id, "noaa-gfs-mugla-subset-prod.v1")
+            state["runs"][run_key] = {
+                "status": "COMPLETED" if not missing_leads and rows else "PARTIAL",
+                "run_date": run_date,
+                "cycle": cycle,
+                "leads_requested": list(leads),
+                "missing_leads": missing_leads,
+                "messages_decoded": len(rows),
+                "network_bytes": run_bytes,
+                "derived_gz_bytes": out_gz.stat().st_size,
+                "derived_sha256": derived_sha,
+                "elapsed_seconds": run_sec,
+                "source_revision_id": str(rev_id),
+                "provenance_record_id": str(prov_id),
+            }
+            _save_cp()
+            runs_completed_this_run += 1
+
+    completed_runs = [k for k, v in state["runs"].items() if v.get("status") == "COMPLETED"]
+    total_net_bytes = int(state.get("total_network_bytes", 0))
+    total_derived_bytes = sum(int(v.get("derived_gz_bytes", 0)) for v in state["runs"].values())
+    mean_run_bytes = total_net_bytes / max(1, len(completed_runs))
+    mean_derived_bytes = total_derived_bytes / max(1, len(completed_runs))
+
+    # Projections for 2021-2025 (1,826 days) and 2021-2025 May-Oct fire seasons (920 days)
+    proj_1826_gib = round((mean_run_bytes * 1826) / (1024**3), 2)
+    proj_920_gib = round((mean_run_bytes * 920) / (1024**3), 2)
+
+    summary = {
+        "updated_at_utc": datetime.now(UTC).isoformat(),
+        "dataset": "NOAA NCEP GFS 0.25 deg deterministic",
+        "gefs_included": False,
+        "cycle_utc": f"{cycle}:00Z",
+        "candidate_issue_time_utc": "06:00Z",
+        "leads_hours": list(leads),
+        "requested_date_range": {"start": start_date.isoformat(), "end": end_date.isoformat()},
+        "completed_runs_total": len(completed_runs),
+        "completed_this_run": runs_completed_this_run,
+        "network_bytes_this_run": bytes_this_run,
+        "network_mib_this_run": round(bytes_this_run / (1024**2), 2),
+        "total_network_bytes": total_net_bytes,
+        "total_network_mib": round(total_net_bytes / (1024**2), 2),
+        "total_derived_gz_mib": round(total_derived_bytes / (1024**2), 3),
+        "mean_run_network_mib": round(mean_run_bytes / (1024**2), 2),
+        "mean_run_derived_kib": round(mean_derived_bytes / 1024.0, 2),
+        "projected_2021_2025_all_days_1826_gib": proj_1826_gib,
+        "projected_2021_2025_may_oct_920_gib": proj_920_gib,
+        "fits_within_20_gib_budget_all_1826_days": proj_1826_gib <= 20.0,
+        "fits_within_20_gib_budget_may_oct_920_days": proj_920_gib <= 20.0,
+        "peak_process_rss_mib": round(peak_rss_bytes / (1024**2), 2),
+        "peak_traced_python_ram_mib": round(peak_traced_bytes / (1024**2), 2),
+        "strict_as_of_eligible_count": 0,
+        "retrospective_archived_forecast_usable": len(completed_runs) > 0,
+        "stop_reason": stop_reason,
+    }
+    out_summary = processed_dir / "noaa_gfs_production_summary.json"
+    write_atomic_json(out_summary, summary)
+    sum_sha = file_sha256(out_summary)
+    rev_id = deterministic_revision_id("noaa_gfs_prod_summary", f"{start_date}_{end_date}", ",".join(map(str, leads)), sum_sha)
+    prov_id = deterministic_provenance_id(rev_id, "noaa-gfs-production-summary.v1")
+    manifest = AcquisitionManifest(
+        dataset_id=f"noaa_gfs_0p25_prod_{start_date.strftime('%Y%m%d')}_{end_date.strftime('%Y%m%d')}",
+        provider="noaa_ncep",
+        product="GFS 0.25 deg GRIB2 Deterministic Muğla Subset",
+        product_version="NCEP GFS v16 (AWS Open Data)",
+        data_origin="FORECAST",
+        source_url_redacted=GFS_BASE,
+        query_params_redacted={
+            "cycle": cycle,
+            "leads": list(leads),
+            "start_date": start_date.isoformat(),
+            "end_date": end_date.isoformat(),
+            "byte_range_subset": True,
+        },
+        requested_temporal_coverage={"start": f"{start_date.isoformat()}T00:00:00Z", "end": f"{end_date.isoformat()}T23:59:59Z"},
+        returned_temporal_coverage={"start": f"{start_date.isoformat()}T00:00:00Z", "end": f"{end_date.isoformat()}T23:59:59Z"},
+        retrieved_at=datetime.now(UTC),
+        publication_evidence="DOCUMENTED_PROVIDER_POLICY",
+        as_of_eligible=False,
+        coverage_status="SUFFICIENT" if completed_runs else "INSUFFICIENT",
+        record_count=len(completed_runs) * len(leads) * len(TARGET_GFS_MESSAGES),
+        accepted_count=sum(int(v.get("messages_decoded", 0)) for v in state["runs"].values()),
+        rejected_count=0,
+        duplicate_count=0,
+        missing_count=sum(len(v.get("missing_leads", [])) for v in state["runs"].values()),
+        file_size_bytes=total_derived_bytes,
+        sha256=sum_sha,
+        license_ref=NOAA_LICENSE,
+        attribution=NOAA_ATTRIBUTION,
+        source_revision_id=rev_id,
+        provenance_record_id=prov_id,
+        acquisition_status="COMPLETED" if completed_runs else "PARTIAL",
+        local_artifact_ref=str(out_summary).replace("\\", "/"),
+        notes=(
+            "Deterministic GFS 0.25 deg byte-range Muğla subset; GEFS excluded.",
+            "S3 Last-Modified is archive object metadata, not cryptographic operational publication proof; strict_as_of_eligible=False.",
+        ),
+    )
+    manifest.save(manifest_dir / "noaa_gfs_production_summary_manifest.json")
     return summary
