@@ -14,7 +14,12 @@ from afet360_api.wildfire.coverage_feasibility import (
     run_coverage_and_ndvi_pilot,
     run_effis_burned_area_pilot,
 )
+from afet360_api.wildfire.coverage_streaming import (
+    build_cmr_multiyear_granule_inventory,
+    run_streaming_coverage_pilot,
+)
 from afet360_api.wildfire.earthdata_coverage import run_authenticated_earthdata_pilots
+from afet360_api.wildfire.gfs_pilot import run_noaa_gfs_grib2_pilot
 from afet360_api.wildfire.grid import load_mugla_context
 from afet360_api.wildfire.land_cover import acquire_and_process_worldcover
 from afet360_api.wildfire.meteorology_archive import (
@@ -27,6 +32,7 @@ from afet360_api.wildfire.thermal_archive import (
     STANDARD_ARCHIVE_WINDOWS,
     acquire_viirs_standard_archive,
 )
+from afet360_api.wildfire.vegetation_aoi import compute_mugla_only_vnp13a1_stats
 
 
 def _load_env(path: Path = Path(".env")) -> dict[str, str]:
@@ -61,6 +67,10 @@ def main() -> None:
             "cds-pilot",
             "earthdata-pilot",
             "nwp-probe",
+            "cmr-inventory",
+            "streaming-pilot",
+            "gfs-pilot",
+            "ndvi-aoi",
             "readiness",
             "all",
         ],
@@ -216,6 +226,64 @@ def main() -> None:
         print("NWP PROBE DONE:", json.dumps({
             "probes": {k: v.get("http_status") for k, v in nwp["probes"].items()},
             "modes": nwp["experiment_modes_readiness"],
+        }))
+        return
+
+    if args.stage == "cmr-inventory":
+        inv_cmr = build_cmr_multiyear_granule_inventory(
+            ctx=ctx,
+            processed_dir=proc_root / "coverage",
+            manifest_dir=man_root,
+        )
+        print("CMR INVENTORY DONE:", json.dumps({
+            "fire_bbox_2018_2025": inv_cmr["total_bbox_fire_granules_2018_2025"],
+            "aoi_rate": inv_cmr["aoi_intersection_rate"],
+            "est_aoi_fire": inv_cmr["estimated_aoi_fire_granules_2018_2025"],
+            "est_geo_tib_2018_2025": inv_cmr["estimated_transfer_2018_2025_geo_tib"],
+            "est_geo_tib_2021_2025": inv_cmr["estimated_transfer_2021_2025_geo_tib"],
+        }))
+        return
+
+    if args.stage == "streaming-pilot":
+        sp = run_streaming_coverage_pilot(
+            bearer_token=earthdata_token,
+            ctx=ctx,
+            temp_dir=raw_root / "streaming_temp",
+            processed_dir=proc_root / "coverage",
+            manifest_dir=man_root,
+        )
+        print("STREAMING PILOT DONE:", json.dumps({
+            "transfer_mib": sp["total_network_transfer_mib"],
+            "peak_temp_disk_mib": sp["peak_temp_disk_mib"],
+            "peak_ram_mib": sp["peak_traced_ram_mib"],
+            "pilots": [p.get("pilot_id") for p in sp["multi_condition_pilots"]],
+        }))
+        return
+
+    if args.stage == "gfs-pilot":
+        gp = run_noaa_gfs_grib2_pilot(
+            raw_dir=raw_root / "gfs",
+            processed_dir=proc_root / "meteorology",
+            manifest_dir=man_root,
+        )
+        print("GFS PILOT DONE:", json.dumps({
+            "total_bytes": gp["total_grib2_bytes_downloaded"],
+            "leads": {k: v.get("status") for k, v in gp["leads"].items()},
+        }))
+        return
+
+    if args.stage == "ndvi-aoi":
+        h5_existing = raw_root / "earthdata/VNP13A1/VNP13A1.A2022137.h20v05.002.2023039011910.h5"
+        nv = compute_mugla_only_vnp13a1_stats(
+            h5_path=h5_existing,
+            ctx=ctx,
+            processed_dir=proc_root / "vegetation",
+            manifest_dir=man_root,
+        )
+        print("NDVI AOI DONE:", json.dumps({
+            "mugla_total_px": nv["mugla_aoi_only_stats"]["total_pixels"],
+            "mugla_good_ndvi": nv["mugla_aoi_only_stats"]["good_quality_ndvi"],
+            "granules_8yr": nv["multiyear_2018_2025_cmr_inventory"]["total_granules_2018_2025"],
         }))
         return
 

@@ -33,11 +33,21 @@ from afet360_api.wildfire.cds_client import (
     relative_humidity_from_t_td_c,
     validate_and_extract_netcdf,
 )
+from afet360_api.wildfire.coverage_streaming import (
+    StreamingGranuleLedger,
+    compute_coverage_metrics,
+    safe_cleanup_temp_file,
+)
 from afet360_api.wildfire.earthdata_coverage import (
     TRUSTED_EARTHDATA_AUTH_HOSTS,
     VIIRS_14IMG_FIRE_MASK_CLASSES,
     analyze_viirs_14img_fire_mask,
     analyze_vnp13a1_ndvi_pilot,
+)
+from afet360_api.wildfire.gfs_pilot import (
+    compute_effective_lead_hours,
+    parse_grib2_idx,
+    select_wildfire_grib_ranges,
 )
 from afet360_api.wildfire.grid import GridCell, MuglaSpatialContext, _build_square_grid
 from afet360_api.wildfire.land_cover import (
@@ -467,3 +477,93 @@ def test_earthdata_host_allowlist_viirs_fire_mask_and_ndvi_decoding(tmp_path: Pa
     assert ndvi_res["good_quality_ndvi_stats"]["mean"] == pytest.approx(0.5)
     assert ndvi_res["pixel_reliability_counts"]["cloudy"] == 1
     assert ndvi_res["pixel_reliability_counts"]["fill_nodata"] == 1
+
+
+def test_coverage_9_metrics_denominators_separate_water_bowtie_and_clouds() -> None:
+    # Reproduce the 2022-06-22 NOAA-20 pilot counts: 0 clouds, 23,530 bow-tie, 24,446 water
+    counts = {
+        "clear_land": 46306,
+        "low_confidence_fire": 1,
+        "nominal_confidence_fire": 49,
+        "high_confidence_fire": 0,
+        "clouds": 0,
+        "water": 24446,
+        "bow_tie_deletion": 23530,
+        "not_processed": 0,
+        "sun_glint": 0,
+        "unclassified": 0,
+    }
+    m = compute_coverage_metrics(counts)
+    assert m["total_aoi_swath_pixels"] == 94332
+    assert m["non_water_pixels"] == 69886
+    assert m["land_sky_denominator"] == 46356
+    assert m["land_observation_opportunity"] == pytest.approx(1.0)
+    # Non-water and total fractions MUST be strictly < 1.0 due to bow-tie and water
+    assert m["clear_valid_land_fraction_of_non_water"] == pytest.approx(46356 / 69886, abs=1e-5)
+    assert m["clear_valid_land_fraction_of_total"] == pytest.approx(46356 / 94332, abs=1e-5)
+    assert m["bow_tie_deleted_fraction_of_total"] == pytest.approx(23530 / 94332, abs=1e-5)
+    assert m["water_fraction_of_total"] == pytest.approx(24446 / 94332, abs=1e-5)
+    assert m["cloud_obscured_fraction_of_land_sky"] == 0.0
+
+    # Winter cloudy pass with 25% land-sky cloud cover
+    cloudy = compute_coverage_metrics(
+        {"clear_land": 750, "clouds": 250, "water": 500, "bow_tie_deletion": 0}
+    )
+    assert cloudy["land_observation_opportunity"] == pytest.approx(0.75)
+    assert cloudy["cloud_obscured_fraction_of_land_sky"] == pytest.approx(0.25)
+    assert cloudy["cloud_obscured_fraction_of_total"] == pytest.approx(250 / 1500, abs=1e-5)
+
+
+def test_streaming_granule_ledger_states_and_safe_temp_cleanup(tmp_path: Path) -> None:
+    ledger_path = tmp_path / "streaming_ledger.json"
+    ledger = StreamingGranuleLedger(ledger_path)
+    gid = "VJ114IMG.A2023015.1100"
+    ledger.transition(gid, "PLANNED", platform="NOAA-20")
+    ledger.transition(gid, "DOWNLOADED", bytes=1024)
+    ledger.transition(gid, "TEMP_CLEANED", output_sha256="abc")
+
+    reloaded = StreamingGranuleLedger(ledger_path)
+    assert reloaded.state(gid) == "TEMP_CLEANED"
+    assert reloaded.entries[gid]["bytes"] == 1024
+
+    # Safe cleanup deletes inside temp_root, refuses outside temp_root
+    temp_root = tmp_path / "streaming_temp"
+    temp_root.mkdir()
+    inside_file = temp_root / "granule.nc"
+    inside_file.write_bytes(b"temp")
+    assert safe_cleanup_temp_file(inside_file, temp_root) is True
+    assert not inside_file.exists()
+
+    outside_file = tmp_path / "protected_pilot.nc"
+    outside_file.write_bytes(b"keep")
+    with pytest.raises(ValueError, match="outside temp root"):
+        safe_cleanup_temp_file(outside_file, temp_root)
+    assert outside_file.exists()
+
+
+def test_noaa_gfs_idx_parsing_range_selection_and_effective_lead() -> None:
+    sample_idx = "\n".join(
+        [
+            "1:0:d=2022062200:PRMSL:mean sea level:24 hour fcst:",
+            "581:310000000:d=2022062200:TMP:2 m above ground:24 hour fcst:",
+            "582:310650000:d=2022062200:SPFH:2 m above ground:24 hour fcst:",
+            "584:311900000:d=2022062200:RH:2 m above ground:24 hour fcst:",
+            "585:312400000:d=2022062200:UGRD:10 m above ground:24 hour fcst:",
+            "586:313100000:d=2022062200:VGRD:10 m above ground:24 hour fcst:",
+            "596:319000000:d=2022062200:APCP:surface:18-24 hour acc fcst:",
+            "597:319500000:d=2022062200:ACPCP:surface:18-24 hour acc fcst:",
+        ]
+    )
+    records = parse_grib2_idx(sample_idx)
+    assert len(records) == 8
+    selected = select_wildfire_grib_ranges(records)
+    assert set(selected.keys()) == {"t2m", "rh2m", "u10", "v10", "apcp"}
+    assert selected["t2m"]["start_byte"] == 310000000
+    assert selected["t2m"]["end_byte"] == 310649999
+    assert selected["apcp"]["start_byte"] == 319000000
+    assert selected["apcp"]["end_byte"] == 319499999
+
+    init_dt = datetime(2022, 6, 22, 0, 0, tzinfo=UTC)
+    avail_dt = datetime(2022, 6, 22, 3, 47, 17, tzinfo=UTC)
+    assert compute_effective_lead_hours(init_dt, 24, avail_dt) == pytest.approx(20.21, abs=0.01)
+    assert compute_effective_lead_hours(init_dt, 72, avail_dt) == pytest.approx(68.21, abs=0.01)

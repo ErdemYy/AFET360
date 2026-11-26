@@ -38,3 +38,12 @@
 1. **`OBSERVATION_COVERAGE_AND_CLOUD_MASK` (`BLOCKED_USER_ACTION`):** NASA Earthdata Login olmadan piksel düzeyi VIIRS bulut/yangın maskesi (`VNP14IMG`/`VJ114IMG`/`CLDMSK_L2_VIIRS_*`) indirilemediğinden `OBSERVED_NEGATIVE` eğitim etiketi üretilemez.
 2. **`HISTORICAL_AS_OF_FORECAST_PUBLICATION_EVIDENCE` (`BLOCKED_SCIENTIFIC_EVIDENCE`):** ERA5 reanalizi retrospektiftir; Open-Meteo Historical Forecast / Previous Runs bağımsız sağlayıcı yayın zamanı (`published_at`) kanıtı taşımadığından katı `as-of` (H5) değerlendirmesi için ya ileriye dönük (prospective) kayıt toplama ya da doğrulanmış yayın metadata'lı NWP arşivi gereklidir.
 3. **ERA5 2022–2025 kalan batch'leri (`PENDING_QUOTA_WINDOW`):** Open-Meteo saatlik kotası yenilendiğinde `python -m scripts.wildfire_phase4a meteorology` tek komutla kaldığı yerden tamamlayabilir.
+
+
+## 4. Phase 4A-R2 Güncel 10-Bayraklı Hazırlık Özeti
+
+- **Software Pipeline Readiness:** **`READY`**
+- **Scientific Training Readiness:** **`NOT_TRAINING_READY_PENDING_MULTIYEAR_COVERAGE_AND_METEOROLOGY_COMPLETION`**
+- **Strict `as-of` Readiness:** **`BLOCKED`** (`strict_as_of_eligible_count = 0`)
+- **Tamamlananlar:** VIIRS 2018–2025 (`READY`), Terrain 1.042 hücre (`READY`), WorldCover 2021 (`READY_STATIC_2021`), 3-platform × 3-koşul Streaming Coverage Pilot (`READY`), Open-Meteo ERA5 2018–2022 5 tam yıl (`2.059.728` satır), CDS ERA5 & ERA5-Land pilotları, NOAA GFS 0,25° GRIB2 pilotu, Muğla-only VNP13A1 NDVI/EVI ayrıştırması (`82.703` px).
+- **Kalan Bilimsel Kapılar:** (1) Çok yıllı VIIRS gözlem kapsamı çalıştırması (Seçenek A/B/C kullanıcı kararı), (2) 2023–2025 meteoroloji tamamlama (Open-Meteo kota veya CDS 8-yıllık `~0,63 GiB` batch), (3) 2021–2025 NOAA GFS GRIB2 altküme indirimi ve `as-of` yayın politikası kararı. [Phase 4A-R2 raporu](reports/PHASE_4A_R2_REPORT.md)

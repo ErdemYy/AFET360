@@ -34,3 +34,10 @@ Mevcut kabul edilmiş **22 Haziran 2022 NOAA-20 VIIRS 138 tespitlik Marmaris pil
 - **Bilimsel sınırlar:**
   - EFFIS yanmış alan poligonları yalnızca ilerideki VIIRS termal tespit kümelerinin bağımsız bilimsel çapraz kontrolü içindir.
   - Yanmış alan ürünü tek başına kesin tutuşma zamanını kanıtlamaz ve **kesinlikle bulut maskesi yerine kullanılamaz**.
+
+
+## 4. Phase 4A-R2 Güncellemesi — 9-Metrik Payda Denetimi, 2018–2025 CMR Envanteri, Harmony ve Streaming Pilotu
+
+- **9-Metrik Şeffaf Payda Tanımı (`viirs-14img-03img-pixel-coverage.v2`):** Önceki `2022-06-22 01:00Z NOAA-20` pilotundaki `1.0` değeri yalnızca `land_observation_opportunity = (clear_land + fire) / (clear_land + fire + clouds) = 46.356 / 46.356` oranıdır; su (`24.446` px, `%25,91`) ve bow-tie (`23.530` px, `%24,94`) dahil edildiğinde `clear_valid_land_fraction_of_non_water = 0,6633` ve `clear_valid_land_fraction_of_total = 0,4914` olarak ayrıştırılmıştır.
+- **2018–2025 CMR Envanteri & Harmony Kontrolü:** Bbox `23.602` ateş maskesi granülü, gerçek Muğla poligon kesişim oranı `%93,68` (`445/475`, bbox FP `%6,32`), tahmini `22.110` AOI çift (`2018–2025: 3,613 TiB` geo; `2021–2025: 2,456 TiB` geo). NASA Harmony 7/7 VIIRS ürününde **`spatial_subsetting = false`** dönmüştür.
+- **3 Koşullu Streaming Pilotu (`<= 2 GiB` bütçe):** Suomi-NPP Yaz Gündüz (`land_obs_opp=0,9486`, bulut `%5,14`), NOAA-20 Kış Bulutlu (`land_obs_opp=0,7620`, bulut `%23,80`), NOAA-21 İlkbahar Gece (`land_obs_opp=1,0`, bow-tie `%25,02`). Toplam transfer `529,21 MiB`, pik geçici disk `178,70 MiB`, pik RAM `832,74 MiB`, kalıcı sıkıştırılmış çıktı `39,50 KiB`, kalan geçici dosya `0`. Pilot dışı tarihler çok yıllı çalıştırma onaylanana kadar **`UNKNOWN`** kalır. [Phase 4A-R2 raporu](reports/PHASE_4A_R2_REPORT.md)
