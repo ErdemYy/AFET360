@@ -66,6 +66,15 @@ from afet360_api.wildfire.vegetation_aoi import (
     VNP13A1_PIXEL_RELIABILITY_MAP,
     decode_vnp13a1_vi_quality_bits,
 )
+from afet360_api.wildfire.package_runner import (
+    GIB,
+    PROJECT_TRANSFER_CAPS_GIB,
+    GracefulStopController,
+    build_gfs_g1_target_dates,
+    build_package_plan,
+    can_accept_transfer,
+    compute_runner_status,
+)
 from afet360_api.wildfire.grid import GridCell, MuglaSpatialContext, _build_square_grid
 from afet360_api.wildfire.land_cover import (
     LandCoverError,
@@ -809,5 +818,86 @@ def test_outcome_window_continuity_rejects_single_pixel_and_preserves_unknown() 
     assert w24["low_pixel_intersection_rejected_cells"] == 1
     assert w24["unobserved_cells_kept_unknown"] == 1
     assert w24["multi_granule_overlap_cells"] == 1
+    assert w24["window_temporal_completeness"] == "UNKNOWN_BLOCK_COMPLETENESS"
+    assert w24["negative_label_generation_blocked"] is True
     assert w24["negative_training_labels_generated"] == 0
     assert get_process_rss_bytes() > 0
+
+    # Verify partial block explicitly marks INCOMPLETE_PARTIAL_BLOCK and blocks negative labels
+    partial_res = evaluate_outcome_window_continuity(
+        pass_cell_records=records,
+        candidate_issue_utc=issue_dt,
+        all_primary_cell_keys=cells,
+        protocol=COVERAGE_QUALIFICATION_PROTOCOL,
+        planned_pairs_in_block=28,
+        completed_pairs_in_block=14,
+    )
+    assert partial_res["windows"]["72h"]["window_temporal_completeness"] == "INCOMPLETE_PARTIAL_BLOCK"
+    assert partial_res["windows"]["72h"]["negative_label_generation_blocked"] is True
+
+
+def test_31_package_plan_caps_gfs_g1_days_and_graceful_stop_recovery(tmp_path: Path) -> None:
+    plan = build_package_plan()
+    assert len(plan) == 31
+    assert plan[0].package_id == "pkg-01"
+    assert plan[1].package_id == "pkg-02"
+    assert plan[2].package_id == "pkg-03"
+    assert plan[-1].package_id == "pkg-31"
+    assert sum(p.target_items for p in plan if p.source_type == "viirs_seasonal") == 7613
+    assert sum(p.target_items for p in plan if p.source_type == "viirs_offseason_control") == 580
+    assert all(p.hard_cap_gib <= 50.0 for p in plan if p.source_type.startswith("viirs_"))
+
+    # Verify GFS Option G1 target blocks sum to exactly 990 days (920 May-Oct + 70 Feb 15-28)
+    g1_blocks = build_gfs_g1_target_dates()
+    total_g1_days = sum((ed - sd).days + 1 for sd, ed in g1_blocks)
+    assert total_g1_days == 990
+
+    # Verify pre-flight transfer budget guard rejects over-50 GiB package and over-1540 GiB project
+    ok_within, _ = can_accept_transfer(
+        package_bytes_used=49 * GIB,
+        next_item_est_bytes=int(0.2 * GIB),
+        package_cap_bytes=50 * GIB,
+        source_total_bytes_used=100 * GIB,
+        source_cap_bytes=1500 * GIB,
+        project_total_bytes_used=120 * GIB,
+    )
+    assert ok_within is True
+
+    ok_over_pkg, msg_pkg = can_accept_transfer(
+        package_bytes_used=int(49.9 * GIB),
+        next_item_est_bytes=int(0.2 * GIB),
+        package_cap_bytes=50 * GIB,
+        source_total_bytes_used=100 * GIB,
+        source_cap_bytes=1500 * GIB,
+        project_total_bytes_used=120 * GIB,
+    )
+    assert ok_over_pkg is False
+    assert "Package hard cap" in msg_pkg
+
+    ok_over_proj, msg_proj = can_accept_transfer(
+        package_bytes_used=1 * GIB,
+        next_item_est_bytes=2 * GIB,
+        package_cap_bytes=50 * GIB,
+        source_total_bytes_used=1490 * GIB,
+        source_cap_bytes=1500 * GIB,
+        project_total_bytes_used=int(PROJECT_TRANSFER_CAPS_GIB["project_total"] * GIB) - 1,
+    )
+    assert ok_over_proj is False
+    assert "Project hard cap" in msg_proj
+
+    # Verify graceful stop sentinel creation, detection, and clean clear on resume
+    stop_file = tmp_path / "runner/STOP_REQUESTED"
+    ctrl = GracefulStopController(stop_file)
+    assert ctrl.should_stop() is False
+    ctrl.request_stop("test shutdown")
+    assert ctrl.should_stop() is True
+    assert stop_file.is_file()
+    ctrl.clear()
+    assert ctrl.should_stop() is False
+    assert not stop_file.is_file()
+
+    # Verify live status computation on isolated empty base_dir reports honest 0% progress
+    st = compute_runner_status(tmp_path)
+    assert st["total_planned_packages"] == 31
+    assert st["completed_packages"] == 0
+    assert st["total_downloaded_gib"] == 0.0

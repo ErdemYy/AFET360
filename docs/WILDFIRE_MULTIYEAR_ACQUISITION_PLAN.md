@@ -48,28 +48,55 @@ Phase 4A-R3'te `block_2021_fire_season_jul15_18` bloğunda 14 ardışık çiftin
 
 ---
 
-## 4. Kullanıcı Durdurma ve Devam Ettirme Komutları
+## 4. Kontrollü 31 Paketlik Üretim Planı ve PowerShell Kontrol Komutları
 
-Tüm komutlar `C:\Users\Erdem\Documents\AFET360` çalışma dizininde çalıştırılır; `Ctrl+C` veya `--max-wall-seconds` ile güvenle durdurulup kaldığı checkpoint'ten veri kaybı olmadan devam ettirilebilir:
+Kullanıcı politika kararı doğrultusunda tüm çok yıllı veri edinimi **31 bağımsız paket (`pkg-01` .. `pkg-31`)** halinde yapılandırılmıştır (`apps/api/afet360_api/wildfire/package_runner.py`, `scripts/wildfire_packages.py`, `scripts/afet360_acquire.ps1`):
+
+| Paket Aralığı | Kaynak ve Kapsam | Hedef Birim | Tahmini Transfer | Üst Sınır (Cap) |
+|---|---|---:|---:|---:|
+| **`pkg-01`** | Meteorolojik Arşiv: Open-Meteo ERA5 (kalan 12 batch) + CDS ERA5-Land (96 ay, `2020-02` korunur) | `108` (`12` batch + `96` ay) | `~0,50 GiB` | `1 GiB` CDS + OM kota |
+| **`pkg-02`** | Historical NOAA GFS 0.25° Deterministik (Seçenek G1: Mayıs–Ekim `920` gün + Şubat 15–28 `70` gün, GEFS hariç) | `990` gün | `~13,29 GiB` | `20 GiB` |
+| **`pkg-03`** | NASA VNP13A1 v002 NDVI/EVI (2021–2025, `h20v05`, mevcut `20` korunur, kalan `220`) | `240` granül | `~13,81 GiB` | `15 GiB` |
+| **`pkg-04` .. `pkg-29`** (26 paket) | VIIRS Coverage 2021–2025 Mayıs–Ekim (kronolojik dilimler, her paket `<= 50 GiB` gerçek transfer) | `7.613` çift (`~292–293`/paket) | `1.298,62 GiB` (`~49,9 GiB`/paket) | `50 GiB`/paket (`1.500 GiB` VIIRS toplam) |
+| **`pkg-30` .. `pkg-31`** (2 paket) | VIIRS Sezon Dışı Kontrol 2021–2025 Şubat 15–28 (`<= 50 GiB` gerçek transfer) | `580` çift (`290`/paket) | `99,07 GiB` (`~49,5 GiB`/paket) | `50 GiB`/paket |
+| **TOPLAM (`31` paket)** | **Tam Onaylı Phase 4A Kapsamı** | — | **`~1.425,29 GiB`** | **`1.540 GiB` proje üst sınırı** |
+
+### Zorunlu Paket Kuralları ve Antigravity Oturum Davranışı
+
+- **Otomatik İlerleme Yok:** Bir paket tamamlandığında sistem **otomatik durur**; sonraki paket yalnızca kullanıcının açık komutuyla başlar. Otomatik scheduler `DISABLED` kalır; Windows başlangıç görevi oluşturulmaz.
+- **Kısmi Pencere Koruması:** Paket sınırlarına bölünen 24/48/72 saatlik gözlem pencereleri tüm geçişler tamamlanana kadar `INCOMPLETE_PARTIAL_BLOCK` / `UNKNOWN` olarak korunur ve negatif eğitim etiketi üretimi daima engellenir (`negative_label_generation_blocked = true`, `0` negatif etiket).
+- **CDS `2020-02` `tp` 28/29 Reset Denetimi:** Artık gün `2020-02-29`'da bir önceki günün 24 saatlik toplam yağışı `0,68401 mm` iken `01:00 UTC` tek saatlik yağış `0,72264 mm` ölçülmüştür; eksik gün veya hata değil, gece yarısı başlayan yağışın önceki hafif günden yüksek olmasından kaynaklanır.
+- **Antigravity Oturumu Kapanırsa:**
+  - Kullanıcı kendi Windows PowerShell penceresinde `run` / `resume` çalıştırdığında süreç Antigravity'den **tamamen bağımsız** çalışır ve Antigravity kapansa da devam eder.
+  - `start-detached` ile başlatılan süreç ayrı bir Windows işlem grubunda (`DETACHED_PROCESS`) çalışır, PID ve log dosyası `.local/research/wildfire/runner/package_runner_state.json` ve `.local/research/wildfire/runner/logs/<paket>.log` altında kaydedilir; Antigravity kapansa da devam eder ve `stop` komutuyla güvenle durdurulabilir.
+
+### Gerçek Çalıştırılabilir Windows PowerShell Komutları (`C:\Users\Erdem\Documents\AFET360`)
 
 ```powershell
-# 1. Open-Meteo ERA5 2023-2025 kalan batch'leri sürdür (saatlik kota yenilendiğinde)
-.\.venv\Scripts\python.exe scripts/wildfire_phase4a.py meteorology
+# Paket listesi ve canlı ilerleme durumu (RAM, disk, indirilen/kalan GiB, checkpoint)
+.\.venv\Scripts\python.exe scripts/wildfire_packages.py list
+.\.venv\Scripts\python.exe scripts/wildfire_packages.py status
 
-# 2. Copernicus CDS ERA5-Land aylık chunk'ları kontrollü sürdür (ör. 30 dakikalık bloklar)
-.\.venv\Scripts\python.exe scripts/wildfire_phase4a.py cds-era5-land-monthly --max-months 4 --max-wall-seconds 1800
+# Yalnızca tek bir paketi başlat (ör. Paket 01; bitince otomatik durur)
+.\.venv\Scripts\python.exe scripts/wildfire_packages.py run --package pkg-01
 
-# 3. NOAA GFS 0.25 deg deterministik Muğla alt kümesi (ör. 2021 Temmuz kalanı veya sezonluk blok)
-.\.venv\Scripts\python.exe scripts/wildfire_phase4a.py gfs-production --start-date 2021-07-01 --end-date 2021-07-31 --max-wall-seconds 1800
+# Kuru çalıştırma (indirme yapmadan kapsam ve bütçe kontrolü)
+.\.venv\Scripts\python.exe scripts/wildfire_packages.py run --package pkg-01 --dry-run
 
-# 4. NASA VNP13A1 NDVI/EVI 2021-2025 streaming devamı (ör. 40 granüllük bloklar)
-.\.venv\Scripts\python.exe scripts/wildfire_phase4a.py ndvi-streaming --max-granules 40 --max-wall-seconds 1800
+# Antigravity kapansa da devam eden bağımsız yerel süreç olarak başlat (PID ve log kaydeder)
+.\.venv\Scripts\python.exe scripts/wildfire_packages.py start-detached --package pkg-01
 
-# 5. Ön-kayıtlı 3 ardışık VIIRS coverage doğrulama bloğunu tamamla (<= 10 GiB sınırı içinde)
-.\.venv\Scripts\python.exe scripts/wildfire_phase4a.py coverage-blocks --max-wall-seconds 1800
+# Güvenli durdurma (mevcut atomik öğe bitince checkpoint kaydedip temiz kapanır; Ctrl+C de güvenlidir)
+.\.venv\Scripts\python.exe scripts/wildfire_packages.py stop
 
-# 6. Güncel 10-bayraklı bilimsel hazırlık durumunu yeniden hesapla
-.\.venv\Scripts\python.exe scripts/wildfire_phase4a.py readiness
+# Checkpoint üzerinden kaldığı yerden devam (tamamlanan granül/ay/batch asla tekrar indirilmez)
+.\.venv\Scripts\python.exe scripts/wildfire_packages.py resume --package pkg-01
+
+# Paket 01 tamamlandıktan sonra kullanıcının açık kararıyla sonraki paketi başlatma
+.\.venv\Scripts\python.exe scripts/wildfire_packages.py run --package pkg-02
+
+# İsteğe bağlı PowerShell wrapper (ExecutionPolicy Restricted sistemlerde -ExecutionPolicy Bypass ile)
+powershell -ExecutionPolicy Bypass -File .\scripts\afet360_acquire.ps1 status
 ```
 
-> **Büyük Transfer Kilidi:** `7.613` çiftlik (`1,268 TiB`) 2021–2025 Mayıs–Ekim VIIRS coverage çalıştırması kullanıcıdan açık transfer yetkisi alınmadan başlatılmaz; onay verildiğinde aylık/haftalık bloklara bölünerek aynı 11-durumlu `StreamingGranuleLedger` ile yürütülecektir.
+> **Not:** `Ctrl+C` veya `stop` komutu aktif atomik kayıt tamamlandıktan sonra checkpoint'i diske yazar; yarım kalan geçici dosya asla `READY` veya `COMPLETED` olarak işaretlenmez. Bilgisayar yeniden başlatıldığında `resume` komutu tamamlanmış verileri doğrulayıp kaldığı yerden devam eder.

@@ -1083,16 +1083,30 @@ def evaluate_outcome_window_continuity(
     candidate_issue_utc: datetime,
     all_primary_cell_keys: list[str],
     protocol: dict[str, Any] = COVERAGE_QUALIFICATION_PROTOCOL,
+    planned_pairs_in_block: int | None = None,
+    completed_pairs_in_block: int | None = None,
 ) -> dict[str, Any]:
     """Evaluate 24/48/72h outcome window observation continuity across all 229 primary cells.
 
     - Strictly separates unobserved (UNKNOWN), partial/single-pixel (INSUFFICIENT/UNKNOWN),
       multi-granule overlapping, and protocol-qualifying observation opportunity.
+    - Explicitly separates window_temporal_completeness (COMPLETE_BLOCK vs INCOMPLETE_PARTIAL_BLOCK)
+      from per-cell qualifying_observation_opportunity_cells so partial blocks can never be
+      mistaken for complete negative-label-eligible windows.
     - Generates ZERO negative training labels.
     """
     min_px = int(protocol["min_land_sky_pixels_per_10km_cell_per_pass"])
     min_opp = float(protocol["min_land_observation_opportunity_per_pass"])
     min_passes_by_h = protocol["min_qualifying_passes_for_window_hours"]
+
+    if planned_pairs_in_block is not None and completed_pairs_in_block is not None:
+        block_completeness = (
+            "COMPLETE_BLOCK"
+            if completed_pairs_in_block >= planned_pairs_in_block and planned_pairs_in_block > 0
+            else "INCOMPLETE_PARTIAL_BLOCK"
+        )
+    else:
+        block_completeness = "UNKNOWN_BLOCK_COMPLETENESS"
 
     windows_out: dict[str, Any] = {}
     for h_hours in (24, 48, 72):
@@ -1148,6 +1162,8 @@ def evaluate_outcome_window_continuity(
             "multi_granule_overlap_cells": multi_granule_overlap,
             "low_pixel_intersection_rejected_cells": low_px_only_rejected,
             "qualifying_fraction": round(qualifying / max(1, len(all_primary_cell_keys)), 4),
+            "window_temporal_completeness": block_completeness,
+            "negative_label_generation_blocked": True,
             "negative_training_labels_generated": 0,
         }
 
@@ -1368,6 +1384,8 @@ def run_contiguous_coverage_validation_blocks(
             pass_cell_records=block_cell_records,
             candidate_issue_utc=issue_dt,
             all_primary_cell_keys=all_primary_keys,
+            planned_pairs_in_block=len(block_pairs),
+            completed_pairs_in_block=block_completed_pairs + block_reused_pairs,
         )
         block_summaries[block.block_id] = {
             "label": block.label,
