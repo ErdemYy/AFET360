@@ -1,0 +1,40 @@
+# AFET360 — Phase 4A Çok Yıllı Orman Yangını Veri Kalitesi ve Hazırlık Değerlendirmesi
+
+- **Değerlendirme Tarihi:** 26 Kasım 2026
+- **Yazılım Boru Hattı Hazırlığı (`Software Pipeline Readiness`):** **`PARTIAL`** (VIIRS 8/8 yıl, WorldCover 1.042/1.042 hücre ve CMR/EFFIS tamamlandı; ERA5 3 tam + 1 kısmi yıl edinildi, 2022–2025 Open-Meteo saatlik kota penceresinde kaldığı yerden devam edilebilir)
+- **Bilimsel Model Eğitim Hazırlığı (`Scientific Training Readiness`):** **`NOT_TRAINING_READY_BLOCKED_BY_COVERAGE_AND_AS_OF_GATES`**
+- **Strict `as-of` Denetimli Eğitim Hazırlığı:** **`BLOCKED`**
+
+> **Temel bilimsel ilke:** Satır sayısının yüksek olması (10.412 AOI içi VIIRS tespiti, 1,58 milyon ERA5 saatlik satırı) tek başına `TRAINING_READY` ilan etmek için yeterli değildir.
+
+## 1. Yıllık Veri Kapsam Özet Tablosu (2018–2025)
+
+| Yıl | VIIRS Standard (AOI İçi / Bbox) | VIIRS Platformları | ERA5 Reanalysis (47 Native Nokta) | Historical Forecast (Probed) | Previous Runs 24/48/72s (Probed) | VIIRS L2 Piksel Bulut Maskesi | ESA WorldCover 2021 Uygunluğu |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **2018** | 150 / 405 (`COMPLETED`) | SNPP, NOAA-20 (Nis+) | **411.720 satır (%100)** `COMPLETED` | Yok | Yok | `BLOCKED_USER_ACTION` | Statik 2021 (as-of uygun **değil**) |
+| **2019** | 446 / 656 (`COMPLETED`) | SNPP, NOAA-20 | **411.720 satır (%100)** `COMPLETED` | Yok | Yok | `BLOCKED_USER_ACTION` | Statik 2021 (as-of uygun **değil**) |
+| **2020** | 195 / 557 (`COMPLETED`) | SNPP, NOAA-20 | **412.848 satır (%100)** `COMPLETED` | Yok | Yok | `BLOCKED_USER_ACTION` | Statik 2021 (as-of uygun **değil**) |
+| **2021** | 7.374 / 7.974 (`COMPLETED`) | SNPP, NOAA-20 | **350.400 satır (40/47 nokta)** `PARTIAL` | 24/24 (prob, `as_of=false`) | Yok | `BLOCKED_USER_ACTION` | Referans yıl (Ekim 2022 yayını) |
+| **2022** | 772 / 1.032 (`COMPLETED`) | SNPP, NOAA-20 | `PENDING_QUOTA_WINDOW` | 24/24 (prob, `as_of=false`) | Yok | `BLOCKED_USER_ACTION` (21 CMR metadata) | Statik 2021 |
+| **2023** | 143 / 1.140 (`COMPLETED`) | SNPP, NOAA-20, NOAA-21 (Mar+) | `PENDING_QUOTA_WINDOW` | 24/24 (prob, `as_of=false`) | Yok | `BLOCKED_USER_ACTION` | Statik 2021 |
+| **2024** | 628 / 1.772 (`COMPLETED`) | SNPP, NOAA-20, NOAA-21 | `PENDING_QUOTA_WINDOW` | 24/24 (prob, `as_of=false`) | 24/24 (prob, `as_of=false`) | `BLOCKED_USER_ACTION` | Statik 2021 |
+| **2025** | 704 / 1.155 (`COMPLETED`) | SNPP, NOAA-20, NOAA-21 | `PENDING_QUOTA_WINDOW` | 24/24 (prob, `as_of=false`) | 24/24 (prob, `as_of=false`) | `BLOCKED_USER_ACTION` | Statik 2021 |
+
+## 2. Veri Yeterliliği Yanıtları (Bölüm 34)
+
+- **Kaç yıl veri bulundu?** VIIRS Standard: **8 tam yıl** (2018–2025); ERA5 Reanalysis: **3 tam yıl (2018–2020) + 1 kısmi yıl (2021, 40/47 nokta)** edinildi (2022–2025 saatlik kota penceresinde devam edilebilir).
+- **Kaç yangın sezonu temsil ediliyor?** **8 tam yangın sezonu** (2018–2025) + sezon dışı dönemler (Kasım–Nisan: 1.924 tespit; Mayıs–Ekim: 12.767 tespit).
+- **Kaç termal tespit mevcut?** Bbox toplam **`14.691`**; Muğla AOI v1 içi **`10.412`** (`0` reddedilen, `0` mükerrer). *(Bağımsız yangın olayı sayısı değildir.)*
+- **Kaç farklı acquisition günü mevcut?** Bbox **`1.288`** gün; Muğla AOI v1 içi **`651`** gün.
+- **Kaç platform mevcut?** **3 platform:** Suomi-NPP (`6.728`), NOAA-20 (`6.539`), NOAA-21 (`1.424`).
+- **Kaç primary / sensitivity grid hücresinde tespit var?** Primary 10 km: **`135 / 229`** (%58,95); Sensitivity 5 km: **`319 / 813`** (%39,24).
+- **Historical forecast kaç yılı ve hangi ufukları destekliyor?** Open-Meteo Historical Forecast **2021–2025** (derlenmiş yakın vade), Previous Runs **2024–2025** (`24/48/72` saatlik offset); her ikisinde de doğrulanmış yayın zamanı kanıtı yoktur (`as_of_eligible = 0`).
+- **Coverage metadata ve bulut/yangın maskesi:** NASA CMR'de **21 granül** eşleştirildi; piksel düzeyi bulut/yangın maskesi **`BLOCKED_USER_ACTION`** (ücretsiz NASA Earthdata Login gerekli); `ObservationCoverage = UNKNOWN` korundu.
+- **Arazi örtüsü ve NDVI/EVI:** ESA WorldCover 2021 `v200` (`N36E027`) ve ayrı kara/deniz maskesi adayı **gerçek edinildi** (1.042 hücre). NDVI/EVI (`VNP13A1`, `MOD13Q1`) CMR fizibilitesi doğrulandı, piksel indirmesi `BLOCKED_USER_ACTION`.
+- **EFFIS bağımsız çapraz kontrol:** `156` Muğla yanmış alan poligonu gerçek edinildi (`CC BY 4.0`).
+
+## 3. Model Eğitimine Engel Olan Bilimsel Eksikler
+
+1. **`OBSERVATION_COVERAGE_AND_CLOUD_MASK` (`BLOCKED_USER_ACTION`):** NASA Earthdata Login olmadan piksel düzeyi VIIRS bulut/yangın maskesi (`VNP14IMG`/`VJ114IMG`/`CLDMSK_L2_VIIRS_*`) indirilemediğinden `OBSERVED_NEGATIVE` eğitim etiketi üretilemez.
+2. **`HISTORICAL_AS_OF_FORECAST_PUBLICATION_EVIDENCE` (`BLOCKED_SCIENTIFIC_EVIDENCE`):** ERA5 reanalizi retrospektiftir; Open-Meteo Historical Forecast / Previous Runs bağımsız sağlayıcı yayın zamanı (`published_at`) kanıtı taşımadığından katı `as-of` (H5) değerlendirmesi için ya ileriye dönük (prospective) kayıt toplama ya da doğrulanmış yayın metadata'lı NWP arşivi gereklidir.
+3. **ERA5 2022–2025 kalan batch'leri (`PENDING_QUOTA_WINDOW`):** Open-Meteo saatlik kotası yenilendiğinde `python -m scripts.wildfire_phase4a meteorology` tek komutla kaldığı yerden tamamlayabilir.

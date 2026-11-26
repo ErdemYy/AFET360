@@ -58,3 +58,17 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **Aktif geliştirme ajanı (Plan değişikliği — 25 Kasım 2026):** Kullanıcı şimdilik Codex'e geçilmemesine karar vermiştir. **Google Antigravity** aktif geliştirme ajanı olarak kalacaktır ve Phase 4 bilimsel geliştirme alanlarını (tarihsel veri edinimi, veri kalitesi, meteorolojik veri hazırlığı, uydu gözlem kapsamı araştırması, bilimsel etiketleme, feature engineering, Fire Weather Index, referans modeller, makine öğrenmesi, kalibrasyon, belirsizlik analizi, mekânsal-zamansal doğrulama) yürütecektir.
 - **Ortak ajan protokolünün korunumu:** Mevcut ortak Graphify grafı ve ajan devir teslim kuralları korunur; kullanıcı ileride talep ederse Codex bağımsız kod denetimi veya frontend geliştirmesi için yeniden devreye alınabilir.
 - **Sonraki aşama:** Phase 4 ve Phase 4A **`NOT_STARTED`** (kullanıcı açık başlangıç onayı beklenir). [Phase 3 nihai kabulü](reports/PHASE_3_FINAL_ACCEPTANCE.md) · [Phase 3C nihai kabulü](reports/PHASE_3C_FINAL_ACCEPTANCE.md) · [Phase 4A hazırlığı](PHASE_4A_READINESS.md)
+
+## PHASE_4A_HANDOFF
+
+- **Tarih ve ajan:** 26 Kasım 2026 · Google Antigravity (aktif geliştirme ajanı Antigravity olarak devam ediyor) · Review dalı `antigravity/phase-4a-wildfire-historical-data`.
+- **Durum:** Phase 3 `ACCEPTED / CLOSED` · Phase 4 `IN_PROGRESS` · Phase 4A **`REVIEW_REQUIRED`** (bilimsel eğitim kapıları `BLOCKED`) · Phase 4B `NOT_STARTED`.
+- **Tamamlanan yazılım ve bilimsel protokol kapsamı:**
+  - Yeni modüller: `apps/api/afet360_api/wildfire/{catalog,manifests,grid,thermal_archive,meteorology_archive,coverage_feasibility,land_cover,readiness}.py`, `scripts/wildfire_phase4a.py`, `tests/wildfire/test_phase4a_wildfire.py` (10/10 deterministik çevrimdışı test PASS, Ruff + Mypy + Gitleaks + uv-audit PASS).
+  - Kilitli protokol ve dokümantasyon: `docs/research/WILDFIRE_RESEARCH_PROTOCOL.md`, `docs/WILDFIRE_{HISTORICAL_DATA_SOURCES,THERMAL_ARCHIVE,OBSERVATION_COVERAGE,METEOROLOGY_ARCHIVE,LAND_COVER,DATA_READINESS,LEAKAGE_PREVENTION}.md`, `docs/reports/PHASE_4A_{REPORT,ACCEPTANCE_MATRIX}.md`.
+- **Gerçek yerel Muğla edinimleri (`.local/research/wildfire/`, toplam `187,72 MiB`, Git ve Graphify dışı):**
+  - **VIIRS Standard Archive (2018–2025):** 1.360/1.360 pencere (`0` hata), `14.691` bbox / `10.412` AOI içi tespit (`651` gün, `135/229` primary, `319/813` sensitivity, `0` mükerrer, `0` reddedilen).
+  - **Open-Meteo ERA5 Reanalysis (0,25° native):** `47` benzersiz native piksel, `1.586.688` saatlik satır (`17.453.568` değer, %100 tamlık — 2018–2020 tam + 2021 4/5 batch; kalan 2022–2025 Open-Meteo saatlik kotasında `era5_checkpoint.json` üzerinden devam edilebilir).
+  - **ESA WorldCover 2021 `v200` (`N36E027`, CC BY 4.0):** 93,39 MiB COG, `Resampling.nearest` (`EPSG:32635`), 229+813=1.042 hücre özeti + ayrı kara/deniz maskesi adayı.
+  - **NASA CMR Coverage & NDVI + EFFIS:** 21 CMR granül eşleşmesi (`pixel_download_gate = BLOCKED_USER_ACTION`, NASA Earthdata Login gerekli); EFFIS `156` Muğla yanmış alan poligonu (CC BY 4.0).
+- **Korunan sınırlar:** Migration head `0010_terrain_raster_foundation` (yeni migration gerekmedi), frontend freeze `44/44` dosya `0` değişiklik, `ObservationCoverage = UNKNOWN`, `as_of_eligible = false`, `0` negatif eğitim etiketi, `0` model eğitimi, FWI hesaplanmadı, otomatik dış veri toplama `DISABLED`. [Phase 4A raporu](reports/PHASE_4A_REPORT.md)

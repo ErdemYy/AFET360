@@ -1,0 +1,45 @@
+# AFET360 — Phase 4A.3 Tarihsel Meteoroloji Arşivi ve As-Of Değerlendirmesi
+
+- **Tarih:** 26 Kasım 2026
+- **Kapsam:** Reanalysis (Sınıf A), Historical Forecast / Previous Runs (Sınıf B) ve Live Forecast (Sınıf C) kesin ayrımı. **Bu fazda FWI hesaplanmamıştır.**
+
+## 1. Meteorolojik Kaynak Sınıfları ve Bilimsel Ayrım
+
+| Sınıf | Ürün | Veri Kökeni | Yayın Kanıtı | `as_of_eligible` | Kullanım Sınırı |
+| --- | --- | --- | --- | --- | --- |
+| **A. Historical Reanalysis** | Open-Meteo Archive `era5` (ECMWF ERA5 0,25°, saatlik UTC) | `REANALYSIS` | `UNKNOWN` | **`false` (daima)** | Geçmiş atmosferin yeniden analizidir; operasyonel tahmin yerine geçmez. Yalnızca retrospektif fiziksel taban ve FWI duyarlılığı için kullanılır. |
+| **B. Historical Forecast / Previous Runs** | Open-Meteo Historical Forecast (2021–2025) & Previous Runs (2024–2025, 24/48/72s) | `FORECAST` | `UNKNOWN` | **`false`** | Historical Forecast ardışık koşuların ilk saatlerinden derlenmiştir; Previous Runs 2024+ için 24/48/72 saatlik offset sunar ancak bağımsız sağlayıcı yayın zamanı (`published_at`) kanıtı yoktur. |
+| **C. Live Forecast** | Phase 2B Open-Meteo `icon_global` (3 nokta, 1.314 değer — korundu) | `FORECAST` | `UNKNOWN` | **`false`** | Canlı pilot verisi; tarihsel arşivden ayrı tutulur. |
+
+- **`retrieved_at` kuralı:** İndirme zamanı hiçbir zaman `published_at` veya `forecast_initialized_at` yerine kullanılmaz.
+- **Open-Meteo `era5_land` vs `era5` doğrulama bulgusu:** Canlı probta Open-Meteo `era5_land` (0,1°) uç noktasının Muğla için `precipitation`, `surface_pressure`, `wind_speed_10m`, `wind_direction_10m`, `wind_gusts_10m` ve `shortwave_radiation` değişkenlerinde `0/48` dolu (tümü `null`) döndüğü; buna karşılık `era5` (0,25°) uç noktasının **11 temel değişkenin tamamında `48/48` (%100) dolu** döndüğü kanıtlandı. Doğrudan Copernicus CDS `reanalysis-era5-land` NetCDF erişimi ücretsiz CDS hesabı bekler (`BLOCKED_USER_ACTION`). Bu nedenle birincil açık araştırma arşivi olarak `era5` (0,25°) seçilmiştir.
+
+## 2. Native 0,25° Mekânsal Örnekleme Stratejisi
+
+- 229 primary (10 km) ve 813 sensitivity (5 km) hücresinin her biri için kör biçimde tekrarlayan API çağrısı yerine, Muğla AOI v1'i kapsayan **`47` benzersiz native 0,25° (~28 km) ERA5 grid noktası** hesaplanmıştır (`era5-native-mapping.v1`, en yakın native piksel eşleştirmesi).
+- **Paylaşılan piksel şeffaflığı:** En fazla **`9` primary (10 km) hücresi** ve **`30` sensitivity (5 km) hücresi** aynı 0,25° ERA5 pikselini paylaşır. Eşleştirme tablosunda (`era5_native_grid_mapping.json`) her hücre için `requested_lat/lon`, `native_lat/lon`, `distance_km` ve `shared_cells_on_same_native_pixel` saklanır; aynı pikseli kullanan hücreler bağımsız meteorolojik ölçüm gibi sunulmaz.
+
+## 3. Gerçek ERA5 Reanalysis Edinim Özeti (Muğla, 47 Native Nokta, 11 Değişken)
+
+Değişkenler: `temperature_2m` (°C), `relative_humidity_2m` (%), `dew_point_2m` (°C), `precipitation` (mm — önceki saat toplamı, birikimli değil), `surface_pressure` (hPa), `wind_speed_10m` (km/h → `wind_speed_10m_ms` m/s), `wind_direction_10m` (° → türetilmiş `u10_ms`, `v10_ms`), `wind_gusts_10m` (km/h), `soil_moisture_0_to_7cm` (m³/m³), `soil_temperature_0_to_7cm` (°C), `shortwave_radiation` (W/m²).
+
+*Not: FWI için gerekli 4 girdi (`temperature_2m`, `relative_humidity_2m`, `wind_speed_10m`, `precipitation`) eksiksiz mevcuttur; ancak Phase 4A kapsamı gereği FWI hesaplanmamıştır.*
+
+| Yıl | Durum | Tamamlanan Batch (47 nokta = 5 batch) | Saatlik Nokta Satırı | Değişken Değeri | Tamlık (%) | Sıkıştırılmış Boyut | SHA-256 (ilk 16) |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| **2018** | `COMPLETED` | 5 / 5 | 411.720 | 4.528.920 | 100,00 | 16,52 MiB | `2f4a0d7f78ca951f` |
+| **2019** | `COMPLETED` | 5 / 5 | 411.720 | 4.528.920 | 100,00 | 16,51 MiB | `1a544ba07211988c` |
+| **2020** | `COMPLETED` | 5 / 5 | 412.848 | 4.541.328 | 100,00 | 16,54 MiB | `1197887dd678243e` |
+| **2021** | `PARTIAL` | 4 / 5 (40 / 47 nokta) | 350.400 | 3.854.400 | 100,00 (edinilenlerde) | 14,05 MiB | `59831b0d19294db8` |
+| **2022–2025** | `PENDING_QUOTA_WINDOW` | 0 / 5 (yıl başı) | 0 | 0 | — | — | — |
+| **Toplam (Gerçek Edinilen)** | **Kısmi (3 tam + 1 kısmi yıl)** | **19 / 40** | **1.586.688** | **17.453.568** | **100,00** | **63,62 MiB** | — |
+
+- **Kota açıklaması:** Open-Meteo ücretsiz ticari olmayan saatlik ağırlıklı kotası (5.000 ağırlıklı çağrı/saat) 19. batch sonunda dolmuştur (`HTTP 429`). `era5_checkpoint.json` sayesinde sonraki saatlik kota penceresinde `python -m scripts.wildfire_phase4a meteorology` yeniden çalıştırıldığında 2018–2021'in tamamlanmış 19 batch'i tekrar indirilmeden kalan 21 batch (2021 son batch + 2022–2025) kaldığı yerden tamamlanabilir. Kısmi edinim tamamlanmış 8 yıl olarak gösterilmemiştir.
+
+## 4. Historical Forecast & Previous Runs (24 / 48 / 72 Saat) ve 30 Kasım 2026 ICON Takibi
+
+- **Canlı erişim doğrulaması (`provider_probe_results.json`, saatlik kota öncesi):**
+  - `historical-forecast-api` (Muğla merkez): **2021, 2022, 2023, 2024 ve 2025** Temmuz örneklerinin tamamında `HTTP 200` ve 4 çekirdek değişkende `24/24` dolu değer döndü.
+  - `previous-runs-api` (Muğla merkez): **2024 ve 2025** Temmuz örneklerinde `temperature_2m`, `previous_day1` (24s), `previous_day2` (48s) ve `previous_day3` (72s) için `HTTP 200` ve `24/24` dolu değer döndü.
+  - 2018–2020 dönemi için Historical Forecast / Previous Runs NWP arşivi mevcut değildir; 2024–2025 Previous Runs kayıtlarında dahi bağımsız `published_at` kanıtı bulunmadığından **`as_of_eligible = false` (0 uygun kayıt)** korunur.
+- **30 Kasım 2026 Open-Meteo DWD ICON Native Grid Değişikliği:** Henüz gerçekleşmemiştir (`UPCOMING_NOT_YET_OCCURRED`). 30 Kasım 2026 itibarıyla `dwd_icon_global`/`eu`/`d2` düzenli enlem-boylam ızgarasından native üçgensel/ikosahedral ızgaraya geçecektir; model/grid sürüm metadata'sı ayrı korunur ve farklı sürümler sessizce aynı bilimsel seriye karıştırılmaz.

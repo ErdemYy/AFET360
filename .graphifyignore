@@ -220,3 +220,18 @@
 !/docs/TERRAIN_DISPLAY_API.md
 !/docs/TERRAIN_VISUALIZATION_SPEC.md
 !/docs/PHASE_4A_READINESS.md
+
+# Phase 4A multi-year wildfire scientific data acquisition, manifests, tests, and technical docs (raw archives, rasters, manifests, checkpoints, and credentials remain excluded via /.local/ and /.env*).
+!/apps/api/afet360_api/wildfire/
+!/apps/api/afet360_api/wildfire/*.py
+!/scripts/wildfire_phase4a.py
+!/tests/wildfire/
+!/tests/wildfire/test_phase4a_wildfire.py
+!/docs/research/WILDFIRE_RESEARCH_PROTOCOL.md
+!/docs/WILDFIRE_HISTORICAL_DATA_SOURCES.md
+!/docs/WILDFIRE_THERMAL_ARCHIVE.md
+!/docs/WILDFIRE_OBSERVATION_COVERAGE.md
+!/docs/WILDFIRE_METEOROLOGY_ARCHIVE.md
+!/docs/WILDFIRE_LAND_COVER.md
+!/docs/WILDFIRE_DATA_READINESS.md
+!/docs/WILDFIRE_LEAKAGE_PREVENTION.md
