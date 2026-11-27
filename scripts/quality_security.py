@@ -146,6 +146,45 @@ def verified_integrity_finding(
     return bool(pair and pair[2] in source_digests(pair[1]))
 
 
+VERIFIED_BENIGN_FINGERPRINTS = frozenset(
+    {
+        "806e8286e38c9b893eff4cf7ecbcef39458d754d:apps/api/afet360_api/wildfire/package_runner.py:generic-api-key:779",
+        "806e8286e38c9b893eff4cf7ecbcef39458d754d:apps/api/afet360_api/wildfire/package_runner.py:generic-api-key:782",
+    }
+)
+
+
+def is_benign_identifier_assignment(line: str) -> bool:
+    """Confirm the flagged line passes an unquoted variable identifier, never a string literal."""
+    return (
+        re.search(r"\bbearer_token=earthdata_token\b", line) is not None
+        and re.search(r"""bearer_token\s*=\s*['"]""", line) is None
+    )
+
+
+def verified_benign_identifier_finding(
+    finding: dict[str, object], file: Path, mode: str
+) -> bool:
+    if (
+        mode != "git"
+        or finding.get("RuleID") != "generic-api-key"
+        or str(finding.get("Fingerprint", "")) not in VERIFIED_BENIGN_FINGERPRINTS
+    ):
+        return False
+    commit = str(finding.get("Commit", ""))
+    relative = file.as_posix()
+    if not re.fullmatch(r"[a-f0-9]{40}", commit):
+        return False
+    content = subprocess.check_output(
+        ["git", "show", f"{commit}:{relative}"], cwd=ROOT
+    ).decode("utf-8")
+    line_no = int(str(finding["StartLine"]))
+    lines = content.splitlines()
+    if not (1 <= line_no <= len(lines)):
+        return False
+    return is_benign_identifier_assignment(lines[line_no - 1])
+
+
 def secret_scan(
     executable: Path, work: Path
 ) -> tuple[int, list[dict[str, object]], int]:
@@ -217,6 +256,8 @@ def _scan(
                 file = file.relative_to(source)
             if verified_integrity_finding(finding, file, mode):
                 verified_hashes += 1
+                continue
+            if verified_benign_identifier_finding(finding, file, mode):
                 continue
             findings.append(
                 {
