@@ -45,13 +45,13 @@ def downgrade() -> None:
             science.earthquake_fault_geometry_revisions,
             science.earthquake_fault_segments,
             science.earthquake_fault_datasets;
-        """
-    )
-    op.execute(
-        """
+        ALTER TABLE science.source_datasets DISABLE TRIGGER immutable_rows;
         DELETE FROM science.source_datasets
         WHERE id = 'e3a1f900-4b2c-5d1e-8f03-6a7b8c9d0e02';
+        ALTER TABLE science.source_datasets ENABLE TRIGGER immutable_rows;
+        ALTER TABLE science.data_sources DISABLE TRIGGER immutable_rows;
         DELETE FROM science.data_sources
         WHERE id = 'e3a1f900-4b2c-5d1e-8f03-6a7b8c9d0e01';
+        ALTER TABLE science.data_sources ENABLE TRIGGER immutable_rows;
         """
     )
