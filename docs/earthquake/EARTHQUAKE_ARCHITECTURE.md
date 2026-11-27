@@ -45,18 +45,25 @@ apps/api/afet360_api/
 
 ---
 
-## 3. Aday Veritabanı Migration Planı (EQ-0'da Uygulanmaz)
+## 3. Veritabanı Migration Durumu ve Çakışma Riski (`EQ-1`)
 
-Mevcut migration zinciri `0010_terrain_raster_foundation` üzerindedir. Deprem fazlarında eklenecek append-only tablolar (her biri `science.reject_mutation()` immutable tetikleyicisi ve `afet360_app` yalnız `SELECT` yetkisiyle):
+Mevcut kabul edilmiş `main` head'i `0010_terrain_raster_foundation` üzerindedir. `EQ-1` kapsamında ardışık numara (`0011..0014`) yerine tanımlayıcı kimlikli eklemeli migration **`eq1_earthquake_source_foundation`** (`down_revision = "0010_terrain_raster_foundation"`) eklenmiştir:
+- `science.earthquake_research_aois` (2 onaylı AOI: `eq-aoi-aegean-v1`, `eq-aoi-mugla-offshore-v1`)
+- `science.earthquake_acquisition_runs` (edininim makbuzları, SHA-256, `cutoff_at`, `automatic_collection_enabled=false`)
+- `science.earthquake_provider_records` (25+ alanlı immutable sağlayıcı kayıtları, `source_revisions`/`provenance_records`/`observations` bileşik FK, `canonical_event_id=NULL`)
+- **Wildfire Migration Çakışma Riski:** Wildfire `Phase 4A/4B` dalı ileride `0010_terrain_raster_foundation` üzerine yeni migration eklediğinde `main` birleştirmesi sırasında Alembic çift-head (`multiple heads`) oluşabilir; birleştirme öncesinde `down_revision` doğrusal zincir veya `alembic merge` ile koordine edilecektir. Ana wildfire veritabanına migration uygulanmamıştır.
 
-1. **`0011_earthquake_multi_source_catalog` (`EQ-1`):** `science.earthquake_provider_records` (USGS/EMSC/ISC/izinli AFAD sağlayıcı kayıtları, tam belirsizlik/kalite alanları, `depth_fixed`, `source_revision_id` + `provenance_id` bileşik FK) ve `operational.earthquake_acquisition_runs` (sayfalı tarihsel edinim manifesti ve SHA-256). Mevcut `operational.earthquake_revisions` (Phase 2D) bozulmadan korunur.
-2. **`0012_earthquake_reconciliation` (`EQ-2`):** `science.canonical_earthquake_events`, `science.earthquake_reconciliation_links` (`MATCHED`, `AMBIGUOUS_REVIEW_REQUIRED`, `UNMATCHED`, `protocol_version`, `delta_t_s`, `delta_km`, `delta_mag`).
-3. **`0013_earthquake_active_faults` (`EQ-3`):** `science.active_fault_datasets`, `science.active_fault_segments` (`geometry(MultiLineString, 4326)` + GiST, `slip_type`, `dip`, `rake`, `slip_rate_mm_yr`, `license_ref`, `geological_source_version`).
-4. **`0014_earthquake_analytics_artifacts` (`EQ-4`–`EQ-6`):** `science.earthquake_completeness_runs`, `science.earthquake_seismicity_summaries`, `science.earthquake_clusters`, `science.earthquake_aftershock_analyses`, `science.earthquake_hazard_layers` (tümü sürüm, parametre hash'i, `provenance_id`, belirsizlik ve `limitations[]` taşır).
+## 4. API Sözleşmeleri (`EQ-1` Uygulanan + `EQ-7` Aday)
 
----
+Mevcut 5 Phase 2D ucu (`operational/earthquake_routes.py`) geriye uyumlu korunarak `earthquake/routes.py` altında 6 yeni salt okunur EQ-1 ucu eklendi (analitik/tahmin ucu yoktur):
+- `GET /api/v1/earthquakes/providers/readiness`
+- `GET /api/v1/earthquakes/aois`
+- `GET /api/v1/earthquakes/provider-events`
+- `GET /api/v1/earthquakes/provider-events/{provider}/{provider_event_id}`
+- `GET /api/v1/earthquakes/provider-events/{provider}/{provider_event_id}/revisions`
+- `GET /api/v1/earthquakes/provider-events/{provider}/{provider_event_id}/provenance`
 
-## 4. Aday API Sözleşmeleri (Salt Okunur — EQ-0'da Geliştirilmez)
+### Aday Analitik Uçlar (`EQ-7` — Henüz Geliştirilmedi)
 
 Mevcut `/api/v1/earthquakes/*` standardı (UTC ISO 8601, WGS84 lon/lat, `limit<=100`, `offset<=10000`, `422`/`404`/`503`, `as_of_eligible`, `official_warning=false`) korunarak aşağıdaki aday uçlar `EQ-7` için önerilir:
 

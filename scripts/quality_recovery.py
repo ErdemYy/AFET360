@@ -28,7 +28,7 @@ from .science_db import database_engine, identity, migration_config
 from .quality_security import Blocked, ROOT
 
 
-REQUIRED_HEAD = "0010_terrain_raster_foundation"
+REQUIRED_HEAD = "eq1_earthquake_source_foundation"
 PREVIOUS_HEAD = "0002_scientific_integrity"
 ISOLATED = re.compile(r"afet360_test_[0-9a-f]{32}\Z")
 
@@ -101,6 +101,8 @@ def fingerprint(
                 "2e62e60e-7b25-5e8b-a7cc-9988f8a4b211",
                 "9b44d11e-eb0f-4995-96db-1b1d9710bb45",
                 "ec11fc75-e413-48c4-ad01-5620dcaf0baa",
+                "c7e4f821-8b14-5c3a-9d12-4a8e9f2c1b01",
+                "d9a2b614-3e71-5f4c-8a23-7b5c1d9e2a01",
             ),
             ("science", "source_datasets"): (
                 "85c3b246-84ba-59f1-ac5c-462dac6af00a",
@@ -113,6 +115,8 @@ def fingerprint(
                 "baa4535d-3182-45c3-b228-fd3acd1c0a66",
                 "4700067d-4e11-40f2-8a4a-a581bfcfa945",
                 "e6246065-1cc8-4ab2-a539-d34e44292d70",
+                "c7e4f821-8b14-5c3a-9d12-4a8e9f2c1b02",
+                "d9a2b614-3e71-5f4c-8a23-7b5c1d9e2a02",
             ),
         }
         added_ids = (
@@ -241,11 +245,11 @@ def validate_schema(engine: Engine, head: str) -> dict[str, object]:
         details = catalog(connection)
     expected = {
         "head": head,
-        "science_tables": 26 if head == REQUIRED_HEAD else 18,
+        "science_tables": 29 if head == REQUIRED_HEAD else 18,
         "science_views": 1,
         "operational_tables": 11 if head == REQUIRED_HEAD else 0,
         "operational_views": 4 if head == REQUIRED_HEAD else 0,
-        "enabled_triggers": 79 if head == REQUIRED_HEAD else 48,
+        "enabled_triggers": 85 if head == REQUIRED_HEAD else 48,
         "unvalidated": 0,
         "app_science_insert": True,
         "science_immutable": True,

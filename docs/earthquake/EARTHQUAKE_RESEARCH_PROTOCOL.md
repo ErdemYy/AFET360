@@ -20,7 +20,11 @@ Bu nedenle deprem modülü için ayrı, sürümlenmiş bir **Earthquake Research
 | **Hesaplama Maliyeti** | Düşük (saniyeler). | **Dengeli (saniyeler–dakikalar, CPU dostu).** | Orta-yüksek (uzlaştırma, ST-DBSCAN ve ETAS kalibrasyonunda daha yüksek CPU/RAM). |
 | **Modelleme Uygulanabilirliği** | Sınırlı (az büyük olay nedeniyle ETAS/PSHA doğrulaması zayıf). | **Yüksek (en iyi bilim/kaynak dengesi).** | Yüksek, ancak fazlandırma (önce B, sonra C ölçekleme) önerilir. |
 
-> **EQ-0 Önerisi:** Birincil araştırma kapsamı olarak **Seçenek B (Ege Bölgesi ve Doğu Ege Denizi — `eq-aoi-aegean-v1`, `25.0–31.5°E, 35.0–40.5°N`)** ve iç içe odak alt-bölgesi olarak **Muğla + Yakın Açık Deniz (`eq-aoi-mugla-offshore-v1`)** tanımlanması; ulusal kapsamın (`Seçenek C`) ise `EQ-4+` sonrası ölçekleme kapısı olarak planlanması önerilir. Nihai karar kullanıcı onayına bağlıdır.
+> **Onaylı Kapsam (27 Kasım 2026 — Kullanıcı Kararı):** Birincil araştırma alanı **`eq-aoi-aegean-v1`** (`25.0–31.5°E, 35.0–40.5°N`) ve iç içe odak alt-bölgesi **`eq-aoi-mugla-offshore-v1`** (`26.5–30.2°E, 35.8–38.0°N`) olarak onaylanmıştır. Bu sınırlar yalnızca araştırma alanıdır (resmî idari veya tektonik sınır değildir); mevcut Wildfire Muğla AOI v1 değiştirilmez. Tüm Ege için tek UTM zonu (`EPSG:32635`) varsayılmaz; `EQ-1` içinde `EPSG:4326` + WGS84 elipsoidal jeodezik uzaklık (`pyproj.Geod`) uygulanmıştır.
+
+> **Onaylı Tarihsel Kapsam (27 Kasım 2026):** Birincil analiz `2000–günümüz`, yüksek çözünürlüklü alt pencere `2010–günümüz`, büyük deprem bağlamı `1970–günümüz` ($M \ge 5.0$), `1900+` ISC-GEM sonraki fizibiliteye bağlıdır; "günümüz" her edinimde `cutoff_at` UTC zaman damgasıyla sürümlenir.
+
+> **Onaylı Aday Hipotezler:** `EQ-H1`, `EQ-H2`, `EQ-H3` ve `EQ-H5` birincil adaylardır; `EQ-H4` veri yeterliliğine bağlı koşullu hipotezdir. Ana wildfire tez hipotezleri (`H1–H6`) değiştirilmez; hiçbir hipotez EQ-1 aşamasında doğrulanmış kabul edilmez.
 
 ---
 

@@ -4,7 +4,7 @@ from sqlalchemy import Connection
 from afet360_api.operational.models import SCHEMA as OPERATIONAL_SCHEMA
 from afet360_api.operational.models import metadata as operational_metadata
 from afet360_api.science.models import SCHEMA
-from afet360_api.science.terrain_models import metadata as science_metadata
+from afet360_api.science.earthquake_models import metadata as science_metadata
 
 
 def include_name(name, type_, parent_names):
@@ -15,7 +15,9 @@ def include_name(name, type_, parent_names):
 
 connection = context.config.attributes.get("connection")
 if not isinstance(connection, Connection):
-    raise RuntimeError("Use scripts/science_db.py or the isolated migration test fixture.")
+    raise RuntimeError(
+        "Use scripts/science_db.py or the isolated migration test fixture."
+    )
 
 context.configure(
     connection=connection,
