@@ -244,7 +244,7 @@ def test_mfd_and_spatial_grid_no_fake_interpolation() -> None:
     reason="Requires isolated PostGIS",
 )
 def test_eq4_isolated_postgis_persistence_immutability_and_11_apis() -> None:
-    from afet360_api.app import create_app
+    from afet360_api.main import create_app
     from afet360_api.config import Settings
     from scripts.operations_test_db import isolated_database
 

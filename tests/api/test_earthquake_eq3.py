@@ -268,7 +268,7 @@ def test_buffered_bbox_is_valid() -> None:
     reason="Requires isolated PostGIS",
 )
 def test_eq3_isolated_postgis_persistence_immutability_and_api() -> None:
-    from afet360_api.app import create_app
+    from afet360_api.main import create_app
     from afet360_api.config import Settings
     from scripts.operations_test_db import isolated_database
 
