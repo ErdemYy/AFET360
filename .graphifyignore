@@ -220,3 +220,7 @@
 !/docs/TERRAIN_DISPLAY_API.md
 !/docs/TERRAIN_VISUALIZATION_SPEC.md
 !/docs/PHASE_4A_READINESS.md
+
+# Earthquake Module EQ-0 technical documentation allowlist (isolated worktree; raw data, .local, .env, and reports remain excluded).
+!/docs/earthquake/
+!/docs/earthquake/*.md
