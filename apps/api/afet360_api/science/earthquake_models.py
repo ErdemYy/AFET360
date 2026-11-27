@@ -350,3 +350,186 @@ earthquake_ambiguous_reviews = Table(
     ),
     Index("ix_eq_ambiguous_run_status", "reconciliation_run_id", "decision_status"),
 )
+
+earthquake_fault_datasets = Table(
+    "earthquake_fault_datasets",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("dataset_code", String(64), nullable=False),
+    Column("source_code", String(32), nullable=False),
+    Column("dataset_version", String(64), nullable=False),
+    Column("pinned_commit_sha", String(64), nullable=False),
+    Column("doi", String(128), nullable=False),
+    Column("license_spdx", String(32), nullable=False),
+    Column("license_verified", Boolean, nullable=False),
+    Column("share_alike_required", Boolean, nullable=False),
+    Column("attribution", Text, nullable=False),
+    Column("raw_file_sha256", String(64), nullable=False),
+    Column("raw_file_bytes", Integer, nullable=False),
+    Column("total_global_features", Integer, nullable=False),
+    Column("valid_buffered_segments", Integer, nullable=False),
+    Column("aegean_aoi_segments", Integer, nullable=False),
+    Column("mugla_offshore_segments", Integer, nullable=False),
+    Column("invalid_features_rejected", Integer, nullable=False),
+    Column("duplicate_features_flagged", Integer, nullable=False),
+    Column("aoi_code", String(64), nullable=False),
+    Column("outer_buffer_policy_version", String(32), nullable=False),
+    Column("outer_buffer_deg", Double, nullable=False),
+    Column("outer_buffer_is_new_aoi", Boolean, nullable=False),
+    Column("coverage_west", Double, nullable=False),
+    Column("coverage_south", Double, nullable=False),
+    Column("coverage_east", Double, nullable=False),
+    Column("coverage_north", Double, nullable=False),
+    Column("method_version", String(48), nullable=False),
+    Column("retrieved_at", UTC_COLUMN, nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "license_verified = true AND raw_file_bytes >= 0 "
+        "AND total_global_features >= 0 AND valid_buffered_segments >= 0 "
+        "AND invalid_features_rejected >= 0 AND duplicate_features_flagged >= 0 "
+        "AND outer_buffer_deg >= 0 AND outer_buffer_is_new_aoi = false "
+        "AND coverage_west < coverage_east AND coverage_south < coverage_north "
+        "AND raw_file_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND as_of_eligible = false AND official_warning = false "
+        "AND official_early_warning = false",
+        name="eq_fault_dataset_integrity",
+    ),
+    Index("ix_eq_fault_datasets_code", "dataset_code", "retrieved_at"),
+)
+
+earthquake_fault_segments = Table(
+    "earthquake_fault_segments",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column(
+        "dataset_id",
+        Uuid,
+        ForeignKey(earthquake_fault_datasets.c.id),
+        nullable=False,
+    ),
+    Column("catalog_id", String(96), nullable=False),
+    Column("catalog_name", String(64)),
+    Column("fault_name", String(200)),
+    Column("slip_type", String(64)),
+    Column("intersects_aegean_aoi", Boolean, nullable=False),
+    Column("intersects_aegean_buffer", Boolean, nullable=False),
+    Column("intersects_mugla_offshore", Boolean, nullable=False),
+    Column("raw_geometry_sha256", String(64), nullable=False),
+    Column("raw_geometry", Geometry("MULTILINESTRING", srid=4326), nullable=False),
+    Column("derived_clipped_geometry", Geometry("MULTILINESTRING", srid=4326)),
+    Column("geodesic_length_km", Double, nullable=False),
+    Column("bbox_west", Double, nullable=False),
+    Column("bbox_south", Double, nullable=False),
+    Column("bbox_east", Double, nullable=False),
+    Column("bbox_north", Double, nullable=False),
+    Column("uncertainty", JSONB, nullable=False),
+    Column("source_reference", JSONB, nullable=False),
+    Column("was_repaired", Boolean, nullable=False),
+    Column("repair_reason", Text),
+    Column("validation_status", String(24), nullable=False),
+    Column("is_duplicate_flagged", Boolean, nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "geodesic_length_km > 0 "
+        "AND raw_geometry_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND validation_status IN ('VALID','REPAIRED_VALID') "
+        "AND as_of_eligible = false AND official_warning = false "
+        "AND official_early_warning = false "
+        "AND jsonb_typeof(uncertainty) = 'object' "
+        "AND jsonb_typeof(source_reference) = 'object'",
+        name="eq_fault_segment_integrity",
+    ),
+    Index("ix_eq_fault_segments_dataset_catalog", "dataset_id", "catalog_id"),
+    Index("ix_eq_fault_segments_slip_type", "slip_type"),
+)
+
+earthquake_fault_geometry_revisions = Table(
+    "earthquake_fault_geometry_revisions",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column(
+        "segment_id",
+        Uuid,
+        ForeignKey(earthquake_fault_segments.c.id),
+        nullable=False,
+    ),
+    Column("geometry_role", String(32), nullable=False),
+    Column("crs", String(16), nullable=False),
+    Column("geometry_type", String(24), nullable=False),
+    Column("vertex_count", Integer, nullable=False),
+    Column("geodesic_length_km", Double, nullable=False),
+    Column("was_repaired", Boolean, nullable=False),
+    Column("repair_reason", Text),
+    Column("aoi_code", String(64)),
+    Column("outer_buffer_deg", Double),
+    Column("geometry_sha256", String(64), nullable=False),
+    Column("wkt", Text, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "geometry_role IN ('RAW_IMMUTABLE','DERIVED_AOI_CLIPPED') "
+        "AND crs = 'EPSG:4326' "
+        "AND geometry_type IN ('LineString','MultiLineString') "
+        "AND vertex_count >= 2 AND geodesic_length_km >= 0 "
+        "AND geometry_sha256 ~ '^[0-9a-f]{64}$'",
+        name="eq_fault_geom_rev_integrity",
+    ),
+    Index("ix_eq_fault_geom_rev_segment", "segment_id", "geometry_role"),
+)
+
+earthquake_fault_proximity_results = Table(
+    "earthquake_fault_proximity_results",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("event_id", String(128), nullable=False),
+    Column(
+        "dataset_id",
+        Uuid,
+        ForeignKey(earthquake_fault_datasets.c.id),
+        nullable=False,
+    ),
+    Column("event_latitude", Double, nullable=False),
+    Column("event_longitude", Double, nullable=False),
+    Column("event_depth_km", Double),
+    Column(
+        "nearest_segment_id",
+        Uuid,
+        ForeignKey(earthquake_fault_segments.c.id),
+    ),
+    Column("nearest_catalog_id", String(96)),
+    Column("nearest_slip_type", String(64)),
+    Column("nearest_point_latitude", Double),
+    Column("nearest_point_longitude", Double),
+    Column("distance_m", Double),
+    Column("distance_km", Double),
+    Column("distance_metric", String(48), nullable=False),
+    Column("is_3d_fault_plane_distance", Boolean, nullable=False),
+    Column("distance_to_coverage_boundary_km", Double),
+    Column("coverage_status", String(32), nullable=False),
+    Column("boundary_warning", Text),
+    Column("fault_association_confirmed", Boolean, nullable=False),
+    Column("causal_attribution", String(32), nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("method_version", String(48), nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "event_latitude BETWEEN -90 AND 90 AND event_longitude BETWEEN -180 AND 180 "
+        "AND (distance_m IS NULL OR distance_m >= 0) "
+        "AND (distance_km IS NULL OR distance_km >= 0) "
+        "AND is_3d_fault_plane_distance = false "
+        "AND coverage_status IN ('OK','BOUNDARY_LIMITED','INSUFFICIENT_FAULT_COVERAGE') "
+        "AND fault_association_confirmed = false "
+        "AND causal_attribution = 'NOT_ESTABLISHED' "
+        "AND official_warning = false AND official_early_warning = false "
+        "AND as_of_eligible = false",
+        name="eq_fault_proximity_integrity",
+    ),
+    Index("ix_eq_fault_proximity_event", "event_id", "dataset_id"),
+)

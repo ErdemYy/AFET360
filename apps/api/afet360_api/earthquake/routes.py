@@ -659,3 +659,534 @@ async def reconciliation_evidence(
         if len(rows) > limit and offset + limit <= 10000
         else None,
     }
+
+
+# ---------------------------------------------------------------------------
+# EQ-3 Read-Only Active Faults & Geodesic Proximity Endpoints
+# ---------------------------------------------------------------------------
+
+
+@router.get("/faults/readiness")
+async def faults_readiness(connection: Database) -> dict[str, Any]:
+    from .faults import get_fault_readiness
+
+    readiness = get_fault_readiness()
+    counts = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT count(*) AS dataset_count,
+                           coalesce(sum(valid_buffered_segments), 0) AS segment_count
+                    FROM science.earthquake_fault_datasets
+                    """
+                )
+            )
+        )
+        .mappings()
+        .one()
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "readiness": readiness.model_dump(mode="json"),
+        "persisted_datasets": counts["dataset_count"],
+        "persisted_segments": counts["segment_count"],
+    }
+
+
+@router.get("/faults/datasets")
+async def faults_datasets(
+    connection: Database, limit: Limit = 20, offset: Offset = 0
+) -> dict[str, Any]:
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT *
+                    FROM science.earthquake_fault_datasets
+                    ORDER BY retrieved_at DESC, id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                {"limit": limit + 1, "offset": offset},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "items": [dict(r) for r in rows[:limit]],
+        "next_offset": offset + limit
+        if len(rows) > limit and offset + limit <= 10000
+        else None,
+    }
+
+
+@router.get("/faults/segments")
+async def faults_segments(
+    connection: Database,
+    dataset_id: UUID | None = None,
+    aoi: Literal["eq-aoi-aegean-v1", "eq-aoi-mugla-offshore-v1"] | None = None,
+    slip_type: str | None = Query(None, max_length=64),
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> dict[str, Any]:
+    clauses = ["1=1"]
+    params: dict[str, Any] = {"limit": limit + 1, "offset": offset}
+    if dataset_id is not None:
+        clauses.append("dataset_id = :dataset_id")
+        params["dataset_id"] = dataset_id
+    if aoi == "eq-aoi-aegean-v1":
+        clauses.append("intersects_aegean_aoi = true")
+    elif aoi == "eq-aoi-mugla-offshore-v1":
+        clauses.append("intersects_mugla_offshore = true")
+    if slip_type is not None:
+        clauses.append("slip_type = :slip_type")
+        params["slip_type"] = slip_type
+
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, dataset_id, catalog_id, catalog_name, fault_name, slip_type,
+                           intersects_aegean_aoi, intersects_aegean_buffer, intersects_mugla_offshore,
+                           raw_geometry_sha256, geodesic_length_km,
+                           bbox_west, bbox_south, bbox_east, bbox_north,
+                           uncertainty, source_reference, was_repaired, repair_reason,
+                           validation_status, is_duplicate_flagged,
+                           as_of_eligible, official_warning, official_early_warning
+                    FROM science.earthquake_fault_segments
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + " ORDER BY catalog_id, id LIMIT :limit OFFSET :offset"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "items": [dict(r) for r in rows[:limit]],
+        "next_offset": offset + limit
+        if len(rows) > limit and offset + limit <= 10000
+        else None,
+    }
+
+
+@router.get("/faults/segments/{segment_id}")
+async def fault_segment_detail(
+    segment_id: UUID, connection: Database
+) -> dict[str, Any]:
+    row = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, dataset_id, catalog_id, catalog_name, fault_name, slip_type,
+                           intersects_aegean_aoi, intersects_aegean_buffer, intersects_mugla_offshore,
+                           raw_geometry_sha256, ST_AsText(raw_geometry) AS raw_geometry_wkt,
+                           ST_AsText(derived_clipped_geometry) AS derived_clipped_wkt,
+                           geodesic_length_km, bbox_west, bbox_south, bbox_east, bbox_north,
+                           uncertainty, source_reference, was_repaired, repair_reason,
+                           validation_status, is_duplicate_flagged,
+                           as_of_eligible, official_warning, official_early_warning
+                    FROM science.earthquake_fault_segments
+                    WHERE id = :segment_id
+                    """
+                ),
+                {"segment_id": segment_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(404, "Active fault segment not found")
+    return {**SCIENTIFIC_ENVELOPE, "segment": dict(row)}
+
+
+@router.get("/faults/segments/{segment_id}/provenance")
+async def fault_segment_provenance(
+    segment_id: UUID, connection: Database
+) -> dict[str, Any]:
+    seg = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT s.id, s.catalog_id, s.raw_geometry_sha256, s.source_reference,
+                           s.was_repaired, s.repair_reason, s.validation_status,
+                           d.dataset_code, d.pinned_commit_sha, d.doi, d.license_spdx,
+                           d.share_alike_required, d.attribution, d.raw_file_sha256,
+                           d.outer_buffer_policy_version, d.outer_buffer_deg
+                    FROM science.earthquake_fault_segments s
+                    JOIN science.earthquake_fault_datasets d ON d.id = s.dataset_id
+                    WHERE s.id = :segment_id
+                    """
+                ),
+                {"segment_id": segment_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if seg is None:
+        raise HTTPException(404, "Active fault segment not found")
+    revs = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, geometry_role, crs, geometry_type, vertex_count,
+                           geodesic_length_km, was_repaired, repair_reason,
+                           aoi_code, outer_buffer_deg, geometry_sha256, created_at
+                    FROM science.earthquake_fault_geometry_revisions
+                    WHERE segment_id = :segment_id
+                    ORDER BY geometry_role, created_at
+                    """
+                ),
+                {"segment_id": segment_id},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "provenance": dict(seg),
+        "geometry_revisions": [dict(r) for r in revs],
+    }
+
+
+@router.get("/faults/geojson")
+async def faults_geojson(
+    connection: Database,
+    dataset_id: UUID | None = None,
+    west: float | None = Query(None, ge=-180, le=180),
+    south: float | None = Query(None, ge=-90, le=90),
+    east: float | None = Query(None, ge=-180, le=180),
+    north: float | None = Query(None, ge=-90, le=90),
+    geometry_mode: Literal["raw", "clipped"] = "clipped",
+    limit: int = Query(200, ge=1, le=500),
+) -> dict[str, Any]:
+    import json as _json
+
+    from .faults import MAX_GEOJSON_RESPONSE_BYTES
+
+    bbox_vals = (west, south, east, north)
+    if any(v is not None for v in bbox_vals):
+        if not all(v is not None for v in bbox_vals) or west >= east or south >= north:  # type: ignore[operator]
+            raise HTTPException(422, "Invalid bounding box parameters")
+
+    ds_query = (
+        "SELECT * FROM science.earthquake_fault_datasets WHERE id = :ds_id"
+        if dataset_id is not None
+        else "SELECT * FROM science.earthquake_fault_datasets ORDER BY retrieved_at DESC LIMIT 1"
+    )
+    ds = (
+        (
+            await connection.execute(
+                text(ds_query), {"ds_id": dataset_id} if dataset_id is not None else {}
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if ds is None:
+        raise HTTPException(404, "No active fault dataset persisted")
+
+    clauses = ["dataset_id = :dataset_id"]
+    params: dict[str, Any] = {"dataset_id": ds["id"], "limit": limit + 1}
+    if all(v is not None for v in bbox_vals):
+        clauses.append(
+            "NOT (bbox_east < :west OR bbox_west > :east OR bbox_north < :south OR bbox_south > :north)"
+        )
+        params.update({"west": west, "south": south, "east": east, "north": north})
+
+    geom_expr = (
+        "COALESCE(derived_clipped_geometry, raw_geometry)"
+        if geometry_mode == "clipped"
+        else "raw_geometry"
+    )
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, catalog_id, catalog_name, fault_name, slip_type,
+                           geodesic_length_km, intersects_aegean_aoi, intersects_mugla_offshore,
+                           validation_status, ST_AsGeoJSON({geom_expr}, 6) AS geom_json
+                    FROM science.earthquake_fault_segments
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + " ORDER BY catalog_id, id LIMIT :limit"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    truncated = len(rows) > limit
+    features = [
+        {
+            "type": "Feature",
+            "id": str(r["id"]),
+            "geometry": _json.loads(r["geom_json"]),
+            "properties": {
+                "segment_id": str(r["id"]),
+                "catalog_id": r["catalog_id"],
+                "catalog_name": r["catalog_name"],
+                "fault_name": r["fault_name"],
+                "slip_type": r["slip_type"],
+                "geodesic_length_km": r["geodesic_length_km"],
+                "intersects_aegean_aoi": r["intersects_aegean_aoi"],
+                "intersects_mugla_offshore": r["intersects_mugla_offshore"],
+                "validation_status": r["validation_status"],
+                "license_spdx": ds["license_spdx"],
+            },
+        }
+        for r in rows[:limit]
+    ]
+    payload = {
+        "type": "FeatureCollection",
+        "metadata": {
+            "dataset_id": str(ds["id"]),
+            "dataset_code": ds["dataset_code"],
+            "pinned_commit_sha": ds["pinned_commit_sha"],
+            "doi": ds["doi"],
+            "license_spdx": ds["license_spdx"],
+            "share_alike_required": ds["share_alike_required"],
+            "attribution": ds["attribution"],
+            "geometry_mode": geometry_mode,
+            "feature_count": len(features),
+            "truncated": truncated,
+            **SCIENTIFIC_ENVELOPE,
+        },
+        "features": features,
+    }
+    encoded_size = len(_json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+    if encoded_size > MAX_GEOJSON_RESPONSE_BYTES:
+        raise HTTPException(
+            413,
+            "GeoJSON payload exceeds 2 MiB response limit; narrow bbox or reduce limit.",
+        )
+    return payload
+
+
+@router.get("/canonical-events/{canonical_event_id}/fault-proximity")
+async def canonical_event_fault_proximity(
+    canonical_event_id: UUID,
+    connection: Database,
+    dataset_id: UUID | None = None,
+) -> dict[str, Any]:
+    event = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT canonical_event_id, origin_time, latitude, longitude, depth_km,
+                           magnitude, magnitude_type, preferred_provider, preferred_provider_event_id
+                    FROM science.canonical_earthquake_events
+                    WHERE canonical_event_id = :cid
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """
+                ),
+                {"cid": canonical_event_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if event is None:
+        raise HTTPException(404, "Canonical earthquake event not found")
+
+    prox_clauses = ["event_id = :eid"]
+    prox_params: dict[str, Any] = {"eid": str(canonical_event_id)}
+    if dataset_id is not None:
+        prox_clauses.append("dataset_id = :dataset_id")
+        prox_params["dataset_id"] = dataset_id
+
+    persisted = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT *
+                    FROM science.earthquake_fault_proximity_results
+                    WHERE """
+                    + " AND ".join(prox_clauses)
+                    + " ORDER BY created_at DESC LIMIT 1"
+                ),
+                prox_params,
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if persisted is not None:
+        return {
+            **SCIENTIFIC_ENVELOPE,
+            "source": "PERSISTED",
+            "proximity": dict(persisted),
+        }
+
+    ds_query = (
+        "SELECT * FROM science.earthquake_fault_datasets WHERE id = :ds_id"
+        if dataset_id is not None
+        else "SELECT * FROM science.earthquake_fault_datasets ORDER BY retrieved_at DESC LIMIT 1"
+    )
+    ds = (
+        (
+            await connection.execute(
+                text(ds_query), {"ds_id": dataset_id} if dataset_id is not None else {}
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if ds is None:
+        return {
+            **SCIENTIFIC_ENVELOPE,
+            "source": "COMPUTED_ON_DEMAND",
+            "proximity": {
+                "event_id": str(canonical_event_id),
+                "dataset_id": None,
+                "distance_m": None,
+                "distance_km": None,
+                "distance_metric": "WGS84_GEODESIC_SURFACE_2D_POINT_TO_LINE",
+                "is_3d_fault_plane_distance": False,
+                "coverage_status": "INSUFFICIENT_FAULT_COVERAGE",
+                "boundary_warning": "No active fault dataset persisted.",
+                "fault_association_confirmed": False,
+                "causal_attribution": "NOT_ESTABLISHED",
+                "official_warning": False,
+                "official_early_warning": False,
+                "as_of_eligible": False,
+            },
+        }
+
+    from afet360_api.science.spatial import BoundingBox
+    from .faults import FAULT_PROXIMITY_METHOD_VERSION, distance_to_bbox_boundary_km
+
+    lon = float(event["longitude"])
+    lat = float(event["latitude"])
+    bounds = BoundingBox(
+        west=float(ds["coverage_west"]),
+        south=float(ds["coverage_south"]),
+        east=float(ds["coverage_east"]),
+        north=float(ds["coverage_north"]),
+    )
+    if not (bounds.west <= lon <= bounds.east and bounds.south <= lat <= bounds.north):
+        return {
+            **SCIENTIFIC_ENVELOPE,
+            "source": "COMPUTED_ON_DEMAND",
+            "proximity": {
+                "event_id": str(canonical_event_id),
+                "dataset_id": str(ds["id"]),
+                "event_latitude": lat,
+                "event_longitude": lon,
+                "event_depth_km": event["depth_km"],
+                "distance_m": None,
+                "distance_km": None,
+                "distance_metric": "WGS84_GEODESIC_SURFACE_2D_POINT_TO_LINE",
+                "is_3d_fault_plane_distance": False,
+                "coverage_status": "INSUFFICIENT_FAULT_COVERAGE",
+                "boundary_warning": "Event lies outside active fault dataset buffered coverage bounds.",
+                "fault_association_confirmed": False,
+                "causal_attribution": "NOT_ESTABLISHED",
+                "official_warning": False,
+                "official_early_warning": False,
+                "as_of_eligible": False,
+                "method_version": FAULT_PROXIMITY_METHOD_VERSION,
+            },
+        }
+
+    nearest = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, catalog_id, slip_type,
+                           ST_Distance(
+                               raw_geometry::geography,
+                               ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography
+                           ) AS distance_m,
+                           ST_Y(ST_ClosestPoint(raw_geometry, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326))) AS near_lat,
+                           ST_X(ST_ClosestPoint(raw_geometry, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326))) AS near_lon
+                    FROM science.earthquake_fault_segments
+                    WHERE dataset_id = :ds_id
+                    ORDER BY raw_geometry::geography <-> ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography
+                    LIMIT 1
+                    """
+                ),
+                {"ds_id": ds["id"], "lon": lon, "lat": lat},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if nearest is None:
+        return {
+            **SCIENTIFIC_ENVELOPE,
+            "source": "COMPUTED_ON_DEMAND",
+            "proximity": {
+                "event_id": str(canonical_event_id),
+                "dataset_id": str(ds["id"]),
+                "distance_m": None,
+                "distance_km": None,
+                "coverage_status": "INSUFFICIENT_FAULT_COVERAGE",
+                "boundary_warning": "No fault segments found in dataset.",
+                "is_3d_fault_plane_distance": False,
+                "fault_association_confirmed": False,
+                "causal_attribution": "NOT_ESTABLISHED",
+                "official_warning": False,
+                "official_early_warning": False,
+                "as_of_eligible": False,
+            },
+        }
+
+    dist_m = round(float(nearest["distance_m"]), 2)
+    dist_km = round(dist_m / 1000.0, 4)
+    dist_bound_km = distance_to_bbox_boundary_km(lon, lat, bounds)
+    cov_status = "BOUNDARY_LIMITED" if dist_km > dist_bound_km else "OK"
+    warning = (
+        f"Nearest mapped fault ({dist_km:.2f} km) is farther than coverage boundary ({dist_bound_km:.2f} km)."
+        if cov_status == "BOUNDARY_LIMITED"
+        else None
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "source": "COMPUTED_ON_DEMAND",
+        "proximity": {
+            "event_id": str(canonical_event_id),
+            "dataset_id": str(ds["id"]),
+            "event_latitude": lat,
+            "event_longitude": lon,
+            "event_depth_km": event["depth_km"],
+            "nearest_segment_id": str(nearest["id"]),
+            "nearest_catalog_id": nearest["catalog_id"],
+            "nearest_slip_type": nearest["slip_type"],
+            "nearest_point_latitude": round(float(nearest["near_lat"]), 6),
+            "nearest_point_longitude": round(float(nearest["near_lon"]), 6),
+            "distance_m": dist_m,
+            "distance_km": dist_km,
+            "distance_metric": "WGS84_GEODESIC_SURFACE_2D_POINT_TO_LINE",
+            "is_3d_fault_plane_distance": False,
+            "distance_to_coverage_boundary_km": dist_bound_km,
+            "coverage_status": cov_status,
+            "boundary_warning": warning,
+            "fault_association_confirmed": False,
+            "causal_attribution": "NOT_ESTABLISHED",
+            "official_warning": False,
+            "official_early_warning": False,
+            "as_of_eligible": False,
+            "method_version": FAULT_PROXIMITY_METHOD_VERSION,
+        },
+    }

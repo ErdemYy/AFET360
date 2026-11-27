@@ -8,7 +8,7 @@ from hashlib import sha256
 from typing import Any
 from uuid import UUID, uuid4, uuid5
 
-from sqlalchemy import Connection, func, select
+from sqlalchemy import Connection, func, select, text
 from sqlalchemy.orm import Session
 
 from afet360_api.science.common import (
@@ -20,6 +20,9 @@ from afet360_api.science.earthquake_models import (
     canonical_earthquake_events,
     earthquake_acquisition_runs,
     earthquake_ambiguous_reviews,
+    earthquake_fault_datasets,
+    earthquake_fault_geometry_revisions,
+    earthquake_fault_proximity_results,
     earthquake_match_evidence,
     earthquake_provider_records,
     earthquake_reconciliation_runs,
@@ -420,3 +423,179 @@ def persist_reconciliation_result(
         )
 
     return {"run_id": str(summary.run_id), "replayed": False}
+
+
+def persist_fault_bundle(connection: Connection, bundle: Any) -> dict[str, Any]:
+    """Persist an immutable EQ-3 active fault dataset, segments, and geometry revisions idempotently."""
+    ds = bundle.dataset
+    existing = connection.execute(
+        select(earthquake_fault_datasets.c.id).where(
+            earthquake_fault_datasets.c.id == ds.dataset_id
+        )
+    ).first()
+    if existing is not None:
+        return {"dataset_id": str(ds.dataset_id), "replayed": True}
+
+    connection.execute(
+        earthquake_fault_datasets.insert().values(
+            id=ds.dataset_id,
+            dataset_code=ds.dataset_code,
+            source_code=ds.source_code,
+            dataset_version=ds.dataset_version,
+            pinned_commit_sha=ds.pinned_commit_sha,
+            doi=ds.doi,
+            license_spdx=ds.license_spdx,
+            license_verified=ds.license_verified,
+            share_alike_required=ds.share_alike_required,
+            attribution=ds.attribution,
+            raw_file_sha256=ds.raw_file_sha256,
+            raw_file_bytes=ds.raw_file_bytes,
+            total_global_features=ds.total_global_features,
+            valid_buffered_segments=ds.valid_buffered_segments,
+            aegean_aoi_segments=ds.aegean_aoi_segments,
+            mugla_offshore_segments=ds.mugla_offshore_segments,
+            invalid_features_rejected=ds.invalid_features_rejected,
+            duplicate_features_flagged=ds.duplicate_features_flagged,
+            aoi_code=ds.aoi_code,
+            outer_buffer_policy_version=ds.outer_buffer_policy_version,
+            outer_buffer_deg=ds.outer_buffer_deg,
+            outer_buffer_is_new_aoi=False,
+            coverage_west=ds.coverage_west,
+            coverage_south=ds.coverage_south,
+            coverage_east=ds.coverage_east,
+            coverage_north=ds.coverage_north,
+            method_version=ds.method_version,
+            retrieved_at=ds.retrieved_at,
+            as_of_eligible=False,
+            official_warning=False,
+            official_early_warning=False,
+        )
+    )
+
+    if bundle.segments:
+        for seg in bundle.segments:
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO science.earthquake_fault_segments (
+                        id, dataset_id, catalog_id, catalog_name, fault_name, slip_type,
+                        intersects_aegean_aoi, intersects_aegean_buffer, intersects_mugla_offshore,
+                        raw_geometry_sha256, raw_geometry, derived_clipped_geometry,
+                        geodesic_length_km, bbox_west, bbox_south, bbox_east, bbox_north,
+                        uncertainty, source_reference, was_repaired, repair_reason,
+                        validation_status, is_duplicate_flagged,
+                        as_of_eligible, official_warning, official_early_warning
+                    ) VALUES (
+                        :id, :dataset_id, :catalog_id, :catalog_name, :fault_name, :slip_type,
+                        :intersects_aegean_aoi, :intersects_aegean_buffer, :intersects_mugla_offshore,
+                        :raw_geometry_sha256,
+                        ST_GeomFromText(:raw_wkt, 4326),
+                        CASE WHEN :clip_wkt IS NOT NULL THEN ST_GeomFromText(:clip_wkt, 4326) ELSE NULL END,
+                        :geodesic_length_km, :bbox_west, :bbox_south, :bbox_east, :bbox_north,
+                        CAST(:uncertainty AS jsonb), CAST(:source_reference AS jsonb),
+                        :was_repaired, :repair_reason, :validation_status, :is_duplicate_flagged,
+                        false, false, false
+                    )
+                    """
+                ),
+                {
+                    "id": seg.segment_id,
+                    "dataset_id": seg.dataset_id,
+                    "catalog_id": seg.catalog_id,
+                    "catalog_name": seg.catalog_name,
+                    "fault_name": seg.fault_name,
+                    "slip_type": seg.slip_type,
+                    "intersects_aegean_aoi": seg.intersects_aegean_aoi,
+                    "intersects_aegean_buffer": seg.intersects_aegean_buffer,
+                    "intersects_mugla_offshore": seg.intersects_mugla_offshore,
+                    "raw_geometry_sha256": seg.raw_geometry_sha256,
+                    "raw_wkt": seg.raw_geometry_wkt,
+                    "clip_wkt": seg.derived_clipped_wkt,
+                    "geodesic_length_km": seg.geodesic_length_km,
+                    "bbox_west": seg.bbox_west,
+                    "bbox_south": seg.bbox_south,
+                    "bbox_east": seg.bbox_east,
+                    "bbox_north": seg.bbox_north,
+                    "uncertainty": seg.uncertainty.model_dump_json(),
+                    "source_reference": seg.source_reference.model_dump_json(),
+                    "was_repaired": seg.was_repaired,
+                    "repair_reason": seg.repair_reason,
+                    "validation_status": seg.validation_status,
+                    "is_duplicate_flagged": seg.is_duplicate_flagged,
+                },
+            )
+
+    if bundle.revisions:
+        connection.execute(
+            earthquake_fault_geometry_revisions.insert(),
+            [
+                {
+                    "id": rev.revision_id,
+                    "segment_id": rev.segment_id,
+                    "geometry_role": rev.geometry_role,
+                    "crs": rev.crs,
+                    "geometry_type": rev.geometry_type,
+                    "vertex_count": rev.vertex_count,
+                    "geodesic_length_km": rev.geodesic_length_km,
+                    "was_repaired": rev.was_repaired,
+                    "repair_reason": rev.repair_reason,
+                    "aoi_code": rev.aoi_code,
+                    "outer_buffer_deg": rev.outer_buffer_deg,
+                    "geometry_sha256": rev.geometry_sha256,
+                    "wkt": rev.wkt,
+                }
+                for rev in bundle.revisions
+            ],
+        )
+
+    return {
+        "dataset_id": str(ds.dataset_id),
+        "replayed": False,
+        "segments_inserted": len(bundle.segments),
+        "revisions_inserted": len(bundle.revisions),
+    }
+
+
+def persist_fault_proximity_results(
+    connection: Connection, results: list[Any] | tuple[Any, ...]
+) -> int:
+    """Persist immutable EQ-3 fault proximity results idempotently."""
+    inserted = 0
+    for item in results:
+        exists = connection.execute(
+            select(earthquake_fault_proximity_results.c.id).where(
+                earthquake_fault_proximity_results.c.id == item.proximity_id
+            )
+        ).first()
+        if exists is not None:
+            continue
+        connection.execute(
+            earthquake_fault_proximity_results.insert().values(
+                id=item.proximity_id,
+                event_id=item.event_id,
+                dataset_id=item.dataset_id,
+                event_latitude=item.event_latitude,
+                event_longitude=item.event_longitude,
+                event_depth_km=item.event_depth_km,
+                nearest_segment_id=item.nearest_segment_id,
+                nearest_catalog_id=item.nearest_catalog_id,
+                nearest_slip_type=item.nearest_slip_type,
+                nearest_point_latitude=item.nearest_point_latitude,
+                nearest_point_longitude=item.nearest_point_longitude,
+                distance_m=item.distance_m,
+                distance_km=item.distance_km,
+                distance_metric=item.distance_metric,
+                is_3d_fault_plane_distance=False,
+                distance_to_coverage_boundary_km=item.distance_to_coverage_boundary_km,
+                coverage_status=item.coverage_status,
+                boundary_warning=item.boundary_warning,
+                fault_association_confirmed=False,
+                causal_attribution="NOT_ESTABLISHED",
+                official_warning=False,
+                official_early_warning=False,
+                as_of_eligible=False,
+                method_version=item.method_version,
+            )
+        )
+        inserted += 1
+    return inserted
