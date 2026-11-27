@@ -24,7 +24,9 @@ Bu nedenle deprem modülü için ayrı, sürümlenmiş bir **Earthquake Research
 
 > **Onaylı Tarihsel Kapsam (27 Kasım 2026):** Birincil analiz `2000–günümüz`, yüksek çözünürlüklü alt pencere `2010–günümüz`, büyük deprem bağlamı `1970–günümüz` ($M \ge 5.0$), `1900+` ISC-GEM sonraki fizibiliteye bağlıdır; "günümüz" her edinimde `cutoff_at` UTC zaman damgasıyla sürümlenir.
 
-> **Onaylı Aday Hipotezler:** `EQ-H1`, `EQ-H2`, `EQ-H3` ve `EQ-H5` birincil adaylardır; `EQ-H4` veri yeterliliğine bağlı koşullu hipotezdir. Ana wildfire tez hipotezleri (`H1–H6`) değiştirilmez. EQ-2'de 4 bağımsız referans penceresinde `0/200` gözlenen yanlış birleştirme (%95 Wilson CI `[0,0000, 0,0188]`) elde edilmiş ancak üst sınır `%1` üzerinde kaldığından `EQ-H1` henüz kanıtlanmış sayılmamıştır.
+> **Onaylı Aday Hipotezler:** `EQ-H1`, `EQ-H2`, `EQ-H3` ve `EQ-H5` birincil adaylardır; `EQ-H4` veri yeterliliğine bağlı koşullu hipotezdir. Ana wildfire tez hipotezleri (`H1–H6`) değiştirilmez. EQ-2'de 4 referans penceresinde (`230/230` tam payda muhasebesi, end-to-end recall `%93,02`) `0/200` çift düzeyi (`%95` Wilson üst sınır `%1,88`) ve `0/119` olay düzeyi (`%95` Wilson üst sınır `%3,13`) yanlış birleştirme, ayrıca `371` çapraz-sağlayıcı gerçek hard-negative çiftte `0` yanlış birleştirme gözlenmiş; ancak üst sınırlar `%1` üzerinde ve referans protokolü yarı-bağımsız olduğundan `EQ-H1` henüz **`NOT_YET_PROVEN`** durumundadır.
+
+> **EQ-4 Katalog Tamlığı ve Magnitüd Homojenliği Uyarısı (EQ-2 Kapanış Notu):** `eq2-aegean-v1` snapshot'ı `2000–cutoff` için $M \ge 3.5$, `1970–1999` için $M \ge 5.0$ eşiğiyle edinilmiş olup `27` farklı homojenleştirilmemiş magnitüd ölçeği içerir. Bu nedenle `EQ-4`'te $M_c$ ve Gutenberg–Richter kestirimleri bu snapshot üzerinde yalnızca bölgesel $M \ge 3.5$ eşiğiyle sınırlıdır; $M < 3.5$ düşük magnitüd analizleri gelecek fazda yalnızca odak alt-bölgesi (`eq-aoi-mugla-offshore-v1`) veya `2010+` alt penceresi için ayrı, bütçelenmiş bir edinim olarak değerlendirilecektir (`eq2-aegean-v1` değiştirilmez).
 
 ---
 
