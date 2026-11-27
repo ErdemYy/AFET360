@@ -1190,3 +1190,348 @@ async def canonical_event_fault_proximity(
             "method_version": FAULT_PROXIMITY_METHOD_VERSION,
         },
     }
+
+
+# ---------------------------------------------------------------------------
+# EQ-4 Read-Only Catalogue Completeness & Seismicity Analytics Endpoints (11)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/analytics/readiness")
+async def analytics_readiness(connection: Database) -> dict[str, Any]:
+    from .seismicity import get_seismicity_readiness
+
+    readiness = get_seismicity_readiness()
+    counts = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT count(*) AS analysis_runs,
+                           count(DISTINCT snapshot_label) AS snapshots_analyzed
+                    FROM science.earthquake_analysis_runs
+                    """
+                )
+            )
+        )
+        .mappings()
+        .one()
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "readiness": readiness.model_dump(mode="json"),
+        "persisted_analysis_runs": counts["analysis_runs"],
+        "snapshots_analyzed": counts["snapshots_analyzed"],
+    }
+
+
+@router.get("/analytics/runs")
+async def analytics_runs(
+    connection: Database,
+    snapshot_label: str | None = Query(None, max_length=96),
+    aoi_code: str | None = Query(None, max_length=64),
+    magnitude_type_group: str | None = Query(None, max_length=64),
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> dict[str, Any]:
+    clauses = ["1=1"]
+    params: dict[str, Any] = {"limit": limit + 1, "offset": offset}
+    if snapshot_label is not None:
+        clauses.append("snapshot_label = :snapshot_label")
+        params["snapshot_label"] = snapshot_label
+    if aoi_code is not None:
+        clauses.append("aoi_code = :aoi_code")
+        params["aoi_code"] = aoi_code
+    if magnitude_type_group is not None:
+        clauses.append("magnitude_type_group = :magnitude_type_group")
+        params["magnitude_type_group"] = magnitude_type_group
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, cohort_id, snapshot_label, aoi_code, start_time, end_time,
+                           observation_years, magnitude_type_group, acquisition_magnitude_floor,
+                           reconciliation_policy, depth_policy, total_records, eligible_records,
+                           excluded_records, input_checksum, output_checksum,
+                           official_warning, official_early_warning, as_of_eligible, created_at
+                    FROM science.earthquake_analysis_runs
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + " ORDER BY created_at DESC, id LIMIT :limit OFFSET :offset"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "items": [dict(r) for r in rows[:limit]],
+        "next_offset": offset + limit if len(rows) > limit and offset + limit <= 10000 else None,
+    }
+
+
+@router.get("/analytics/cohorts")
+async def analytics_cohorts(
+    connection: Database,
+    snapshot_label: str | None = Query(None, max_length=96),
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> dict[str, Any]:
+    clauses = ["1=1"]
+    params: dict[str, Any] = {"limit": limit + 1, "offset": offset}
+    if snapshot_label is not None:
+        clauses.append("snapshot_label = :snapshot_label")
+        params["snapshot_label"] = snapshot_label
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id AS run_id, cohort_id, snapshot_label, aoi_code,
+                           magnitude_type_group, acquisition_magnitude_floor,
+                           eligible_records, cohort_payload, created_at
+                    FROM science.earthquake_analysis_runs
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + " ORDER BY created_at DESC, id LIMIT :limit OFFSET :offset"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "items": [dict(r) for r in rows[:limit]],
+        "next_offset": offset + limit if len(rows) > limit and offset + limit <= 10000 else None,
+    }
+
+
+async def _fetch_analysis_run(connection: Database, run_id: UUID | None) -> dict[str, Any]:
+    q = (
+        "SELECT * FROM science.earthquake_analysis_runs WHERE id = :run_id"
+        if run_id is not None
+        else "SELECT * FROM science.earthquake_analysis_runs ORDER BY created_at DESC LIMIT 1"
+    )
+    row = (
+        (await connection.execute(text(q), {"run_id": run_id} if run_id is not None else {}))
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(404, "Earthquake seismicity analysis run not found")
+    return dict(row)
+
+
+@router.get("/analytics/magnitude-frequency")
+async def analytics_magnitude_frequency(
+    connection: Database, run_id: UUID | None = None
+) -> dict[str, Any]:
+    run = await _fetch_analysis_run(connection, run_id)
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "run_id": str(run["id"]),
+        "snapshot_label": run["snapshot_label"],
+        "aoi_code": run["aoi_code"],
+        "magnitude_type_group": run["magnitude_type_group"],
+        "acquisition_magnitude_floor": run["acquisition_magnitude_floor"],
+        "mfd": run["mfd_payload"],
+    }
+
+
+@router.get("/analytics/completeness")
+async def analytics_completeness(
+    connection: Database,
+    run_id: UUID | None = None,
+    method: Literal["MAXC", "GFT_90", "GFT_95", "MBS"] | None = None,
+) -> dict[str, Any]:
+    run = await _fetch_analysis_run(connection, run_id)
+    clauses = ["analysis_run_id = :run_id"]
+    params: dict[str, Any] = {"run_id": run["id"]}
+    if method is not None:
+        clauses.append("method = :method")
+        params["method"] = method
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    "SELECT * FROM science.earthquake_completeness_estimates WHERE "
+                    + " AND ".join(clauses)
+                    + " ORDER BY method"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "run_id": str(run["id"]),
+        "snapshot_label": run["snapshot_label"],
+        "aoi_code": run["aoi_code"],
+        "magnitude_type_group": run["magnitude_type_group"],
+        "estimates": [dict(r) for r in rows],
+    }
+
+
+@router.get("/analytics/completeness/temporal")
+async def analytics_completeness_temporal(
+    connection: Database,
+    snapshot_label: str | None = Query(None, max_length=96),
+    aoi_code: str | None = Query(None, max_length=64),
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> dict[str, Any]:
+    clauses = ["1=1"]
+    params: dict[str, Any] = {"limit": limit + 1, "offset": offset}
+    if snapshot_label is not None:
+        clauses.append("r.snapshot_label = :snapshot_label")
+        params["snapshot_label"] = snapshot_label
+    if aoi_code is not None:
+        clauses.append("r.aoi_code = :aoi_code")
+        params["aoi_code"] = aoi_code
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT r.id AS run_id, r.snapshot_label, r.aoi_code, r.start_time, r.end_time,
+                           r.magnitude_type_group, r.acquisition_magnitude_floor, r.eligible_records,
+                           c.method, c.estimated_mc, c.effective_analysis_threshold,
+                           c.censoring_status, c.method_validity, c.sample_count_above_mc
+                    FROM science.earthquake_analysis_runs r
+                    JOIN science.earthquake_completeness_estimates c ON c.analysis_run_id = r.id
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + " ORDER BY r.start_time ASC, c.method ASC LIMIT :limit OFFSET :offset"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "items": [dict(r) for r in rows[:limit]],
+        "next_offset": offset + limit if len(rows) > limit and offset + limit <= 10000 else None,
+    }
+
+
+@router.get("/analytics/completeness/spatial")
+async def analytics_completeness_spatial(
+    connection: Database,
+    run_id: UUID | None = None,
+    aoi_code: str | None = Query(None, max_length=64),
+    limit: Limit = 200,
+    offset: Offset = 0,
+) -> dict[str, Any]:
+    clauses = ["1=1"]
+    params: dict[str, Any] = {"limit": limit + 1, "offset": offset}
+    if run_id is not None:
+        clauses.append("analysis_run_id = :run_id")
+        params["run_id"] = run_id
+    if aoi_code is not None:
+        clauses.append("aoi_code = :aoi_code")
+        params["aoi_code"] = aoi_code
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, analysis_run_id, cell_id, grid_version, aoi_code,
+                           west, south, east, north, sample_count, analysis_method,
+                           mc_estimate, mc_status, censoring_status, b_value,
+                           b_ci95_lower, b_ci95_upper, b_status, boundary_effect,
+                           land_offshore_class, provenance_ref
+                    FROM science.earthquake_spatial_completeness_cells
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + " ORDER BY cell_id LIMIT :limit OFFSET :offset"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "items": [dict(r) for r in rows[:limit]],
+        "next_offset": offset + limit if len(rows) > limit and offset + limit <= 10000 else None,
+    }
+
+
+@router.get("/analytics/gutenberg-richter")
+async def analytics_gutenberg_richter(
+    connection: Database, run_id: UUID | None = None
+) -> dict[str, Any]:
+    run = await _fetch_analysis_run(connection, run_id)
+    gr = (
+        (
+            await connection.execute(
+                text(
+                    "SELECT * FROM science.earthquake_gr_estimates WHERE analysis_run_id = :run_id LIMIT 1"
+                ),
+                {"run_id": run["id"]},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if gr is None:
+        raise HTTPException(404, "Gutenberg-Richter estimate not found for run")
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "run_id": str(run["id"]),
+        "snapshot_label": run["snapshot_label"],
+        "aoi_code": run["aoi_code"],
+        "estimate": dict(gr),
+    }
+
+
+@router.get("/analytics/seismicity-rate")
+async def analytics_seismicity_rate(
+    connection: Database, run_id: UUID | None = None
+) -> dict[str, Any]:
+    run = await _fetch_analysis_run(connection, run_id)
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "run_id": str(run["id"]),
+        "snapshot_label": run["snapshot_label"],
+        "aoi_code": run["aoi_code"],
+        "seismicity_rate": run["rate_payload"],
+    }
+
+
+@router.get("/analytics/depth-distribution")
+async def analytics_depth_distribution(
+    connection: Database, run_id: UUID | None = None
+) -> dict[str, Any]:
+    run = await _fetch_analysis_run(connection, run_id)
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "run_id": str(run["id"]),
+        "snapshot_label": run["snapshot_label"],
+        "aoi_code": run["aoi_code"],
+        "depth_distribution": run["depth_payload"],
+    }
+
+
+@router.get("/analytics/inter-event-time")
+async def analytics_inter_event_time(
+    connection: Database, run_id: UUID | None = None
+) -> dict[str, Any]:
+    run = await _fetch_analysis_run(connection, run_id)
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "run_id": str(run["id"]),
+        "snapshot_label": run["snapshot_label"],
+        "aoi_code": run["aoi_code"],
+        "inter_event_time": run["inter_event_payload"],
+    }

@@ -533,3 +533,153 @@ earthquake_fault_proximity_results = Table(
     ),
     Index("ix_eq_fault_proximity_event", "event_id", "dataset_id"),
 )
+
+earthquake_analysis_runs = Table(
+    "earthquake_analysis_runs",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("cohort_id", Uuid, nullable=False),
+    Column("snapshot_label", String(96), nullable=False),
+    Column("aoi_code", String(64), nullable=False),
+    Column("start_time", UTC_COLUMN, nullable=False),
+    Column("end_time", UTC_COLUMN, nullable=False),
+    Column("observation_years", Double, nullable=False),
+    Column("magnitude_type_group", String(64), nullable=False),
+    Column("acquisition_magnitude_floor", Double, nullable=False),
+    Column("reconciliation_policy", String(32), nullable=False),
+    Column("depth_policy", String(32), nullable=False),
+    Column("total_records", Integer, nullable=False),
+    Column("eligible_records", Integer, nullable=False),
+    Column("excluded_records", Integer, nullable=False),
+    Column("cohort_payload", JSONB, nullable=False),
+    Column("mfd_payload", JSONB, nullable=False),
+    Column("depth_payload", JSONB, nullable=False),
+    Column("rate_payload", JSONB, nullable=False),
+    Column("inter_event_payload", JSONB, nullable=False),
+    Column("input_checksum", String(64), nullable=False),
+    Column("output_checksum", String(64), nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "end_time > start_time AND observation_years > 0 "
+        "AND total_records >= 0 AND eligible_records >= 0 AND excluded_records >= 0 "
+        "AND input_checksum ~ '^[0-9a-f]{64}$' AND output_checksum ~ '^[0-9a-f]{64}$' "
+        "AND official_warning = false AND official_early_warning = false "
+        "AND as_of_eligible = false",
+        name="eq_analysis_run_integrity",
+    ),
+    Index("ix_eq_analysis_runs_snapshot_aoi", "snapshot_label", "aoi_code", "created_at"),
+)
+
+earthquake_completeness_estimates = Table(
+    "earthquake_completeness_estimates",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column(
+        "analysis_run_id",
+        Uuid,
+        ForeignKey(earthquake_analysis_runs.c.id),
+        nullable=False,
+    ),
+    Column("method", String(16), nullable=False),
+    Column("algorithm_version", String(48), nullable=False),
+    Column("parameters", JSONB, nullable=False),
+    Column("acquisition_magnitude_floor", Double, nullable=False),
+    Column("estimated_mc", Double),
+    Column("effective_analysis_threshold", Double),
+    Column("censoring_status", String(32), nullable=False),
+    Column("method_validity", String(32), nullable=False),
+    Column("sample_count_above_mc", Integer, nullable=False),
+    Column("uncertainty_mc", Double),
+    Column("selection_reason", Text, nullable=False),
+    Column("failure_reason", Text),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "method IN ('MAXC','GFT_90','GFT_95','MBS') "
+        "AND censoring_status IN ('UNCENSORED','LEFT_CENSORED','LOWER_BOUND_LIMITED','INSUFFICIENT_SAMPLE') "
+        "AND method_validity IN ('VALID','CENSORED_BOUND_ONLY','NO_CONVERGENCE','INSUFFICIENT_SAMPLE') "
+        "AND sample_count_above_mc >= 0",
+        name="eq_completeness_est_integrity",
+    ),
+    Index("ix_eq_completeness_run_method", "analysis_run_id", "method"),
+)
+
+earthquake_gr_estimates = Table(
+    "earthquake_gr_estimates",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column(
+        "analysis_run_id",
+        Uuid,
+        ForeignKey(earthquake_analysis_runs.c.id),
+        nullable=False,
+    ),
+    Column("algorithm_version", String(48), nullable=False),
+    Column("magnitude_type_group", String(64), nullable=False),
+    Column("bin_width", Double, nullable=False),
+    Column("acquisition_magnitude_floor", Double, nullable=False),
+    Column("mc_used", Double),
+    Column("censoring_status", String(32), nullable=False),
+    Column("sample_count", Integer, nullable=False),
+    Column("observation_years", Double, nullable=False),
+    Column("b_value", Double),
+    Column("a_value_cumulative", Double),
+    Column("a_value_annualized", Double),
+    Column("annual_rate_above_mc", Double),
+    Column("uncertainty", JSONB),
+    Column("scientific_status", String(32), nullable=False),
+    Column("failure_reason", Text),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "bin_width > 0 AND sample_count >= 0 AND observation_years > 0 "
+        "AND censoring_status IN ('UNCENSORED','LEFT_CENSORED','LOWER_BOUND_LIMITED','INSUFFICIENT_SAMPLE') "
+        "AND scientific_status IN ('VALID','CENSORED_THRESHOLD_ONLY','INSUFFICIENT_SAMPLE','DEGENERATE_VARIANCE','INVALID_PERIOD') "
+        "AND official_warning = false AND official_early_warning = false AND as_of_eligible = false",
+        name="eq_gr_est_integrity",
+    ),
+    Index("ix_eq_gr_run", "analysis_run_id"),
+)
+
+earthquake_spatial_completeness_cells = Table(
+    "earthquake_spatial_completeness_cells",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column(
+        "analysis_run_id",
+        Uuid,
+        ForeignKey(earthquake_analysis_runs.c.id),
+        nullable=False,
+    ),
+    Column("cell_id", String(96), nullable=False),
+    Column("grid_version", String(48), nullable=False),
+    Column("aoi_code", String(64), nullable=False),
+    Column("west", Double, nullable=False),
+    Column("south", Double, nullable=False),
+    Column("east", Double, nullable=False),
+    Column("north", Double, nullable=False),
+    Column("geometry", Geometry("POLYGON", srid=4326), nullable=False),
+    Column("sample_count", Integer, nullable=False),
+    Column("analysis_method", String(48), nullable=False),
+    Column("mc_estimate", Double),
+    Column("mc_status", String(32), nullable=False),
+    Column("censoring_status", String(32), nullable=False),
+    Column("b_value", Double),
+    Column("b_ci95_lower", Double),
+    Column("b_ci95_upper", Double),
+    Column("b_status", String(32), nullable=False),
+    Column("boundary_effect", String(16), nullable=False),
+    Column("land_offshore_class", String(48), nullable=False),
+    Column("provenance_ref", String(128), nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "west < east AND south < north AND sample_count >= 0 "
+        "AND boundary_effect IN ('INTERIOR','AOI_EDGE')",
+        name="eq_spatial_cell_integrity",
+    ),
+    Index("ix_eq_spatial_cells_run_aoi", "analysis_run_id", "aoi_code"),
+)

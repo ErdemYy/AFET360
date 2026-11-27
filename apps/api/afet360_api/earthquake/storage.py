@@ -20,9 +20,12 @@ from afet360_api.science.earthquake_models import (
     canonical_earthquake_events,
     earthquake_acquisition_runs,
     earthquake_ambiguous_reviews,
+    earthquake_analysis_runs,
+    earthquake_completeness_estimates,
     earthquake_fault_datasets,
     earthquake_fault_geometry_revisions,
     earthquake_fault_proximity_results,
+    earthquake_gr_estimates,
     earthquake_match_evidence,
     earthquake_provider_records,
     earthquake_reconciliation_runs,
@@ -599,3 +602,154 @@ def persist_fault_proximity_results(
         )
         inserted += 1
     return inserted
+
+
+def persist_completeness_run(
+    connection: Connection,
+    run: Any,
+    spatial_cells: list[Any] | tuple[Any, ...] = (),
+) -> dict[str, Any]:
+    """Persist an immutable EQ-4 completeness + Gutenberg-Richter + spatial grid run idempotently."""
+    from uuid import NAMESPACE_URL
+
+    existing = connection.execute(
+        select(earthquake_analysis_runs.c.id).where(
+            earthquake_analysis_runs.c.id == run.run_id
+        )
+    ).first()
+    if existing is not None:
+        return {"run_id": str(run.run_id), "replayed": True}
+
+    c = run.cohort
+    connection.execute(
+        earthquake_analysis_runs.insert().values(
+            id=run.run_id,
+            cohort_id=c.cohort_id,
+            snapshot_label=c.snapshot_label,
+            aoi_code=c.aoi_code,
+            start_time=c.start_time,
+            end_time=c.end_time,
+            observation_years=c.observation_years,
+            magnitude_type_group=c.magnitude_type_group,
+            acquisition_magnitude_floor=c.acquisition_magnitude_floor,
+            reconciliation_policy=c.reconciliation_policy,
+            depth_policy=c.depth_policy,
+            total_records=c.total_records,
+            eligible_records=c.eligible_records,
+            excluded_records=c.excluded_records,
+            cohort_payload=c.model_dump(mode="json"),
+            mfd_payload=run.mfd.model_dump(mode="json"),
+            depth_payload=run.depth_distribution.model_dump(mode="json"),
+            rate_payload=run.seismicity_rate.model_dump(mode="json"),
+            inter_event_payload=run.inter_event_time.model_dump(mode="json"),
+            input_checksum=run.input_checksum,
+            output_checksum=run.output_checksum,
+            official_warning=False,
+            official_early_warning=False,
+            as_of_eligible=False,
+            created_at=run.created_at,
+        )
+    )
+
+    connection.execute(
+        earthquake_completeness_estimates.insert(),
+        [
+            {
+                "id": uuid5(NAMESPACE_URL, f"afet360:eq4:comp:{run.run_id}:{est.method}"),
+                "analysis_run_id": run.run_id,
+                "method": est.method,
+                "algorithm_version": est.algorithm_version,
+                "parameters": est.parameters,
+                "acquisition_magnitude_floor": est.acquisition_magnitude_floor,
+                "estimated_mc": est.estimated_mc,
+                "effective_analysis_threshold": est.effective_analysis_threshold,
+                "censoring_status": est.censoring_status,
+                "method_validity": est.method_validity,
+                "sample_count_above_mc": est.sample_count_above_mc,
+                "uncertainty_mc": est.uncertainty_mc,
+                "selection_reason": est.selection_reason,
+                "failure_reason": est.failure_reason,
+                "created_at": run.created_at,
+            }
+            for est in (run.maxc, run.gft90, run.gft95, run.mbs)
+        ],
+    )
+
+    gr = run.gr_estimate
+    connection.execute(
+        earthquake_gr_estimates.insert().values(
+            id=uuid5(NAMESPACE_URL, f"afet360:eq4:gr:{run.run_id}"),
+            analysis_run_id=run.run_id,
+            algorithm_version=gr.algorithm_version,
+            magnitude_type_group=gr.magnitude_type_group,
+            bin_width=gr.bin_width,
+            acquisition_magnitude_floor=gr.acquisition_magnitude_floor,
+            mc_used=gr.mc_used,
+            censoring_status=gr.censoring_status,
+            sample_count=gr.sample_count,
+            observation_years=gr.observation_years,
+            b_value=gr.b_value,
+            a_value_cumulative=gr.a_value_cumulative,
+            a_value_annualized=gr.a_value_annualized,
+            annual_rate_above_mc=gr.annual_rate_above_mc,
+            uncertainty=gr.uncertainty.model_dump(mode="json") if gr.uncertainty else None,
+            scientific_status=gr.scientific_status,
+            failure_reason=gr.failure_reason,
+            official_warning=False,
+            official_early_warning=False,
+            as_of_eligible=False,
+            created_at=run.created_at,
+        )
+    )
+
+    for cell in spatial_cells:
+        connection.execute(
+            text(
+                """
+                INSERT INTO science.earthquake_spatial_completeness_cells (
+                    id, analysis_run_id, cell_id, grid_version, aoi_code,
+                    west, south, east, north, geometry,
+                    sample_count, analysis_method, mc_estimate, mc_status,
+                    censoring_status, b_value, b_ci95_lower, b_ci95_upper,
+                    b_status, boundary_effect, land_offshore_class, provenance_ref, created_at
+                ) VALUES (
+                    :id, :run_id, :cell_id, :grid_version, :aoi_code,
+                    :west, :south, :east, :north,
+                    ST_SetSRID(ST_MakeEnvelope(:west, :south, :east, :north, 4326), 4326),
+                    :sample_count, :analysis_method, :mc_estimate, :mc_status,
+                    :censoring_status, :b_value, :b_ci95_lower, :b_ci95_upper,
+                    :b_status, :boundary_effect, :land_offshore_class, :provenance_ref, :created_at
+                )
+                """
+            ),
+            {
+                "id": uuid5(NAMESPACE_URL, f"afet360:eq4:cell:{run.run_id}:{cell.cell_id}"),
+                "run_id": run.run_id,
+                "cell_id": cell.cell_id,
+                "grid_version": cell.grid_version,
+                "aoi_code": cell.aoi_code,
+                "west": cell.west,
+                "south": cell.south,
+                "east": cell.east,
+                "north": cell.north,
+                "sample_count": cell.sample_count,
+                "analysis_method": cell.analysis_method,
+                "mc_estimate": cell.mc_estimate,
+                "mc_status": cell.mc_status,
+                "censoring_status": cell.censoring_status,
+                "b_value": cell.b_value,
+                "b_ci95_lower": cell.b_ci95_lower,
+                "b_ci95_upper": cell.b_ci95_upper,
+                "b_status": cell.b_status,
+                "boundary_effect": cell.boundary_effect,
+                "land_offshore_class": cell.land_offshore_class,
+                "provenance_ref": cell.provenance_ref,
+                "created_at": run.created_at,
+            },
+        )
+
+    return {
+        "run_id": str(run.run_id),
+        "replayed": False,
+        "spatial_cells_inserted": len(spatial_cells),
+    }

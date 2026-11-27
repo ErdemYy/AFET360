@@ -52,7 +52,7 @@ def databases():
             connection.exec_driver_sql("CREATE EXTENSION postgis WITH SCHEMA public")
             config = migration_config(connection, name)
             command.upgrade(config, "head")
-            assert connection.scalar(text("SELECT count(*) FROM pg_tables WHERE schemaname='science'")) == 37
+            assert connection.scalar(text("SELECT count(*) FROM pg_tables WHERE schemaname='science'")) == 41
             assert connection.scalar(text("SELECT version_num FROM public.afet360_alembic_version"))
             command.downgrade(config, "base")
             assert connection.scalar(text("SELECT to_regnamespace('science')")) is None
@@ -184,7 +184,7 @@ def test_real_migration_cycle_and_catalog(databases):
             SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
             JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='science'
             AND NOT t.tgisinternal AND t.tgenabled='O'
-        """)) == 87
+        """)) == 95
         with pytest.raises(RuntimeError, match="isolated test"):
             command.downgrade(migration_config(connection), "base")
         assert connection.scalar(text("SELECT to_regnamespace('science')"))

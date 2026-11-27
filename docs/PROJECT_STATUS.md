@@ -31,8 +31,9 @@ Güncelleme 25 Kasım 2026.
 | Earthquake EQ-0 | ACCEPTED / CLOSED | İzole worktree, araştırma protokolü ve mimari temel kabul edildi. |
 | Earthquake EQ-1 | ACCEPTED / CLOSED | USGS/EMSC/ISC kaynak adaptörleri, `eq1_earthquake_source_foundation` ve 6 API uç noktası kabul edildi. |
 | Earthquake EQ-2 | ACCEPTED / CLOSED | 56 yıllık Ege kataloğu (`19.582` kayıt -> `11.026` canonical), `eq2_earthquake_reconciliation`, 230/230 payda muhasebesi ve `371` hard-negative denetimiyle kapatıldı ([EQ_2_REVIEW_RESOLUTION.md](reports/EQ_2_REVIEW_RESOLUTION.md)). |
-| Earthquake EQ-3 | REVIEW_REQUIRED | GEM GAF-DB (`CC-BY-SA-4.0`, `215` tamponlu Ege / `47` Muğla segmenti), WGS84 nokta-doğru jeodezik yakınlık motoru, `eq3_earthquake_active_faults` ve 7 salt-okunur API uç noktası ([EQ_3_REPORT.md](reports/EQ_3_REPORT.md)). |
-| Earthquake EQ-4 | NOT_STARTED | İstatistiksel sismoloji ve $M_c$ analizi; kullanıcı açık onayı beklenir. |
+| Earthquake EQ-3 | ACCEPTED / CLOSED | GEM GAF-DB (`CC-BY-SA-4.0`, `215` tamponlu Ege / `47` Muğla segmenti), WGS84 nokta-doğru jeodezik yakınlık motoru, `eq3_earthquake_active_faults` ve 7 salt-okunur API uç noktası Review CI `46038494269` ile kapatıldı ([EQ_3_CLOSURE_REPORT.md](reports/EQ_3_CLOSURE_REPORT.md)). |
+| Earthquake EQ-4 | REVIEW_REQUIRED | `eq4-mugla-offshore-lowmag-v1` (`51.086` kayıt -> `43.872` canonical, `M >= 2.0`), MAXC/GFT/MBS, Gutenberg–Richter MLE + IID/blok bootstrap, zamansal/mekânsal $M_c$, `eq4_earthquake_seismicity_analytics` ve 11 `/analytics/*` API ucu ([EQ_4_REPORT.md](reports/EQ_4_REPORT.md)). |
+| Earthquake EQ-5 | NOT_STARTED | Mekânsal-zamansal kümelendirme; kullanıcı açık onayı beklenir. |
 | Phase 5–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |
 
 Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript, MapLibre, FastAPI modüler monolit ve bağımsız işçiler, PostgreSQL/PostGIS, Python 3.12, Node.js 24 LTS, Docker Compose ve WSL 2, CPU önceliği, 24/48/72 saat, TR/EN ve proje kapsamlı Graphify. Bilimsel eşikler adaydır. FIRMS erişimi ile meteorolojik arşiv, yayın zamanı ve bilimsel geçerleme riskleri açıktır. [Teslim raporu](reports/PHASE_0_REPORT.md) · [Risk kaydı](RISK_REGISTER.md)
