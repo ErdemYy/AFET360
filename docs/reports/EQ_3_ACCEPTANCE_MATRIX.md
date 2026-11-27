@@ -1,6 +1,6 @@
 # AFET360 Deprem Modülü — EQ-3 Kabul Matrisi
 
-**Faz:** `EQ-3` · **Tarih:** 2026-11-27 · **Durum:** `REVIEW_REQUIRED`
+**Faz:** `EQ-3` · **Tarih:** 2026-11-27 · **Durum:** `ACCEPTED / CLOSED` (Review CI `46038494269` + [EQ_3_CLOSURE_REPORT.md](EQ_3_CLOSURE_REPORT.md))
 
 | # | Kabul Kriteri | Durum | Kanıt |
 | ---: | --- | --- | --- |
@@ -18,4 +18,4 @@
 | 12 | Gerçek Ege pilotu (`215` segment, `47` Muğla offshore, `11.026` canonical olay) çalıştırıldı | **PASS** | `EARTHQUAKE_ACTIVE_FAULT_DATASET.md`, `EARTHQUAKE_FAULT_PROXIMITY_VALIDATION.md` |
 | 13 | Frontend değişikliği `0`, otomatik toplama `DISABLED`, EQ-4+ kapsam dışı tutuldu | **PASS** | `git diff --stat main -- apps/web/` |
 | 14 | İzole Graphify güncellendi ve gizli anahtar taraması `0` bulgu verdi | **PASS** | `AFET360-Earthquake/graphify-out/` + local `secret_scan` |
-| 15 | Review CI tüm kapıları (`19/19`) yeşil geçti | **PENDING_CI** | Push sonrası doğrulanacak |
+| 15 | Review CI tüm kapıları (`19/19`) yeşil geçti | **PASS** | Review CI `46038494269` (`6a58628`): 19/19 PASS (`222 passed, 1 skipped` — atlanan test EQ-3 kapanışında tespit edilip düzeltildi) |

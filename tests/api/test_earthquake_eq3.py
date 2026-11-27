@@ -263,8 +263,8 @@ def test_buffered_bbox_is_valid() -> None:
 
 
 @pytest.mark.skipif(
-    not os.environ.get("DATABASE_URL"),
-    reason="PostGIS integration test requires DATABASE_URL",
+    os.environ.get("AFET360_RUN_SCIENCE_DB_TESTS") != "1",
+    reason="Requires isolated PostGIS",
 )
 def test_eq3_isolated_postgis_persistence_immutability_and_api() -> None:
     from afet360_api.app import create_app
