@@ -184,7 +184,7 @@ def test_real_migration_cycle_and_catalog(databases):
             SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
             JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='science'
             AND NOT t.tgisinternal AND t.tgenabled='O'
-        """)) == 65
+        """)) == 71
         with pytest.raises(RuntimeError, match="isolated test"):
             command.downgrade(migration_config(connection), "base")
         assert connection.scalar(text("SELECT to_regnamespace('science')"))
