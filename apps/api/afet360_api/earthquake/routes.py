@@ -1428,7 +1428,7 @@ async def analytics_completeness_spatial(
     connection: Database,
     run_id: UUID | None = None,
     aoi_code: str | None = Query(None, max_length=64),
-    limit: Limit = 200,
+    limit: Limit = 100,
     offset: Offset = 0,
 ) -> dict[str, Any]:
     clauses = ["1=1"]
