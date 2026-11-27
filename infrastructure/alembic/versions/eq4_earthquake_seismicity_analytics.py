@@ -5,7 +5,7 @@ from pathlib import Path
 from alembic import op
 from sqlalchemy import text
 
-revision = "eq4_earthquake_seismicity_analytics"
+revision = "eq4_earthquake_seismicity"
 down_revision = "eq3_earthquake_active_faults"
 branch_labels = None
 depends_on = None
