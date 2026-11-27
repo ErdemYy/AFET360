@@ -52,7 +52,7 @@ def databases():
             connection.exec_driver_sql("CREATE EXTENSION postgis WITH SCHEMA public")
             config = migration_config(connection, name)
             command.upgrade(config, "head")
-            assert connection.scalar(text("SELECT count(*) FROM pg_tables WHERE schemaname='science'")) == 26
+            assert connection.scalar(text("SELECT count(*) FROM pg_tables WHERE schemaname='science'")) == 29
             assert connection.scalar(text("SELECT version_num FROM public.afet360_alembic_version"))
             command.downgrade(config, "base")
             assert connection.scalar(text("SELECT to_regnamespace('science')")) is None
