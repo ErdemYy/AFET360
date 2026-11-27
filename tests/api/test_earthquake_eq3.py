@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+import asyncio
 import hashlib
 import json
 import os
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
+import httpx
 from pyproj import Geod
 import pytest
 from sqlalchemy import text
@@ -302,45 +303,61 @@ def test_eq3_isolated_postgis_persistence_immutability_and_api() -> None:
         # Verify all 7 read-only EQ-3 endpoints
         settings = Settings(
             _env_file=None,
-            env="test",
+            env="development",
             database_url=app_engine.url.render_as_string(hide_password=False),
         )
-        app = create_app(settings)
-        with TestClient(app) as client:
-            r_ready = client.get("/api/v1/earthquakes/faults/readiness")
-            assert r_ready.status_code == 200
-            assert r_ready.json()["persisted_datasets"] == 1
-            assert r_ready.json()["readiness"]["automatic_collection_enabled"] is False
 
-            r_ds = client.get("/api/v1/earthquakes/faults/datasets")
-            assert r_ds.status_code == 200
-            assert len(r_ds.json()["items"]) == 1
+        async def check_api() -> None:
+            app = create_app(settings)
+            async with (
+                app.router.lifespan_context(app),
+                httpx.AsyncClient(
+                    base_url="http://127.0.0.1",
+                    transport=httpx.ASGITransport(app=app),
+                ) as client,
+            ):
+                r_ready = await client.get("/api/v1/earthquakes/faults/readiness")
+                assert r_ready.status_code == 200
+                assert r_ready.json()["persisted_datasets"] == 1
+                assert r_ready.json()["readiness"]["automatic_collection_enabled"] is False
 
-            r_segs = client.get("/api/v1/earthquakes/faults/segments?aoi=eq-aoi-mugla-offshore-v1")
-            assert r_segs.status_code == 200
-            seg_items = r_segs.json()["items"]
-            assert len(seg_items) == 2
-            seg_id = seg_items[0]["id"]
+                r_ds = await client.get("/api/v1/earthquakes/faults/datasets")
+                assert r_ds.status_code == 200
+                assert len(r_ds.json()["items"]) == 1
 
-            r_detail = client.get(f"/api/v1/earthquakes/faults/segments/{seg_id}")
-            assert r_detail.status_code == 200
-            assert "raw_geometry_wkt" in r_detail.json()["segment"]
+                r_segs = await client.get("/api/v1/earthquakes/faults/segments?aoi=eq-aoi-mugla-offshore-v1")
+                assert r_segs.status_code == 200
+                seg_items = r_segs.json()["items"]
+                assert len(seg_items) == 2
+                seg_id = seg_items[0]["id"]
 
-            r_prov = client.get(f"/api/v1/earthquakes/faults/segments/{seg_id}/provenance")
-            assert r_prov.status_code == 200
-            assert len(r_prov.json()["geometry_revisions"]) == 2
-            assert r_prov.json()["provenance"]["license_spdx"] == "CC-BY-SA-4.0"
+                r_detail = await client.get(f"/api/v1/earthquakes/faults/segments/{seg_id}")
+                assert r_detail.status_code == 200
+                assert "raw_geometry_wkt" in r_detail.json()["segment"]
 
-            r_gj = client.get("/api/v1/earthquakes/faults/geojson?west=26.5&south=36.0&east=28.5&north=38.0&limit=1")
-            assert r_gj.status_code == 200
-            assert r_gj.json()["metadata"]["truncated"] is True
-            assert r_gj.json()["metadata"]["license_spdx"] == "CC-BY-SA-4.0"
+                r_prov = await client.get(f"/api/v1/earthquakes/faults/segments/{seg_id}/provenance")
+                assert r_prov.status_code == 200
+                assert len(r_prov.json()["geometry_revisions"]) == 2
+                assert r_prov.json()["provenance"]["license_spdx"] == "CC-BY-SA-4.0"
 
-            r_bad_bbox = client.get("/api/v1/earthquakes/faults/geojson?west=30&east=25&south=35&north=40")
-            assert r_bad_bbox.status_code == 422
+                r_gj = await client.get(
+                    "/api/v1/earthquakes/faults/geojson?west=26.5&south=36.0&east=28.5&north=38.0&limit=1"
+                )
+                assert r_gj.status_code == 200
+                assert r_gj.json()["metadata"]["truncated"] is True
+                assert r_gj.json()["metadata"]["license_spdx"] == "CC-BY-SA-4.0"
 
-            r_404 = client.get(f"/api/v1/earthquakes/faults/segments/{uuid4()}")
-            assert r_404.status_code == 404
+                r_bad_bbox = await client.get(
+                    "/api/v1/earthquakes/faults/geojson?west=30&east=25&south=35&north=40"
+                )
+                assert r_bad_bbox.status_code == 422
 
-            r_prox_404 = client.get(f"/api/v1/earthquakes/canonical-events/{uuid4()}/fault-proximity")
-            assert r_prox_404.status_code == 404
+                r_404 = await client.get(f"/api/v1/earthquakes/faults/segments/{uuid4()}")
+                assert r_404.status_code == 404
+
+                r_prox_404 = await client.get(
+                    f"/api/v1/earthquakes/canonical-events/{uuid4()}/fault-proximity"
+                )
+                assert r_prox_404.status_code == 404
+
+        asyncio.run(check_api())

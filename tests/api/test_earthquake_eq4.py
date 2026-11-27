@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 import os
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
+import httpx
 import pytest
 from sqlalchemy import text
 
@@ -287,29 +288,41 @@ def test_eq4_isolated_postgis_persistence_immutability_and_11_apis() -> None:
 
         settings = Settings(
             _env_file=None,
-            env="test",
+            env="development",
             database_url=app_engine.url.render_as_string(hide_password=False),
         )
-        app = create_app(settings)
-        with TestClient(app) as client:
-            for path in (
-                "/api/v1/earthquakes/analytics/readiness",
-                "/api/v1/earthquakes/analytics/runs",
-                "/api/v1/earthquakes/analytics/cohorts",
-                f"/api/v1/earthquakes/analytics/magnitude-frequency?run_id={run.run_id}",
-                f"/api/v1/earthquakes/analytics/completeness?run_id={run.run_id}",
-                "/api/v1/earthquakes/analytics/completeness/temporal",
-                f"/api/v1/earthquakes/analytics/completeness/spatial?run_id={run.run_id}",
-                f"/api/v1/earthquakes/analytics/gutenberg-richter?run_id={run.run_id}",
-                f"/api/v1/earthquakes/analytics/seismicity-rate?run_id={run.run_id}",
-                f"/api/v1/earthquakes/analytics/depth-distribution?run_id={run.run_id}",
-                f"/api/v1/earthquakes/analytics/inter-event-time?run_id={run.run_id}",
-            ):
-                resp = client.get(path)
-                assert resp.status_code == 200, f"Failed {path}: {resp.text}"
-                body = resp.json()
-                assert body["official_warning"] is False
-                assert body["official_early_warning"] is False
-                assert body["as_of_eligible"] is False
 
-            assert client.get(f"/api/v1/earthquakes/analytics/gutenberg-richter?run_id={uuid4()}").status_code == 404
+        async def check_api() -> None:
+            app = create_app(settings)
+            async with (
+                app.router.lifespan_context(app),
+                httpx.AsyncClient(
+                    base_url="http://127.0.0.1",
+                    transport=httpx.ASGITransport(app=app),
+                ) as client,
+            ):
+                for path in (
+                    "/api/v1/earthquakes/analytics/readiness",
+                    "/api/v1/earthquakes/analytics/runs",
+                    "/api/v1/earthquakes/analytics/cohorts",
+                    f"/api/v1/earthquakes/analytics/magnitude-frequency?run_id={run.run_id}",
+                    f"/api/v1/earthquakes/analytics/completeness?run_id={run.run_id}",
+                    "/api/v1/earthquakes/analytics/completeness/temporal",
+                    f"/api/v1/earthquakes/analytics/completeness/spatial?run_id={run.run_id}",
+                    f"/api/v1/earthquakes/analytics/gutenberg-richter?run_id={run.run_id}",
+                    f"/api/v1/earthquakes/analytics/seismicity-rate?run_id={run.run_id}",
+                    f"/api/v1/earthquakes/analytics/depth-distribution?run_id={run.run_id}",
+                    f"/api/v1/earthquakes/analytics/inter-event-time?run_id={run.run_id}",
+                ):
+                    resp = await client.get(path)
+                    assert resp.status_code == 200, f"Failed {path}: {resp.text}"
+                    body = resp.json()
+                    assert body["official_warning"] is False
+                    assert body["official_early_warning"] is False
+                    assert body["as_of_eligible"] is False
+
+                assert (
+                    await client.get(f"/api/v1/earthquakes/analytics/gutenberg-richter?run_id={uuid4()}")
+                ).status_code == 404
+
+        asyncio.run(check_api())
