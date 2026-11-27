@@ -24,7 +24,7 @@ Bu nedenle deprem modülü için ayrı, sürümlenmiş bir **Earthquake Research
 
 > **Onaylı Tarihsel Kapsam (27 Kasım 2026):** Birincil analiz `2000–günümüz`, yüksek çözünürlüklü alt pencere `2010–günümüz`, büyük deprem bağlamı `1970–günümüz` ($M \ge 5.0$), `1900+` ISC-GEM sonraki fizibiliteye bağlıdır; "günümüz" her edinimde `cutoff_at` UTC zaman damgasıyla sürümlenir.
 
-> **Onaylı Aday Hipotezler:** `EQ-H1`, `EQ-H2`, `EQ-H3` ve `EQ-H5` birincil adaylardır; `EQ-H4` veri yeterliliğine bağlı koşullu hipotezdir. Ana wildfire tez hipotezleri (`H1–H6`) değiştirilmez; hiçbir hipotez EQ-1 aşamasında doğrulanmış kabul edilmez.
+> **Onaylı Aday Hipotezler:** `EQ-H1`, `EQ-H2`, `EQ-H3` ve `EQ-H5` birincil adaylardır; `EQ-H4` veri yeterliliğine bağlı koşullu hipotezdir. Ana wildfire tez hipotezleri (`H1–H6`) değiştirilmez. EQ-2'de 4 bağımsız referans penceresinde `0/200` gözlenen yanlış birleştirme (%95 Wilson CI `[0,0000, 0,0188]`) elde edilmiş ancak üst sınır `%1` üzerinde kaldığından `EQ-H1` henüz kanıtlanmış sayılmamıştır.
 
 ---
 

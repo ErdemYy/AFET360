@@ -1,6 +1,6 @@
 # AFET360 Deprem Modülü — Aday Veri Sözleşmeleri ve Çok Kaynaklı Uzlaştırma Tasarımı (EQ-0)
 
-Bu belge, mevcut AFET360 bilimsel çekirdek mimarisi (`science.source_revisions`, `science.provenance_records`, `science.observations`, `science.hazard_events`) üzerine kurulan **EQ-1 uygulanan deprem veri sözleşmelerini** (`apps/api/afet360_api/earthquake/contracts.py`) ve EQ-2 için tasarlanan **çok kaynaklı olay uzlaştırma (multi-source event reconciliation)** stratejisini tanımlar. EQ-1'de `EarthquakeResearchAOI`, `EarthquakeProviderRecord` ve `CanonicalEarthquakeEvent` Pydantic sözleşmeleri uygulanmış, ancak çok kaynaklı kayıtlar topluca birleştirilmemiştir (`canonical_event_id=None`).
+Bu belge, mevcut AFET360 bilimsel çekirdek mimarisi (`science.source_revisions`, `science.provenance_records`, `science.observations`, `science.hazard_events`) üzerine kurulan **EQ-1 ve EQ-2 uygulanan deprem veri sözleşmelerini** (`contracts.py`, `reconciliation.py`, `historical.py`) tanımlar. EQ-2 ile birlikte `MatchEvidenceRecord`, `AmbiguousReviewItem`, `CanonicalEventRecord` ve `ReconciliationRunSummary` fiziksel immutable tablolara (`eq2_earthquake_reconciliation`) bağlanmıştır; belirsiz ve `PROBABLE_MATCH` çiftleri fail-closed kalarak canonical olaya birleştirilmez.
 
 ---
 

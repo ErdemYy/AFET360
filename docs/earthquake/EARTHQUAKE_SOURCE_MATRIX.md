@@ -2,7 +2,7 @@
 
 Bu belge, deprem modülü için aday veri sağlayıcılarının bilimsel ürün ayrımlarını, erişim/lisans koşullarını, **27 Kasım 2026** tarihinde katı TLS doğrulaması (`ssl.create_default_context()`) altında gerçekleştirilen küçük erişim pilotlarının gerçek sonuçlarını ve 14 kriterli karşılaştırma matrisini içerir.
 
-> **Bütçe ve Güvenlik Özeti:** EQ-0 canlı probları toplam **33.668 bayt (~32,9 KiB)**, EQ-1 çok kaynaklı canlı pilotu (2017-07-20 Bodrum–Kos 95 dk penceresi: USGS 3.341 B / 4 olay, EMSC 2.847 B / 5 olay, ISC QuakeML XML 472.203 B / 11 olay) toplam **478.391 bayt (~467 KiB)** dış veri transferiyle (50 MiB bütçesinin <%1'i) katı TLS doğrulaması altında tamamlanmıştır. ISC için kısa metin yerine QuakeML XML (`format=xml`) seçilerek çoklu orijin (20 alternatif orijin), çoklu magnitüd (29 ajans magnitüdü) ve kalite metadata'sı kayıpsız korunmuştur. Otomatik zamanlayıcı `DISABLED` kalır.
+> **Bütçe ve Güvenlik Özeti:** EQ-0 probları **32,9 KiB**, EQ-1 çok kaynaklı pilotu **467 KiB**, EQ-2 tam 56 yıllık Ege tarihsel edinimi (`eq2-aegean-v1`, 1970–2026-11-27T16:00:00Z, 33/33 batch, 19.582 izinli kayıt: EMSC 7.330, ISC kompakt text 7.953, USGS `net=us` 4.299; 84 ComCat katkıcısı fail-closed dışlandı) **7,69 MiB** ağ transferi (250 MiB bütçesinin %3,1'i) ve **23,62 MiB** disk (1 GiB bütçesinin %2,3'ü) ile tamamlanmıştır. Otomatik zamanlayıcı `DISABLED` kalır.
 
 ---
 

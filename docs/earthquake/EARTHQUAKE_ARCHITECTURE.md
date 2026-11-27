@@ -52,8 +52,11 @@ Mevcut kabul edilmiş `main` head'i `0010_terrain_raster_foundation` üzerindedi
 - `science.earthquake_acquisition_runs` (edininim makbuzları, SHA-256, `cutoff_at`, `automatic_collection_enabled=false`)
 - `science.earthquake_provider_records` (25+ alanlı immutable sağlayıcı kayıtları, `source_revisions`/`provenance_records`/`observations` bileşik FK, `canonical_event_id=NULL`)
 - **Wildfire Migration Çakışma Riski:** Wildfire `Phase 4A/4B` dalı ileride `0010_terrain_raster_foundation` üzerine yeni migration eklediğinde `main` birleştirmesi sırasında Alembic çift-head (`multiple heads`) oluşabilir; birleştirme öncesinde `down_revision` doğrusal zincir veya `alembic merge` ile koordine edilecektir. Ana wildfire veritabanına migration uygulanmamıştır.
+- **EQ-2 Migration (`eq2_earthquake_reconciliation`):** `down_revision = "eq1_earthquake_source_foundation"` üzerine 4 eklemeli immutable tablo (`earthquake_reconciliation_runs`, `canonical_earthquake_events`, `earthquake_match_evidence`, `earthquake_ambiguous_reviews`; +8 tetikleyici → `science` toplam 33 tablo / 79 tetikleyici, tüm şema 93 tetikleyici) eklenmiştir.
 
-## 4. API Sözleşmeleri (`EQ-1` Uygulanan + `EQ-7` Aday)
+## 4. API Sözleşmeleri (`EQ-1` & `EQ-2` Uygulanan + `EQ-7` Aday)
+
+Mevcut 5 Phase 2D ucu + 6 EQ-1 ucu korunarak `earthquake/routes.py` altında 8 yeni salt okunur EQ-2 ucu eklendi (`/historical/readiness`, `/historical/snapshots`, `/canonical-events`, `/canonical-events/{id}`, `/canonical-events/{id}/providers`, `/reconciliation/runs`, `/reconciliation/ambiguous-queue`, `/reconciliation/evidence`). Analitik veya tahmin ucu yoktur.
 
 Mevcut 5 Phase 2D ucu (`operational/earthquake_routes.py`) geriye uyumlu korunarak `earthquake/routes.py` altında 6 yeni salt okunur EQ-1 ucu eklendi (analitik/tahmin ucu yoktur):
 - `GET /api/v1/earthquakes/providers/readiness`

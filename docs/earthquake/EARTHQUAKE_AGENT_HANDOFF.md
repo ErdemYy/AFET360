@@ -12,8 +12,9 @@
 | Wildfire Phase 4A | `IN_PROGRESS / REVIEW_REQUIRED` | Ana worktree ve PR #6 izole ve dokunulmadı. |
 | Wildfire Phase 4B | `NOT_STARTED` | Kullanıcı onayı bekler. |
 | **Earthquake EQ-0** | **`ACCEPTED / CLOSED`** | Gitleaks yanlış pozitif çözümü (`690669f`), Review CI `46025561711` **19/19 PASS**. |
-| **Earthquake EQ-1** | **`REVIEW_REQUIRED`** | USGS, EMSC, ISC adaptörleri, onaylı AOI'ler, `eq1_earthquake_source_foundation` migration, 6 salt okunur API ucu ve canlı pilot tamamlandı. |
-| **Earthquake EQ-2** | **`NOT_STARTED`** | EQ-1 kabulü ve kullanıcı açık başlangıç onayı beklenir. |
+| **Earthquake EQ-1** | **`ACCEPTED / CLOSED`** | `f1ee0c8b`, Review CI `46030453749` **19/19 PASS**, izole Graphify başlangıç grafı (`1.940` düğüm) oluşturuldu. |
+| **Earthquake EQ-2** | **`REVIEW_REQUIRED`** | `eq2-aegean-v1` (19.582 sağlayıcı kaydı → 11.026 canonical olay, 387 belirsiz kuyruk, 7,69 MiB ağ), bağımsız 4-pencere doğrulama, `eq2_earthquake_reconciliation` migration ve 8 salt okunur API ucu tamamlandı. |
+| **Earthquake EQ-3** | **`NOT_STARTED`** | EQ-2 kabulü ve kullanıcı açık başlangıç onayı beklenir (GEM GAF-DB aktif fay entegrasyonu). |
 | Otomatik dış veri toplama | `DISABLED` | Tüm sağlayıcılarda kapalı. |
 
 ## 2. Onaylı Araştırma Kapsamı (Kullanıcı Kararı — 27 Kasım 2026)

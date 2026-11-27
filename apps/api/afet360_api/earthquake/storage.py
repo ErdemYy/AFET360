@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from hashlib import sha256
+from typing import Any
 from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import Connection, func, select
@@ -16,8 +17,12 @@ from afet360_api.science.common import (
     ValidationStatus,
 )
 from afet360_api.science.earthquake_models import (
+    canonical_earthquake_events,
     earthquake_acquisition_runs,
+    earthquake_ambiguous_reviews,
+    earthquake_match_evidence,
     earthquake_provider_records,
+    earthquake_reconciliation_runs,
 )
 from afet360_api.science.models import RevisionRow
 from afet360_api.science.observations import Observation
@@ -263,3 +268,155 @@ def persist_provider_batch(
         skipped_unauthorized=unauthorized,
         revision_ids=tuple(rev_ids),
     )
+
+
+def persist_reconciliation_result(
+    connection: Connection,
+    result: Any,
+    *,
+    provenance_ref: str = "eq2-reconciliation-v1",
+) -> dict[str, Any]:
+    """Persist an immutable EQ-2 reconciliation run idempotently (skips if run_id exists)."""
+    from uuid import NAMESPACE_URL
+
+    summary = result.summary
+    existing = connection.execute(
+        select(earthquake_reconciliation_runs.c.id).where(
+            earthquake_reconciliation_runs.c.id == summary.run_id
+        )
+    ).first()
+    if existing is not None:
+        return {"run_id": str(summary.run_id), "replayed": True}
+
+    connection.execute(
+        earthquake_reconciliation_runs.insert().values(
+            id=summary.run_id,
+            algorithm_version=summary.algorithm_version,
+            source_preference_version=summary.source_preference_version,
+            snapshot_label=summary.snapshot_label,
+            thresholds=summary.thresholds.model_dump(mode="json"),
+            input_record_count=summary.input_record_count,
+            candidate_pair_count=summary.candidate_pair_count,
+            confirmed_match_pairs=summary.confirmed_match_pairs,
+            probable_match_pairs=summary.probable_match_pairs,
+            ambiguous_pair_count=summary.ambiguous_pair_count,
+            distinct_pair_count=summary.distinct_pair_count,
+            same_provider_revision_pairs=summary.same_provider_revision_pairs,
+            canonical_event_count=summary.canonical_event_count,
+            multi_source_canonical_count=summary.multi_source_canonical_count,
+            single_source_canonical_count=summary.single_source_canonical_count,
+            matched_provider_records=summary.matched_provider_records,
+            unmatched_provider_records=summary.unmatched_provider_records,
+            input_checksum=summary.input_checksum,
+            output_checksum=summary.output_checksum,
+            provenance_ref=provenance_ref,
+            created_at=summary.created_at,
+        )
+    )
+
+    if result.canonical_events:
+        connection.execute(
+            canonical_earthquake_events.insert(),
+            [
+                {
+                    "id": uuid5(
+                        NAMESPACE_URL,
+                        f"afet360:eq2:canonrow:{summary.run_id}:{ev.canonical_event_id}",
+                    ),
+                    "canonical_event_id": ev.canonical_event_id,
+                    "reconciliation_run_id": summary.run_id,
+                    "canonical_revision_checksum": ev.canonical_revision_checksum,
+                    "preferred_provider": ev.preferred_provider,
+                    "preferred_provider_event_id": ev.preferred_provider_event_id,
+                    "preferred_record_checksum": ev.preferred_record_checksum,
+                    "origin_time": ev.origin_time,
+                    "latitude": ev.latitude,
+                    "longitude": ev.longitude,
+                    "depth_km": ev.depth_km,
+                    "depth_fixed": ev.depth_fixed,
+                    "magnitude": ev.magnitude,
+                    "magnitude_type": ev.magnitude_type,
+                    "review_status": ev.review_status.value,
+                    "source_preference_version": ev.source_preference_version,
+                    "reconciliation_algorithm_version": ev.reconciliation_algorithm_version,
+                    "provider_count": ev.provider_count,
+                    "providers_present": list(ev.providers_present),
+                    "member_identities": list(ev.member_identities),
+                    "magnitude_types_present": list(ev.magnitude_types_present),
+                    "max_time_diff_s": ev.max_time_diff_s,
+                    "max_distance_km": ev.max_distance_km,
+                    "max_mag_diff": ev.max_mag_diff,
+                    "depth_range_km": ev.depth_range_km,
+                    "reconciliation_status": ev.reconciliation_status,
+                    "as_of_eligible": False,
+                    "official_warning": False,
+                    "official_early_warning": False,
+                    "created_at": summary.created_at,
+                }
+                for ev in result.canonical_events
+            ],
+        )
+
+    if result.evidence:
+        connection.execute(
+            earthquake_match_evidence.insert(),
+            [
+                {
+                    "id": uuid5(
+                        NAMESPACE_URL,
+                        f"afet360:eq2:evrow:{summary.run_id}:{ev.pair_id}",
+                    ),
+                    "reconciliation_run_id": summary.run_id,
+                    "pair_id": ev.pair_id,
+                    "record_a_provider": ev.record_a_provider,
+                    "record_a_event_id": ev.record_a_event_id,
+                    "record_a_checksum": ev.record_a_checksum,
+                    "record_b_provider": ev.record_b_provider,
+                    "record_b_event_id": ev.record_b_event_id,
+                    "record_b_checksum": ev.record_b_checksum,
+                    "time_diff_s": ev.time_diff_s,
+                    "geodesic_distance_km": ev.geodesic_distance_km,
+                    "magnitude_diff": ev.magnitude_diff,
+                    "magnitude_compatibility": ev.magnitude_compatibility,
+                    "depth_diff_km": ev.depth_diff_km,
+                    "missing_evidence": list(ev.missing_evidence),
+                    "compatibility_score": ev.compatibility_score,
+                    "compatibility_score_is_probability": False,
+                    "decision": ev.decision.value,
+                    "reason": ev.reason,
+                    "created_at": summary.created_at,
+                }
+                for ev in result.evidence
+            ],
+        )
+
+    if result.ambiguous_queue:
+        connection.execute(
+            earthquake_ambiguous_reviews.insert(),
+            [
+                {
+                    "id": uuid5(
+                        NAMESPACE_URL,
+                        f"afet360:eq2:ambrow:{summary.run_id}:{item.review_id}",
+                    ),
+                    "reconciliation_run_id": summary.run_id,
+                    "review_id": item.review_id,
+                    "pair_id": item.pair_id,
+                    "record_a_provider": item.record_a_provider,
+                    "record_a_event_id": item.record_a_event_id,
+                    "record_b_provider": item.record_b_provider,
+                    "record_b_event_id": item.record_b_event_id,
+                    "time_diff_s": item.time_diff_s,
+                    "geodesic_distance_km": item.geodesic_distance_km,
+                    "magnitude_compatibility": item.magnitude_compatibility,
+                    "missing_evidence": list(item.missing_evidence),
+                    "conflict_reason": item.conflict_reason,
+                    "decision_status": item.decision_status,
+                    "algorithm_version": item.algorithm_version,
+                    "created_at": summary.created_at,
+                }
+                for item in result.ambiguous_queue
+            ],
+        )
+
+    return {"run_id": str(summary.run_id), "replayed": False}

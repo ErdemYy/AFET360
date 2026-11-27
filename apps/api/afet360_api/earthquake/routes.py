@@ -9,6 +9,7 @@ No analytics, no predictions, no operational early warning claims.
 from __future__ import annotations
 
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import text
@@ -302,4 +303,359 @@ async def provider_event_provenance(
     return {
         **SCIENTIFIC_ENVELOPE,
         "items": [dict(row) for row in rows],
+    }
+
+
+# ---------------------------------------------------------------------------
+# EQ-2 Read-Only Historical Catalogue & Multi-Source Reconciliation Endpoints
+# ---------------------------------------------------------------------------
+
+
+@router.get("/historical/readiness")
+async def historical_catalogue_readiness(connection: Database) -> dict[str, Any]:
+    runs = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT count(*) AS reconciliation_runs,
+                           max(created_at) AS latest_reconciliation_at
+                    FROM science.earthquake_reconciliation_runs
+                    """
+                )
+            )
+        )
+        .mappings()
+        .one()
+    )
+    canon = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT count(*) AS canonical_events,
+                           count(*) FILTER (WHERE provider_count > 1) AS multi_source_events
+                    FROM science.canonical_earthquake_events
+                    """
+                )
+            )
+        )
+        .mappings()
+        .one()
+    )
+    amb = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT count(*) AS pending_ambiguous
+                    FROM science.earthquake_ambiguous_reviews
+                    WHERE decision_status = 'PENDING_REVIEW'
+                    """
+                )
+            )
+        )
+        .mappings()
+        .one()
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "reconciliation_runs": runs["reconciliation_runs"],
+        "latest_reconciliation_at": runs["latest_reconciliation_at"],
+        "canonical_events": canon["canonical_events"],
+        "multi_source_events": canon["multi_source_events"],
+        "pending_ambiguous_reviews": amb["pending_ambiguous"],
+        "completeness_analysis_status": "DEFERRED_EQ4",
+    }
+
+
+@router.get("/historical/snapshots")
+async def historical_snapshots(
+    connection: Database, limit: Limit = 20, offset: Offset = 0
+) -> dict[str, Any]:
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, provider, product_id, aoi_key, window_start, window_end,
+                           cutoff_at, retrieved_at, http_status, downloaded_count,
+                           valid_count, invalid_count, response_bytes, raw_sha256,
+                           normalized_sha256, license_ref, attribution,
+                           automatic_collection_enabled
+                    FROM science.earthquake_acquisition_runs
+                    ORDER BY retrieved_at DESC, id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                {"limit": limit + 1, "offset": offset},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "items": [dict(r) for r in rows[:limit]],
+        "next_offset": offset + limit
+        if len(rows) > limit and offset + limit <= 10000
+        else None,
+    }
+
+
+@router.get("/canonical-events")
+async def canonical_events(
+    connection: Database,
+    run_id: UUID | None = None,
+    aoi: str | None = Query(None, max_length=64),
+    start: UtcTime | None = None,
+    end: UtcTime | None = None,
+    min_magnitude: float | None = Query(None, ge=-10, le=15),
+    max_magnitude: float | None = Query(None, ge=-10, le=15),
+    reconciliation_status: Literal["SINGLE_SOURCE", "CONFIRMED_MULTI_SOURCE"]
+    | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> dict[str, Any]:
+    if (start and end and start >= end) or (
+        min_magnitude is not None
+        and max_magnitude is not None
+        and min_magnitude > max_magnitude
+    ):
+        raise HTTPException(422, "Invalid canonical catalog filter range")
+    if aoi is not None and aoi not in AOI_BY_KEY:
+        raise HTTPException(404, "Unknown earthquake research AOI")
+
+    clauses: list[str] = ["1=1"]
+    params: dict[str, Any] = {"limit": limit + 1, "offset": offset}
+    for name, value, cond in (
+        ("run_id", run_id, "c.reconciliation_run_id = :run_id"),
+        ("start", start, "c.origin_time >= :start"),
+        ("end", end, "c.origin_time < :end"),
+        ("min_mag", min_magnitude, "c.magnitude >= :min_mag"),
+        ("max_mag", max_magnitude, "c.magnitude <= :max_mag"),
+        ("rec_status", reconciliation_status, "c.reconciliation_status = :rec_status"),
+    ):
+        if value is not None:
+            params[name] = value
+            clauses.append(cond)
+    if aoi is not None:
+        bounds = AOI_BY_KEY[aoi].bounds_wgs84
+        params.update(
+            aoi_w=bounds.west, aoi_s=bounds.south, aoi_e=bounds.east, aoi_n=bounds.north
+        )
+        clauses.append(
+            "c.longitude BETWEEN :aoi_w AND :aoi_e AND c.latitude BETWEEN :aoi_s AND :aoi_n"
+        )
+
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT c.id, c.canonical_event_id, c.reconciliation_run_id,
+                           c.canonical_revision_checksum, c.preferred_provider,
+                           c.preferred_provider_event_id, c.origin_time,
+                           c.latitude, c.longitude, c.depth_km, c.depth_fixed,
+                           c.magnitude, c.magnitude_type, c.review_status,
+                           c.source_preference_version, c.reconciliation_algorithm_version,
+                           c.provider_count, c.providers_present, c.member_identities,
+                           c.magnitude_types_present, c.max_time_diff_s,
+                           c.max_distance_km, c.max_mag_diff, c.depth_range_km,
+                           c.reconciliation_status, c.as_of_eligible,
+                           c.official_warning, c.official_early_warning
+                    FROM science.canonical_earthquake_events c
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + " ORDER BY c.origin_time DESC, c.canonical_event_id LIMIT :limit OFFSET :offset"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "items": [dict(r) for r in rows[:limit]],
+        "next_offset": offset + limit
+        if len(rows) > limit and offset + limit <= 10000
+        else None,
+    }
+
+
+@router.get("/canonical-events/{canonical_event_id}")
+async def canonical_event_detail(
+    canonical_event_id: UUID, connection: Database
+) -> dict[str, Any]:
+    row = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT c.*
+                    FROM science.canonical_earthquake_events c
+                    WHERE c.canonical_event_id = :cid
+                    ORDER BY c.created_at DESC
+                    LIMIT 1
+                    """
+                ),
+                {"cid": canonical_event_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(404, "Canonical earthquake event not found")
+    return {**SCIENTIFIC_ENVELOPE, "item": dict(row)}
+
+
+@router.get("/canonical-events/{canonical_event_id}/providers")
+async def canonical_event_providers(
+    canonical_event_id: UUID, connection: Database
+) -> dict[str, Any]:
+    row = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT canonical_event_id, reconciliation_run_id,
+                           preferred_provider, preferred_provider_event_id,
+                           providers_present, member_identities,
+                           magnitude_types_present, max_time_diff_s,
+                           max_distance_km, max_mag_diff, depth_range_km
+                    FROM science.canonical_earthquake_events
+                    WHERE canonical_event_id = :cid
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """
+                ),
+                {"cid": canonical_event_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(404, "Canonical earthquake event not found")
+    return {**SCIENTIFIC_ENVELOPE, "item": dict(row)}
+
+
+@router.get("/reconciliation/runs")
+async def reconciliation_runs(
+    connection: Database, limit: Limit = 20, offset: Offset = 0
+) -> dict[str, Any]:
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT *
+                    FROM science.earthquake_reconciliation_runs
+                    ORDER BY created_at DESC, id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                {"limit": limit + 1, "offset": offset},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "items": [dict(r) for r in rows[:limit]],
+        "next_offset": offset + limit
+        if len(rows) > limit and offset + limit <= 10000
+        else None,
+    }
+
+
+@router.get("/reconciliation/ambiguous-queue")
+async def reconciliation_ambiguous_queue(
+    connection: Database,
+    run_id: UUID | None = None,
+    decision_status: Literal[
+        "PENDING_REVIEW", "ADJUDICATED_MATCH", "ADJUDICATED_DISTINCT"
+    ]
+    | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> dict[str, Any]:
+    clauses = ["1=1"]
+    params: dict[str, Any] = {"limit": limit + 1, "offset": offset}
+    if run_id is not None:
+        clauses.append("reconciliation_run_id = :run_id")
+        params["run_id"] = run_id
+    if decision_status is not None:
+        clauses.append("decision_status = :status")
+        params["status"] = decision_status
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT *
+                    FROM science.earthquake_ambiguous_reviews
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + " ORDER BY created_at DESC, review_id LIMIT :limit OFFSET :offset"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "note": "Ambiguous pairs are NOT merged into canonical events.",
+        "items": [dict(r) for r in rows[:limit]],
+        "next_offset": offset + limit
+        if len(rows) > limit and offset + limit <= 10000
+        else None,
+    }
+
+
+@router.get("/reconciliation/evidence")
+async def reconciliation_evidence(
+    connection: Database,
+    run_id: UUID | None = None,
+    decision: str | None = Query(None, max_length=32),
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> dict[str, Any]:
+    clauses = ["1=1"]
+    params: dict[str, Any] = {"limit": limit + 1, "offset": offset}
+    if run_id is not None:
+        clauses.append("reconciliation_run_id = :run_id")
+        params["run_id"] = run_id
+    if decision is not None:
+        clauses.append("decision = :decision")
+        params["decision"] = decision
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT *
+                    FROM science.earthquake_match_evidence
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + " ORDER BY created_at DESC, pair_id LIMIT :limit OFFSET :offset"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "compatibility_score_is_probability": False,
+        "items": [dict(r) for r in rows[:limit]],
+        "next_offset": offset + limit
+        if len(rows) > limit and offset + limit <= 10000
+        else None,
     }

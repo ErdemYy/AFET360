@@ -181,3 +181,172 @@ earthquake_provider_records = Table(
     Index("ix_eq_provider_event_lookup", "provider", "provider_event_id", "updated_at"),
     Index("ix_eq_provider_origin_time", "provider", "origin_time"),
 )
+
+earthquake_reconciliation_runs = Table(
+    "earthquake_reconciliation_runs",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("algorithm_version", String(32), nullable=False),
+    Column("source_preference_version", String(32), nullable=False),
+    Column("snapshot_label", String(96), nullable=False),
+    Column("thresholds", JSONB, nullable=False),
+    Column("input_record_count", Integer, nullable=False),
+    Column("candidate_pair_count", Integer, nullable=False),
+    Column("confirmed_match_pairs", Integer, nullable=False),
+    Column("probable_match_pairs", Integer, nullable=False),
+    Column("ambiguous_pair_count", Integer, nullable=False),
+    Column("distinct_pair_count", Integer, nullable=False),
+    Column("same_provider_revision_pairs", Integer, nullable=False),
+    Column("canonical_event_count", Integer, nullable=False),
+    Column("multi_source_canonical_count", Integer, nullable=False),
+    Column("single_source_canonical_count", Integer, nullable=False),
+    Column("matched_provider_records", Integer, nullable=False),
+    Column("unmatched_provider_records", Integer, nullable=False),
+    Column("input_checksum", String(64), nullable=False),
+    Column("output_checksum", String(64), nullable=False),
+    Column("provenance_ref", String(128), nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "input_record_count >= 0 AND candidate_pair_count >= 0 "
+        "AND canonical_event_count >= 0 "
+        "AND input_checksum ~ '^[0-9a-f]{64}$' "
+        "AND output_checksum ~ '^[0-9a-f]{64}$' "
+        "AND jsonb_typeof(thresholds) = 'object'",
+        name="eq_reconcile_run_integrity",
+    ),
+    Index("ix_eq_reconcile_runs_created", "created_at"),
+)
+
+canonical_earthquake_events = Table(
+    "canonical_earthquake_events",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("canonical_event_id", Uuid, nullable=False),
+    Column(
+        "reconciliation_run_id",
+        Uuid,
+        ForeignKey(earthquake_reconciliation_runs.c.id),
+        nullable=False,
+    ),
+    Column("canonical_revision_checksum", String(64), nullable=False),
+    Column("preferred_provider", String(16), nullable=False),
+    Column("preferred_provider_event_id", String(100), nullable=False),
+    Column("preferred_record_checksum", String(64), nullable=False),
+    Column("origin_time", UTC_COLUMN, nullable=False),
+    Column("latitude", Double, nullable=False),
+    Column("longitude", Double, nullable=False),
+    Column("depth_km", Double),
+    Column("depth_fixed", Boolean),
+    Column("magnitude", Double),
+    Column("magnitude_type", String(32)),
+    Column("review_status", String(24), nullable=False),
+    Column("source_preference_version", String(32), nullable=False),
+    Column("reconciliation_algorithm_version", String(32), nullable=False),
+    Column("provider_count", Integer, nullable=False),
+    Column("providers_present", JSONB, nullable=False),
+    Column("member_identities", JSONB, nullable=False),
+    Column("magnitude_types_present", JSONB, nullable=False),
+    Column("max_time_diff_s", Double, nullable=False),
+    Column("max_distance_km", Double, nullable=False),
+    Column("max_mag_diff", Double),
+    Column("depth_range_km", Double),
+    Column("reconciliation_status", String(32), nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    UniqueConstraint(
+        "reconciliation_run_id",
+        "canonical_event_id",
+        name="uq_canonical_event_per_run",
+    ),
+    CheckConstraint(
+        "preferred_provider IN ('usgs','emsc','isc') "
+        "AND latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180 "
+        "AND provider_count >= 1 "
+        "AND reconciliation_status IN ('SINGLE_SOURCE','CONFIRMED_MULTI_SOURCE') "
+        "AND as_of_eligible = false AND official_warning = false "
+        "AND official_early_warning = false "
+        "AND canonical_revision_checksum ~ '^[0-9a-f]{64}$' "
+        "AND preferred_record_checksum ~ '^[0-9a-f]{64}$' "
+        "AND jsonb_typeof(providers_present) = 'array' "
+        "AND jsonb_typeof(member_identities) = 'array' "
+        "AND jsonb_typeof(magnitude_types_present) = 'array'",
+        name="eq_canonical_integrity",
+    ),
+    Index("ix_eq_canonical_origin_time", "origin_time"),
+    Index("ix_eq_canonical_event_id", "canonical_event_id"),
+)
+
+earthquake_match_evidence = Table(
+    "earthquake_match_evidence",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column(
+        "reconciliation_run_id",
+        Uuid,
+        ForeignKey(earthquake_reconciliation_runs.c.id),
+        nullable=False,
+    ),
+    Column("pair_id", Uuid, nullable=False),
+    Column("record_a_provider", String(16), nullable=False),
+    Column("record_a_event_id", String(100), nullable=False),
+    Column("record_a_checksum", String(64), nullable=False),
+    Column("record_b_provider", String(16), nullable=False),
+    Column("record_b_event_id", String(100), nullable=False),
+    Column("record_b_checksum", String(64), nullable=False),
+    Column("time_diff_s", Double, nullable=False),
+    Column("geodesic_distance_km", Double, nullable=False),
+    Column("magnitude_diff", Double),
+    Column("magnitude_compatibility", String(24), nullable=False),
+    Column("depth_diff_km", Double),
+    Column("missing_evidence", JSONB, nullable=False),
+    Column("compatibility_score", Double, nullable=False),
+    Column("compatibility_score_is_probability", Boolean, nullable=False),
+    Column("decision", String(32), nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "time_diff_s >= 0 AND geodesic_distance_km >= 0 "
+        "AND compatibility_score BETWEEN 0 AND 1 "
+        "AND compatibility_score_is_probability = false "
+        "AND decision IN ('SAME_PROVIDER_REVISION','CONFIRMED_MATCH','PROBABLE_MATCH',"
+        "'AMBIGUOUS_REVIEW_REQUIRED','DISTINCT_EVENT','INSUFFICIENT_EVIDENCE') "
+        "AND jsonb_typeof(missing_evidence) = 'array'",
+        name="eq_match_evidence_integrity",
+    ),
+    Index("ix_eq_match_evidence_run_decision", "reconciliation_run_id", "decision"),
+)
+
+earthquake_ambiguous_reviews = Table(
+    "earthquake_ambiguous_reviews",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column(
+        "reconciliation_run_id",
+        Uuid,
+        ForeignKey(earthquake_reconciliation_runs.c.id),
+        nullable=False,
+    ),
+    Column("review_id", Uuid, nullable=False),
+    Column("pair_id", Uuid, nullable=False),
+    Column("record_a_provider", String(16), nullable=False),
+    Column("record_a_event_id", String(100), nullable=False),
+    Column("record_b_provider", String(16), nullable=False),
+    Column("record_b_event_id", String(100), nullable=False),
+    Column("time_diff_s", Double, nullable=False),
+    Column("geodesic_distance_km", Double, nullable=False),
+    Column("magnitude_compatibility", String(24), nullable=False),
+    Column("missing_evidence", JSONB, nullable=False),
+    Column("conflict_reason", Text, nullable=False),
+    Column("decision_status", String(32), nullable=False),
+    Column("algorithm_version", String(32), nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "time_diff_s >= 0 AND geodesic_distance_km >= 0 "
+        "AND decision_status IN ('PENDING_REVIEW','ADJUDICATED_MATCH','ADJUDICATED_DISTINCT') "
+        "AND jsonb_typeof(missing_evidence) = 'array'",
+        name="eq_ambiguous_review_integrity",
+    ),
+    Index("ix_eq_ambiguous_run_status", "reconciliation_run_id", "decision_status"),
+)

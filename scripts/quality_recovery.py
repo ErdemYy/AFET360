@@ -28,7 +28,7 @@ from .science_db import database_engine, identity, migration_config
 from .quality_security import Blocked, ROOT
 
 
-REQUIRED_HEAD = "eq1_earthquake_source_foundation"
+REQUIRED_HEAD = "eq2_earthquake_reconciliation"
 PREVIOUS_HEAD = "0002_scientific_integrity"
 ISOLATED = re.compile(r"afet360_test_[0-9a-f]{32}\Z")
 
@@ -245,11 +245,11 @@ def validate_schema(engine: Engine, head: str) -> dict[str, object]:
         details = catalog(connection)
     expected = {
         "head": head,
-        "science_tables": 29 if head == REQUIRED_HEAD else 18,
+        "science_tables": 33 if head == REQUIRED_HEAD else 18,
         "science_views": 1,
         "operational_tables": 11 if head == REQUIRED_HEAD else 0,
         "operational_views": 4 if head == REQUIRED_HEAD else 0,
-        "enabled_triggers": 85 if head == REQUIRED_HEAD else 48,
+        "enabled_triggers": 93 if head == REQUIRED_HEAD else 48,
         "unvalidated": 0,
         "app_science_insert": True,
         "science_immutable": True,
