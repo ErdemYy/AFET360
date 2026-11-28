@@ -253,6 +253,10 @@ class ScientificEvaluationRun(Contract):
     evaluation_mode: Literal["RETROSPECTIVE_CHRONOLOGICAL_HOLDOUT"] = (
         "RETROSPECTIVE_CHRONOLOGICAL_HOLDOUT"
     )
+    etas_evaluation_semantics: Literal["CONDITIONAL_SEQUENTIAL_ONE_STEP_LIKELIHOOD"] = (
+        "CONDITIONAL_SEQUENTIAL_ONE_STEP_LIKELIHOOD"
+    )
+    fixed_origin_multistep_forecast: Literal[False] = False
     train_window_days: tuple[ScientificNumber, ScientificNumber]
     eval_window_days: tuple[ScientificNumber, ScientificNumber]
     mc_threshold: ScientificNumber
@@ -904,7 +908,11 @@ def fit_poisson_baseline(
 ) -> PoissonBaselineRun:
     """Fit homogeneous Poisson rate strictly on training window and evaluate on held-out window."""
     tr = np.asarray(sorted(float(x) for x in train_times_days if train_start_days <= float(x) <= train_end_days), dtype=np.float64)
-    ev = np.asarray(sorted(float(x) for x in eval_times_days if eval_start_days <= float(x) <= eval_end_days), dtype=np.float64)
+    # Half-open (eval_start_days, eval_end_days] when contiguous with train_end_days to prevent boundary double-counting
+    if abs(eval_start_days - train_end_days) <= 1e-12:
+        ev = np.asarray(sorted(float(x) for x in eval_times_days if eval_start_days < float(x) <= eval_end_days), dtype=np.float64)
+    else:
+        ev = np.asarray(sorted(float(x) for x in eval_times_days if eval_start_days <= float(x) <= eval_end_days), dtype=np.float64)
     assert_no_chronological_leakage(tr, ev, split_day=train_end_days)
 
     t_tr = max(train_end_days - train_start_days, 1e-9)
@@ -1223,7 +1231,7 @@ def evaluate_models_chronologically(
         raise ValueError("Evaluation window must start at or after training window end (no leakage).")
 
     tr_times = times[(times >= t1) & (times <= t2)]
-    ev_times = times[(times >= e1) & (times <= e2)]
+    ev_times = times[(times > e1) & (times <= e2)] if abs(e1 - t2) <= 1e-12 else times[(times >= e1) & (times <= e2)]
     assert_no_chronological_leakage(tr_times, ev_times, split_day=t2)
 
     pois = fit_poisson_baseline(

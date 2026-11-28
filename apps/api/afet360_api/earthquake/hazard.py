@@ -136,11 +136,13 @@ class GroundMotionScenario(Contract):
     moment_magnitude_mw: ScientificNumber
     style_of_faulting: Literal["NORMAL", "REVERSE", "STRIKE_SLIP"]
     rupture_geometry_verified: StrictBool
+    is_illustrative_parametric_distances: StrictBool = False
     distance_metric_required: Literal["R_JB_KM"] = "R_JB_KM"
     reference_vs30_m_s: ScientificNumber
     estimates: tuple[GroundMotionEstimate, ...]
     scientific_status: Literal[
         "REFERENCE_ROCK_SCENARIO",
+        "ILLUSTRATIVE_REFERENCE_ROCK_SCENARIO",
         "INSUFFICIENT_GROUND_MOTION_INPUTS",
         "OUT_OF_APPLICABILITY_RANGE",
     ]
@@ -356,6 +358,7 @@ def build_historical_gmm_scenario(
     rupture_geometry_verified: bool,
     site_rjb_distances_km: list[tuple[str, float]],
     reference_vs30_m_s: float = 800.0,
+    is_illustrative_parametric_distances: bool = False,
 ) -> GroundMotionScenario:
     """Build a fail-closed historical GMM reference-rock scenario."""
     in_chk = hashlib.sha256(
@@ -401,6 +404,15 @@ def build_historical_gmm_scenario(
         for lbl, d in site_rjb_distances_km
     )
     all_ok = all(e.applicability_status == "APPLICABLE" for e in ests)
+    scen_status: Literal[
+        "REFERENCE_ROCK_SCENARIO",
+        "ILLUSTRATIVE_REFERENCE_ROCK_SCENARIO",
+        "OUT_OF_APPLICABILITY_RANGE",
+    ] = (
+        ("ILLUSTRATIVE_REFERENCE_ROCK_SCENARIO" if is_illustrative_parametric_distances else "REFERENCE_ROCK_SCENARIO")
+        if all_ok
+        else "OUT_OF_APPLICABILITY_RANGE"
+    )
     return GroundMotionScenario(
         scenario_id=sid,
         scenario_key=scenario_key,
@@ -409,8 +421,9 @@ def build_historical_gmm_scenario(
         moment_magnitude_mw=mw,
         style_of_faulting=style_of_faulting,
         rupture_geometry_verified=True,
+        is_illustrative_parametric_distances=is_illustrative_parametric_distances,
         reference_vs30_m_s=reference_vs30_m_s,
         estimates=ests,
-        scientific_status="REFERENCE_ROCK_SCENARIO" if all_ok else "OUT_OF_APPLICABILITY_RANGE",
+        scientific_status=scen_status,
         input_checksum=in_chk,
     )

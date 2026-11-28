@@ -61,6 +61,7 @@ class ClusteringConfiguration(Contract):
     distance_metric: Literal["WGS84_HAVERSINE_KM"] = "WGS84_HAVERSINE_KM"
     dimensionality: Literal["2D_EPICENTER"] = "2D_EPICENTER"
     neighbourhood_method: StrictStr = "SPATIAL_GRID_INDEX"
+    approximation_status: Literal["EXACT_PRIM_MST", "APPROXIMATE_SPARSE_KNN_MST"] | None = None
     boundary_policy: Literal["AOI_CLIPPED_WITH_EDGE_DISCLOSURE"] = (
         "AOI_CLIPPED_WITH_EDGE_DISCLOSURE"
     )
@@ -944,6 +945,9 @@ def run_hdbscan(
             "EXACT_PRIM_MUTUAL_REACHABILITY_MST"
             if use_exact_prim
             else "SPARSE_KNN_MUTUAL_REACHABILITY_MST"
+        ),
+        approximation_status=(
+            "EXACT_PRIM_MST" if use_exact_prim else "APPROXIMATE_SPARSE_KNN_MST"
         ),
     )
     run_id = uuid5(
