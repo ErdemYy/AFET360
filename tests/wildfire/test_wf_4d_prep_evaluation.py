@@ -913,3 +913,128 @@ def test_synthetic_v3_five_partitions_disjoint_and_end_to_end_smoke(
 
     ws_mib, peak_mib = get_os_process_memory_mib()
     assert ws_mib > 0.0 and peak_mib < 2048.0
+
+
+def test_persistent_test_freeze_ledger_survives_restart_changed_experiment_concurrency_and_interruption(
+    tmp_path: Path,
+) -> None:
+    """Atomic persistent ledger blocks process-restart bypass, changed experiment ID, concurrency, and interruption."""
+    ledger = tmp_path / "freeze" / "test_freeze_ledger.json"
+    art1 = sha256(b"art-persist-1").hexdigest()
+    pre1 = sha256(b"pre-persist-1").hexdigest()
+    cal1 = sha256(b"cal-persist-1").hexdigest()
+    thr1 = sha256(b"thr-persist-1").hexdigest()
+    samp_chk = sha256(b"snapshot-real-sim-1").hexdigest()
+    ds_real = sha256(b"ds-real-sim-1").hexdigest()
+
+    # Process 1 registers and consumes a real-like snapshot (using tmp_path only; never real archive)
+    reg1 = TestFreezeRegistry(ledger_path=ledger)
+    m1 = reg1.register_freeze(
+        experiment_revision=1,
+        dataset_checksum=ds_real,
+        model_artifact_checksum=art1,
+        preprocessor_checksum=pre1,
+        calibrator_checksum=cal1,
+        threshold_policy_checksum=thr1,
+        sample_identity_checksum=samp_chk,
+        evaluation_protocol_version="wf-4d-prep.evaluation.v1",
+        horizon=ForecastHorizon.HOURS_24,
+        data_origin=DataOrigin.OBSERVED,
+        experiment_class=ExperimentClass.STRICT_AS_OF_FORECAST_RESEARCH,
+        model_key="XGBOOST_CPU",
+    )
+    reg1.begin_test_evaluation(
+        freeze_id=m1.freeze_id,
+        expected_fingerprint=m1.fingerprint(),
+        access_note="proc1_begin",
+    )
+    reg1.record_test_access(
+        freeze_id=m1.freeze_id,
+        expected_fingerprint=m1.fingerprint(),
+        access_note="proc1_commit",
+    )
+    assert ledger.is_file()
+
+    # Process 2 (simulated restart with brand new registry instance): same snapshot with DIFFERENT revision & model_key -> BLOCKED
+    reg2 = TestFreezeRegistry(ledger_path=ledger)
+    with pytest.raises(TestFreezeViolationError, match="already consumed"):
+        reg2.register_freeze(
+            experiment_revision=99,
+            dataset_checksum=ds_real,
+            model_artifact_checksum=art1,
+            preprocessor_checksum=pre1,
+            calibrator_checksum=cal1,
+            threshold_policy_checksum=thr1,
+            sample_identity_checksum=samp_chk,
+            evaluation_protocol_version="wf-4d-prep.evaluation.v1",
+            horizon=ForecastHorizon.HOURS_24,
+            data_origin=DataOrigin.OBSERVED,
+            experiment_class=ExperimentClass.STRICT_AS_OF_FORECAST_RESEARCH,
+            model_key="NEW_EXPERIMENT_MODEL",
+        )
+
+    # True subprocess restart verification against same persistent ledger
+    repo_root = Path(__file__).resolve().parents[2]
+    check_script = (
+        "import sys; from pathlib import Path; "
+        f"sys.path.insert(0, {str(repo_root / 'apps' / 'api')!r}); "
+        "from afet360_api.science.common import DataOrigin; "
+        "from afet360_api.science.forecasts import ForecastHorizon; "
+        "from afet360_api.wildfire_ml.contracts import ExperimentClass; "
+        "from afet360_api.wildfire_ml.uncertainty import TestFreezeRegistry, TestFreezeViolationError; "
+        f"r = TestFreezeRegistry(ledger_path=Path({str(ledger)!r})); "
+        "try:\n"
+        f"    r.register_freeze(experiment_revision=2, dataset_checksum={ds_real!r}, "
+        f"model_artifact_checksum={art1!r}, preprocessor_checksum={pre1!r}, calibrator_checksum={cal1!r}, "
+        f"threshold_policy_checksum={thr1!r}, sample_identity_checksum={samp_chk!r}, "
+        "evaluation_protocol_version='wf-4d-prep.evaluation.v1', horizon=ForecastHorizon.HOURS_24, "
+        "data_origin=DataOrigin.OBSERVED, experiment_class=ExperimentClass.STRICT_AS_OF_FORECAST_RESEARCH, model_key='ALT')\n"
+        "    sys.exit(1)\n"
+        "except TestFreezeViolationError:\n"
+        "    sys.exit(0)\n"
+    )
+    proc = subprocess.run([sys.executable, "-c", check_script], check=False)
+    assert proc.returncode == 0
+
+    # Interrupted evaluation (begin without commit) fails closed on restart
+    ledger_int = tmp_path / "freeze" / "interrupted_ledger.json"
+    reg_int1 = TestFreezeRegistry(ledger_path=ledger_int)
+    m_int = reg_int1.register_freeze(
+        experiment_revision=1,
+        dataset_checksum=DS_CHECKSUM,
+        model_artifact_checksum=art1,
+        preprocessor_checksum=pre1,
+        calibrator_checksum=cal1,
+        threshold_policy_checksum=thr1,
+        sample_identity_checksum=samp_chk,
+        evaluation_protocol_version="wf-4d-prep.evaluation.v1",
+        horizon=ForecastHorizon.HOURS_48,
+        data_origin=DataOrigin.SYNTHETIC,
+        experiment_class=ExperimentClass.RETROSPECTIVE_EXPLANATORY,
+        model_key="LIGHTGBM_CPU",
+    )
+    reg_int1.begin_test_evaluation(
+        freeze_id=m_int.freeze_id,
+        expected_fingerprint=m_int.fingerprint(),
+        access_note="interrupted_run",
+    )
+    reg_int2 = TestFreezeRegistry(ledger_path=ledger_int)
+    with pytest.raises(TestFreezeViolationError, match="Interrupted"):
+        reg_int2.begin_test_evaluation(
+            freeze_id=m_int.freeze_id,
+            expected_fingerprint=m_int.fingerprint(),
+            access_note="retry_without_audit",
+        )
+
+    # Concurrent evaluation attempt blocked by exclusive lockfile
+    lock_file = ledger_int.with_suffix(ledger_int.suffix + ".lock")
+    lock_file.write_text('{"pid": 99999}', encoding="utf-8")
+    try:
+        with pytest.raises(TestFreezeViolationError, match="Concurrent"):
+            reg_int2.record_test_access(
+                freeze_id=m_int.freeze_id,
+                expected_fingerprint=m_int.fingerprint(),
+                access_note="concurrent_attempt",
+            )
+    finally:
+        lock_file.unlink(missing_ok=True)

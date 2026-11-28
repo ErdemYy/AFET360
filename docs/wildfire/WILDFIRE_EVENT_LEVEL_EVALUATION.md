@@ -2,7 +2,7 @@
 
 ## 1. Hücre-Gün Metriklerinin Sınırı
 
-Hücre-gün tabanlı `recall` ve `precision`, uzun süren veya birden fazla 1 km hücreye yayılan tek bir büyük yangın kümesini onlarca kez sayarak başarıyı şişirebilir. Bu yanlılığı önlemek için `evaluate_event_level` (`uncertainty.py`) tüm pozitif gözlemleri **`TargetClusterRecord` benzersiz olay kümeleri** üzerinden tekilleştirir.
+Hücre-gün tabanlı `recall` ve `precision`, uzun süren veya birden fazla `10 km` primary / `5 km` sensitivity hücresine yayılan tek bir büyük yangın kümesini onlarca kez sayarak başarıyı şişirebilir. Bu yanlılığı önlemek için `evaluate_event_level` (`uncertainty.py`) tüm pozitif gözlemleri **`TargetClusterRecord` benzersiz olay kümeleri** üzerinden tekilleştirir.
 
 ## 2. Küme-Tekilleştirilmiş Yakalama (Cluster Detection Recall)
 

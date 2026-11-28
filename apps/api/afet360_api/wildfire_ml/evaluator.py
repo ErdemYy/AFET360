@@ -247,7 +247,9 @@ def run_synthetic_evaluation_suite(
     eval_time_s = 0.0
 
     fixture = generate_synthetic_evaluation_fixture_v3(seed=seed)
-    freeze_registry = TestFreezeRegistry()
+    freeze_registry = TestFreezeRegistry(
+        ledger_path=safe_dir / f"test_freeze_ledger_seed{seed}.json"
+    )
 
     horizon_reports: dict[str, Any] = {}
     all_runs_summary: list[dict[str, Any]] = []

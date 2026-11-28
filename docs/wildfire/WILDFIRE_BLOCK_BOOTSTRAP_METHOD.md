@@ -2,7 +2,7 @@
 
 ## 1. Neden Bağımsız (IID) Bootstrap Kullanılmaz?
 
-Orman yangını gözlemleri ve meteorolojik rejimler hem mekânda (komşu 1 km hücreler, aynı 10 km üst hücre / havza) hem de zamanda (ardışık günler, çok günlük sıcak hava dalgaları ve yangın kümeleri) güçlü otokorelasyona sahiptir. Hücre-gün örneklerini bağımsız kabul eden standart IID bootstrap güven aralıklarını yapay biçimde daraltır ve sahte istatistiksel anlamlılık üretir.
+Orman yangını gözlemleri ve meteorolojik rejimler hem mekânda (komşu `5 km` sensitivity ve `10 km` primary grid hücreleri, ortak havza) hem de zamanda (ardışık günler, çok günlük sıcak hava dalgaları ve yangın kümeleri) güçlü otokorelasyona sahiptir. Hücre-gün örneklerini bağımsız kabul eden standart IID bootstrap güven aralıklarını yapay biçimde daraltır ve sahte istatistiksel anlamlılık üretir.
 
 Bu nedenle `apps/api/afet360_api/wildfire_ml/uncertainty.py` modülü **mekânsal-zamansal blok yeniden örneklemesi** uygular.
 
@@ -27,3 +27,9 @@ Bu nedenle `apps/api/afet360_api/wildfire_ml/uncertainty.py` modülü **mekânsa
 3. **Zorunlu istatistiksel yorumlama korumaları:** Her `PairedModelComparison` kaydı şu iki uyarıyı kalıcı olarak taşır:
    - `zero_in_ci_not_equivalence_note`: Güven aralığının `0` içermesi iki modelin kesin eşdeğerliğini **kanıtlamaz**.
    - `multiple_testing_note`: Çoklu ikili karşılaştırmalar doğrulayıcı tez iddiası öncesi aile-bazlı (FWER/Holm) veya FDR düzeltmesi gerektirir.
+
+## 5. Bloklar Arası Bağımlılık, Küme Etkisi ve Geçersiz Tekrar Muhasebesi
+
+- **Kalan bloklar-arası bağımlılık (residual inter-block dependence):** Mekânsal-zamansal bloklama otokorelasyonu önemli ölçüde azaltır; ancak sinoptik ölçekli sıcak hava dalgaları, kuvvetli rüzgâr sistemleri ve bitişik mekânsal bloklar arasında kalan korelasyonlar tamamen sıfırlanamaz. Bu nedenle blok bootstrap güven aralıkları konservatif alt sınır olarak yorumlanır ve gerçek fazda blok büyüklüğü duyarlılık analiziyle desteklenir.
+- **Aynı `TargetClusterRecord` kümesinin bloklar arası etkisi:** Çok günlük veya bitişik bloklara yayılan bir yangın kümesi birden fazla `(spatial_block, temporal_block)` bloğuna dokunabilir; bu etki küme-tekilleştirilmiş `evaluate_event_level` raporlaması ve `TEMPORAL_BLOCK` / `SPATIAL_BLOCK` duyarlılık modlarıyla birlikte değerlendirilir.
+- **Geçersiz bootstrap tekrarlarının muhasebesi:** Tek sınıflı (sıfır pozitif veya sıfır negatif) bootstrap çekimleri `0.0` ile doldurulmaz; `failed_replicates` sayacına yazılır ve `valid_replicates < max(20, 0.5 * replicates_requested)` koşulunda güven aralığı uydurulmadan `status = "INSUFFICIENT_VALID_REPLICATES"` döndürülür.

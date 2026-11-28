@@ -23,9 +23,18 @@ Her `TestFreezeManifest` kaydı şu 10 bileşenin SHA-256 özetini dondurur:
 
 - **Sessiz mutasyon engeli:** Aynı `(experiment_revision, horizon, model_key)` altında `HELD_OUT_TEST` erişildikten sonra kalibratör, eşik, model veya veri özeti değiştirilerek yeniden kayıt yapılmaya çalışıldığında `TestFreezeViolationError` fırlatılır.
 - **Açık sürüm artışı (sentetik):** Sentetik hazırlık deneylerinde yeni bir deney revizyonu (`experiment_revision + 1`) açıkça kaydedilerek önceki erişim izi (`prior_access_audit`) silinmeden yeni koşu yapılabilir.
-- **Tek kullanımlık gerçek test kilidi:** `data_origin != DataOrigin.SYNTHETIC` olan gerçek test seti manifestinde ikinci `record_test_access` çağrısı **`TestFreezeViolationError` ile kesin olarak engellenir** (`Real held-out test set has already been accessed once; create a new experiment_revision.`).
+- **Tek kullanımlık gerçek test kilidi:** `data_origin != DataOrigin.SYNTHETIC` olan gerçek test seti manifestinde ikinci `record_test_access` çağrısı **`TestFreezeViolationError` ile kesin olarak engellenir**.
+
+## 3.1 Kalıcı Atomik Defter (`ledger_path`), Süreç Yeniden Başlatma ve Eşzamanlılık Koruması
+
+WF-4D-PREP final kapanış denetiminde `TestFreezeRegistry` yalnızca bellek içi (in-memory) olmaktan çıkarılarak kalıcı atomik JSON defter (`ledger_path`) desteğiyle sertleştirilmiştir:
+
+- **Süreç yeniden başlatma / CLI tekrar çalıştırma koruması:** Her kayıt, `begin_test_evaluation` ve `record_test_access` çağrısı geçici dosya + `fsync` + `os.replace` atomik yazımıyla diske kaydedilir; yeni bir Python süreci aynı defteri yükler.
+- **Snapshot tabanlı kilit (`dataset_checksum:sample_identity_checksum:horizon`):** Gerçek (`data_origin != SYNTHETIC`) bir test snapshot'ı bir kez tüketildiğinde `consumed_real_snapshots` tablosuna işlenir. Yeni bir süreçte `experiment_id`, `experiment_revision` veya `model_key` değiştirilse bile aynı gerçek test snapshot'ının yeniden değerlendirilmesi `TestFreezeViolationError` ile engellenir.
+- **Eşzamanlı değerlendirme kilidi:** Atomik `O_CREAT | O_EXCL` kilit dosyası (`*.lock`) aynı deftere eşzamanlı erişimi reddeder.
+- **Kesintili değerlendirme (interrupted evaluation) tespiti:** `begin_test_evaluation` sonrası `record_test_access` tamamlanmadan kesilen koşu `in_progress` kaydında kalır ve sonraki başlatmada açık denetim yapılmadan yeniden çalıştırılmaz.
 
 ## 4. Sentetik Doğrulama Kanıtı
 
 - 15/15 sentetik değerlendirme paketinde benzersiz `test_freeze_fingerprint` üretilmiş ve SHA-256 doğrulaması geçmiştir.
-- `test_test_set_freeze_blocks_silent_mutation_and_real_reuse` testi hem sessiz mutasyon reddini hem de gerçek test seti tek-kullanım kilidini doğrulamıştır.
+- `test_test_set_freeze_blocks_silent_mutation_and_real_reuse` ve `test_persistent_test_freeze_ledger_survives_restart_changed_experiment_concurrency_and_interruption` testleri bellek içi, gerçek alt-süreç yeniden başlatma, değişen `experiment_id`/`revision`, eşzamanlı kilit ve kesintili koşu senaryolarının tamamını yalnızca geçici dizin (`tmp_path`) üzerinde doğrulamıştır.

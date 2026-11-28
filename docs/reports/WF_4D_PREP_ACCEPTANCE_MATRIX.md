@@ -1,6 +1,6 @@
 # AFET360 — WF-4D-PREP Kabul Matrisi (50 Kriter)
 
-- **Durum:** `REVIEW_REQUIRED` (Madde 44 Review CI push sonrası gerçek GitHub Actions koşusu ile doğrulanacaktır)
+- **Durum:** `ACCEPTED / CLOSED` (`ML_PREPARATION_FREEZE`; Madde 44 gerçek Review CI `46171695834` `19/19 PASS` ile doğrulandı)
 - **Worktree:** `C:\Users\Erdem\Documents\AFET360-WildfireML`
 - **Branch / Draft PR:** `antigravity/wf-4b-prep-dataset-foundation` / PR `#8`
 
@@ -30,7 +30,7 @@
 | 22 | Reliability diagram | `PASS` | `UNIFORM_FIXED` (10 kutu) + `EQUAL_FREQUENCY`, boş kutular `None`, dolu kutularda Wilson %95 GA + ECE |
 | 23 | Threshold selection | `PASS` | 5 politika (`FIXED_05`, `MAX_F1`, `RECALL_CONSTRAINED`, `PRECISION_CONSTRAINED`, `COST_SENSITIVE`) + deterministik tie-breaker |
 | 24 | Calibration leakage koruması | `PASS` | `TRAIN`/`HELD_OUT_TEST` üzerinde fit veya seçim `CalibrationLeakageError` / `ThresholdLeakageError` ile engellenir |
-| 25 | Test-set freeze | `PASS` | `TestFreezeManifest` + `TestFreezeRegistry`: sessiz mutasyon engeli + gerçek test seti tek-kullanım kilidi (`TestFreezeViolationError`) |
+| 25 | Test-set freeze | `PASS` | `TestFreezeManifest` + atomik kalıcı `TestFreezeRegistry` (`ledger_path`, `O_CREAT|O_EXCL` kilit, süreç yeniden başlatma / değişen `experiment_id` / kesintili değerlendirme koruması) |
 | 26 | Spatial-temporal block bootstrap | `PASS` | `block_bootstrap_metric` (`SPATIOTEMPORAL_BLOCK`, 200 tekrar, %95 GA, `<5` blokta `INSUFFICIENT_BLOCKS`) |
 | 27 | Paired model comparison | `PASS` | `paired_block_bootstrap_comparison` aynı `sample_id` + aynı blok çekimi, `zero_in_ci_not_equivalence_note` ve `multiple_testing_note` |
 | 28 | Event-level evaluation | `PASS` | `evaluate_event_level`: `TargetClusterRecord` küme tekilleştirme (`detected <= unique`), epizot hassasiyeti, `operational_early_warning_claim=False` |
@@ -49,7 +49,7 @@
 | 41 | Graphify | `PASS` | İzole `AFET360-WildfireML/graphify-out/` odak alt-grafı (`FOCUSED_SUBGRAPH_WF4B_WF4C_WF4D_PREP`) + SHA-256 manifest güncellendi (ana graf dokunulmadı) |
 | 42 | Security | `PASS` | Sıfır `pickle`, sıfır secret, `uv audit` 0 zafiyet, `.local/` ve artefaktlar Git/Graphify dışında |
 | 43 | Frontend freeze | `PASS` | `apps/web/` 0 değişiklik (`git diff --stat 806e8286..HEAD -- apps/web/` boş) |
-| 44 | Review CI | `PENDING_CI` | Final WF-4D-PREP commit'i PR `#8`'e push edildikten sonra uzak `AFET360 quality` (19/19 kontrol + strict `mypy`) ile doğrulanacak |
+| 44 | Review CI | `PASS` | Uzak GitHub Actions `AFET360 quality` koşusu **`46171695834`** (`7d3605df57293e284d7af28032747f2ef2440495`): **`19/19 PASS`** (`246/246 pytest`, strict `mypy PASS`, `12/12 vitest`, `3/3 playwright`, `gitleaks/uv-audit/pnpm-audit PASS`) |
 | 45 | Gerçek Phase 4B `NOT_STARTED` | `PASS` | Kod, özet JSON ve belgelerde `phase_4b_status = NOT_STARTED` kilitli |
 | 46 | Gerçek model training `count=0` | `PASS` | `real_models_trained = 0`, `RealTrainingBlockedError` aktif |
 | 47 | Gerçek negative label `count=0` | `PASS` | `real_negative_labels_generated = 0` |

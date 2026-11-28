@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 import json
+import os
+from pathlib import Path
 import random
 from statistics import median
 from typing import Any, Callable, Literal
@@ -471,12 +473,102 @@ def evaluate_risk_coverage(
 
 
 class TestFreezeRegistry:
-    """Guarded held-out test freeze tracker preventing silent post-peek parameter edits."""
+    """Guarded held-out test freeze tracker with optional atomic persistent ledger.
+
+    When `ledger_path` is provided:
+    - All freeze registrations, snapshot locks, and access logs persist atomically across
+      process restarts and CLI re-executions (`tmp -> fsync -> os.replace`).
+    - Concurrent evaluation attempts on the same ledger fail closed via an exclusive lockfile.
+    - Real (`data_origin != SYNTHETIC`) held-out test snapshots are locked by
+      `(dataset_checksum, sample_identity_checksum, horizon)` so changing `experiment_id`,
+      `experiment_revision`, or `model_key` in a new process CANNOT bypass single-use freeze.
+    - Interrupted evaluations (`IN_PROGRESS`) fail closed on restart until explicitly audited.
+    """
 
     __test__ = False
 
-    def __init__(self) -> None:
+    def __init__(self, ledger_path: Path | None = None) -> None:
+        self._ledger_path: Path | None = (
+            ledger_path.resolve() if ledger_path is not None else None
+        )
         self._manifests: dict[UUID, TestFreezeManifest] = {}
+        self._consumed_real_snapshots: dict[str, dict[str, Any]] = {}
+        self._in_progress: dict[str, dict[str, Any]] = {}
+        if self._ledger_path is not None:
+            self._load_ledger()
+
+    @staticmethod
+    def snapshot_key(
+        *,
+        dataset_checksum: str,
+        sample_identity_checksum: str,
+        horizon: ForecastHorizon,
+    ) -> str:
+        return f"{dataset_checksum}:{sample_identity_checksum}:{int(horizon)}h"
+
+    def _lock_path(self) -> Path | None:
+        if self._ledger_path is None:
+            return None
+        return self._ledger_path.with_suffix(self._ledger_path.suffix + ".lock")
+
+    def _acquire_lock(self) -> int | None:
+        lpath = self._lock_path()
+        if lpath is None:
+            return None
+        lpath.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            fd = os.open(str(lpath), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError as exc:
+            raise TestFreezeViolationError(
+                f"Concurrent held-out test freeze evaluation detected (lock exists: {lpath.name})."
+            ) from exc
+        os.write(
+            fd,
+            json.dumps(
+                {"pid": os.getpid(), "acquired_at": datetime.now(UTC).isoformat()}
+            ).encode("utf-8"),
+        )
+        return fd
+
+    def _release_lock(self, fd: int | None) -> None:
+        if fd is not None:
+            os.close(fd)
+        lpath = self._lock_path()
+        if lpath is not None and lpath.exists():
+            lpath.unlink(missing_ok=True)
+
+    def _load_ledger(self) -> None:
+        if self._ledger_path is None or not self._ledger_path.is_file():
+            return
+        raw = json.loads(self._ledger_path.read_text(encoding="utf-8"))
+        self._manifests = {}
+        for k, v in raw.get("manifests", {}).items():
+            self._manifests[UUID(k)] = TestFreezeManifest.model_validate(v)
+        self._consumed_real_snapshots = dict(raw.get("consumed_real_snapshots", {}))
+        self._in_progress = dict(raw.get("in_progress", {}))
+
+    def _persist_ledger_atomic(self) -> None:
+        if self._ledger_path is None:
+            return
+        self._ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "ledger_version": "wf-4d-prep.test-freeze-ledger.v1",
+            "updated_at": datetime.now(UTC).isoformat(),
+            "manifests": {
+                str(k): v.model_dump(mode="json") for k, v in self._manifests.items()
+            },
+            "consumed_real_snapshots": self._consumed_real_snapshots,
+            "in_progress": self._in_progress,
+        }
+        data = json.dumps(payload, indent=2, sort_keys=True).encode("utf-8")
+        tmp_path = self._ledger_path.with_suffix(
+            f"{self._ledger_path.suffix}.{os.getpid()}.tmp"
+        )
+        with tmp_path.open("wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, self._ledger_path)
 
     def register_freeze(
         self,
@@ -494,39 +586,116 @@ class TestFreezeRegistry:
         data_origin: DataOrigin,
         model_key: str = "default",
     ) -> TestFreezeManifest:
-        freeze_id = uuid5(
-            NAMESPACE_URL,
-            f"afet360:wf4d:freeze:{model_key}:{experiment_class.value}:{int(horizon)}:rev{experiment_revision}:{dataset_checksum}",
-        )
-        manifest = TestFreezeManifest(
-            freeze_id=freeze_id,
-            experiment_revision=experiment_revision,
-            dataset_checksum=dataset_checksum,
-            model_artifact_checksum=model_artifact_checksum,
-            preprocessor_checksum=preprocessor_checksum,
-            calibrator_checksum=calibrator_checksum,
-            threshold_policy_checksum=threshold_policy_checksum,
-            evaluation_protocol_version=evaluation_protocol_version,
-            sample_identity_checksum=sample_identity_checksum,
-            experiment_class=experiment_class,
-            horizon=horizon,
-            data_origin=data_origin,
-            created_at=datetime.now(UTC),
-            access_count=0,
-            prior_access_audit=(),
-        )
-        existing = self._manifests.get(freeze_id)
-        if (
-            existing is not None
-            and existing.access_count > 0
-            and existing.fingerprint() != manifest.fingerprint()
-        ):
-            raise TestFreezeViolationError(
-                f"Silent parameter mutation after held-out test access detected for freeze {freeze_id}; "
-                "increment experiment_revision and log prior test access instead."
+        fd = self._acquire_lock()
+        try:
+            self._load_ledger()
+            freeze_id = uuid5(
+                NAMESPACE_URL,
+                f"afet360:wf4d:freeze:{model_key}:{experiment_class.value}:{int(horizon)}:rev{experiment_revision}:{dataset_checksum}",
             )
-        self._manifests[freeze_id] = manifest
-        return manifest
+            snap_key = self.snapshot_key(
+                dataset_checksum=dataset_checksum,
+                sample_identity_checksum=sample_identity_checksum,
+                horizon=horizon,
+            )
+            if (
+                data_origin != DataOrigin.SYNTHETIC
+                and snap_key in self._consumed_real_snapshots
+            ):
+                prior = self._consumed_real_snapshots[snap_key]
+                raise TestFreezeViolationError(
+                    f"Real held-out test snapshot {snap_key} was already consumed "
+                    f"(freeze_id={prior.get('freeze_id')}); changing experiment_id/revision cannot bypass single-use freeze."
+                )
+            if str(freeze_id) in self._in_progress:
+                raise TestFreezeViolationError(
+                    f"Interrupted held-out test evaluation detected for freeze {freeze_id}; "
+                    "audit and resolve before re-registering."
+                )
+
+            manifest = TestFreezeManifest(
+                freeze_id=freeze_id,
+                experiment_revision=experiment_revision,
+                dataset_checksum=dataset_checksum,
+                model_artifact_checksum=model_artifact_checksum,
+                preprocessor_checksum=preprocessor_checksum,
+                calibrator_checksum=calibrator_checksum,
+                threshold_policy_checksum=threshold_policy_checksum,
+                evaluation_protocol_version=evaluation_protocol_version,
+                sample_identity_checksum=sample_identity_checksum,
+                experiment_class=experiment_class,
+                horizon=horizon,
+                data_origin=data_origin,
+                created_at=datetime.now(UTC),
+                access_count=0,
+                prior_access_audit=(),
+            )
+            existing = self._manifests.get(freeze_id)
+            if (
+                existing is not None
+                and existing.access_count > 0
+                and existing.fingerprint() != manifest.fingerprint()
+            ):
+                raise TestFreezeViolationError(
+                    f"Silent parameter mutation after held-out test access detected for freeze {freeze_id}; "
+                    "increment experiment_revision and log prior test access instead."
+                )
+            if (
+                existing is not None
+                and existing.fingerprint() == manifest.fingerprint()
+            ):
+                return existing
+            self._manifests[freeze_id] = manifest
+            self._persist_ledger_atomic()
+            return manifest
+        finally:
+            self._release_lock(fd)
+
+    def begin_test_evaluation(
+        self,
+        *,
+        freeze_id: UUID,
+        expected_fingerprint: str,
+        access_note: str,
+    ) -> TestFreezeManifest:
+        """Atomically mark a held-out test evaluation IN_PROGRESS before scoring begins."""
+        fd = self._acquire_lock()
+        try:
+            self._load_ledger()
+            manifest = self._manifests.get(freeze_id)
+            if manifest is None:
+                raise TestFreezeViolationError(
+                    f"Unregistered test freeze ID: {freeze_id}"
+                )
+            if manifest.fingerprint() != expected_fingerprint:
+                raise TestFreezeViolationError(
+                    "Held-out test access rejected: configuration fingerprint changed after freeze."
+                )
+            if str(freeze_id) in self._in_progress:
+                raise TestFreezeViolationError(
+                    f"Interrupted or concurrent evaluation already IN_PROGRESS for freeze {freeze_id}."
+                )
+            snap_key = self.snapshot_key(
+                dataset_checksum=manifest.dataset_checksum,
+                sample_identity_checksum=manifest.sample_identity_checksum,
+                horizon=manifest.horizon,
+            )
+            if manifest.data_origin != DataOrigin.SYNTHETIC and (
+                manifest.access_count >= 1 or snap_key in self._consumed_real_snapshots
+            ):
+                raise TestFreezeViolationError(
+                    "Real held-out test set has already been accessed once; cannot re-evaluate same snapshot."
+                )
+            self._in_progress[str(freeze_id)] = {
+                "started_at": datetime.now(UTC).isoformat(),
+                "pid": os.getpid(),
+                "access_note": access_note,
+                "snapshot_key": snap_key,
+            }
+            self._persist_ledger_atomic()
+            return manifest
+        finally:
+            self._release_lock(fd)
 
     def record_test_access(
         self,
@@ -535,25 +704,49 @@ class TestFreezeRegistry:
         expected_fingerprint: str,
         access_note: str,
     ) -> TestFreezeManifest:
-        manifest = self._manifests.get(freeze_id)
-        if manifest is None:
-            raise TestFreezeViolationError(f"Unregistered test freeze ID: {freeze_id}")
-        if manifest.fingerprint() != expected_fingerprint:
-            raise TestFreezeViolationError(
-                "Held-out test access rejected: configuration fingerprint changed after freeze."
+        """Atomically commit a held-out test access (and permanently lock real snapshots)."""
+        fd = self._acquire_lock()
+        try:
+            self._load_ledger()
+            manifest = self._manifests.get(freeze_id)
+            if manifest is None:
+                raise TestFreezeViolationError(
+                    f"Unregistered test freeze ID: {freeze_id}"
+                )
+            if manifest.fingerprint() != expected_fingerprint:
+                raise TestFreezeViolationError(
+                    "Held-out test access rejected: configuration fingerprint changed after freeze."
+                )
+            snap_key = self.snapshot_key(
+                dataset_checksum=manifest.dataset_checksum,
+                sample_identity_checksum=manifest.sample_identity_checksum,
+                horizon=manifest.horizon,
             )
-        if manifest.data_origin != DataOrigin.SYNTHETIC and manifest.access_count >= 1:
-            raise TestFreezeViolationError(
-                "Real held-out test set has already been accessed once; create a new experiment_revision."
+            if manifest.data_origin != DataOrigin.SYNTHETIC and (
+                manifest.access_count >= 1 or snap_key in self._consumed_real_snapshots
+            ):
+                raise TestFreezeViolationError(
+                    "Real held-out test set has already been accessed once; create a new experiment_revision."
+                )
+            updated = manifest.model_copy(
+                update={
+                    "access_count": manifest.access_count + 1,
+                    "prior_access_audit": (
+                        *manifest.prior_access_audit,
+                        f"{datetime.now(UTC).isoformat()}|{access_note}",
+                    ),
+                }
             )
-        updated = manifest.model_copy(
-            update={
-                "access_count": manifest.access_count + 1,
-                "prior_access_audit": (
-                    *manifest.prior_access_audit,
-                    f"{datetime.now(UTC).isoformat()}|{access_note}",
-                ),
-            }
-        )
-        self._manifests[freeze_id] = updated
-        return updated
+            self._manifests[freeze_id] = updated
+            self._in_progress.pop(str(freeze_id), None)
+            if updated.data_origin != DataOrigin.SYNTHETIC:
+                self._consumed_real_snapshots[snap_key] = {
+                    "freeze_id": str(freeze_id),
+                    "experiment_revision": updated.experiment_revision,
+                    "consumed_at": datetime.now(UTC).isoformat(),
+                    "access_note": access_note,
+                }
+            self._persist_ledger_atomic()
+            return updated
+        finally:
+            self._release_lock(fd)
