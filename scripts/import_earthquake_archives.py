@@ -48,7 +48,10 @@ from afet360_api.earthquake.hazard import (  # noqa: E402
     get_verified_eshm20_dataset,
 )
 from afet360_api.earthquake.historical import HistoricalCheckpointStore  # noqa: E402
-from afet360_api.earthquake.reconciliation import CanonicalEventRecord, reconcile_catalog  # noqa: E402
+from afet360_api.earthquake.reconciliation import (
+    CanonicalEventRecord,
+    reconcile_catalog,
+)  # noqa: E402
 from afet360_api.earthquake.seismicity import (  # noqa: E402
     AnalysisEvent,
     compute_spatial_completeness_grid,
@@ -85,10 +88,15 @@ def _to_ae(ce: CanonicalEventRecord) -> AnalysisEvent:
     )
 
 
-def run_import(database_url: str, archive_dir: Path, *, max_aegean_proximity: int = 500) -> dict[str, Any]:
+def run_import(
+    database_url: str, archive_dir: Path, *, max_aegean_proximity: int = 500
+) -> dict[str, Any]:
     t0 = time.monotonic()
     engine = create_engine(database_url)
-    report: dict[str, Any] = {"started_at": datetime.now(UTC).isoformat(), "domains": {}}
+    report: dict[str, Any] = {
+        "started_at": datetime.now(UTC).isoformat(),
+        "domains": {},
+    }
 
     # 1. eq2-aegean-v1 reconciliation & canonical events
     store_aeg = HistoricalCheckpointStore(archive_dir, "eq2-aegean-v1")
@@ -108,7 +116,9 @@ def run_import(database_url: str, archive_dir: Path, *, max_aegean_proximity: in
     }
 
     # 2. GEM GAF-DB Active Faults (215 true-intersection buffered Aegean segments) + proximity
-    gem_path = archive_dir / "faults" / "gem-gaf-v1" / "gem_active_faults_harmonized.geojson"
+    gem_path = (
+        archive_dir / "faults" / "gem-gaf-v1" / "gem_active_faults_harmonized.geojson"
+    )
     bundle = load_gem_geojson_file(gem_path)
     ds = bundle.dataset
     segments = list(bundle.segments)
@@ -137,7 +147,9 @@ def run_import(database_url: str, archive_dir: Path, *, max_aegean_proximity: in
     # 3. EQ-4 Analytics Runs (eq2-aegean-v1 ML_FAMILY + eq4-mugla-offshore-lowmag-v2 ML_FAMILY)
     cutoff = datetime(2026, 11, 27, 16, 0, 0, tzinfo=UTC)
     mugla_evs: list[AnalysisEvent] = []
-    with (archive_dir / "eq4-mugla-offshore-lowmag-v2" / "canonical_events.ndjson").open("r", encoding="utf-8") as fh:
+    with (
+        archive_dir / "eq4-mugla-offshore-lowmag-v2" / "canonical_events.ndjson"
+    ).open("r", encoding="utf-8") as fh:
         for line in fh:
             if line.strip():
                 mugla_evs.append(_to_ae(CanonicalEventRecord.model_validate_json(line)))
@@ -163,7 +175,11 @@ def run_import(database_url: str, archive_dir: Path, *, max_aegean_proximity: in
         bootstrap_replicates=100,
     )
     eq4_mug_cells = compute_spatial_completeness_grid(
-        [e for e in mugla_evs if (e.magnitude_type or "").strip().lower().startswith("ml")],
+        [
+            e
+            for e in mugla_evs
+            if (e.magnitude_type or "").strip().lower().startswith("ml")
+        ],
         aoi_code="eq-aoi-mugla-offshore-v1",
         acquisition_floor=2.0,
         magnitude_type_group="ML_FAMILY",
@@ -227,7 +243,9 @@ def run_import(database_url: str, archive_dir: Path, *, max_aegean_proximity: in
         mc_status="LEFT_CENSORED_M3.5",
         include_memberships=False,
     )
-    obs_aeg_yr = (cutoff - datetime(2000, 1, 1, tzinfo=UTC)).total_seconds() / (365.25 * 86400.0)
+    obs_aeg_yr = (cutoff - datetime(2000, 1, 1, tzinfo=UTC)).total_seconds() / (
+        365.25 * 86400.0
+    )
     kde_aeg = compute_geodesic_kde(
         aeg_evs,
         snapshot_label="eq2-aegean-v1",
@@ -248,7 +266,11 @@ def run_import(database_url: str, archive_dir: Path, *, max_aegean_proximity: in
         weights_param=120.0,
         permutations=199,
     )
-    prox_map = {str(p.event_id): float(p.distance_km) for p in prox_sample if p.distance_km is not None}
+    prox_map = {
+        str(p.event_id): float(p.distance_km)
+        for p in prox_sample
+        if p.distance_km is not None
+    }
     fault_assoc = evaluate_fault_cluster_association(
         st_aeg,
         prox_map,
@@ -292,12 +314,21 @@ def run_import(database_url: str, archive_dir: Path, *, max_aegean_proximity: in
         "kde": p_kde,
         "morans_i": p_moran,
         "fault_association": p_fa,
-        "sample_cluster_id": str(st_aeg.clusters[0].cluster_id) if st_aeg.clusters else None,
+        "sample_cluster_id": str(st_aeg.clusters[0].cluster_id)
+        if st_aeg.clusters
+        else None,
     }
 
     # 5. EQ-6 Real Sequences, Declustering, Omori, Bath, Poisson, ETAS, Evaluations, GMM, ESHM20
-    gk_aeg = run_declustering_gardner_knopoff(aeg_evs, snapshot_label="eq2-aegean-v1", aoi_code="eq-aoi-aegean-v1")
-    zbz_aeg = run_declustering_zaliapin(aeg_evs, snapshot_label="eq2-aegean-v1", aoi_code="eq-aoi-aegean-v1", b_value=1.0)
+    gk_aeg = run_declustering_gardner_knopoff(
+        aeg_evs, snapshot_label="eq2-aegean-v1", aoi_code="eq-aoi-aegean-v1"
+    )
+    zbz_aeg = run_declustering_zaliapin(
+        aeg_evs,
+        snapshot_label="eq2-aegean-v1",
+        aoi_code="eq-aoi-aegean-v1",
+        b_value=1.0,
+    )
     seq_bod, ms_bod, elig_bod = build_reference_sequence(
         mugla_evs,
         sequence_key="2017_Bodrum_Kos_M3.0",
@@ -312,7 +343,9 @@ def run_import(database_url: str, archive_dir: Path, *, max_aegean_proximity: in
         mc_policy="MAGNITUDE_THRESHOLD_FILTERED",
     )
     assert ms_bod is not None
-    rel_t = [(e.origin_time - ms_bod.origin_time).total_seconds() / 86400.0 for e in elig_bod]
+    rel_t = [
+        (e.origin_time - ms_bod.origin_time).total_seconds() / 86400.0 for e in elig_bod
+    ]
     mags = [float(e.magnitude or 3.0) for e in elig_bod]
     pois, omori, etas, ev_run = evaluate_models_chronologically(
         [0.0, *rel_t],
@@ -331,8 +364,9 @@ def run_import(database_url: str, archive_dir: Path, *, max_aegean_proximity: in
         aftershocks=elig_bod,
         observation_days=90.0,
     )
+    bodrum_gmm_scenario_id = "2017_bodrum_kos_asb14_illustrative_rock"
     gmm_bod = build_historical_gmm_scenario(
-        scenario_key="2017_bodrum_kos_asb14_illustrative_rock",
+        scenario_key=bodrum_gmm_scenario_id,
         reference_event_label="2017-07-20 Bodrum-Kos Mw 6.6 (Illustrative Parametric R_JB, Vs30=800 m/s)",
         source_provenance="eq4-mugla-offshore-lowmag-v2",
         mw=6.6,
@@ -349,53 +383,85 @@ def run_import(database_url: str, archive_dir: Path, *, max_aegean_proximity: in
         p_zbz = persist_decluster_run(conn, zbz_aeg)
         p_seq = persist_earthquake_sequence(conn, seq_bod)
         p_om = persist_aftershock_model_run(
-            conn, run_id=omori.run_id, model_type="OMORI_UTSU", sequence_key=omori.sequence_key,
-            snapshot_label=omori.snapshot_label, algorithm_version=omori.algorithm_version,
-            scientific_status=omori.scientific_status, payload=omori.model_dump(mode="json"),
+            conn,
+            run_id=omori.run_id,
+            model_type="OMORI_UTSU",
+            sequence_key=omori.sequence_key,
+            snapshot_label=omori.snapshot_label,
+            algorithm_version=omori.algorithm_version,
+            scientific_status=omori.scientific_status,
+            payload=omori.model_dump(mode="json"),
             input_checksum=omori.input_checksum,
         )
         p_bt = persist_aftershock_model_run(
-            conn, run_id=bath.result_id, model_type="BATH_LAW", sequence_key=bath.sequence_key,
-            snapshot_label=bath.snapshot_label, algorithm_version=bath.algorithm_version,
-            scientific_status=bath.scientific_status, payload=bath.model_dump(mode="json"),
+            conn,
+            run_id=bath.result_id,
+            model_type="BATH_LAW",
+            sequence_key=bath.sequence_key,
+            snapshot_label=bath.snapshot_label,
+            algorithm_version=bath.algorithm_version,
+            scientific_status=bath.scientific_status,
+            payload=bath.model_dump(mode="json"),
             input_checksum=seq_bod.input_checksum,
         )
         p_po = persist_aftershock_model_run(
-            conn, run_id=pois.run_id, model_type="POISSON_BASELINE", sequence_key=pois.sequence_key,
-            snapshot_label=pois.snapshot_label, algorithm_version=pois.algorithm_version,
-            scientific_status="VALID", payload=pois.model_dump(mode="json"),
+            conn,
+            run_id=pois.run_id,
+            model_type="POISSON_BASELINE",
+            sequence_key=pois.sequence_key,
+            snapshot_label=pois.snapshot_label,
+            algorithm_version=pois.algorithm_version,
+            scientific_status="VALID",
+            payload=pois.model_dump(mode="json"),
             input_checksum=pois.input_checksum,
         )
         p_et = persist_aftershock_model_run(
-            conn, run_id=etas.run_id, model_type="TEMPORAL_ETAS", sequence_key=etas.sequence_key,
-            snapshot_label=etas.snapshot_label, algorithm_version=etas.algorithm_version,
-            scientific_status=etas.scientific_status, payload=etas.model_dump(mode="json"),
+            conn,
+            run_id=etas.run_id,
+            model_type="TEMPORAL_ETAS",
+            sequence_key=etas.sequence_key,
+            snapshot_label=etas.snapshot_label,
+            algorithm_version=etas.algorithm_version,
+            scientific_status=etas.scientific_status,
+            payload=etas.model_dump(mode="json"),
             input_checksum=etas.input_checksum,
         )
         p_ev = persist_model_evaluation(conn, ev_run)
         p_gmm = persist_hazard_research_record(
-            conn, record_id=gmm_bod.scenario_id, record_type="GROUND_MOTION_SCENARIO",
-            record_key=gmm_bod.scenario_key, scientific_status=gmm_bod.scientific_status,
-            payload=gmm_bod.model_dump(mode="json"), input_checksum=gmm_bod.input_checksum,
+            conn,
+            record_id=gmm_bod.scenario_id,
+            record_type="GROUND_MOTION_SCENARIO",
+            record_key=gmm_bod.scenario_key,
+            scientific_status=gmm_bod.scientific_status,
+            payload=gmm_bod.model_dump(mode="json"),
+            input_checksum=gmm_bod.input_checksum,
         )
         p_eshm = persist_hazard_research_record(
-            conn, record_id=eshm20.dataset_id, record_type="HAZARD_DATASET",
-            record_key=eshm20.dataset_key, scientific_status=eshm20.access_verification_status,
+            conn,
+            record_id=eshm20.dataset_id,
+            record_type="HAZARD_DATASET",
+            record_key=eshm20.dataset_key,
+            scientific_status=eshm20.access_verification_status,
             payload=eshm20.model_dump(mode="json"),
             input_checksum=sha256(eshm20.doi.encode()).hexdigest(),
         )
         for c in curves:
             persist_hazard_research_record(
-                conn, record_id=c.curve_id, record_type="HAZARD_CURVE_METADATA",
+                conn,
+                record_id=c.curve_id,
+                record_type="HAZARD_CURVE_METADATA",
                 record_key=f"{c.dataset_key}:{c.return_period_years}",
-                scientific_status=c.data_status, payload=c.model_dump(mode="json"),
+                scientific_status=c.data_status,
+                payload=c.model_dump(mode="json"),
                 input_checksum=sha256(str(c.curve_id).encode()).hexdigest(),
             )
 
     # DB row count verification
     with engine.connect() as conn:
         counts = {
-            tbl: int(conn.execute(text(f"SELECT count(*) FROM science.{tbl}")).scalar_one())
+            tbl: int(
+                conn.execute(text(f"SELECT count(*) FROM science.{tbl}")).scalar_one()
+            )
             for tbl in (
                 "earthquake_reconciliation_runs",
                 "canonical_earthquake_events",
@@ -419,8 +485,16 @@ def run_import(database_url: str, archive_dir: Path, *, max_aegean_proximity: in
         }
 
     report["domains"]["eq6_aftershocks_and_hazard"] = {
-        "gk": p_gk, "zbz": p_zbz, "sequence": p_seq, "omori": p_om, "bath": p_bt,
-        "poisson": p_po, "etas": p_et, "evaluation": p_ev, "gmm": p_gmm, "eshm20": p_eshm,
+        "gk": p_gk,
+        "zbz": p_zbz,
+        "sequence": p_seq,
+        "omori": p_om,
+        "bath": p_bt,
+        "poisson": p_po,
+        "etas": p_et,
+        "evaluation": p_ev,
+        "gmm": p_gmm,
+        "eshm20": p_eshm,
     }
     report["db_table_counts"] = counts
     report["sample_ids"] = {
@@ -437,9 +511,15 @@ def run_import(database_url: str, archive_dir: Path, *, max_aegean_proximity: in
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Import real earthquake scientific archives into isolated PostGIS DB")
+    parser = argparse.ArgumentParser(
+        description="Import real earthquake scientific archives into isolated PostGIS DB"
+    )
     parser.add_argument("--database-url", required=True)
-    parser.add_argument("--archive-dir", type=Path, default=REPO_ROOT / ".local" / "research" / "earthquake")
+    parser.add_argument(
+        "--archive-dir",
+        type=Path,
+        default=REPO_ROOT / ".local" / "research" / "earthquake",
+    )
     parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()
     res = run_import(args.database_url, args.archive_dir)

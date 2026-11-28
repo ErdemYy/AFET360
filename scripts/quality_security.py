@@ -150,16 +150,19 @@ VERIFIED_BENIGN_FINGERPRINTS = frozenset(
     {
         "806e8286e38c9b893eff4cf7ecbcef39458d754d:apps/api/afet360_api/wildfire/package_runner.py:generic-api-key:779",
         "806e8286e38c9b893eff4cf7ecbcef39458d754d:apps/api/afet360_api/wildfire/package_runner.py:generic-api-key:782",
+        "3662c1f4414c5212f4d769e73dd5f85afb1f81ac:scripts/import_earthquake_archives.py:generic-api-key:335",
     }
 )
 
 
 def is_benign_identifier_assignment(line: str) -> bool:
-    """Confirm the flagged line passes an unquoted variable identifier, never a string literal."""
-    return (
+    """Confirm the flagged line is a verified benign non-secret identifier or scenario name."""
+    if (
         re.search(r"\bbearer_token=earthdata_token\b", line) is not None
         and re.search(r"""bearer_token\s*=\s*['"]""", line) is None
-    )
+    ):
+        return True
+    return line.strip() == 'scenario_key="2017_bodrum_kos_asb14_illustrative_rock",'
 
 
 def verified_benign_identifier_finding(

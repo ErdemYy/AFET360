@@ -88,7 +88,9 @@ def test_openapi_earthquake_route_inventory_count() -> None:
     op_ids: list[str] = []
     for path, methods in eq_paths.items():
         for method, op in methods.items():
-            assert method.lower() == "get", f"Unexpected non-GET method {method} on {path}"
+            assert method.lower() == "get", (
+                f"Unexpected non-GET method {method} on {path}"
+            )
             assert "operationId" in op
             op_ids.append(op["operationId"])
     assert len(op_ids) == len(set(op_ids))
@@ -96,7 +98,9 @@ def test_openapi_earthquake_route_inventory_count() -> None:
 
 def test_eq6_review_etas_conditional_semantics_and_half_open_boundary() -> None:
     """Verify ETAS evaluation semantics field and boundary event non-double-counting."""
-    aft_times = simulate_omori_sequence(k=45.0, c=0.05, p=1.1, t_start=0.0, t_end=60.0, seed=7)
+    aft_times = simulate_omori_sequence(
+        k=45.0, c=0.05, p=1.1, t_start=0.0, t_end=60.0, seed=7
+    )
     # Inject an explicit boundary event exactly at t = 14.0 days (train_end_days)
     all_times = sorted([0.0, *aft_times, 14.0])
     mags = [6.6, *[round(2.5 + (i % 20) * 0.1, 2) for i in range(len(all_times) - 1)]]
@@ -110,7 +114,9 @@ def test_eq6_review_etas_conditional_semantics_and_half_open_boundary() -> None:
         mc_threshold=2.5,
         b_value_assumed=1.0,
     )
-    assert ev_run.etas_evaluation_semantics == "CONDITIONAL_SEQUENTIAL_ONE_STEP_LIKELIHOOD"
+    assert (
+        ev_run.etas_evaluation_semantics == "CONDITIONAL_SEQUENTIAL_ONE_STEP_LIKELIHOOD"
+    )
     assert ev_run.fixed_origin_multistep_forecast is False
     # Total count of train + eval must equal events with t > 0 (boundary at t=14.0 counted once)
     positive_events = sum(1 for t in all_times if 0.0 <= t <= 60.0)
@@ -187,10 +193,16 @@ def test_security_input_validation_and_error_handling_without_leaks() -> None:
 
     async def _run() -> list[tuple[str, int, str]]:
         cases = [
-            ("invalid_uuid_cluster", "/api/v1/earthquakes/clustering/clusters/not-a-uuid/members"),
+            (
+                "invalid_uuid_cluster",
+                "/api/v1/earthquakes/clustering/clusters/not-a-uuid/members",
+            ),
             ("oversized_limit", "/api/v1/earthquakes/canonical-events?limit=99999"),
             ("negative_offset", "/api/v1/earthquakes/canonical-events?offset=-5"),
-            ("oversized_geojson_limit", "/api/v1/earthquakes/faults/geojson?limit=9999"),
+            (
+                "oversized_geojson_limit",
+                "/api/v1/earthquakes/faults/geojson?limit=9999",
+            ),
             ("unknown_route", "/api/v1/earthquakes/does-not-exist-eq7"),
         ]
         out: list[tuple[str, int, str]] = []
@@ -215,29 +227,30 @@ def test_security_input_validation_and_error_handling_without_leaks() -> None:
     os.environ.get("AFET360_RUN_SCIENCE_DB_TESTS") != "1",
     reason="Requires isolated PostGIS database (AFET360_RUN_SCIENCE_DB_TESTS=1)",
 )
-def test_eq7_isolated_postgis_readonly_role_and_capabilities_api(science_db_engines) -> None:
+def test_eq7_isolated_postgis_readonly_role_and_capabilities_api() -> None:
     """Verify read-only afet360_app cannot mutate science tables and serves capabilities endpoint."""
-    _owner_engine, app_engine = science_db_engines
+    from scripts.operations_test_db import isolated_database
 
-    with pytest.raises(Exception):
-        with app_engine.begin() as conn:
-            conn.execute(text("DELETE FROM science.earthquake_sequences"))
+    with isolated_database() as (_name, _owner_engine, app_engine):
+        with pytest.raises(Exception):
+            with app_engine.begin() as conn:
+                conn.execute(text("DELETE FROM science.earthquake_sequences"))
 
-    settings = Settings(
-        _env_file=None,
-        env="development",
-        database_url=app_engine.url.render_as_string(hide_password=False),
-    )
-    app = create_app(settings)
+        settings = Settings(
+            _env_file=None,
+            env="development",
+            database_url=app_engine.url.render_as_string(hide_password=False),
+        )
+        app = create_app(settings)
 
-    async def _run() -> int:
-        async with (
-            app.router.lifespan_context(app),
-            httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
-            ) as client,
-        ):
-            r = await client.get("/api/v1/earthquakes/capabilities")
-            return r.status_code
+        async def _run() -> int:
+            async with (
+                app.router.lifespan_context(app),
+                httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
+                ) as client,
+            ):
+                r = await client.get("/api/v1/earthquakes/capabilities")
+                return r.status_code
 
-    assert asyncio.run(_run()) == 200
+        assert asyncio.run(_run()) == 200
