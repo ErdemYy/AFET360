@@ -208,13 +208,17 @@ class Quality:
             else {}
         )
         paths = (
-            ["tests/api"]
+            [
+                "tests/api",
+                "tests/wildfire/test_wf_4a_cloud_prep.py",
+            ]
             if integration
             else [
                 "tests/api/test_api.py",
                 "tests/api/test_operations.py",
                 "tests/api/test_provider_readiness.py",
                 "tests/api/test_science_contracts.py",
+                "tests/wildfire/test_wf_4a_cloud_prep.py",
             ]
         )
         code, _ = self.command(
