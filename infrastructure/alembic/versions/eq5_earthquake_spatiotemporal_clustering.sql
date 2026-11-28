@@ -72,7 +72,7 @@ CREATE TABLE science.earthquake_clusters (
         AND mean_membership_strength >= 0.0 AND mean_membership_strength <= 1.0
     )
 );
-CREATE INDEX idx_eq5_clusters_centroid_geom
+CREATE INDEX idx_earthquake_clusters_centroid_geom
     ON science.earthquake_clusters USING gist (centroid_geom);
 CREATE INDEX ix_eq5_clusters_run_temporal
     ON science.earthquake_clusters (clustering_run_id, temporal_start, temporal_end);

@@ -683,3 +683,222 @@ earthquake_spatial_completeness_cells = Table(
     ),
     Index("ix_eq_spatial_cells_run_aoi", "analysis_run_id", "aoi_code"),
 )
+
+
+# ---------------------------------------------------------------------------
+# EQ-5 Spatiotemporal Clustering, KDE, and Spatial Statistics Tables
+# ---------------------------------------------------------------------------
+
+earthquake_clustering_runs = Table(
+    "earthquake_clustering_runs",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("snapshot_label", String(96), nullable=False),
+    Column("aoi_code", String(64), nullable=False),
+    Column("start_time", UTC_COLUMN, nullable=False),
+    Column("end_time", UTC_COLUMN, nullable=False),
+    Column("provider_cohort", String(64), nullable=False),
+    Column("magnitude_threshold", Double, nullable=False),
+    Column("mc_status", String(48), nullable=False),
+    Column("magnitude_type_group", String(64), nullable=False),
+    Column("reconciliation_policy", String(48), nullable=False),
+    Column("algorithm", String(24), nullable=False),
+    Column("algorithm_version", String(48), nullable=False),
+    Column("configuration_payload", JSONB, nullable=False),
+    Column("event_count", Integer, nullable=False),
+    Column("cluster_count", Integer, nullable=False),
+    Column("noise_count", Integer, nullable=False),
+    Column("noise_ratio", Double, nullable=False),
+    Column("runtime_seconds", Double, nullable=False),
+    Column("peak_ram_mib", Double, nullable=False),
+    Column("scientific_status", String(32), nullable=False),
+    Column("input_checksum", String(64), nullable=False),
+    Column("output_checksum", String(64), nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("causal_attribution", String(32), nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "algorithm IN ('DBSCAN', 'HDBSCAN', 'ST_DBSCAN') "
+        "AND event_count >= 0 AND cluster_count >= 0 AND noise_count >= 0 "
+        "AND noise_ratio >= 0.0 AND noise_ratio <= 1.0 "
+        "AND runtime_seconds >= 0.0 AND peak_ram_mib >= 0.0 "
+        "AND input_checksum ~ '^[0-9a-f]{64}$' AND output_checksum ~ '^[0-9a-f]{64}$' "
+        "AND official_warning = false AND official_early_warning = false "
+        "AND causal_attribution = 'NOT_ESTABLISHED' AND as_of_eligible = false",
+        name="eq5_clustering_runs_integrity",
+    ),
+    Index(
+        "ix_eq5_clustering_runs_snapshot_algo",
+        "snapshot_label",
+        "aoi_code",
+        "algorithm",
+        "created_at",
+    ),
+)
+
+earthquake_clusters = Table(
+    "earthquake_clusters",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column(
+        "clustering_run_id",
+        Uuid,
+        ForeignKey(earthquake_clustering_runs.c.id),
+        nullable=False,
+    ),
+    Column("cluster_label", Integer, nullable=False),
+    Column("event_count", Integer, nullable=False),
+    Column("core_count", Integer, nullable=False),
+    Column("border_count", Integer, nullable=False),
+    Column("temporal_start", UTC_COLUMN, nullable=False),
+    Column("temporal_end", UTC_COLUMN, nullable=False),
+    Column("duration_days", Double, nullable=False),
+    Column("centroid_lat", Double, nullable=False),
+    Column("centroid_lon", Double, nullable=False),
+    Column("centroid_geom", Geometry("POINT", srid=4326), nullable=False),
+    Column("spatial_radius_km", Double, nullable=False),
+    Column("max_magnitude", Double),
+    Column("mean_magnitude", Double),
+    Column("mean_membership_strength", Double, nullable=False),
+    Column("persistence", Double),
+    Column("stability_status", String(24), nullable=False),
+    Column("cluster_payload", JSONB, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    UniqueConstraint("clustering_run_id", "cluster_label", name="uq_eq5_cluster_run_label"),
+    CheckConstraint(
+        "cluster_label >= 0 AND event_count >= 1 "
+        "AND core_count >= 0 AND border_count >= 0 "
+        "AND duration_days >= 0.0 AND spatial_radius_km >= 0.0 "
+        "AND mean_membership_strength >= 0.0 AND mean_membership_strength <= 1.0",
+        name="eq5_clusters_integrity",
+    ),
+    Index(
+        "ix_eq5_clusters_run_temporal",
+        "clustering_run_id",
+        "temporal_start",
+        "temporal_end",
+    ),
+)
+
+earthquake_cluster_memberships = Table(
+    "earthquake_cluster_memberships",
+    metadata,
+    Column(
+        "clustering_run_id",
+        Uuid,
+        ForeignKey(earthquake_clustering_runs.c.id),
+        primary_key=True,
+    ),
+    Column("event_id", String(128), primary_key=True),
+    Column("cluster_id", Uuid, ForeignKey(earthquake_clusters.c.id)),
+    Column("cluster_label", Integer, nullable=False),
+    Column("is_noise", Boolean, nullable=False),
+    Column("point_role", String(16), nullable=False),
+    Column("membership_strength", Double, nullable=False),
+    Column("core_distance_km", Double),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "point_role IN ('CORE', 'BORDER', 'NOISE') "
+        "AND membership_strength >= 0.0 AND membership_strength <= 1.0 "
+        "AND ((is_noise = true AND cluster_label = -1 AND cluster_id IS NULL) "
+        "OR (is_noise = false AND cluster_label >= 0))",
+        name="eq5_memberships_integrity",
+    ),
+    Index("ix_eq5_memberships_cluster_id", "cluster_id", "event_id"),
+)
+
+earthquake_cluster_stability_results = Table(
+    "earthquake_cluster_stability_results",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column(
+        "base_run_id",
+        Uuid,
+        ForeignKey(earthquake_clustering_runs.c.id),
+        nullable=False,
+    ),
+    Column("algorithm", String(24), nullable=False),
+    Column("perturbation_type", String(48), nullable=False),
+    Column("perturbation_detail", String(256), nullable=False),
+    Column("shared_event_count", Integer, nullable=False),
+    Column("adjusted_rand_index", Double, nullable=False),
+    Column("adjusted_mutual_info", Double, nullable=False),
+    Column("base_cluster_count", Integer, nullable=False),
+    Column("perturbed_cluster_count", Integer, nullable=False),
+    Column("stability_status", String(24), nullable=False),
+    Column("random_seed", Integer, nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("causal_attribution", String(32), nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "shared_event_count >= 0 AND base_cluster_count >= 0 AND perturbed_cluster_count >= 0 "
+        "AND official_warning = false AND official_early_warning = false "
+        "AND causal_attribution = 'NOT_ESTABLISHED' AND as_of_eligible = false",
+        name="eq5_stability_integrity",
+    ),
+    Index("ix_eq5_stability_base_run", "base_run_id", "perturbation_type"),
+)
+
+earthquake_density_runs = Table(
+    "earthquake_density_runs",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("snapshot_label", String(96), nullable=False),
+    Column("aoi_code", String(64), nullable=False),
+    Column("magnitude_cohort", String(64), nullable=False),
+    Column("magnitude_threshold", Double, nullable=False),
+    Column("observation_years", Double, nullable=False),
+    Column("event_count", Integer, nullable=False),
+    Column("kernel_type", String(32), nullable=False),
+    Column("bandwidth_km", Double, nullable=False),
+    Column("spatial_resolution_deg", Double, nullable=False),
+    Column("max_density", Double, nullable=False),
+    Column("mean_density", Double, nullable=False),
+    Column("density_payload", JSONB, nullable=False),
+    Column("input_checksum", String(64), nullable=False),
+    Column("output_checksum", String(64), nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("causal_attribution", String(32), nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "observation_years > 0.0 AND bandwidth_km > 0.0 AND spatial_resolution_deg > 0.0 "
+        "AND event_count >= 0 AND max_density >= 0.0 AND mean_density >= 0.0 "
+        "AND input_checksum ~ '^[0-9a-f]{64}$' AND output_checksum ~ '^[0-9a-f]{64}$' "
+        "AND official_warning = false AND official_early_warning = false "
+        "AND causal_attribution = 'NOT_ESTABLISHED' AND as_of_eligible = false",
+        name="eq5_density_runs_integrity",
+    ),
+    Index("ix_eq5_density_runs_snapshot_aoi", "snapshot_label", "aoi_code", "created_at"),
+)
+
+earthquake_spatial_statistics_studies = Table(
+    "earthquake_spatial_statistics_studies",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("study_type", String(48), nullable=False),
+    Column("clustering_run_id", Uuid, ForeignKey(earthquake_clustering_runs.c.id)),
+    Column("snapshot_label", String(96), nullable=False),
+    Column("aoi_code", String(64), nullable=False),
+    Column("scientific_status", String(48), nullable=False),
+    Column("study_payload", JSONB, nullable=False),
+    Column("input_checksum", String(64), nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("causal_attribution", String(32), nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "study_type IN ('MORANS_I', 'NEAREST_NEIGHBOR_FEASIBILITY', 'FAULT_CLUSTER_ASSOCIATION') "
+        "AND input_checksum ~ '^[0-9a-f]{64}$' "
+        "AND official_warning = false AND official_early_warning = false "
+        "AND causal_attribution = 'NOT_ESTABLISHED' AND as_of_eligible = false",
+        name="eq5_spatial_studies_integrity",
+    ),
+    Index("ix_eq5_spatial_studies_type_aoi", "study_type", "snapshot_label", "aoi_code"),
+)
