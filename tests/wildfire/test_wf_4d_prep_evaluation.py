@@ -982,7 +982,7 @@ def test_persistent_test_freeze_ledger_survives_restart_changed_experiment_concu
         "from afet360_api.science.forecasts import ForecastHorizon; "
         "from afet360_api.wildfire_ml.contracts import ExperimentClass; "
         "from afet360_api.wildfire_ml.uncertainty import TestFreezeRegistry, TestFreezeViolationError; "
-        f"r = TestFreezeRegistry(ledger_path=Path({str(ledger)!r})); "
+        f"r = TestFreezeRegistry(ledger_path=Path({str(ledger)!r}))\n"
         "try:\n"
         f"    r.register_freeze(experiment_revision=2, dataset_checksum={ds_real!r}, "
         f"model_artifact_checksum={art1!r}, preprocessor_checksum={pre1!r}, calibrator_checksum={cal1!r}, "
