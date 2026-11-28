@@ -934,12 +934,17 @@ def run_hdbscan(
     in_chk = _events_checksum(ordered)
 
     eff_min_samples = max(2, min(min_samples, min_cluster_size))
+    use_exact_prim = n <= 2500
     cfg = ClusteringConfiguration(
         algorithm="HDBSCAN",
         algorithm_version=EQ5_HDBSCAN_VERSION,
         min_samples=eff_min_samples,
         min_cluster_size=min_cluster_size,
-        neighbourhood_method="GEODESIC_KNN_MUTUAL_REACHABILITY_MST",
+        neighbourhood_method=(
+            "EXACT_PRIM_MUTUAL_REACHABILITY_MST"
+            if use_exact_prim
+            else "SPARSE_KNN_MUTUAL_REACHABILITY_MST"
+        ),
     )
     run_id = uuid5(
         _EQ5_NAMESPACE,
@@ -990,101 +995,124 @@ def run_hdbscan(
 
     lats = np.asarray([float(e.latitude) for e in ordered], dtype=np.float64)
     lons = np.asarray([float(e.longitude) for e in ordered], dtype=np.float64)
-    # Adaptive cell size based on AOI span and sample density
-    lat_span_km = max(10.0, float(np.max(lats) - np.min(lats)) * KM_PER_DEG_LAT)
-    cell_km = max(2.0, min(25.0, lat_span_km / max(4.0, math.sqrt(n / max(1, eff_min_samples)))))
-    grid = _GeodesicSpatialGrid(lats, lons, cell_km=cell_km)
-
-    k_graph = min(n, max(eff_min_samples + 4, 15))
+    lats_rad = lats * DEG_TO_RAD
+    lons_rad = lons * DEG_TO_RAD
     core_dist = np.zeros(n, dtype=np.float64)
-    knn_indices: list[np.ndarray] = []
-    knn_dists: list[np.ndarray] = []
-
-    for i in range(n):
-        idx_arr, d_arr = grid.knn_query(i, k_graph)
-        knn_indices.append(idx_arr)
-        knn_dists.append(d_arr)
-        core_pos = min(eff_min_samples - 1, len(d_arr) - 1)
-        core_dist[i] = float(d_arr[core_pos])
-
-    # Build sparse mutual reachability edges: d_mreach(i, j) = max(core(i), core(j), d(i, j))
-    edges: list[tuple[float, int, int]] = []
-    for i in range(n):
-        c_i = float(core_dist[i])
-        idx_arr = knn_indices[i]
-        d_arr = knn_dists[i]
-        for pos in range(len(idx_arr)):
-            j = int(idx_arr[pos])
-            if j <= i:
-                continue
-            w = max(c_i, float(core_dist[j]), float(d_arr[pos]))
-            edges.append((w, i, j))
-    edges.sort(key=lambda x: (x[0], x[1], x[2]))
-
-    # Kruskal MST with Union-Find
-    parent = list(range(n))
-    size_uf = [1] * n
-
-    def find(x: int) -> int:
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
     mst_edges: list[tuple[float, int, int]] = []
-    for w, u, v in edges:
-        ru, rv = find(u), find(v)
-        if ru != rv:
-            if size_uf[ru] < size_uf[rv]:
-                ru, rv = rv, ru
-            parent[rv] = ru
-            size_uf[ru] += size_uf[rv]
-            mst_edges.append((w, u, v))
-            if len(mst_edges) == n - 1:
-                break
 
-    # If sparse k-NN graph has >1 connected component, bridge components via vectorized Prim's MST
-    comp_reps: dict[int, list[int]] = defaultdict(list)
-    for i in range(n):
-        comp_reps[find(i)].append(i)
-    if len(comp_reps) > 1:
-        reps = [members[0] for members in comp_reps.values()]
-        m_reps = len(reps)
-        rep_lats = lats[reps] * DEG_TO_RAD
-        rep_lons = lons[reps] * DEG_TO_RAD
-        rep_cores = core_dist[reps]
-        in_tree = [False] * m_reps
+    if use_exact_prim:
+        # O(N)-memory exact Campello et al. (2013) Prim's MST on mutual reachability (zero N x N matrix!)
+        for i in range(n):
+            d_row = haversine_km_vectorized(float(lats_rad[i]), float(lons_rad[i]), lats_rad, lons_rad)
+            core_dist[i] = float(np.partition(d_row, eff_min_samples - 1)[eff_min_samples - 1])
+        in_tree = np.zeros(n, dtype=np.bool_)
         in_tree[0] = True
-        min_w = np.maximum(
-            np.maximum(rep_cores[0], rep_cores),
-            haversine_km_vectorized(float(rep_lats[0]), float(rep_lons[0]), rep_lats, rep_lons),
-        )
-        min_from = [0] * m_reps
-        for _ in range(m_reps - 1):
-            best_j = -1
-            best_val = math.inf
-            for j in range(m_reps):
-                if not in_tree[j] and float(min_w[j]) < best_val:
-                    best_val = float(min_w[j])
-                    best_j = j
-            if best_j < 0:
-                break
-            in_tree[best_j] = True
-            u = reps[min_from[best_j]]
-            v = reps[best_j]
+        d0 = haversine_km_vectorized(float(lats_rad[0]), float(lons_rad[0]), lats_rad, lons_rad)
+        min_w = np.maximum(np.maximum(core_dist[0], core_dist), d0)
+        min_w[0] = math.inf
+        min_u = np.zeros(n, dtype=np.int32)
+        for _ in range(n - 1):
+            masked = np.where(in_tree, math.inf, min_w)
+            v = int(np.argmin(masked))
+            mst_edges.append((float(min_w[v]), int(min_u[v]), v))
+            in_tree[v] = True
+            dv = haversine_km_vectorized(float(lats_rad[v]), float(lons_rad[v]), lats_rad, lons_rad)
+            mr_v = np.maximum(np.maximum(core_dist[v], core_dist), dv)
+            upd = (~in_tree) & (mr_v < min_w)
+            min_w = np.where(upd, mr_v, min_w)
+            min_u = np.where(upd, v, min_u)
+        mst_edges.sort(key=lambda x: (x[0], x[1], x[2]))
+    else:
+        # Adaptive cell size based on AOI span and sample density for large N > 2500
+        lat_span_km = max(10.0, float(np.max(lats) - np.min(lats)) * KM_PER_DEG_LAT)
+        cell_km = max(2.0, min(25.0, lat_span_km / max(4.0, math.sqrt(n / max(1, eff_min_samples)))))
+        grid = _GeodesicSpatialGrid(lats, lons, cell_km=cell_km)
+
+        k_graph = min(n, max(eff_min_samples + 4, 15))
+        knn_indices: list[np.ndarray] = []
+        knn_dists: list[np.ndarray] = []
+
+        for i in range(n):
+            idx_arr, d_arr = grid.knn_query(i, k_graph)
+            knn_indices.append(idx_arr)
+            knn_dists.append(d_arr)
+            core_pos = min(eff_min_samples - 1, len(d_arr) - 1)
+            core_dist[i] = float(d_arr[core_pos])
+
+        edges: list[tuple[float, int, int]] = []
+        for i in range(n):
+            c_i = float(core_dist[i])
+            idx_arr = knn_indices[i]
+            d_arr = knn_dists[i]
+            for pos in range(len(idx_arr)):
+                j = int(idx_arr[pos])
+                if j <= i:
+                    continue
+                w = max(c_i, float(core_dist[j]), float(d_arr[pos]))
+                edges.append((w, i, j))
+        edges.sort(key=lambda x: (x[0], x[1], x[2]))
+
+        parent = list(range(n))
+        size_uf = [1] * n
+
+        def find(x: int) -> int:
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        for w, u, v in edges:
             ru, rv = find(u), find(v)
             if ru != rv:
+                if size_uf[ru] < size_uf[rv]:
+                    ru, rv = rv, ru
                 parent[rv] = ru
-                mst_edges.append((best_val, u, v))
-            d_new = np.maximum(
-                np.maximum(rep_cores[best_j], rep_cores),
-                haversine_km_vectorized(float(rep_lats[best_j]), float(rep_lons[best_j]), rep_lats, rep_lons),
+                size_uf[ru] += size_uf[rv]
+                mst_edges.append((w, u, v))
+                if len(mst_edges) == n - 1:
+                    break
+
+        comp_reps: dict[int, list[int]] = defaultdict(list)
+        for i in range(n):
+            comp_reps[find(i)].append(i)
+        if len(comp_reps) > 1:
+            reps = [members[0] for members in comp_reps.values()]
+            m_reps = len(reps)
+            rep_lats = lats_rad[reps]
+            rep_lons = lons_rad[reps]
+            rep_cores = core_dist[reps]
+            in_t = [False] * m_reps
+            in_t[0] = True
+            min_rw = np.maximum(
+                np.maximum(rep_cores[0], rep_cores),
+                haversine_km_vectorized(float(rep_lats[0]), float(rep_lons[0]), rep_lats, rep_lons),
             )
-            for j in range(m_reps):
-                if not in_tree[j] and float(d_new[j]) < float(min_w[j]):
-                    min_w[j] = d_new[j]
-                    min_from[j] = best_j
-        mst_edges.sort(key=lambda x: (x[0], x[1], x[2]))
+            min_from = [0] * m_reps
+            for _ in range(m_reps - 1):
+                best_j = -1
+                best_val = math.inf
+                for j in range(m_reps):
+                    if not in_t[j] and float(min_rw[j]) < best_val:
+                        best_val = float(min_rw[j])
+                        best_j = j
+                if best_j < 0:
+                    break
+                in_t[best_j] = True
+                u = reps[min_from[best_j]]
+                v = reps[best_j]
+                ru, rv = find(u), find(v)
+                if ru != rv:
+                    parent[rv] = ru
+                    mst_edges.append((best_val, u, v))
+                d_new = np.maximum(
+                    np.maximum(rep_cores[best_j], rep_cores),
+                    haversine_km_vectorized(float(rep_lats[best_j]), float(rep_lons[best_j]), rep_lats, rep_lons),
+                )
+                for j in range(m_reps):
+                    if not in_t[j] and float(d_new[j]) < float(min_rw[j]):
+                        min_rw[j] = d_new[j]
+                        min_from[j] = best_j
+            mst_edges.sort(key=lambda x: (x[0], x[1], x[2]))
 
     # Build single-linkage dendrogram from MST edges (n leaves: 0..n-1, internal nodes: n..2n-2)
     sl_parent = list(range(2 * n))

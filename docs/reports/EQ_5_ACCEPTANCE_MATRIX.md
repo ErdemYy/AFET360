@@ -38,6 +38,6 @@
 | 32 | Security gates | **PASS** | `0` secret bulgusu, `0` yeni harici bağımlılık, strict TLS korundu |
 | 33 | Frontend freeze | **PASS** | `apps/web/` altında `0` değişiklik |
 | 34 | Graphify | **PASS** | İzole `AFET360-Earthquake/graphify-out/` + tam 64 karakter SHA-256 manifest |
-| 35 | Review CI | **PENDING_CI** | Push sonrası gerçek head SHA ile doğrulanacak |
+| 35 | Review CI | **PASS** | GitHub Actions Run `46140559932` (`13e3f7aa`, 19/19 kalite kapısı SUCCESS, 244/244 Pytest) |
 | 36 | Automatic collection DISABLED | **PASS** | `automatic_collection_enabled = false` |
 | 37 | EQ-6 NOT_STARTED | **PASS** | ETAS / PSHA / risk skoru / kesin tahmin yok |

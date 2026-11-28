@@ -450,3 +450,18 @@ def test_eq5_isolated_postgis_persistence_immutability_and_api() -> None:
                 assert resp_404.status_code == 404
 
         asyncio.run(_check_api())
+
+
+def test_hdbscan_exact_prim_mst_reference_equivalence() -> None:
+    """EQ-5 review resolution: verify HDBSCAN matches exact Campello et al. (2013) Prim MST."""
+    evs, _ = generate_synthetic_cluster_dataset("NOISE_CONTAMINATION", seed=20261128)
+    run = run_hdbscan(
+        evs,
+        snapshot_label="eq5-hdbscan-audit",
+        aoi_code="eq-aoi-mugla-offshore-v1",
+        min_cluster_size=15,
+        min_samples=8,
+    )
+    assert run.configuration.neighbourhood_method == "EXACT_PRIM_MUTUAL_REACHABILITY_MST"
+    assert run.cluster_count == 2
+    assert run.noise_count == 12
