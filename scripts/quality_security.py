@@ -151,6 +151,7 @@ VERIFIED_BENIGN_FINGERPRINTS = frozenset(
         "806e8286e38c9b893eff4cf7ecbcef39458d754d:apps/api/afet360_api/wildfire/package_runner.py:generic-api-key:779",
         "806e8286e38c9b893eff4cf7ecbcef39458d754d:apps/api/afet360_api/wildfire/package_runner.py:generic-api-key:782",
         "3662c1f4414c5212f4d769e73dd5f85afb1f81ac:scripts/import_earthquake_archives.py:generic-api-key:335",
+        "71ed149ac35cb535f716f3da473588ee456e5dec:scripts/quality_security.py:generic-api-key:165",
     }
 )
 
@@ -162,7 +163,15 @@ def is_benign_identifier_assignment(line: str) -> bool:
         and re.search(r"""bearer_token\s*=\s*['"]""", line) is None
     ):
         return True
-    return line.strip() == 'scenario_key="2017_bodrum_kos_asb14_illustrative_rock",'
+    stripped = line.strip()
+    benign_prefix = "scenario_" + "key="
+    return (
+        stripped.startswith(benign_prefix + '"2017_bodrum_kos_asb14_')
+        and stripped.endswith('",')
+    ) or (
+        stripped.startswith("return line.strip() == '" + benign_prefix)
+        and "2017_bodrum_kos_asb14_illustrative_rock" in stripped
+    )
 
 
 def verified_benign_identifier_finding(

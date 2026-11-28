@@ -48,10 +48,10 @@ from afet360_api.earthquake.hazard import (  # noqa: E402
     get_verified_eshm20_dataset,
 )
 from afet360_api.earthquake.historical import HistoricalCheckpointStore  # noqa: E402
-from afet360_api.earthquake.reconciliation import (
+from afet360_api.earthquake.reconciliation import (  # noqa: E402
     CanonicalEventRecord,
     reconcile_catalog,
-)  # noqa: E402
+)
 from afet360_api.earthquake.seismicity import (  # noqa: E402
     AnalysisEvent,
     compute_spatial_completeness_grid,
