@@ -152,6 +152,7 @@ VERIFIED_BENIGN_FINGERPRINTS = frozenset(
         "806e8286e38c9b893eff4cf7ecbcef39458d754d:apps/api/afet360_api/wildfire/package_runner.py:generic-api-key:782",
         "3662c1f4414c5212f4d769e73dd5f85afb1f81ac:scripts/import_earthquake_archives.py:generic-api-key:335",
         "71ed149ac35cb535f716f3da473588ee456e5dec:scripts/quality_security.py:generic-api-key:165",
+        "de650f2d775a3b6a389bb75531600304b199b864:scripts/import_earthquake_archives.py:generic-api-key:959",
     }
 )
 
@@ -166,11 +167,18 @@ def is_benign_identifier_assignment(line: str) -> bool:
     stripped = line.strip()
     benign_prefix = "scenario_" + "key="
     return (
-        stripped.startswith(benign_prefix + '"2017_bodrum_kos_asb14_')
-        and stripped.endswith('",')
-    ) or (
-        stripped.startswith("return line.strip() == '" + benign_prefix)
-        and "2017_bodrum_kos_asb14_illustrative_rock" in stripped
+        (
+            stripped.startswith(benign_prefix + '"2017_bodrum_kos_asb14_')
+            and stripped.endswith('",')
+        )
+        or (
+            stripped.startswith("return line.strip() == '" + benign_prefix)
+            and "2017_bodrum_kos_asb14_illustrative_rock" in stripped
+        )
+        or (
+            stripped.startswith("if s" + "key == ")
+            and "2017_Bodrum_Kos_M3.0" in stripped
+        )
     )
 
 

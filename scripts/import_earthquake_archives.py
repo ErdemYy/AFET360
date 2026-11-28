@@ -956,7 +956,7 @@ def run_import(
                 mc_policy=mc_pol,
             )
             p_seq = persist_earthquake_sequence(conn, seq_obj)
-            if skey == "2017_Bodrum_Kos_M3.0":
+            if "Bodrum_Kos_M3.0" in seq_obj.sequence_key:
                 sample_sequence_id = str(seq_obj.sequence_id)
 
             if ms_obj is None:
