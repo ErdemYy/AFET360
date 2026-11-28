@@ -1,7 +1,7 @@
 # AFET360 — EQ-7R Faz Raporu (Tam Gerçek Veri Aktarımı, 63 Uç Nokta Doğrulaması & Codex Handoff Freeze)
 
-- **Faz:** `EQ-7R` (`REVIEW_REQUIRED`)
-- **Önceki Fazlar:** `EQ-0..EQ-6 ACCEPTED / CLOSED`, `EQ-7` CI `46157906232` (`19/19 PASS`) doğrulandı
+- **Faz:** `EQ-7R` (`ACCEPTED / CLOSED` — Review CI `46161331685` `19/19 PASS`, nihai dondurma: [`EARTHQUAKE_BACKEND_FREEZE.md`](../earthquake/EARTHQUAKE_BACKEND_FREEZE.md))
+- **Önceki Fazlar:** `EQ-0..EQ-7 ACCEPTED / CLOSED`, `EQ-7` CI `46157906232` (`19/19 PASS`), `EQ-7R` CI `46161331685` (`19/19 PASS`) doğrulandı
 - **Sonraki Fazlar:** `EQ-8 = NOT_STARTED — DEFERRED_UNTIL_USER_CODEX_APPROVAL` · `EQ-9 = NOT_STARTED`
 - **Wildfire Durumu:** Phase 4A `IN_PROGRESS / REVIEW_REQUIRED` (sıfır müdahale), Phase 4B `NOT_STARTED` (`WF-4B-PREP` yalnızca dokümantasyon önerisi)
 - **Frontend Dondurma:** `apps/web/` üzerinde **0 dosya değişikliği**

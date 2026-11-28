@@ -1,7 +1,7 @@
 # AFET360 — EQ-7R Kabul Matrisi (27 Madde)
 
-- **Faz:** `EQ-7R` (`REVIEW_REQUIRED`)
-- **Önceki Fazlar:** `EQ-0..EQ-6 ACCEPTED / CLOSED` · `EQ-7` CI `46157906232` (`19/19 PASS`)
+- **Faz:** `EQ-7R` (`ACCEPTED / CLOSED`)
+- **Önceki Fazlar:** `EQ-0..EQ-7 ACCEPTED / CLOSED` · `EQ-7` CI `46157906232` (`19/19 PASS`) · `EQ-7R` CI `46161331685` (`19/19 PASS` on `bed0b22cd22b1f1bc7136b14c8514f0176c9cec7`)
 
 | # | Nihai Kabul Kriteri | Durum | Kanıt |
 | --- | --- | --- | --- |
@@ -25,9 +25,9 @@
 | 18 | Codex handoff güncellendi | `PASS` | `docs/earthquake/EARTHQUAKE_CODEX_FRONTEND_HANDOFF.md` donduruldu |
 | 19 | Wildfire izolasyonu korundu | `PASS` | Başlangıç + final salt-okunur kontrol; `0` müdahale |
 | 20 | Frontend değişikliği sıfır | `PASS` | `apps/web/` = `0` dosya değişikliği |
-| 21 | Graphify güncellendi | `PASS` | İzole Graphify güncellenecek ve tam SHA-256 raporlanacak |
+| 21 | Graphify güncellendi | `PASS` | İzole `graphify-out/scope-manifest.json` doğrulandı (`293` dosya, `2.586` düğüm, `6.893` kenar, `manifest_sha256=6b34de2f40210bfa...`, `graph_json_sha256=454b66f53f747df7...`) |
 | 22 | Güvenlik kapıları başarılı | `PASS` | Salt-okunur rol engeli, TLS/lisans fail-closed, `gitleaks` temiz |
-| 23 | Review CI SUCCESS | `PENDING_CI` | Push sonrası gerçek CI run ID ile doğrulanacaktır |
+| 23 | Review CI SUCCESS | `PASS` | GitHub Actions `46161331685` (`AFET360 quality`, **19/19 PASS / SUCCESS** on `bed0b22cd22b1f1bc7136b14c8514f0176c9cec7`) |
 | 24 | Otomatik scheduler DISABLED | `PASS` | `automatic_collection_enabled = false` |
 | 25 | EQ-8 NOT_STARTED | `PASS` | `NOT_STARTED — DEFERRED_UNTIL_USER_CODEX_APPROVAL` |
 | 26 | EQ-9 NOT_STARTED | `PASS` | Başlatılmadı |

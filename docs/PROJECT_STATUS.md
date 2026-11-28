@@ -32,8 +32,13 @@ Güncelleme 25 Kasım 2026.
 | Earthquake EQ-1 | ACCEPTED / CLOSED | USGS/EMSC/ISC kaynak adaptörleri, `eq1_earthquake_source_foundation` ve 6 API uç noktası kabul edildi. |
 | Earthquake EQ-2 | ACCEPTED / CLOSED | 56 yıllık Ege kataloğu (`19.582` kayıt -> `11.026` canonical), `eq2_earthquake_reconciliation`, 230/230 payda muhasebesi ve `371` hard-negative denetimiyle kapatıldı ([EQ_2_REVIEW_RESOLUTION.md](reports/EQ_2_REVIEW_RESOLUTION.md)). |
 | Earthquake EQ-3 | ACCEPTED / CLOSED | GEM GAF-DB (`CC-BY-SA-4.0`, `215` tamponlu Ege / `47` Muğla segmenti), WGS84 nokta-doğru jeodezik yakınlık motoru, `eq3_earthquake_active_faults` ve 7 salt-okunur API uç noktası Review CI `46038494269` ile kapatıldı ([EQ_3_CLOSURE_REPORT.md](reports/EQ_3_CLOSURE_REPORT.md)). |
-| Earthquake EQ-4 | REVIEW_REQUIRED | `eq4-mugla-offshore-lowmag-v1` (`51.086` kayıt -> `43.872` canonical, `M >= 2.0`), MAXC/GFT/MBS, Gutenberg–Richter MLE + IID/blok bootstrap, zamansal/mekânsal $M_c$, `eq4_earthquake_seismicity_analytics` ve 11 `/analytics/*` API ucu ([EQ_4_REPORT.md](reports/EQ_4_REPORT.md)). |
-| Earthquake EQ-5 | NOT_STARTED | Mekânsal-zamansal kümelendirme; kullanıcı açık onayı beklenir. |
+| Earthquake EQ-4 | ACCEPTED / CLOSED | `eq4-mugla-offshore-lowmag-v1` / `v2`, MAXC/GFT/MBS, Gutenberg–Richter MLE + bootstrap, zamansal/mekânsal $M_c$, 11 `/analytics/*` API ucu ([EQ_4_REPORT.md](reports/EQ_4_REPORT.md)). |
+| Earthquake EQ-5 | ACCEPTED / CLOSED | DBSCAN, Exact Prim HDBSCAN, ST-DBSCAN, KDE, Moran's I ve fay-küme yakınlığı (`EQ-H3 = PARTIALLY_SUPPORTED`) kabul edildi. |
+| Earthquake EQ-6 | ACCEPTED / CLOSED | 5 referans dizi/kohort, Gardner–Knopoff & Zaliapin–Ben-Zion, Omori–Utsu, Båth, Poisson, Temporal ETAS, 3 GMM senaryosu ve ESHM20 metadata kabul edildi. |
+| Earthquake EQ-7 | ACCEPTED / CLOSED | Backend entegrasyonu, canlı izole PostGIS doğrulaması ve Review CI `46157906232` (`19/19 PASS`) ile kapatıldı. |
+| Earthquake EQ-7R | ACCEPTED / CLOSED | Tam arşiv aktarımı (`40.710` izinli revizyon, `103.832` snapshot-bazlı kanonik üyelik, `11.026` Ege proximity), `63/63` canlı API, `28/28` idempotency, Review CI `46161331685` (`19/19 PASS`) ve [EARTHQUAKE_BACKEND_FREEZE.md](earthquake/EARTHQUAKE_BACKEND_FREEZE.md) ile donduruldu. |
+| Earthquake EQ-8 | NOT_STARTED — DEFERRED_UNTIL_USER_CODEX_APPROVAL | Deprem frontend geliştirmesi kullanıcı kararıyla ertelendi; yalnızca kullanıcı açıkça Codex'e geçiş onayı verdiğinde başlatılacaktır. |
+| Earthquake EQ-9 | NOT_STARTED | Başlatılmadı. |
 | Phase 5–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |
 
 Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript, MapLibre, FastAPI modüler monolit ve bağımsız işçiler, PostgreSQL/PostGIS, Python 3.12, Node.js 24 LTS, Docker Compose ve WSL 2, CPU önceliği, 24/48/72 saat, TR/EN ve proje kapsamlı Graphify. Bilimsel eşikler adaydır. FIRMS erişimi ile meteorolojik arşiv, yayın zamanı ve bilimsel geçerleme riskleri açıktır. [Teslim raporu](reports/PHASE_0_REPORT.md) · [Risk kaydı](RISK_REGISTER.md)
