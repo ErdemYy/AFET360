@@ -29,6 +29,10 @@ ALLOWED_EARTHQUAKE_TARGETS: dict[str, tuple[str, str]] = {
     "emsc": ("www.seismicportal.eu", "/fdsnws/event/1/query"),
     "isc": ("www.isc.ac.uk", "/fdsnws/event/1/query"),
 }
+ALLOWED_EARTHQUAKE_COUNT_PATHS: dict[str, str] = {
+    "usgs": "/fdsnws/event/1/count",
+    "emsc": "/fdsnws/event/1/count",
+}
 
 DEFAULT_MAX_BYTES = 2 * 1024 * 1024  # 2 MiB per bounded page
 DEFAULT_CONNECT_TIMEOUT = 10.0
@@ -54,10 +58,14 @@ def check_earthquake_url(provider: str, url: httpx.URL) -> None:
     if expected is None:
         raise ProbeFailure(ProbeError.ADDRESS_BLOCKED)
     host, path = expected
+    allowed_paths = {path}
+    count_path = ALLOWED_EARTHQUAKE_COUNT_PATHS.get(provider)
+    if count_path is not None:
+        allowed_paths.add(count_path)
     if (
         url.scheme != "https"
         or url.host != host
-        or url.path != path
+        or url.path not in allowed_paths
         or url.port not in (None, 443)
         or url.userinfo
         or url.fragment

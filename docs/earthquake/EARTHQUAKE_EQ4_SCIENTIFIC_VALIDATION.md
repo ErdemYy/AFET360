@@ -9,7 +9,7 @@
 | Sentetik Senaryo | Gerçek Parametreler | Kestirilen Sonuç | Doğrulama |
 | --- | --- | --- | --- |
 | **Senaryo 1 (Standart GR + Roll-Off)** | `true_b = 1.0`, `true_mc = 3.0`, `ΔM = 0.1`, `N = 2.500 + 600` roll-off | `MAXC = 3.0`, `GFT90 = 3.0`, `GFT95 = 3.0`, `MBS = 3.0`; `b = 1,0247 ± 0,0209`, %95 CI `[0,9872, 1,0672]` | **PASS** (gerçek `b=1.0` %95 CI içinde, 4 $M_c$ yöntemi tam `3.0` kurtardı) |
-| **Senaryo 2 (Geniş Bin `ΔM = 0.2`)** | `true_b = 0.8`, `true_mc = 2.5`, `ΔM = 0.2`, `N = 1.500` | `b = 0,6909`, %95 CI `[0,6611, 0,7269]` *(kaba binlemede `ΔM/2` duyarlılığı gözlendi)* | **NOTED** (kaba binleme sapması belgelendi) |
+| **Senaryo 2 (Geniş Bin `ΔM = 0.2`)** | `true_b = 0.8`, `true_mc = 2.5`, `ΔM = 0.2`, `N = 1.500` | Kök neden düzeltildi (ızgara hizalama + Tinti–Mulargia kesin ayrık MLE); 18 hücre × 200 tekrar = **3.600 sentetik katalog** Monte Carlo: `b=0.8, ΔM=0.2, N=2000` için TM yanlılık `-0,0017`, %95 CI kapsama `%95,5` (`0` başarısız tekrar) | **PASS** (kök neden çözüldü, Monte Carlo doğrulandı) |
 | **Senaryo 3 (Sol Sansürleme)** | `acquisition_floor = 3.5`, `true_mc = 3.5` | `censoring_status = LEFT_CENSORED`, `method_validity = CENSORED_BOUND_ONLY` | **PASS** |
 | **Senaryo 4 (Dejenere / Küçük Örneklem)** | Sabit magnitüd (`N=80`) ve küçük örneklem (`N=10`) | `DEGENERATE_VARIANCE` (`b=None`) ve `INSUFFICIENT_SAMPLE` (`b=None`) | **PASS** |
 

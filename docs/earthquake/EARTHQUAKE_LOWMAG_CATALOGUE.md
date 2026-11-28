@@ -35,3 +35,15 @@
 1. **$M \ge 2.0$ Alt Sınırı Gerçek $M_c$ Değildir:** `M >= 2.0` filtreli edinim gerçek tamlığın 2.0'ın altında olamayacağını kanıtlamaz; yalnızca `M >= 2.0` rejimi incelenebilir.
 2. **EMSC Sayfa Sınırı ve ISC Bülten Gecikmesi:** EMSC'nin 2 yıllık paketlerinde yoğun yıllarda sayfa tavanına (`1.000` olay/istek) takılması nedeniyle EMSC `30.386` yerine `8.707` olay sağlamış; buna karşılık ISC `41.916` olayla 2010–2022 derin düşük magnitüd kapsamını doldurmuş, ancak 2023–2026 döneminde ISC gözden geçirilmiş bülten gecikmesi nedeniyle yıllık sayılar düşmüştür (`2023: 1.115`, `2025: 1.081`, `2026_partial: 1.340`). Bu nedenle 2023–2026 hız düşüşü gerçek sismisite azalışı olarak yorumlanamaz.
 3. **EQ-2 Performansı Otomatik Genellenmez:** Düşük magnitüd olaylarında yüksek yoğunluk ve konum belirsizliği nedeniyle `eq2.reconcile.v1` yanlış birleştirme oranının `eq2-aegean-v1` ile aynı olduğu varsayılmaz; belirsiz kuyruk hariç tutma duyarlılığı ayrı raporlanır.
+
+---
+
+## 4. EQ-4 İnceleme Çözümü — Successor Snapshot (`eq4-mugla-offshore-lowmag-v2`)
+
+Mevcut `eq4-mugla-offshore-lowmag-v1` değiştirilmeden korunarak EMSC resmî FDSN `/count` + `limit=1000` sayfalama + adaptif zaman bölme + `CoverageWindowLedger` ile tam kurtarma gerçekleştirilmiştir:
+
+- **EMSC Kapsamı:** `17 / 17` yıllık pencere `COVERAGE_COMPLETE` (`expected_sum = 30.386`, `returned = 30.386`, `unique_emsc_ids = 30.350`, `v1`'deki `8.707` kayıt eksiksiz korundu, `+21.643` yeni EMSC kaydı eklendi; 36 kayıt farkı sayfa içi yinelenen EMSC olay kimliklerinden kaynaklanır).
+- **Kaynak Yeniden Kullanımı:** `ISC (41.916)` ve `USGS (463)` kayıtları yeniden indirilmeden doğrulanmış içerik referansıyla korundu.
+- **Gerçekleşen Bütçe:** **`15,82 MiB`** yeni ağ transferi (`< 100 MiB`), **`124,93 MiB`** kalıcı disk (`< 500 MiB`), **`641,2 MiB`** tepe Python RAM (`< 2 GiB`).
+- **Uzlaştırma (`eq2.reconcile.v1`, eşikler değiştirilmeden):** `72.729` sağlayıcı kaydı (`ISC: 41.916`, `EMSC: 30.350`, `USGS: 463`) → **`48.934` canonical olay** (`23.393` çok kaynaklı, `25.541` tek kaynaklı, `206` belirsiz kuyruk, `260` `PROBABLE_MATCH`, `138` `DISTINCT_EVENT`).
+- **ISC 2023–2026 Gecikmesi:** Tam EMSC kapsamına rağmen ISC 2023–2026 gözden geçirilmiş bülten gecikmesi sürdüğünden 2023–2026 toplam sayılarındaki düşüş gerçek sismisite azalması olarak yorumlanmaz.

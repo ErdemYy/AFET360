@@ -291,11 +291,15 @@ class HistoricalCheckpointStore:
                 "automatic_collection_enabled": False,
                 "total_transfer_bytes": 0,
                 "completed_batches": {},
+                "truncated_batches": {},
                 "failed_batches": {},
+                "coverage_ledger": [],
             }
         loaded: dict[str, Any] = json.loads(
             self.checkpoint_path.read_text(encoding="utf-8")
         )
+        loaded.setdefault("truncated_batches", {})
+        loaded.setdefault("coverage_ledger", [])
         return loaded
 
     def save(self, state: dict[str, Any]) -> None:
@@ -413,8 +417,8 @@ async def run_historical_acquisition(
                     end=spec.end,
                     bbox=bbox,
                     min_magnitude=spec.min_magnitude,
-                    limit=200,
-                    max_pages=5,
+                    limit=1000,
+                    max_pages=20,
                 )
             elif spec.provider == "isc":
                 if spec.product_mode == "isc_quakeml":
@@ -458,12 +462,59 @@ async def run_historical_acquisition(
                 seen_keys.add(k)
                 unique_recs.append(r)
 
-            store.append_records(tuple(unique_recs))
             state["total_transfer_bytes"] += batch_bytes
             raw_hash = sha256(
                 "\n".join(r.raw_sha256 for r in batch.responses).encode("utf-8")
             ).hexdigest()
-            state["completed_batches"][spec.batch_id] = {
+            unique_ids = len({r.provider_event_id for r in unique_recs})
+
+            if batch.truncated:
+                # CRITICAL REGRESSION GUARD: HTTP 200 hitting page/record cap is TRUNCATED,
+                # NEVER COMPLETED / COVERAGE_COMPLETE.
+                trunc_entry = {
+                    "batch_id": spec.batch_id,
+                    "provider": spec.provider,
+                    "product_id": batch.product_id,
+                    "aoi_code": spec.aoi_code,
+                    "start": spec.start.isoformat(),
+                    "end": spec.end.isoformat(),
+                    "min_magnitude": spec.min_magnitude,
+                    "page_count": len(batch.responses),
+                    "http_statuses": [r.status_code for r in batch.responses],
+                    "returned_count": batch.downloaded_count,
+                    "unique_provider_ids": unique_ids,
+                    "expected_count": batch.expected_count,
+                    "pagination_complete": False,
+                    "truncated": True,
+                    "transfer_bytes": batch_bytes,
+                    "raw_sha256": raw_hash,
+                    "derived_sha256": batch.normalized_sha256,
+                    "status": "TRUNCATED",
+                    "coverage_status": "TRUNCATED",
+                }
+                state["truncated_batches"][spec.batch_id] = trunc_entry
+                state["coverage_ledger"].append(trunc_entry)
+                store.save(state)
+                continue
+
+            store.append_records(tuple(unique_recs))
+            cov_status = (
+                "COVERAGE_COMPLETE"
+                if (
+                    batch.expected_count is not None
+                    and (
+                        batch.downloaded_count == batch.expected_count
+                        or unique_ids == batch.expected_count
+                    )
+                )
+                else (
+                    "COUNT_MISMATCH"
+                    if batch.expected_count is not None
+                    else "REQUEST_COMPLETED"
+                )
+            )
+            batch_entry = {
+                "batch_id": spec.batch_id,
                 "provider": spec.provider,
                 "product_id": batch.product_id,
                 "aoi_code": spec.aoi_code,
@@ -474,6 +525,10 @@ async def run_historical_acquisition(
                 "http_statuses": [r.status_code for r in batch.responses],
                 "returned_count": batch.downloaded_count,
                 "persisted_count": len(unique_recs),
+                "unique_provider_ids": unique_ids,
+                "expected_count": batch.expected_count,
+                "pagination_complete": batch.pagination_complete,
+                "truncated": False,
                 "rejected_invalid_count": batch.invalid_count,
                 "rejected_rights_count": rejected_rights,
                 "duplicate_count": dups,
@@ -481,8 +536,12 @@ async def run_historical_acquisition(
                 "raw_sha256": raw_hash,
                 "derived_sha256": batch.normalized_sha256,
                 "status": "COMPLETED",
+                "coverage_status": cov_status,
             }
+            state["completed_batches"][spec.batch_id] = batch_entry
+            state["truncated_batches"].pop(spec.batch_id, None)
             state["failed_batches"].pop(spec.batch_id, None)
+            state["coverage_ledger"].append(batch_entry)
             store.save(state)
         except Exception as exc:
             # Never mark partial/failed batch as completed!
@@ -491,6 +550,7 @@ async def run_historical_acquisition(
                 "error": type(exc).__name__,
                 "detail": str(exc)[:200],
                 "status": "FAILED_PARTIAL",
+                "coverage_status": "PARTIAL",
             }
             store.save(state)
 
@@ -498,6 +558,7 @@ async def run_historical_acquisition(
         "mode": "EXECUTED",
         "cutoff_at": cutoff_at.isoformat(),
         "completed_batches": len(state["completed_batches"]),
+        "truncated_batches": len(state["truncated_batches"]),
         "failed_batches": len(state["failed_batches"]),
         "total_transfer_bytes": state["total_transfer_bytes"],
         "disk_usage_bytes": store.disk_usage_bytes(),

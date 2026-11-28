@@ -205,6 +205,7 @@ class GutenbergRichterEstimate(Contract):
     observation_years: ScientificNumber = Field(gt=0.0)
     reference_magnitude: ScientificNumber | None = None
     b_value: ScientificNumber | None = None
+    b_value_tinti_mulargia: ScientificNumber | None = None
     a_value_cumulative: ScientificNumber | None = None
     a_value_annualized: ScientificNumber | None = None
     annual_rate_above_mc: ScientificNumber | None = None
@@ -216,6 +217,7 @@ class GutenbergRichterEstimate(Contract):
         "DEGENERATE_VARIANCE",
         "INVALID_PERIOD",
     ]
+    is_conditional_censored_estimate: StrictBool = False
     failure_reason: StrictStr | None = None
     disclaimer: StrictStr = (
         "Gutenberg-Richter b-value is a statistical catalogue descriptor; b-value changes are NOT proof of an impending earthquake."
@@ -517,9 +519,11 @@ def compute_mfd(
             bins=(),
         )
 
-    m_min = math.floor(min(magnitudes) / dm) * dm
-    m_max = math.ceil(max(magnitudes) / dm) * dm
-    n_bins = max(1, int(round((m_max - m_min) / dm)) + 1)
+    # Anchor grid at min(magnitudes) so half-step grids (e.g. 2.5, 2.7, 2.9 with dM=0.2)
+    # align cleanly without banker's-rounding collapse onto 2.4, 2.6, 2.8.
+    m_min = round(min(magnitudes), 4)
+    m_max = round(max(magnitudes), 4)
+    n_bins = max(1, int(math.ceil((m_max - m_min) / dm - 1e-9)) + 1)
     counts = [0] * n_bins
     for m in magnitudes:
         idx = int(round((m - m_min) / dm))
@@ -578,6 +582,34 @@ def _aki_utsu_mle(
     b_val = LOG10_E / denom
     se_shi_bolt = LN_10 * (b_val**2) * math.sqrt(variance / n)
     return b_val, se_shi_bolt, None
+
+
+def _tinti_mulargia_discrete_mle(
+    mags_above: list[float], mc: float, bin_width: float
+) -> tuple[float | None, float | None, str | None]:
+    """Exact discrete binned MLE (Tinti & Mulargia, 1987; Marzocchi & Sandri, 2003).
+
+    Eliminates the O((beta * dM)^2 / 12) approximation bias of Aki-Utsu on coarse bins (e.g. dM = 0.2).
+    Uses effective first bin center m0 = mc (assuming magnitudes are binned on mc + k * dM).
+    """
+    n = len(mags_above)
+    if n < 2:
+        return None, None, "insufficient_sample_below_2"
+    if bin_width <= 0.0:
+        return None, None, "non_positive_bin_width"
+    m_mean = sum(mags_above) / n
+    diff = m_mean - mc
+    if diff <= 1e-9:
+        return None, None, "non_positive_mean_excess"
+    variance = sum((m - m_mean) ** 2 for m in mags_above) / (n - 1)
+    if variance <= 1e-12:
+        return None, None, "zero_magnitude_variance"
+    # p_hat = diff / (diff + bin_width), b_hat = -log10(p_hat) / bin_width = ln(1 + dM / diff) / (dM * ln(10))
+    b_val = math.log1p(bin_width / diff) / (bin_width * LN_10)
+    # Asymptotic SE via delta method on p_hat: Var(b_hat) = (1 / (dM * ln(10)))^2 * (1 - p)^2 / (n * p)
+    p_hat = diff / (diff + bin_width)
+    se_tm = ((1.0 - p_hat) / (bin_width * LN_10)) / math.sqrt(n * p_hat)
+    return b_val, se_tm, None
 
 
 def _classify_censoring(
@@ -920,6 +952,7 @@ def estimate_gutenberg_richter(
         )
 
     b_val, se_sb, err = _aki_utsu_mle(mags_above, mc_threshold, bin_width)
+    b_tm, _, _ = _tinti_mulargia_discrete_mle(mags_above, mc_threshold, bin_width)
     if b_val is None or err is not None:
         return GutenbergRichterEstimate(
             magnitude_type_group=magnitude_type_group,
@@ -1019,11 +1052,13 @@ def estimate_gutenberg_richter(
         observation_years=observation_years,
         reference_magnitude=round(mc_threshold, 4),
         b_value=round(b_val, 4),
+        b_value_tinti_mulargia=round(b_tm, 4) if b_tm is not None else None,
         a_value_cumulative=round(a_cum, 4),
         a_value_annualized=round(a_ann, 4),
         annual_rate_above_mc=round(annual_rate, 4),
         uncertainty=unc,
         scientific_status=sci_status,
+        is_conditional_censored_estimate=(sci_status == "CENSORED_THRESHOLD_ONLY"),
         failure_reason=(
             "Threshold lies at/near acquisition floor; left-censored."
             if sci_status == "CENSORED_THRESHOLD_ONLY"
@@ -1406,11 +1441,15 @@ def generate_synthetic_gr_catalogue(
     beta = true_b * LN_10
     events: list[AnalysisEvent] = []
 
-    # Complete exponential tail above true_mc - bin_width/2
+    # Complete exponential tail above true_mc - bin_width/2, strictly aligned to grid true_mc + k * bin_width.
+    # Previous buggy rounding `round(raw_m / bin_width) * bin_width` misaligned half-step Mc (e.g. Mc=2.5, dM=0.2)
+    # onto {2.4, 2.6, ...}, dropping the [2.4, 2.5) bin and inflating mean excess by +dM/2.
+    lower_edge = true_mc - bin_width / 2.0
     for i in range(n_events):
         u = max(1e-12, 1.0 - rng.random())
-        raw_m = (true_mc - bin_width / 2.0) - math.log(u) / beta
-        binned_m = round(round(raw_m / bin_width) * bin_width, 4)
+        raw_m = lower_edge - math.log(u) / beta
+        bin_idx = max(0, int(math.floor((raw_m - lower_edge) / bin_width)))
+        binned_m = round(true_mc + bin_idx * bin_width, 4)
         if acquisition_floor is not None and binned_m < acquisition_floor - 1e-9:
             continue
         dt = t0 + timedelta(seconds=rng.random() * duration_days * 86400.0)
@@ -1428,11 +1467,12 @@ def generate_synthetic_gr_catalogue(
             )
         )
 
-    # Optional detection roll-off below true_mc
+    # Optional detection roll-off below true_mc (also aligned to grid true_mc - k * bin_width)
     for j in range(below_mc_rolloff_count):
         # Triangular density rising toward true_mc (incomplete low-magnitude tail)
-        raw_m = true_mc - bin_width - abs(rng.triangular(0.0, 1.0, 0.0))
-        binned_m = round(round(raw_m / bin_width) * bin_width, 4)
+        raw_m = lower_edge - abs(rng.triangular(0.0, 1.0, 0.0))
+        bin_idx = int(math.floor((raw_m - lower_edge) / bin_width))
+        binned_m = round(true_mc + bin_idx * bin_width, 4)
         if acquisition_floor is not None and binned_m < acquisition_floor - 1e-9:
             continue
         dt = t0 + timedelta(seconds=rng.random() * duration_days * 86400.0)

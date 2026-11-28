@@ -193,6 +193,9 @@ class ProviderFetchBatch:
     downloaded_count: int
     invalid_count: int
     normalized_sha256: str
+    truncated: bool = False
+    pagination_complete: bool = True
+    expected_count: int | None = None
 
 
 async def fetch_usgs_catalog(
@@ -216,6 +219,7 @@ async def fetch_usgs_catalog(
     all_records: list[EarthquakeProviderRecord] = []
     downloaded = 0
     invalid = 0
+    pagination_complete = False
 
     for _ in range(pages_cap):
         params: dict[str, str] = {
@@ -242,15 +246,18 @@ async def fetch_usgs_catalog(
         resp = await client.get("usgs", url, allowed_media=USGS_ALLOWED_MEDIA)
         responses.append(resp)
         if resp.status_code == 204 or not resp.body:
+            pagination_complete = True
             break
         parsed = parse_usgs_geojson(resp.body, retrieved_at=resp.retrieved_at)
         downloaded += parsed.raw_count
         invalid += parsed.invalid_count
         all_records.extend(parsed.records)
         if parsed.raw_count < page_limit:
+            pagination_complete = True
             break
         offset += page_limit
 
+    truncated = not pagination_complete
     norm_hash = sha256(
         "\n".join(r.content_checksum for r in all_records).encode("utf-8")
     ).hexdigest()
@@ -262,6 +269,8 @@ async def fetch_usgs_catalog(
         downloaded_count=downloaded,
         invalid_count=invalid,
         normalized_sha256=norm_hash,
+        truncated=truncated,
+        pagination_complete=pagination_complete,
     )
 
 

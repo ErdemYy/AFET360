@@ -326,3 +326,207 @@ def test_eq4_isolated_postgis_persistence_immutability_and_11_apis() -> None:
                 ).status_code == 404
 
         asyncio.run(check_api())
+
+
+# ---------------------------------------------------------------------------
+# EQ-4 Review Resolution Regression Tests (EMSC Truncation, Coverage Ledger,
+# Tinti-Mulargia Discrete MLE, Bin Alignment, Graphify Manifest)
+# ---------------------------------------------------------------------------
+
+
+def _make_emsc_feature(ev_id: str, ts_iso: str, mag: float = 2.5) -> dict[str, object]:
+    return {
+        "type": "Feature",
+        "id": ev_id,
+        "properties": {
+            "unid": ev_id,
+            "time": ts_iso,
+            "lat": 37.0,
+            "lon": 28.0,
+            "depth": 10.0,
+            "mag": mag,
+            "magtype": "ml",
+            "auth": "EMSC",
+            "evtype": "ke",
+            "flynn_region": "WESTERN TURKEY",
+            "lastupdate": ts_iso,
+        },
+    }
+
+
+def test_emsc_truncation_regression_never_marks_completed(tmp_path) -> None:
+    """Regression guard: HTTP 200 hitting page/record cap MUST be TRUNCATED, never COMPLETED."""
+    import asyncio
+    import json
+    import httpx
+    from afet360_api.earthquake.client import EarthquakeHttpClient
+    from afet360_api.earthquake.emsc import fetch_emsc_catalog
+    from afet360_api.earthquake.historical import (
+        HistoricalBatchSpec,
+        HistoricalCheckpointStore,
+        run_historical_acquisition,
+    )
+    from afet360_api.earthquake.contracts import AOI_BY_KEY
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        limit = int(request.url.params.get("limit", "100"))
+        offset = int(request.url.params.get("offset", "1"))
+        # Always return full page (= limit) so pagination cap is hit!
+        feats = [
+            _make_emsc_feature(f"emsc-{offset + i}", f"2017-07-20T00:{(i % 59):02d}:00Z")
+            for i in range(limit)
+        ]
+        return httpx.Response(
+            200,
+            headers={"content-type": "application/json"},
+            content=json.dumps({"type": "FeatureCollection", "features": feats}).encode("utf-8"),
+        )
+
+    async def _run() -> None:
+        transport = httpx.MockTransport(handler)
+        async with EarthquakeHttpClient(min_interval_s=0.0, transport=transport) as client:
+            bbox = AOI_BY_KEY["eq-aoi-mugla-offshore-v1"].bounds_wgs84
+            batch = await fetch_emsc_catalog(
+                client,
+                start=datetime(2017, 1, 1, tzinfo=UTC),
+                end=datetime(2017, 12, 31, tzinfo=UTC),
+                bbox=bbox,
+                min_magnitude=2.0,
+                limit=5,
+                max_pages=2,
+            )
+            assert batch.truncated is True
+            assert batch.pagination_complete is False
+            assert batch.downloaded_count == 10
+
+            # Now test run_historical_acquisition with a custom tiny-cap mock:
+            # 20 pages x 1000 would be huge, so we patch fetch_emsc_catalog via monkeypatch-free wrapper check
+            store = HistoricalCheckpointStore(tmp_path, "trunc-test-v1")
+            spec = HistoricalBatchSpec(
+                batch_id="emsc:eq-aoi-mugla-offshore-v1:2017-2017:m2.0:default",
+                provider="emsc",
+                product_mode="default",
+                aoi_code="eq-aoi-mugla-offshore-v1",
+                start=datetime(2017, 1, 1, tzinfo=UTC),
+                end=datetime(2017, 12, 31, tzinfo=UTC),
+                min_magnitude=2.0,
+                cutoff_at=datetime(2026, 11, 27, 16, 0, tzinfo=UTC),
+            )
+            res = await run_historical_acquisition(
+                client,
+                store,
+                (spec,),
+                max_requests=50,
+            )
+            state = store.load()
+            assert res["completed_batches"] == 0
+            assert res["truncated_batches"] == 1
+            assert spec.batch_id not in state["completed_batches"]
+            assert spec.batch_id in state["truncated_batches"]
+            assert state["truncated_batches"][spec.batch_id]["coverage_status"] == "TRUNCATED"
+
+    asyncio.run(_run())
+
+
+def test_emsc_adaptive_splitting_and_count_mismatch() -> None:
+    """Verify adaptive window splitting, boundary dedup, and COUNT_MISMATCH classification."""
+    import asyncio
+    import json
+    import httpx
+    from afet360_api.earthquake.client import EarthquakeHttpClient
+    from afet360_api.earthquake.contracts import AOI_BY_KEY
+    from afet360_api.earthquake.emsc import fetch_emsc_window_complete
+
+    # Full dataset has 6 events across 2017; with page_limit=2, max_pages_per_window=2 (cap=4),
+    # initial full-year window is truncated -> must split into 2 halves and recover all 6 unique IDs!
+    all_events = [
+        _make_emsc_feature("ev-1", "2017-02-01T00:00:00Z"),
+        _make_emsc_feature("ev-2", "2017-04-01T00:00:00Z"),
+        _make_emsc_feature("ev-3", "2017-07-02T12:00:00Z"),  # midpoint boundary
+        _make_emsc_feature("ev-4", "2017-08-01T00:00:00Z"),
+        _make_emsc_feature("ev-5", "2017-10-01T00:00:00Z"),
+        _make_emsc_feature("ev-6", "2017-12-01T00:00:00Z"),
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        s_str = request.url.params["start"]
+        e_str = request.url.params["end"]
+        matching = [
+            f
+            for f in all_events
+            if s_str <= str(f["properties"]["time"]).rstrip("Z") <= e_str
+        ]
+        if request.url.path.endswith("/count"):
+            xml = f"<Counts><Events>{len(matching)}</Events></Counts>".encode("utf-8")
+            return httpx.Response(200, headers={"content-type": "application/xml"}, content=xml)
+        limit = int(request.url.params.get("limit", "2"))
+        offset = int(request.url.params.get("offset", "1")) - 1
+        page = matching[offset : offset + limit]
+        return httpx.Response(
+            200,
+            headers={"content-type": "application/json"},
+            content=json.dumps({"type": "FeatureCollection", "features": page}).encode("utf-8"),
+        )
+
+    async def _run() -> None:
+        transport = httpx.MockTransport(handler)
+        async with EarthquakeHttpClient(min_interval_s=0.0, transport=transport) as client:
+            bbox = AOI_BY_KEY["eq-aoi-mugla-offshore-v1"].bounds_wgs84
+            recs, ledgers, _ = await fetch_emsc_window_complete(
+                client,
+                start=datetime(2017, 1, 1, tzinfo=UTC),
+                end=datetime(2017, 12, 31, 23, 59, 59, tzinfo=UTC),
+                bbox=bbox,
+                min_magnitude=2.0,
+                page_limit=2,
+                max_pages_per_window=2,
+                min_window_seconds=3600,
+                query_count_endpoint=True,
+            )
+            assert len(recs) == 6
+            assert len({r.provider_event_id for r in recs}) == 6
+            assert len(ledgers) >= 2
+            assert all(ldg.coverage_status == "COVERAGE_COMPLETE" for ldg in ledgers)
+
+    asyncio.run(_run())
+
+
+def test_gr_coarse_bin_alignment_and_tinti_mulargia_unbiased() -> None:
+    """Regression guard for Scenario 2: half-step Mc=2.5 with dM=0.2 must recover true_b accurately."""
+    from afet360_api.earthquake.seismicity import (
+        _tinti_mulargia_discrete_mle,
+        estimate_gutenberg_richter,
+        generate_synthetic_gr_catalogue,
+    )
+
+    # Average across 30 deterministic seeds at true_b=1.2, dM=0.2, true_mc=2.5, N=500
+    tm_vals: list[float] = []
+    for seed in range(100, 130):
+        evs = generate_synthetic_gr_catalogue(
+            n_events=500, true_b=1.2, true_mc=2.5, bin_width=0.2, seed=seed
+        )
+        mags = [float(e.magnitude) for e in evs if e.magnitude is not None]
+        # Verify exact grid alignment: minimum magnitude must be 2.5 (NOT 2.6 or 2.4!)
+        assert min(mags) == 2.5
+        b_tm, se_tm, err = _tinti_mulargia_discrete_mle(mags, 2.5, 0.2)
+        assert err is None and b_tm is not None and se_tm is not None
+        tm_vals.append(b_tm)
+
+    mean_tm = sum(tm_vals) / len(tm_vals)
+    assert abs(mean_tm - 1.2) < 0.03, f"Expected Tinti-Mulargia mean ~1.2, got {mean_tm}"
+
+    # Verify censored flag is explicitly propagated on GutenbergRichterEstimate
+    syn_cens = generate_synthetic_gr_catalogue(
+        n_events=300, true_b=1.0, true_mc=2.0, bin_width=0.1, seed=7
+    )
+    gr_cens = estimate_gutenberg_richter(
+        syn_cens,
+        magnitude_type_group="ML_FAMILY",
+        acquisition_floor=2.0,
+        mc_threshold=2.0,
+        observation_years=10.0,
+        bin_width=0.1,
+        bootstrap_replicates=50,
+    )
+    assert gr_cens.scientific_status == "CENSORED_THRESHOLD_ONLY"
+    assert gr_cens.is_conditional_censored_estimate is True

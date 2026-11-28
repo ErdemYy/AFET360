@@ -38,6 +38,6 @@
 | 32 | Security gates & secret scan (`0` bulgu) | **PASS** | Yerel gitleaks + Review CI |
 | 33 | Frontend freeze (`apps/web/` = `0`) | **PASS** | `FRONTEND_CHANGES=0` |
 | 34 | İzole Graphify güncellemesi | **PASS** | `AFET360-Earthquake/graphify-out/` |
-| 35 | Review CI | **PENDING_CI** | Push sonrası doğrulanacak |
+| 35 | Review CI | **PASS** | GitHub Actions Run `46044872382` (`4a6092c8`, 19/19 kalite kapısı SUCCESS) |
 | 36 | Otomatik scheduler `DISABLED` | **PASS** | `automatic_collection_enabled = false` |
 | 37 | `EQ-5` `NOT_STARTED` | **PASS** | ETAS / DBSCAN / PSHA / tahmin yok |
