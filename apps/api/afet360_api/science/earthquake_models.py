@@ -902,3 +902,167 @@ earthquake_spatial_statistics_studies = Table(
     ),
     Index("ix_eq5_spatial_studies_type_aoi", "study_type", "snapshot_label", "aoi_code"),
 )
+
+
+# ---------------------------------------------------------------------------
+# EQ-6 Aftershock Modelling, Declustering, Evaluation, and Hazard Tables
+# ---------------------------------------------------------------------------
+
+earthquake_sequences = Table(
+    "earthquake_sequences",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("sequence_key", String(96), nullable=False),
+    Column("snapshot_label", String(96), nullable=False),
+    Column("aoi_code", String(64), nullable=False),
+    Column("mainshock_event_id", String(128), nullable=False),
+    Column("mainshock_provider", String(32), nullable=False),
+    Column("mainshock_origin_time", UTC_COLUMN, nullable=False),
+    Column("mainshock_latitude", Double, nullable=False),
+    Column("mainshock_longitude", Double, nullable=False),
+    Column("mainshock_geom", Geometry("POINT", srid=4326), nullable=False),
+    Column("mainshock_magnitude", Double, nullable=False),
+    Column("mainshock_magnitude_type", String(32), nullable=False),
+    Column("spatial_radius_km", Double, nullable=False),
+    Column("temporal_window_days", Double, nullable=False),
+    Column("mc_threshold", Double, nullable=False),
+    Column("candidate_aftershock_count", Integer, nullable=False),
+    Column("eligible_aftershock_count", Integer, nullable=False),
+    Column("sequence_payload", JSONB, nullable=False),
+    Column("input_checksum", String(64), nullable=False),
+    Column("research_only", Boolean, nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("deterministic_earthquake_prediction", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "spatial_radius_km > 0.0 AND temporal_window_days > 0.0 "
+        "AND candidate_aftershock_count >= 0 AND eligible_aftershock_count >= 0 "
+        "AND input_checksum ~ '^[0-9a-f]{64}$' "
+        "AND research_only = true AND official_warning = false "
+        "AND official_early_warning = false AND as_of_eligible = false "
+        "AND deterministic_earthquake_prediction = false",
+        name="eq6_sequences_integrity",
+    ),
+    Index("ix_eq6_sequences_key_snapshot", "sequence_key", "snapshot_label"),
+)
+
+earthquake_declustering_runs = Table(
+    "earthquake_declustering_runs",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("snapshot_label", String(96), nullable=False),
+    Column("aoi_code", String(64), nullable=False),
+    Column("method", String(48), nullable=False),
+    Column("algorithm_version", String(48), nullable=False),
+    Column("event_count", Integer, nullable=False),
+    Column("background_count", Integer, nullable=False),
+    Column("clustered_count", Integer, nullable=False),
+    Column("clustered_fraction", Double, nullable=False),
+    Column("scientific_status", String(32), nullable=False),
+    Column("run_payload", JSONB, nullable=False),
+    Column("input_checksum", String(64), nullable=False),
+    Column("output_checksum", String(64), nullable=False),
+    Column("research_only", Boolean, nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("deterministic_earthquake_prediction", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "method IN ('GARDNER_KNOPOFF_1974', 'ZALIAPIN_BEN_ZION_2013', 'REASENBERG_1985') "
+        "AND event_count >= 0 AND background_count >= 0 AND clustered_count >= 0 "
+        "AND clustered_fraction >= 0.0 AND clustered_fraction <= 1.0 "
+        "AND input_checksum ~ '^[0-9a-f]{64}$' AND output_checksum ~ '^[0-9a-f]{64}$' "
+        "AND research_only = true AND official_warning = false "
+        "AND official_early_warning = false AND as_of_eligible = false "
+        "AND deterministic_earthquake_prediction = false",
+        name="eq6_declustering_integrity",
+    ),
+    Index("ix_eq6_declustering_snapshot_method", "snapshot_label", "method", "created_at"),
+)
+
+earthquake_aftershock_model_runs = Table(
+    "earthquake_aftershock_model_runs",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("model_type", String(32), nullable=False),
+    Column("sequence_key", String(96), nullable=False),
+    Column("snapshot_label", String(96), nullable=False),
+    Column("algorithm_version", String(48), nullable=False),
+    Column("scientific_status", String(48), nullable=False),
+    Column("model_payload", JSONB, nullable=False),
+    Column("input_checksum", String(64), nullable=False),
+    Column("research_only", Boolean, nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("deterministic_earthquake_prediction", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "model_type IN ('OMORI_UTSU', 'BATH_LAW', 'POISSON_BASELINE', 'TEMPORAL_ETAS') "
+        "AND input_checksum ~ '^[0-9a-f]{64}$' "
+        "AND research_only = true AND official_warning = false "
+        "AND official_early_warning = false AND as_of_eligible = false "
+        "AND deterministic_earthquake_prediction = false",
+        name="eq6_model_runs_integrity",
+    ),
+    Index("ix_eq6_model_runs_type_seq", "model_type", "sequence_key", "snapshot_label"),
+)
+
+earthquake_model_evaluations = Table(
+    "earthquake_model_evaluations",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("sequence_key", String(96), nullable=False),
+    Column("snapshot_label", String(96), nullable=False),
+    Column("algorithm_version", String(48), nullable=False),
+    Column("train_event_count", Integer, nullable=False),
+    Column("eval_event_count", Integer, nullable=False),
+    Column("best_model_by_ll", String(32), nullable=False),
+    Column("evaluation_payload", JSONB, nullable=False),
+    Column("input_checksum", String(64), nullable=False),
+    Column("research_only", Boolean, nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("deterministic_earthquake_prediction", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "train_event_count >= 0 AND eval_event_count >= 0 "
+        "AND best_model_by_ll IN ('POISSON', 'OMORI_UTSU', 'TEMPORAL_ETAS', 'INCONCLUSIVE') "
+        "AND input_checksum ~ '^[0-9a-f]{64}$' "
+        "AND research_only = true AND official_warning = false "
+        "AND official_early_warning = false AND as_of_eligible = false "
+        "AND deterministic_earthquake_prediction = false",
+        name="eq6_evaluations_integrity",
+    ),
+    Index("ix_eq6_evaluations_seq_snapshot", "sequence_key", "snapshot_label", "created_at"),
+)
+
+earthquake_hazard_research_records = Table(
+    "earthquake_hazard_research_records",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("record_type", String(32), nullable=False),
+    Column("record_key", String(96), nullable=False),
+    Column("scientific_status", String(48), nullable=False),
+    Column("record_payload", JSONB, nullable=False),
+    Column("input_checksum", String(64), nullable=False),
+    Column("research_only", Boolean, nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("deterministic_earthquake_prediction", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "record_type IN ('HAZARD_DATASET', 'HAZARD_CURVE_METADATA', 'GROUND_MOTION_SCENARIO') "
+        "AND input_checksum ~ '^[0-9a-f]{64}$' "
+        "AND research_only = true AND official_warning = false "
+        "AND official_early_warning = false AND as_of_eligible = false "
+        "AND deterministic_earthquake_prediction = false",
+        name="eq6_hazard_records_integrity",
+    ),
+    Index("ix_eq6_hazard_records_type_key", "record_type", "record_key"),
+)

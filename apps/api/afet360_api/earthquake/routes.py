@@ -1992,3 +1992,342 @@ async def clustering_fault_association(
         "count": len(rows),
         "studies": [dict(r) for r in rows],
     }
+
+
+
+# ---------------------------------------------------------------------------
+# EQ-6 Read-Only Aftershock Modelling, Evaluation, and Hazard Research APIs
+# (14 new endpoints; preserves all 48 existing earthquake endpoints -> 62 total)
+# ---------------------------------------------------------------------------
+
+EQ6_SCIENTIFIC_ENVELOPE: dict[str, Any] = {
+    "research_only": True,
+    "official_warning": False,
+    "official_early_warning": False,
+    "as_of_eligible": False,
+    "deterministic_earthquake_prediction": False,
+}
+
+
+@router.get("/aftershocks/readiness")
+async def aftershocks_readiness() -> dict[str, Any]:
+    from .aftershocks import get_aftershock_readiness
+
+    return get_aftershock_readiness().model_dump(mode="json")
+
+
+@router.get("/aftershocks/sequences")
+async def aftershocks_sequences(
+    connection: Database,
+    snapshot_label: str | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    params: dict[str, Any] = {"limit": limit}
+    where = ""
+    if snapshot_label:
+        where = "WHERE snapshot_label = :snapshot_label"
+        params["snapshot_label"] = snapshot_label
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, sequence_key, snapshot_label, aoi_code,
+                           mainshock_event_id, mainshock_provider, mainshock_origin_time,
+                           mainshock_latitude, mainshock_longitude,
+                           mainshock_magnitude, mainshock_magnitude_type,
+                           spatial_radius_km, temporal_window_days, mc_threshold,
+                           candidate_aftershock_count, eligible_aftershock_count,
+                           input_checksum, created_at
+                    FROM science.earthquake_sequences
+                    {where}
+                    ORDER BY mainshock_origin_time DESC
+                    LIMIT :limit
+                    """
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {**EQ6_SCIENTIFIC_ENVELOPE, "count": len(rows), "sequences": [dict(r) for r in rows]}
+
+
+@router.get("/aftershocks/sequences/{sequence_id}")
+async def aftershocks_sequence_detail(connection: Database, sequence_id: UUID) -> dict[str, Any]:
+    row = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, sequence_key, snapshot_label, aoi_code,
+                           mainshock_event_id, mainshock_provider, mainshock_origin_time,
+                           mainshock_latitude, mainshock_longitude,
+                           mainshock_magnitude, mainshock_magnitude_type,
+                           spatial_radius_km, temporal_window_days, mc_threshold,
+                           candidate_aftershock_count, eligible_aftershock_count,
+                           sequence_payload, input_checksum, created_at
+                    FROM science.earthquake_sequences
+                    WHERE id = :sid
+                    """
+                ),
+                {"sid": sequence_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(404, "Earthquake sequence not found")
+    return {**EQ6_SCIENTIFIC_ENVELOPE, "sequence": dict(row)}
+
+
+@router.get("/aftershocks/declustering")
+async def aftershocks_declustering(
+    connection: Database,
+    snapshot_label: str | None = None,
+    method: str | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    clauses: list[str] = []
+    params: dict[str, Any] = {"limit": limit}
+    if snapshot_label:
+        clauses.append("snapshot_label = :snapshot_label")
+        params["snapshot_label"] = snapshot_label
+    if method:
+        clauses.append("method = :method")
+        params["method"] = method
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, snapshot_label, aoi_code, method, algorithm_version,
+                           event_count, background_count, clustered_count,
+                           clustered_fraction, scientific_status, run_payload,
+                           input_checksum, output_checksum, created_at
+                    FROM science.earthquake_declustering_runs
+                    {where}
+                    ORDER BY created_at DESC, id
+                    LIMIT :limit
+                    """
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {**EQ6_SCIENTIFIC_ENVELOPE, "count": len(rows), "runs": [dict(r) for r in rows]}
+
+
+async def _fetch_eq6_model_runs(
+    connection: Database, model_type: str, sequence_key: str | None, limit: int
+) -> list[dict[str, Any]]:
+    clauses = ["model_type = :model_type"]
+    params: dict[str, Any] = {"model_type": model_type, "limit": limit}
+    if sequence_key:
+        clauses.append("sequence_key = :sequence_key")
+        params["sequence_key"] = sequence_key
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, model_type, sequence_key, snapshot_label,
+                           algorithm_version, scientific_status, model_payload,
+                           input_checksum, created_at
+                    FROM science.earthquake_aftershock_model_runs
+                    WHERE {' AND '.join(clauses)}
+                    ORDER BY created_at DESC, id
+                    LIMIT :limit
+                    """
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return [dict(r) for r in rows]
+
+
+@router.get("/aftershocks/omori")
+async def aftershocks_omori(
+    connection: Database,
+    sequence_key: str | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    rows = await _fetch_eq6_model_runs(connection, "OMORI_UTSU", sequence_key, limit)
+    return {**EQ6_SCIENTIFIC_ENVELOPE, "count": len(rows), "estimates": rows}
+
+
+@router.get("/aftershocks/bath-law")
+async def aftershocks_bath_law(
+    connection: Database,
+    sequence_key: str | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    rows = await _fetch_eq6_model_runs(connection, "BATH_LAW", sequence_key, limit)
+    return {**EQ6_SCIENTIFIC_ENVELOPE, "count": len(rows), "results": rows}
+
+
+@router.get("/research-models/poisson")
+async def research_models_poisson(
+    connection: Database,
+    sequence_key: str | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    rows = await _fetch_eq6_model_runs(connection, "POISSON_BASELINE", sequence_key, limit)
+    return {**EQ6_SCIENTIFIC_ENVELOPE, "count": len(rows), "runs": rows}
+
+
+@router.get("/research-models/etas")
+async def research_models_etas(
+    connection: Database,
+    sequence_key: str | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    rows = await _fetch_eq6_model_runs(connection, "TEMPORAL_ETAS", sequence_key, limit)
+    return {**EQ6_SCIENTIFIC_ENVELOPE, "count": len(rows), "runs": rows}
+
+
+@router.get("/research-models/evaluations")
+async def research_models_evaluations(
+    connection: Database,
+    sequence_key: str | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    params: dict[str, Any] = {"limit": limit}
+    where = ""
+    if sequence_key:
+        where = "WHERE sequence_key = :sequence_key"
+        params["sequence_key"] = sequence_key
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, sequence_key, snapshot_label, algorithm_version,
+                           train_event_count, eval_event_count, best_model_by_ll,
+                           evaluation_payload, input_checksum, created_at
+                    FROM science.earthquake_model_evaluations
+                    {where}
+                    ORDER BY created_at DESC, id
+                    LIMIT :limit
+                    """
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {**EQ6_SCIENTIFIC_ENVELOPE, "count": len(rows), "evaluations": [dict(r) for r in rows]}
+
+
+@router.get("/hazard/readiness")
+async def hazard_readiness() -> dict[str, Any]:
+    from .hazard import get_hazard_readiness
+
+    return get_hazard_readiness().model_dump(mode="json")
+
+
+@router.get("/hazard/datasets")
+async def hazard_datasets(connection: Database) -> dict[str, Any]:
+    from .hazard import get_verified_eshm20_dataset
+
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, record_key, scientific_status, record_payload,
+                           input_checksum, created_at
+                    FROM science.earthquake_hazard_research_records
+                    WHERE record_type = 'HAZARD_DATASET'
+                    ORDER BY created_at DESC
+                    LIMIT 50
+                    """
+                )
+            )
+        )
+        .mappings()
+        .all()
+    )
+    datasets = [dict(r) for r in rows] if rows else [get_verified_eshm20_dataset().model_dump(mode="json")]
+    return {**EQ6_SCIENTIFIC_ENVELOPE, "count": len(datasets), "datasets": datasets}
+
+
+@router.get("/hazard/curves")
+async def hazard_curves(connection: Database) -> dict[str, Any]:
+    from .hazard import get_default_hazard_curve_metadata
+
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, record_key, scientific_status, record_payload,
+                           input_checksum, created_at
+                    FROM science.earthquake_hazard_research_records
+                    WHERE record_type = 'HAZARD_CURVE_METADATA'
+                    ORDER BY created_at DESC
+                    LIMIT 50
+                    """
+                )
+            )
+        )
+        .mappings()
+        .all()
+    )
+    curves = (
+        [dict(r) for r in rows]
+        if rows
+        else [c.model_dump(mode="json") for c in get_default_hazard_curve_metadata()]
+    )
+    return {**EQ6_SCIENTIFIC_ENVELOPE, "count": len(curves), "curves": curves}
+
+
+@router.get("/hazard/ground-motion-scenarios")
+async def hazard_ground_motion_scenarios(
+    connection: Database,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, record_key, scientific_status, record_payload,
+                           input_checksum, created_at
+                    FROM science.earthquake_hazard_research_records
+                    WHERE record_type = 'GROUND_MOTION_SCENARIO'
+                    ORDER BY created_at DESC
+                    LIMIT :limit
+                    """
+                ),
+                {"limit": limit},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {**EQ6_SCIENTIFIC_ENVELOPE, "count": len(rows), "scenarios": [dict(r) for r in rows]}
+
+
+@router.get("/hazard/methodology")
+async def hazard_methodology() -> dict[str, Any]:
+    from .hazard import EQ6_GMM_VERSION, EQ6_HAZARD_VERSION, get_hazard_readiness
+
+    readiness = get_hazard_readiness()
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "hazard_metadata_version": EQ6_HAZARD_VERSION,
+        "gmm_version": EQ6_GMM_VERSION,
+        "psha_status": readiness.psha_status,
+        "concept_boundaries": readiness.concept_boundaries,
+        "source_gates": readiness.source_gates,
+    }

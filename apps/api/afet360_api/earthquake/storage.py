@@ -1050,3 +1050,242 @@ def persist_spatial_study(
         },
     )
     return {"study_id": str(study_id), "replayed": False}
+
+
+# ---------------------------------------------------------------------------
+# EQ-6 Aftershock Modelling, Declustering, Evaluation, and Hazard Persistence
+# ---------------------------------------------------------------------------
+
+
+def persist_earthquake_sequence(connection: Connection, seq: Any) -> dict[str, Any]:
+    existing = connection.execute(
+        text("SELECT id FROM science.earthquake_sequences WHERE id = :id"),
+        {"id": seq.sequence_id},
+    ).scalar_one_or_none()
+    if existing is not None:
+        return {"sequence_id": str(seq.sequence_id), "replayed": True}
+
+    connection.execute(
+        text(
+            """
+            INSERT INTO science.earthquake_sequences (
+                id, sequence_key, snapshot_label, aoi_code,
+                mainshock_event_id, mainshock_provider, mainshock_origin_time,
+                mainshock_latitude, mainshock_longitude, mainshock_geom,
+                mainshock_magnitude, mainshock_magnitude_type,
+                spatial_radius_km, temporal_window_days, mc_threshold,
+                candidate_aftershock_count, eligible_aftershock_count,
+                sequence_payload, input_checksum,
+                research_only, official_warning, official_early_warning,
+                as_of_eligible, deterministic_earthquake_prediction
+            ) VALUES (
+                :id, :sequence_key, :snapshot_label, :aoi_code,
+                :mainshock_event_id, :mainshock_provider, :mainshock_origin_time,
+                :mainshock_latitude, :mainshock_longitude,
+                ST_SetSRID(ST_MakePoint(:mainshock_longitude, :mainshock_latitude), 4326),
+                :mainshock_magnitude, :mainshock_magnitude_type,
+                :spatial_radius_km, :temporal_window_days, :mc_threshold,
+                :candidate_aftershock_count, :eligible_aftershock_count,
+                CAST(:payload AS jsonb), :input_checksum,
+                true, false, false, false, false
+            )
+            """
+        ),
+        {
+            "id": seq.sequence_id,
+            "sequence_key": seq.sequence_key,
+            "snapshot_label": seq.snapshot_label,
+            "aoi_code": seq.aoi_code,
+            "mainshock_event_id": seq.mainshock_event_id,
+            "mainshock_provider": seq.mainshock_provider,
+            "mainshock_origin_time": seq.mainshock_origin_time,
+            "mainshock_latitude": seq.mainshock_latitude,
+            "mainshock_longitude": seq.mainshock_longitude,
+            "mainshock_magnitude": seq.mainshock_magnitude,
+            "mainshock_magnitude_type": seq.mainshock_magnitude_type,
+            "spatial_radius_km": seq.spatial_radius_km,
+            "temporal_window_days": seq.temporal_window_days,
+            "mc_threshold": seq.mc_threshold,
+            "candidate_aftershock_count": seq.candidate_aftershock_count,
+            "eligible_aftershock_count": seq.eligible_aftershock_count,
+            "payload": json.dumps(seq.model_dump(mode="json")),
+            "input_checksum": seq.input_checksum,
+        },
+    )
+    return {"sequence_id": str(seq.sequence_id), "replayed": False}
+
+
+def persist_decluster_run(connection: Connection, run: Any) -> dict[str, Any]:
+    existing = connection.execute(
+        text("SELECT id FROM science.earthquake_declustering_runs WHERE id = :id"),
+        {"id": run.run_id},
+    ).scalar_one_or_none()
+    if existing is not None:
+        return {"run_id": str(run.run_id), "replayed": True}
+
+    connection.execute(
+        text(
+            """
+            INSERT INTO science.earthquake_declustering_runs (
+                id, snapshot_label, aoi_code, method, algorithm_version,
+                event_count, background_count, clustered_count, clustered_fraction,
+                scientific_status, run_payload, input_checksum, output_checksum,
+                research_only, official_warning, official_early_warning,
+                as_of_eligible, deterministic_earthquake_prediction
+            ) VALUES (
+                :id, :snapshot_label, :aoi_code, :method, :algorithm_version,
+                :event_count, :background_count, :clustered_count, :clustered_fraction,
+                :scientific_status, CAST(:payload AS jsonb), :input_checksum, :output_checksum,
+                true, false, false, false, false
+            )
+            """
+        ),
+        {
+            "id": run.run_id,
+            "snapshot_label": run.snapshot_label,
+            "aoi_code": run.aoi_code,
+            "method": run.method,
+            "algorithm_version": run.algorithm_version,
+            "event_count": run.event_count,
+            "background_count": run.background_count,
+            "clustered_count": run.clustered_count,
+            "clustered_fraction": run.clustered_fraction,
+            "scientific_status": run.scientific_status,
+            "payload": json.dumps(run.model_dump(mode="json", exclude={"memberships"})),
+            "input_checksum": run.input_checksum,
+            "output_checksum": run.output_checksum,
+        },
+    )
+    return {"run_id": str(run.run_id), "replayed": False}
+
+
+def persist_aftershock_model_run(
+    connection: Connection,
+    *,
+    run_id: UUID,
+    model_type: str,
+    sequence_key: str,
+    snapshot_label: str,
+    algorithm_version: str,
+    scientific_status: str,
+    payload: dict[str, Any],
+    input_checksum: str,
+) -> dict[str, Any]:
+    existing = connection.execute(
+        text("SELECT id FROM science.earthquake_aftershock_model_runs WHERE id = :id"),
+        {"id": run_id},
+    ).scalar_one_or_none()
+    if existing is not None:
+        return {"run_id": str(run_id), "replayed": True}
+
+    connection.execute(
+        text(
+            """
+            INSERT INTO science.earthquake_aftershock_model_runs (
+                id, model_type, sequence_key, snapshot_label, algorithm_version,
+                scientific_status, model_payload, input_checksum,
+                research_only, official_warning, official_early_warning,
+                as_of_eligible, deterministic_earthquake_prediction
+            ) VALUES (
+                :id, :model_type, :sequence_key, :snapshot_label, :algorithm_version,
+                :scientific_status, CAST(:payload AS jsonb), :input_checksum,
+                true, false, false, false, false
+            )
+            """
+        ),
+        {
+            "id": run_id,
+            "model_type": model_type,
+            "sequence_key": sequence_key,
+            "snapshot_label": snapshot_label,
+            "algorithm_version": algorithm_version,
+            "scientific_status": scientific_status,
+            "payload": json.dumps(payload),
+            "input_checksum": input_checksum,
+        },
+    )
+    return {"run_id": str(run_id), "replayed": False}
+
+
+def persist_model_evaluation(connection: Connection, ev: Any) -> dict[str, Any]:
+    existing = connection.execute(
+        text("SELECT id FROM science.earthquake_model_evaluations WHERE id = :id"),
+        {"id": ev.evaluation_id},
+    ).scalar_one_or_none()
+    if existing is not None:
+        return {"evaluation_id": str(ev.evaluation_id), "replayed": True}
+
+    connection.execute(
+        text(
+            """
+            INSERT INTO science.earthquake_model_evaluations (
+                id, sequence_key, snapshot_label, algorithm_version,
+                train_event_count, eval_event_count, best_model_by_ll,
+                evaluation_payload, input_checksum,
+                research_only, official_warning, official_early_warning,
+                as_of_eligible, deterministic_earthquake_prediction
+            ) VALUES (
+                :id, :sequence_key, :snapshot_label, :algorithm_version,
+                :train_event_count, :eval_event_count, :best_model_by_ll,
+                CAST(:payload AS jsonb), :input_checksum,
+                true, false, false, false, false
+            )
+            """
+        ),
+        {
+            "id": ev.evaluation_id,
+            "sequence_key": ev.sequence_key,
+            "snapshot_label": ev.snapshot_label,
+            "algorithm_version": ev.algorithm_version,
+            "train_event_count": ev.train_event_count,
+            "eval_event_count": ev.eval_event_count,
+            "best_model_by_ll": ev.best_model_by_ll,
+            "payload": json.dumps(ev.model_dump(mode="json")),
+            "input_checksum": ev.input_checksum,
+        },
+    )
+    return {"evaluation_id": str(ev.evaluation_id), "replayed": False}
+
+
+def persist_hazard_research_record(
+    connection: Connection,
+    *,
+    record_id: UUID,
+    record_type: str,
+    record_key: str,
+    scientific_status: str,
+    payload: dict[str, Any],
+    input_checksum: str,
+) -> dict[str, Any]:
+    existing = connection.execute(
+        text("SELECT id FROM science.earthquake_hazard_research_records WHERE id = :id"),
+        {"id": record_id},
+    ).scalar_one_or_none()
+    if existing is not None:
+        return {"record_id": str(record_id), "replayed": True}
+
+    connection.execute(
+        text(
+            """
+            INSERT INTO science.earthquake_hazard_research_records (
+                id, record_type, record_key, scientific_status,
+                record_payload, input_checksum,
+                research_only, official_warning, official_early_warning,
+                as_of_eligible, deterministic_earthquake_prediction
+            ) VALUES (
+                :id, :record_type, :record_key, :scientific_status,
+                CAST(:payload AS jsonb), :input_checksum,
+                true, false, false, false, false
+            )
+            """
+        ),
+        {
+            "id": record_id,
+            "record_type": record_type,
+            "record_key": record_key,
+            "scientific_status": scientific_status,
+            "payload": json.dumps(payload),
+            "input_checksum": input_checksum,
+        },
+    )
+    return {"record_id": str(record_id), "replayed": False}

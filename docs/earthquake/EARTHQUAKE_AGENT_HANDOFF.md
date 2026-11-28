@@ -11,10 +11,10 @@
 | --- | --- | --- |
 | Wildfire Phase 4A | `IN_PROGRESS / REVIEW_REQUIRED` | Ana worktree ve PR #6 izole ve dokunulmadı. |
 | Wildfire Phase 4B | `NOT_STARTED` | Kullanıcı onayı bekler. |
-| **Earthquake EQ-0 – EQ-3** | **`ACCEPTED / CLOSED`** | Tüm kapılar ve kapanış raporları tamamlandı. |
-| **Earthquake EQ-4** | **`ACCEPTED / CLOSED`** | `EQ_4_REVIEW_RESOLUTION.md`, commit `ff92d52`, `eq4-mugla-offshore-lowmag-v2` (`48.934` canonical), 3.600 GR Monte Carlo, `EQ-H2 = PARTIALLY_SUPPORTED`. |
-| **Earthquake EQ-5** | **`REVIEW_REQUIRED`** | `clustering.py` (DBSCAN/HDBSCAN/ST-DBSCAN/KDE/Moran's I/Zaliapin NN/EQ-H3), `eq5_earthquake_clustering` migration (`47` science tablo), 11 yeni salt-okunur `/clustering/*` API ucu (`48` toplam), `EQ-H3 = PARTIALLY_SUPPORTED`, `0` frontend değişikliği. |
-| **Earthquake EQ-6** | **`NOT_STARTED`** | Kullanıcı açık onayı beklenir (ETAS / PSHA hazırlığı). |
+| **Earthquake EQ-0 – EQ-4** | **`ACCEPTED / CLOSED`** | Tüm kapanış raporları ve CI kapıları tamamlandı. |
+| **Earthquake EQ-5** | **`ACCEPTED / CLOSED`** | `EQ_5_REVIEW_RESOLUTION.md`, commit `50b32e73`, CI `46140559932` 19/19 PASS, Exact Prim HDBSCAN MST, GEM 215 doğrulaması, `EQ-H3 = PARTIALLY_SUPPORTED`. |
+| **Earthquake EQ-6** | **`REVIEW_REQUIRED`** | `aftershocks.py` + `hazard.py` (GK/ZBZ declustering, Omori–Utsu MLE, Båth, Poisson, Temporal ETAS, Akkar 2014 GMM, ESHM20 DOI metadata), `eq6_earthquake_aftershock` migration (`52` science tablo), 14 yeni salt-okunur API ucu (`62` toplam), `EQ-H4 = PARTIALLY_SUPPORTED`, `0` frontend değişikliği. |
+| **Earthquake EQ-7** | **`NOT_STARTED`** | Kullanıcı açık onayı beklenir. |
 | Otomatik dış veri toplama | `DISABLED` | Tüm sağlayıcılarda kapalı. |
 
 ## 2. Onaylı Araştırma Kapsamı (Kullanıcı Kararı — 27 Kasım 2026)
