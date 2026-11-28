@@ -44,4 +44,4 @@
 | 37 | `EARTHQUAKE_MIGRATION_INTEGRATION_PLAN.md` (EQ-R12) oluşturuldu | `PASS` | `0` head çakışması doğrulandı |
 | 38 | `EARTHQUAKE_CODEX_FRONTEND_HANDOFF.md` (17 ekran + gerçek ID'ler) | `PASS` | `docs/earthquake/EARTHQUAKE_CODEX_FRONTEND_HANDOFF.md` |
 | 39 | İzole Graphify güncellendi ve manifest SHA-256 doğrulandı | `PASS` | `290` kaynak, `2.569` düğüm, `6.877` kenar, `167` topluluk (`scope-manifest.json`) |
-| 40 | GitHub Actions Review CI (Draft PR `#7`) yeni head SHA'da 19/19 PASS | `PENDING_CI` | Push sonrası gerçek CI run ID ve linki raporlanacaktır |
+| 40 | GitHub Actions Review CI (Draft PR `#7`) yeni head SHA'da 19/19 PASS | `PASS` | CI `46157906232` (`ca5a03348c2f5babab7b07c05716edc9ebe2650a`), `19/19 PASS`, `259/259` Pytest, `12/12` Vitest, `3/3` Playwright |

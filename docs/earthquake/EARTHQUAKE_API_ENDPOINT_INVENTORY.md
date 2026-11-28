@@ -3,7 +3,8 @@
 Bu envanter canlı FastAPI OpenAPI çıktısından (`docs/earthquake/contracts/earthquake_openapi_eq7.json`) makine-doğrulamalı olarak çıkarılmıştır.
 
 - **Toplam deprem API uç noktası:** `63` (tümü salt-okunur `GET`)
-- **Canlı izole PostGIS HTTP smoke:** `50/50 PASS` (`0` hata)
+- **EQ-7R Canlı izole PostGIS tam kapsam doğrulaması:** **`63/63` test edildi** (`61` `PASS_200` + `2` `EXPECTED_EMPTY_PHASE2D_404` [`/events/{event_id}`, `/events/{event_id}/revisions`], `0` hata, `0` eksik şablon)
+- **Snapshot-farkındalı sorgu desteği:** `/canonical-events`, `/reconciliation/runs`, `/reconciliation/ambiguous-queue`, `/analytics/runs`, `/clustering/runs`, `/aftershocks/sequences` uçları `snapshot_label` (`eq2-aegean-v1`, `eq4-mugla-offshore-lowmag-v1`, `eq4-mugla-offshore-lowmag-v2`) ile doğrulandı.
 - **OpenAPI benzersiz `operationId` denetimi:** `63/63 PASS`
 
 ## 1. Faz 2D Korunan Temel Uç Noktalar (5)

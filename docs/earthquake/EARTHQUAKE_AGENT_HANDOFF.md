@@ -13,8 +13,9 @@
 | Wildfire Phase 4B | `NOT_STARTED` | Kullanıcı onayı bekler. |
 | **Earthquake EQ-0 – EQ-5** | **`ACCEPTED / CLOSED`** | Tüm kapanış raporları ve CI kapıları tamamlandı (`EQ-5`: `50b32e73`, CI `46140559932`). |
 | **Earthquake EQ-6** | **`ACCEPTED / CLOSED`** | `EQ_6_REVIEW_RESOLUTION.md`, commit `d2fdadc2`, CI `46153795686` (`19/19 PASS`, `253/253` Pytest), ETAS koşullu tek-adım + yarı-açık sınır, GMM `ILLUSTRATIVE_REFERENCE_ROCK_SCENARIO`, HDBSCAN `EXACT_PRIM_MST`. |
-| **Earthquake EQ-7** | **`REVIEW_REQUIRED`** | `63` salt-okunur API ucu (`/capabilities` eklendi), OpenAPI export, idempotent `scripts/import_earthquake_archives.py` (`18/18` tablo), canlı izole PostGIS `50/50` HTTP smoke, `p95=47 ms` (`concurrency=5`), `449.5 MiB` tepe RAM, salt-okunur rol + `pg_dump`/`pg_restore` `18/18 PASS`, Codex EQ-8 Handoff (`EARTHQUAKE_CODEX_FRONTEND_HANDOFF.md`), `0` frontend değişikliği. |
-| **Earthquake EQ-8** | **`NOT_STARTED`** | Kullanıcı açık onayı ile Codex tarafından geliştirilecektir (`docs/earthquake/EARTHQUAKE_CODEX_FRONTEND_HANDOFF.md`). |
+| **Earthquake EQ-7 / EQ-7R** | **`REVIEW_REQUIRED`** | `EQ-7` CI `46157906232` (`19/19 PASS`, `259/259` Pytest); `EQ-7R` tam 3-snapshot + `40.710` izinli EMSC+USGS sağlayıcı revizyonu + `11.026/11.026` Ege proximity + 5 EQ-6 dizi/kohort (`REJECTED_SUPERCRITICAL` & `INSUFFICIENT_SAMPLE` dahil) + 3 GMM + `63/63` canlı API (`61` `200` + `2` beklenen boş Faz 2D `404`) + içerik düzeyinde idempotency & `pg_restore` (`28/28` tablo, `10/10` SHA-256) + `scripts/earthquake_runtime.py` + Codex Handoff Freeze (`0` frontend değişikliği). |
+| **Earthquake EQ-8** | **`NOT_STARTED — DEFERRED_UNTIL_USER_CODEX_APPROVAL`** | Kullanıcı açıkça Codex'e geçiş onayı verdiğinde başlatılacaktır (`docs/earthquake/EARTHQUAKE_CODEX_FRONTEND_HANDOFF.md`). |
+| **Earthquake EQ-9** | **`NOT_STARTED`** | Başlatılmadı. |
 | Otomatik dış veri toplama | `DISABLED` | Tüm sağlayıcılarda kapalı. |
 
 ## 2. Onaylı Araştırma Kapsamı (Kullanıcı Kararı — 27 Kasım 2026)

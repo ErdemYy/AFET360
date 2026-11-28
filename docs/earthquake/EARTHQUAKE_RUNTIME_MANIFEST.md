@@ -52,8 +52,24 @@ Sağlık doğrulaması:
 - `GET http://127.0.0.1:18087/health/ready` → `200 {"status":"AVAILABLE","postgres":"AVAILABLE","postgis":"AVAILABLE"}`
 - `GET http://127.0.0.1:18087/api/v1/earthquakes/capabilities` → `200 OK`
 
-### 2.4 Temiz Kapatma
+### 2.4 Tek Komutlu Tekrar Üretilebilir Çalışma Zamanı (`scripts/earthquake_runtime.py`)
+
+EQ-7R ile eklenen [`scripts/earthquake_runtime.py`](../../scripts/earthquake_runtime.py) aracı Codex EQ-8 için tüm yaşam döngüsünü tek komutla yönetir (Windows `asyncio.SelectorEventLoop` dahil; Wildfire ortamına dokunmaz):
 
 ```powershell
-docker rm -f afet360-eq7-postgis
+$py = "C:\Users\Erdem\Documents\AFET360\.venv\Scripts\python.exe"
+$rt = "C:\Users\Erdem\Documents\AFET360-Earthquake\scripts\earthquake_runtime.py"
+
+& $py $rt start    # İzole PostGIS (127.0.0.1:55439) + roller + Alembic upgrade head
+& $py $rt import   # 3 snapshot + 40.710 sağlayıcı revizyonu + 11.026 proximity + EQ-4/5/6 tam import
+& $py $rt serve    # Salt-okunur FastAPI (afet360_app, 127.0.0.1:18087, SelectorEventLoop)
+& $py $rt health   # /health/ready + /api/v1/earthquakes/capabilities doğrulaması
+& $py $rt status   # Konteyner durumu ve snapshot kanonik sayıları
+& $py $rt stop     # İzole konteyneri temiz kapatma
+```
+
+### 2.5 Manuel Temiz Kapatma
+
+```powershell
+docker rm -f afet360-eq-runtime-postgis afet360-eq7-postgis
 ```

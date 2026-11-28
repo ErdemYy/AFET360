@@ -243,14 +243,75 @@ def test_eq7_isolated_postgis_readonly_role_and_capabilities_api() -> None:
         )
         app = create_app(settings)
 
-        async def _run() -> int:
+        async def _run() -> list[int]:
             async with (
                 app.router.lifespan_context(app),
                 httpx.AsyncClient(
                     transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
                 ) as client,
             ):
-                r = await client.get("/api/v1/earthquakes/capabilities")
-                return r.status_code
+                urls = [
+                    "/api/v1/earthquakes/capabilities",
+                    "/api/v1/earthquakes/canonical-events?snapshot_label=eq4-mugla-offshore-lowmag-v2&limit=5",
+                    "/api/v1/earthquakes/reconciliation/runs?snapshot_label=eq2-aegean-v1",
+                    "/api/v1/earthquakes/reconciliation/ambiguous-queue?snapshot_label=eq2-aegean-v1",
+                ]
+                return [(await client.get(u)).status_code for u in urls]
 
-        assert asyncio.run(_run()) == 200
+        assert asyncio.run(_run()) == [200, 200, 200, 200]
+
+
+def test_eq7r_capabilities_snapshots_and_openapi_snapshot_params() -> None:
+    """Verify EQ-7R 3-snapshot disclosure, default frontend snapshot, and snapshot_label OpenAPI params."""
+    app = _make_test_app()
+    schema = app.openapi()
+    for path in (
+        "/api/v1/earthquakes/canonical-events",
+        "/api/v1/earthquakes/reconciliation/runs",
+        "/api/v1/earthquakes/reconciliation/ambiguous-queue",
+        "/api/v1/earthquakes/analytics/runs",
+        "/api/v1/earthquakes/clustering/runs",
+        "/api/v1/earthquakes/aftershocks/sequences",
+    ):
+        params = {p["name"] for p in schema["paths"][path]["get"].get("parameters", [])}
+        assert "snapshot_label" in params, (
+            f"Missing snapshot_label query param on {path}"
+        )
+
+    async def _get_caps() -> dict[str, object]:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
+        ) as client:
+            return (await client.get("/api/v1/earthquakes/capabilities")).json()
+
+    caps = asyncio.run(_get_caps())
+    cat = caps["capabilities"]["earthquake_catalogue"]  # type: ignore[index]
+    assert cat["snapshots"] == [
+        "eq2-aegean-v1",
+        "eq4-mugla-offshore-lowmag-v1",
+        "eq4-mugla-offshore-lowmag-v2",
+    ]
+    assert cat["default_frontend_snapshot"] == "eq4-mugla-offshore-lowmag-v2"
+    assert cat["aegean_regional_snapshot"] == "eq2-aegean-v1"
+
+
+def test_eq7r_importer_table_coverage_and_runtime_cli_contract() -> None:
+    """Verify full 28-table archive importer contract and isolated runtime CLI defaults."""
+    from scripts import earthquake_runtime, import_earthquake_archives
+
+    assert len(import_earthquake_archives.ALL_EARTHQUAKE_TABLES) == 28
+    for required in (
+        "earthquake_provider_records",
+        "source_revisions",
+        "provenance_records",
+        "observations",
+        "canonical_earthquake_events",
+        "earthquake_fault_proximity_results",
+        "earthquake_sequences",
+        "earthquake_aftershock_model_runs",
+    ):
+        assert required in import_earthquake_archives.ALL_EARTHQUAKE_TABLES
+    assert callable(import_earthquake_archives.compute_content_checksums)
+    assert earthquake_runtime.DEFAULT_PG_PORT == 55439
+    assert earthquake_runtime.DEFAULT_API_PORT == 18087
+    assert earthquake_runtime.DEFAULT_CONTAINER == "afet360-eq-runtime-postgis"

@@ -407,6 +407,7 @@ async def historical_snapshots(
 async def canonical_events(
     connection: Database,
     run_id: UUID | None = None,
+    snapshot_label: str | None = Query(None, max_length=96),
     aoi: str | None = Query(None, max_length=64),
     start: UtcTime | None = None,
     end: UtcTime | None = None,
@@ -430,6 +431,7 @@ async def canonical_events(
     params: dict[str, Any] = {"limit": limit + 1, "offset": offset}
     for name, value, cond in (
         ("run_id", run_id, "c.reconciliation_run_id = :run_id"),
+        ("snapshot_label", snapshot_label, "rr.snapshot_label = :snapshot_label"),
         ("start", start, "c.origin_time >= :start"),
         ("end", end, "c.origin_time < :end"),
         ("min_mag", min_magnitude, "c.magnitude >= :min_mag"),
@@ -454,6 +456,7 @@ async def canonical_events(
                 text(
                     """
                     SELECT c.id, c.canonical_event_id, c.reconciliation_run_id,
+                           rr.snapshot_label,
                            c.canonical_revision_checksum, c.preferred_provider,
                            c.preferred_provider_event_id, c.origin_time,
                            c.latitude, c.longitude, c.depth_km, c.depth_fixed,
@@ -465,6 +468,8 @@ async def canonical_events(
                            c.reconciliation_status, c.as_of_eligible,
                            c.official_warning, c.official_early_warning
                     FROM science.canonical_earthquake_events c
+                    JOIN science.earthquake_reconciliation_runs rr
+                      ON rr.id = c.reconciliation_run_id
                     WHERE """
                     + " AND ".join(clauses)
                     + " ORDER BY c.origin_time DESC, c.canonical_event_id LIMIT :limit OFFSET :offset"
@@ -544,8 +549,16 @@ async def canonical_event_providers(
 
 @router.get("/reconciliation/runs")
 async def reconciliation_runs(
-    connection: Database, limit: Limit = 20, offset: Offset = 0
+    connection: Database,
+    snapshot_label: str | None = Query(None, max_length=96),
+    limit: Limit = 20,
+    offset: Offset = 0,
 ) -> dict[str, Any]:
+    clauses = ["1=1"]
+    params: dict[str, Any] = {"limit": limit + 1, "offset": offset}
+    if snapshot_label is not None:
+        clauses.append("snapshot_label = :snapshot_label")
+        params["snapshot_label"] = snapshot_label
     rows = (
         (
             await connection.execute(
@@ -553,11 +566,11 @@ async def reconciliation_runs(
                     """
                     SELECT *
                     FROM science.earthquake_reconciliation_runs
-                    ORDER BY created_at DESC, id
-                    LIMIT :limit OFFSET :offset
-                    """
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + " ORDER BY created_at DESC, id LIMIT :limit OFFSET :offset"
                 ),
-                {"limit": limit + 1, "offset": offset},
+                params,
             )
         )
         .mappings()
@@ -576,6 +589,7 @@ async def reconciliation_runs(
 async def reconciliation_ambiguous_queue(
     connection: Database,
     run_id: UUID | None = None,
+    snapshot_label: str | None = Query(None, max_length=96),
     decision_status: Literal[
         "PENDING_REVIEW", "ADJUDICATED_MATCH", "ADJUDICATED_DISTINCT"
     ]
@@ -586,21 +600,26 @@ async def reconciliation_ambiguous_queue(
     clauses = ["1=1"]
     params: dict[str, Any] = {"limit": limit + 1, "offset": offset}
     if run_id is not None:
-        clauses.append("reconciliation_run_id = :run_id")
+        clauses.append("a.reconciliation_run_id = :run_id")
         params["run_id"] = run_id
+    if snapshot_label is not None:
+        clauses.append("rr.snapshot_label = :snapshot_label")
+        params["snapshot_label"] = snapshot_label
     if decision_status is not None:
-        clauses.append("decision_status = :status")
+        clauses.append("a.decision_status = :status")
         params["status"] = decision_status
     rows = (
         (
             await connection.execute(
                 text(
                     """
-                    SELECT *
-                    FROM science.earthquake_ambiguous_reviews
+                    SELECT a.*, rr.snapshot_label
+                    FROM science.earthquake_ambiguous_reviews a
+                    JOIN science.earthquake_reconciliation_runs rr
+                      ON rr.id = a.reconciliation_run_id
                     WHERE """
                     + " AND ".join(clauses)
-                    + " ORDER BY created_at DESC, review_id LIMIT :limit OFFSET :offset"
+                    + " ORDER BY a.created_at DESC, a.review_id LIMIT :limit OFFSET :offset"
                 ),
                 params,
             )
@@ -2348,7 +2367,16 @@ async def earthquake_capabilities() -> dict[str, Any]:
         "phase": "EQ-7",
         "automatic_collection_enabled": False,
         "capabilities": {
-            "earthquake_catalogue": {"status": "IMPLEMENTED_AND_VALIDATED", "snapshots": ["eq2-aegean-v1", "eq4-mugla-offshore-lowmag-v2"]},
+            "earthquake_catalogue": {
+                "status": "IMPLEMENTED_AND_VALIDATED",
+                "snapshots": [
+                    "eq2-aegean-v1",
+                    "eq4-mugla-offshore-lowmag-v1",
+                    "eq4-mugla-offshore-lowmag-v2",
+                ],
+                "default_frontend_snapshot": "eq4-mugla-offshore-lowmag-v2",
+                "aegean_regional_snapshot": "eq2-aegean-v1",
+            },
             "reconciliation": {"status": "IMPLEMENTED_AND_VALIDATED", "hypothesis": "EQ-H1=NOT_YET_PROVEN"},
             "active_faults": {"status": "IMPLEMENTED_AND_VALIDATED", "snapshot": "gem-gaf-db-harmonized-v1", "license": "CC-BY-SA-4.0"},
             "fault_proximity": {"status": "IMPLEMENTED_AND_VALIDATED", "geometry": "2D_SURFACE_TRACE_ONLY"},

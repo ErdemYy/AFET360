@@ -6,7 +6,7 @@ Bu tablo `GET /api/v1/earthquakes/capabilities` ucunun döndürdüğü 23 bilims
 
 | # | Yetenek Anahtarı | Durum (`status`) | Kapsam / Bilimsel Sınır |
 | --- | --- | --- | --- |
-| 1 | `earthquake_catalogue` | `IMPLEMENTED_AND_VALIDATED` | `eq2-aegean-v1` (11.026 kanonik), `eq4-mugla-offshore-lowmag-v2` (48.934 kanonik) |
+| 1 | `earthquake_catalogue` | `IMPLEMENTED_AND_VALIDATED` | `eq2-aegean-v1` (11.026), `eq4-mugla-offshore-lowmag-v1` (43.872), `eq4-mugla-offshore-lowmag-v2` (48.934; varsayılan frontend Muğla snapshot'ı) |
 | 2 | `reconciliation` | `IMPLEMENTED_AND_VALIDATED` | Çok kaynaklı kanonik eşleştirme (`EQ-H1=NOT_YET_PROVEN`) |
 | 3 | `active_faults` | `IMPLEMENTED_AND_VALIDATED` | GEM GAF-DB `gem-gaf-db-harmonized-v1` (215 segment, `CC-BY-SA-4.0`) |
 | 4 | `fault_proximity` | `IMPLEMENTED_AND_VALIDATED` | 2B WGS84 yüzey izi mesafesi (`2D_SURFACE_TRACE_ONLY`, nedensellik kanıtı değil) |
