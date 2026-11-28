@@ -2331,3 +2331,72 @@ async def hazard_methodology() -> dict[str, Any]:
         "concept_boundaries": readiness.concept_boundaries,
         "source_gates": readiness.source_gates,
     }
+
+
+
+# ---------------------------------------------------------------------------
+# EQ-7 Machine-Readable Scientific Capability Matrix & Communication Contract
+# ---------------------------------------------------------------------------
+
+
+@router.get("/capabilities")
+async def earthquake_capabilities() -> dict[str, Any]:
+    """Machine-readable capability matrix and TR/EN scientific communication disclaimers for Codex EQ-8."""
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "module": "afet360_earthquake_backend",
+        "phase": "EQ-7",
+        "automatic_collection_enabled": False,
+        "capabilities": {
+            "earthquake_catalogue": {"status": "IMPLEMENTED_AND_VALIDATED", "snapshots": ["eq2-aegean-v1", "eq4-mugla-offshore-lowmag-v2"]},
+            "reconciliation": {"status": "IMPLEMENTED_AND_VALIDATED", "hypothesis": "EQ-H1=NOT_YET_PROVEN"},
+            "active_faults": {"status": "IMPLEMENTED_AND_VALIDATED", "snapshot": "gem-gaf-db-harmonized-v1", "license": "CC-BY-SA-4.0"},
+            "fault_proximity": {"status": "IMPLEMENTED_AND_VALIDATED", "geometry": "2D_SURFACE_TRACE_ONLY"},
+            "mc_analysis": {"status": "IMPLEMENTED_AND_VALIDATED", "hypothesis": "EQ-H2=PARTIALLY_SUPPORTED"},
+            "gutenberg_richter": {"status": "IMPLEMENTED_AND_VALIDATED", "estimators": ["AKI_UTSU", "TINTI_MULARGIA_DISCRETE"]},
+            "dbscan": {"status": "IMPLEMENTED_AND_VALIDATED"},
+            "exact_hdbscan": {"status": "IMPLEMENTED_AND_VALIDATED", "scope": "N <= 2500 (EXACT_PRIM_MST)"},
+            "approximate_hdbscan": {"status": "RESEARCH_ONLY", "scope": "N > 2500 (APPROXIMATE_SPARSE_KNN_MST)"},
+            "st_dbscan": {"status": "IMPLEMENTED_AND_VALIDATED"},
+            "kde": {"status": "RESEARCH_ONLY", "unit": "events_per_km2_per_year"},
+            "morans_i": {"status": "IMPLEMENTED_AND_VALIDATED"},
+            "gardner_knopoff": {"status": "IMPLEMENTED_AND_VALIDATED"},
+            "zaliapin_ben_zion": {"status": "RESEARCH_ONLY"},
+            "reasenberg": {"status": "FEASIBILITY_ONLY"},
+            "omori_utsu": {"status": "RESEARCH_ONLY"},
+            "bath_law": {"status": "RESEARCH_ONLY", "mode": "DESCRIPTIVE_ONLY"},
+            "poisson_baseline": {"status": "IMPLEMENTED_AND_VALIDATED"},
+            "temporal_etas": {"status": "RESEARCH_ONLY", "evaluation": "CONDITIONAL_SEQUENTIAL_ONE_STEP_LIKELIHOOD"},
+            "spatiotemporal_etas": {"status": "FEASIBILITY_ONLY"},
+            "gmm": {"status": "RESEARCH_ONLY", "model": "Akkar_Sandikkaya_Bommer_2014_RJB", "mode": "ILLUSTRATIVE_REFERENCE_ROCK_SCENARIO"},
+            "psha": {"status": "FEASIBILITY_ONLY", "eshm20_doi": "10.12686/eshm20-main-datasets", "efehr_portal": "BLOCKED_TLS_CHAIN"},
+            "official_early_warning": {"status": "NOT_IMPLEMENTED", "official_early_warning": False},
+        },
+        "source_gates": {
+            "usgs_neic": "OPEN_PUBLIC_DOMAIN_NET_US_ONLY",
+            "emsc": "OPEN_CC_BY_4_0",
+            "isc": "ACADEMIC_CITATION_REQUIRED_BULLETIN_LAG_2023_2026",
+            "gem_gaf_db": "OPEN_CC_BY_SA_4_0",
+            "eshm20_doi": "METADATA_VERIFIED_CC_BY_4_0",
+            "afad": "BLOCKED_RIGHTS_UNKNOWN",
+            "koeri": "BLOCKED_NO_HTTPS",
+            "mta": "BLOCKED_REDISTRIBUTION_RESTRICTED",
+            "efehr_portal": "BLOCKED_TLS_CHAIN",
+        },
+        "mandatory_disclaimers": {
+            "tr": [
+                "Bu modül yalnızca bilimsel araştırma amaçlıdır; resmî deprem erken uyarısı veya kesin deprem tahmini üretmez.",
+                "Katalog tamlığı (Mc) mekânsal ve zamansal olarak değişkendir; ISC 2023–2026 bülten gecikmesi içerebilir.",
+                "Aktif fay yakınlığı 2B yüzey izi mesafesidir ve tektonik nedensellik kanıtı değildir.",
+                "ETAS ve Omori değerlendirmeleri retrospektif koşullu analizdir (as_of_eligible=false).",
+                "GMM yer hareketi senaryoları referans kaya (Vs30=800 m/s) kestirimidir; ölçülmüş PGA veya bina hasar riski değildir.",
+            ],
+            "en": [
+                "Research-only scientific module; does NOT provide official earthquake early warning or deterministic earthquake prediction.",
+                "Catalogue completeness (Mc) varies in space and time; ISC records carry 2023-2026 reviewed bulletin lag.",
+                "Active fault proximity is 2D surface-trace geodesic distance and is NOT proof of tectonic causation.",
+                "ETAS and Omori evaluations are retrospective conditional analyses (as_of_eligible=false).",
+                "GMM ground-motion scenarios are reference-rock (Vs30=800 m/s) estimates; NOT measured PGA or building risk.",
+            ],
+        },
+    }

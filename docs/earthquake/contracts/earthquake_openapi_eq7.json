@@ -1,0 +1,6832 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AFET360 Earthquake Scientific API (EQ-7)",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/earthquakes/aftershocks/bath-law": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Aftershocks Bath Law",
+        "operationId": "aftershocks_bath_law_api_v1_earthquakes_aftershocks_bath_law_get",
+        "parameters": [
+          {
+            "name": "sequence_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sequence Key"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Aftershocks Bath Law Api V1 Earthquakes Aftershocks Bath Law Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/aftershocks/declustering": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Aftershocks Declustering",
+        "operationId": "aftershocks_declustering_api_v1_earthquakes_aftershocks_declustering_get",
+        "parameters": [
+          {
+            "name": "snapshot_label",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Snapshot Label"
+            }
+          },
+          {
+            "name": "method",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Method"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Aftershocks Declustering Api V1 Earthquakes Aftershocks Declustering Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/aftershocks/omori": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Aftershocks Omori",
+        "operationId": "aftershocks_omori_api_v1_earthquakes_aftershocks_omori_get",
+        "parameters": [
+          {
+            "name": "sequence_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sequence Key"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Aftershocks Omori Api V1 Earthquakes Aftershocks Omori Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/aftershocks/readiness": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Aftershocks Readiness",
+        "operationId": "aftershocks_readiness_api_v1_earthquakes_aftershocks_readiness_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Aftershocks Readiness Api V1 Earthquakes Aftershocks Readiness Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/aftershocks/sequences": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Aftershocks Sequences",
+        "operationId": "aftershocks_sequences_api_v1_earthquakes_aftershocks_sequences_get",
+        "parameters": [
+          {
+            "name": "snapshot_label",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Snapshot Label"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Aftershocks Sequences Api V1 Earthquakes Aftershocks Sequences Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/aftershocks/sequences/{sequence_id}": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Aftershocks Sequence Detail",
+        "operationId": "aftershocks_sequence_detail_api_v1_earthquakes_aftershocks_sequences__sequence_id__get",
+        "parameters": [
+          {
+            "name": "sequence_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Sequence Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Aftershocks Sequence Detail Api V1 Earthquakes Aftershocks Sequences  Sequence Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/analytics/cohorts": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Analytics Cohorts",
+        "operationId": "analytics_cohorts_api_v1_earthquakes_analytics_cohorts_get",
+        "parameters": [
+          {
+            "name": "snapshot_label",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 96
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Snapshot Label"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Analytics Cohorts Api V1 Earthquakes Analytics Cohorts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/analytics/completeness": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Analytics Completeness",
+        "operationId": "analytics_completeness_api_v1_earthquakes_analytics_completeness_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "method",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "MAXC",
+                    "GFT_90",
+                    "GFT_95",
+                    "MBS"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Method"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Analytics Completeness Api V1 Earthquakes Analytics Completeness Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/analytics/completeness/spatial": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Analytics Completeness Spatial",
+        "operationId": "analytics_completeness_spatial_api_v1_earthquakes_analytics_completeness_spatial_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "aoi_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Aoi Code"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Analytics Completeness Spatial Api V1 Earthquakes Analytics Completeness Spatial Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/analytics/completeness/temporal": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Analytics Completeness Temporal",
+        "operationId": "analytics_completeness_temporal_api_v1_earthquakes_analytics_completeness_temporal_get",
+        "parameters": [
+          {
+            "name": "snapshot_label",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 96
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Snapshot Label"
+            }
+          },
+          {
+            "name": "aoi_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Aoi Code"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Analytics Completeness Temporal Api V1 Earthquakes Analytics Completeness Temporal Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/analytics/depth-distribution": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Analytics Depth Distribution",
+        "operationId": "analytics_depth_distribution_api_v1_earthquakes_analytics_depth_distribution_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Analytics Depth Distribution Api V1 Earthquakes Analytics Depth Distribution Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/analytics/gutenberg-richter": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Analytics Gutenberg Richter",
+        "operationId": "analytics_gutenberg_richter_api_v1_earthquakes_analytics_gutenberg_richter_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Analytics Gutenberg Richter Api V1 Earthquakes Analytics Gutenberg Richter Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/analytics/inter-event-time": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Analytics Inter Event Time",
+        "operationId": "analytics_inter_event_time_api_v1_earthquakes_analytics_inter_event_time_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Analytics Inter Event Time Api V1 Earthquakes Analytics Inter Event Time Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/analytics/magnitude-frequency": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Analytics Magnitude Frequency",
+        "operationId": "analytics_magnitude_frequency_api_v1_earthquakes_analytics_magnitude_frequency_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Analytics Magnitude Frequency Api V1 Earthquakes Analytics Magnitude Frequency Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/analytics/readiness": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Analytics Readiness",
+        "operationId": "analytics_readiness_api_v1_earthquakes_analytics_readiness_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Analytics Readiness Api V1 Earthquakes Analytics Readiness Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/analytics/runs": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Analytics Runs",
+        "operationId": "analytics_runs_api_v1_earthquakes_analytics_runs_get",
+        "parameters": [
+          {
+            "name": "snapshot_label",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 96
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Snapshot Label"
+            }
+          },
+          {
+            "name": "aoi_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Aoi Code"
+            }
+          },
+          {
+            "name": "magnitude_type_group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Magnitude Type Group"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Analytics Runs Api V1 Earthquakes Analytics Runs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/analytics/seismicity-rate": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Analytics Seismicity Rate",
+        "operationId": "analytics_seismicity_rate_api_v1_earthquakes_analytics_seismicity_rate_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Analytics Seismicity Rate Api V1 Earthquakes Analytics Seismicity Rate Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/aois": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Research Aois",
+        "operationId": "research_aois_api_v1_earthquakes_aois_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Research Aois Api V1 Earthquakes Aois Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/canonical-events": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Canonical Events",
+        "operationId": "canonical_events_api_v1_earthquakes_canonical_events_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "aoi",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Aoi"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "name": "min_magnitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 15,
+                  "minimum": -10
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Magnitude"
+            }
+          },
+          {
+            "name": "max_magnitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 15,
+                  "minimum": -10
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Magnitude"
+            }
+          },
+          {
+            "name": "reconciliation_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "SINGLE_SOURCE",
+                    "CONFIRMED_MULTI_SOURCE"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reconciliation Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Canonical Events Api V1 Earthquakes Canonical Events Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/canonical-events/{canonical_event_id}": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Canonical Event Detail",
+        "operationId": "canonical_event_detail_api_v1_earthquakes_canonical_events__canonical_event_id__get",
+        "parameters": [
+          {
+            "name": "canonical_event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Canonical Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Canonical Event Detail Api V1 Earthquakes Canonical Events  Canonical Event Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/canonical-events/{canonical_event_id}/fault-proximity": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Canonical Event Fault Proximity",
+        "operationId": "canonical_event_fault_proximity_api_v1_earthquakes_canonical_events__canonical_event_id__fault_proximity_get",
+        "parameters": [
+          {
+            "name": "canonical_event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Canonical Event Id"
+            }
+          },
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Canonical Event Fault Proximity Api V1 Earthquakes Canonical Events  Canonical Event Id  Fault Proximity Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/canonical-events/{canonical_event_id}/providers": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Canonical Event Providers",
+        "operationId": "canonical_event_providers_api_v1_earthquakes_canonical_events__canonical_event_id__providers_get",
+        "parameters": [
+          {
+            "name": "canonical_event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Canonical Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Canonical Event Providers Api V1 Earthquakes Canonical Events  Canonical Event Id  Providers Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/capabilities": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Earthquake Capabilities",
+        "description": "Machine-readable capability matrix and TR/EN scientific communication disclaimers for Codex EQ-8.",
+        "operationId": "earthquake_capabilities_api_v1_earthquakes_capabilities_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Earthquake Capabilities Api V1 Earthquakes Capabilities Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/clustering/clusters": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Clustering Clusters",
+        "operationId": "clustering_clusters_api_v1_earthquakes_clustering_clusters_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Clustering Clusters Api V1 Earthquakes Clustering Clusters Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/clustering/clusters/{cluster_id}": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Clustering Cluster Detail",
+        "operationId": "clustering_cluster_detail_api_v1_earthquakes_clustering_clusters__cluster_id__get",
+        "parameters": [
+          {
+            "name": "cluster_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cluster Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Clustering Cluster Detail Api V1 Earthquakes Clustering Clusters  Cluster Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/clustering/clusters/{cluster_id}/members": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Clustering Cluster Members",
+        "operationId": "clustering_cluster_members_api_v1_earthquakes_clustering_clusters__cluster_id__members_get",
+        "parameters": [
+          {
+            "name": "cluster_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cluster Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Clustering Cluster Members Api V1 Earthquakes Clustering Clusters  Cluster Id  Members Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/clustering/density": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Clustering Density",
+        "operationId": "clustering_density_api_v1_earthquakes_clustering_density_get",
+        "parameters": [
+          {
+            "name": "snapshot_label",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Snapshot Label"
+            }
+          },
+          {
+            "name": "aoi_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Aoi Code"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Clustering Density Api V1 Earthquakes Clustering Density Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/clustering/fault-association": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Clustering Fault Association",
+        "operationId": "clustering_fault_association_api_v1_earthquakes_clustering_fault_association_get",
+        "parameters": [
+          {
+            "name": "snapshot_label",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Snapshot Label"
+            }
+          },
+          {
+            "name": "aoi_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Aoi Code"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Clustering Fault Association Api V1 Earthquakes Clustering Fault Association Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/clustering/geojson": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Clustering Geojson",
+        "operationId": "clustering_geojson_api_v1_earthquakes_clustering_geojson_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Clustering Geojson Api V1 Earthquakes Clustering Geojson Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/clustering/readiness": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Clustering Readiness",
+        "operationId": "clustering_readiness_api_v1_earthquakes_clustering_readiness_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Clustering Readiness Api V1 Earthquakes Clustering Readiness Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/clustering/runs": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Clustering Runs",
+        "operationId": "clustering_runs_api_v1_earthquakes_clustering_runs_get",
+        "parameters": [
+          {
+            "name": "snapshot_label",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Snapshot Label"
+            }
+          },
+          {
+            "name": "aoi_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Aoi Code"
+            }
+          },
+          {
+            "name": "algorithm",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Algorithm"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Clustering Runs Api V1 Earthquakes Clustering Runs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/clustering/runs/{run_id}": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Clustering Run Detail",
+        "operationId": "clustering_run_detail_api_v1_earthquakes_clustering_runs__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Clustering Run Detail Api V1 Earthquakes Clustering Runs  Run Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/clustering/spatial-autocorrelation": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Clustering Spatial Autocorrelation",
+        "operationId": "clustering_spatial_autocorrelation_api_v1_earthquakes_clustering_spatial_autocorrelation_get",
+        "parameters": [
+          {
+            "name": "snapshot_label",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Snapshot Label"
+            }
+          },
+          {
+            "name": "aoi_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Aoi Code"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Clustering Spatial Autocorrelation Api V1 Earthquakes Clustering Spatial Autocorrelation Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/clustering/stability": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Clustering Stability",
+        "operationId": "clustering_stability_api_v1_earthquakes_clustering_stability_get",
+        "parameters": [
+          {
+            "name": "base_run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Base Run Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Clustering Stability Api V1 Earthquakes Clustering Stability Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/events": {
+      "get": {
+        "tags": [
+          "Earthquake Catalog"
+        ],
+        "summary": "Events",
+        "operationId": "events_api_v1_earthquakes_events_get",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "afad",
+                    "usgs"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "name": "bbox",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bbox"
+            }
+          },
+          {
+            "name": "min_magnitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 15,
+                  "minimum": -10
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Magnitude"
+            }
+          },
+          {
+            "name": "max_magnitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 15,
+                  "minimum": -10
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Magnitude"
+            }
+          },
+          {
+            "name": "magnitude_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Magnitude Type"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Events Api V1 Earthquakes Events Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/events/{event_id}": {
+      "get": {
+        "tags": [
+          "Earthquake Catalog"
+        ],
+        "summary": "Event Detail",
+        "operationId": "event_detail_api_v1_earthquakes_events__event_id__get",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Event Detail Api V1 Earthquakes Events  Event Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/events/{event_id}/revisions": {
+      "get": {
+        "tags": [
+          "Earthquake Catalog"
+        ],
+        "summary": "Revisions",
+        "operationId": "revisions_api_v1_earthquakes_events__event_id__revisions_get",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Revisions Api V1 Earthquakes Events  Event Id  Revisions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/faults/datasets": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Faults Datasets",
+        "operationId": "faults_datasets_api_v1_earthquakes_faults_datasets_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Faults Datasets Api V1 Earthquakes Faults Datasets Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/faults/geojson": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Faults Geojson",
+        "operationId": "faults_geojson_api_v1_earthquakes_faults_geojson_get",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "west",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180,
+                  "minimum": -180
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "West"
+            }
+          },
+          {
+            "name": "south",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90,
+                  "minimum": -90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "South"
+            }
+          },
+          {
+            "name": "east",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180,
+                  "minimum": -180
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "East"
+            }
+          },
+          {
+            "name": "north",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90,
+                  "minimum": -90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "North"
+            }
+          },
+          {
+            "name": "geometry_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "raw",
+                "clipped"
+              ],
+              "type": "string",
+              "default": "clipped",
+              "title": "Geometry Mode"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Faults Geojson Api V1 Earthquakes Faults Geojson Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/faults/readiness": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Faults Readiness",
+        "operationId": "faults_readiness_api_v1_earthquakes_faults_readiness_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Faults Readiness Api V1 Earthquakes Faults Readiness Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/faults/segments": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Faults Segments",
+        "operationId": "faults_segments_api_v1_earthquakes_faults_segments_get",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "aoi",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "eq-aoi-aegean-v1",
+                    "eq-aoi-mugla-offshore-v1"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Aoi"
+            }
+          },
+          {
+            "name": "slip_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Slip Type"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Faults Segments Api V1 Earthquakes Faults Segments Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/faults/segments/{segment_id}": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Fault Segment Detail",
+        "operationId": "fault_segment_detail_api_v1_earthquakes_faults_segments__segment_id__get",
+        "parameters": [
+          {
+            "name": "segment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Segment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Fault Segment Detail Api V1 Earthquakes Faults Segments  Segment Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/faults/segments/{segment_id}/provenance": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Fault Segment Provenance",
+        "operationId": "fault_segment_provenance_api_v1_earthquakes_faults_segments__segment_id__provenance_get",
+        "parameters": [
+          {
+            "name": "segment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Segment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Fault Segment Provenance Api V1 Earthquakes Faults Segments  Segment Id  Provenance Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/hazard/curves": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Hazard Curves",
+        "operationId": "hazard_curves_api_v1_earthquakes_hazard_curves_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Hazard Curves Api V1 Earthquakes Hazard Curves Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/hazard/datasets": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Hazard Datasets",
+        "operationId": "hazard_datasets_api_v1_earthquakes_hazard_datasets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Hazard Datasets Api V1 Earthquakes Hazard Datasets Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/hazard/ground-motion-scenarios": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Hazard Ground Motion Scenarios",
+        "operationId": "hazard_ground_motion_scenarios_api_v1_earthquakes_hazard_ground_motion_scenarios_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Hazard Ground Motion Scenarios Api V1 Earthquakes Hazard Ground Motion Scenarios Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/hazard/methodology": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Hazard Methodology",
+        "operationId": "hazard_methodology_api_v1_earthquakes_hazard_methodology_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Hazard Methodology Api V1 Earthquakes Hazard Methodology Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/hazard/readiness": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Hazard Readiness",
+        "operationId": "hazard_readiness_api_v1_earthquakes_hazard_readiness_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Hazard Readiness Api V1 Earthquakes Hazard Readiness Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/historical/readiness": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Historical Catalogue Readiness",
+        "operationId": "historical_catalogue_readiness_api_v1_earthquakes_historical_readiness_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Historical Catalogue Readiness Api V1 Earthquakes Historical Readiness Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/historical/snapshots": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Historical Snapshots",
+        "operationId": "historical_snapshots_api_v1_earthquakes_historical_snapshots_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Historical Snapshots Api V1 Earthquakes Historical Snapshots Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/provider-events": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Provider Events",
+        "operationId": "provider_events_api_v1_earthquakes_provider_events_get",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "usgs",
+                    "emsc",
+                    "isc"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "aoi",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Aoi"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "name": "bbox",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bbox"
+            }
+          },
+          {
+            "name": "min_magnitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 15,
+                  "minimum": -10
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Magnitude"
+            }
+          },
+          {
+            "name": "max_magnitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 15,
+                  "minimum": -10
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Magnitude"
+            }
+          },
+          {
+            "name": "magnitude_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Magnitude Type"
+            }
+          },
+          {
+            "name": "review_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 24
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Review Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Provider Events Api V1 Earthquakes Provider Events Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/provider-events/{provider}/{provider_event_id}": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Provider Event Detail",
+        "operationId": "provider_event_detail_api_v1_earthquakes_provider_events__provider___provider_event_id__get",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "usgs",
+                "emsc",
+                "isc"
+              ],
+              "type": "string",
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "provider_event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Provider Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Provider Event Detail Api V1 Earthquakes Provider Events  Provider   Provider Event Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/provider-events/{provider}/{provider_event_id}/provenance": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Provider Event Provenance",
+        "operationId": "provider_event_provenance_api_v1_earthquakes_provider_events__provider___provider_event_id__provenance_get",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "usgs",
+                "emsc",
+                "isc"
+              ],
+              "type": "string",
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "provider_event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Provider Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Provider Event Provenance Api V1 Earthquakes Provider Events  Provider   Provider Event Id  Provenance Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/provider-events/{provider}/{provider_event_id}/revisions": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Provider Event Revisions",
+        "operationId": "provider_event_revisions_api_v1_earthquakes_provider_events__provider___provider_event_id__revisions_get",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "usgs",
+                "emsc",
+                "isc"
+              ],
+              "type": "string",
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "provider_event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Provider Event Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Provider Event Revisions Api V1 Earthquakes Provider Events  Provider   Provider Event Id  Revisions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/providers/readiness": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Providers Readiness",
+        "operationId": "providers_readiness_api_v1_earthquakes_providers_readiness_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Providers Readiness Api V1 Earthquakes Providers Readiness Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/reconciliation/ambiguous-queue": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Reconciliation Ambiguous Queue",
+        "operationId": "reconciliation_ambiguous_queue_api_v1_earthquakes_reconciliation_ambiguous_queue_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "decision_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING_REVIEW",
+                    "ADJUDICATED_MATCH",
+                    "ADJUDICATED_DISTINCT"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decision Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Reconciliation Ambiguous Queue Api V1 Earthquakes Reconciliation Ambiguous Queue Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/reconciliation/evidence": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Reconciliation Evidence",
+        "operationId": "reconciliation_evidence_api_v1_earthquakes_reconciliation_evidence_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "decision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decision"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Reconciliation Evidence Api V1 Earthquakes Reconciliation Evidence Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/reconciliation/runs": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Reconciliation Runs",
+        "operationId": "reconciliation_runs_api_v1_earthquakes_reconciliation_runs_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Reconciliation Runs Api V1 Earthquakes Reconciliation Runs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/research-models/etas": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Research Models Etas",
+        "operationId": "research_models_etas_api_v1_earthquakes_research_models_etas_get",
+        "parameters": [
+          {
+            "name": "sequence_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sequence Key"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Research Models Etas Api V1 Earthquakes Research Models Etas Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/research-models/evaluations": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Research Models Evaluations",
+        "operationId": "research_models_evaluations_api_v1_earthquakes_research_models_evaluations_get",
+        "parameters": [
+          {
+            "name": "sequence_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sequence Key"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Research Models Evaluations Api V1 Earthquakes Research Models Evaluations Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/research-models/poisson": {
+      "get": {
+        "tags": [
+          "Earthquake Foundation EQ-1"
+        ],
+        "summary": "Research Models Poisson",
+        "operationId": "research_models_poisson_api_v1_earthquakes_research_models_poisson_get",
+        "parameters": [
+          {
+            "name": "sequence_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sequence Key"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Research Models Poisson Api V1 Earthquakes Research Models Poisson Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/sources": {
+      "get": {
+        "tags": [
+          "Earthquake Catalog"
+        ],
+        "summary": "Sources",
+        "operationId": "sources_api_v1_earthquakes_sources_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response Sources Api V1 Earthquakes Sources Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/earthquakes/status": {
+      "get": {
+        "tags": [
+          "Earthquake Catalog"
+        ],
+        "summary": "Status",
+        "operationId": "status_api_v1_earthquakes_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Status Api V1 Earthquakes Status Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AccessState": {
+        "type": "string",
+        "enum": [
+          "NOT_CHECKED",
+          "AUTH_REQUIRED",
+          "ACCESS_VERIFIED",
+          "ACCESS_BLOCKED",
+          "RATE_LIMITED",
+          "TEMPORARILY_UNAVAILABLE",
+          "STALE"
+        ],
+        "title": "AccessState"
+      },
+      "AttemptSummary": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Job Id"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome"
+          },
+          "error_class": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorClass"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "number",
+          "started_at",
+          "finished_at",
+          "outcome",
+          "error_class"
+        ],
+        "title": "AttemptSummary"
+      },
+      "Capability": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "NOT_IMPLEMENTED",
+              "DEGRADED",
+              "DISABLED"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "Capability"
+      },
+      "Coverage": {
+        "properties": {
+          "horizon_hours": {
+            "type": "integer",
+            "enum": [
+              24,
+              48,
+              72
+            ],
+            "title": "Horizon Hours"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "PARTIAL",
+              "MISSING"
+            ],
+            "title": "State"
+          },
+          "complete_hours": {
+            "type": "integer",
+            "title": "Complete Hours"
+          },
+          "missing_hours": {
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "type": "array",
+            "title": "Missing Hours"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "horizon_hours",
+          "state",
+          "complete_hours",
+          "missing_hours"
+        ],
+        "title": "Coverage"
+      },
+      "CredentialRequirement": {
+        "type": "string",
+        "enum": [
+          "NONE",
+          "REQUIRED",
+          "PRODUCT_DEPENDENT",
+          "UNVERIFIED"
+        ],
+        "title": "CredentialRequirement"
+      },
+      "DataQualityAssessment": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Version"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ValidationStatus"
+          },
+          "source_verification": {
+            "$ref": "#/components/schemas/VerificationStatus",
+            "default": "UNVERIFIED"
+          },
+          "freshness_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freshness Seconds"
+          },
+          "completeness": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completeness"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage"
+          },
+          "missing_fields": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Missing Fields",
+            "default": []
+          },
+          "warnings": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Warnings",
+            "default": []
+          },
+          "limitations": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Limitations",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "status"
+        ],
+        "title": "DataQualityAssessment"
+      },
+      "ErrorClass": {
+        "type": "string",
+        "enum": [
+          "TRANSIENT",
+          "PERMANENT",
+          "RATE_LIMITED",
+          "TIMEOUT",
+          "CONFIGURATION_ERROR",
+          "VALIDATION_ERROR",
+          "CANCELLED",
+          "UNKNOWN"
+        ],
+        "title": "ErrorClass"
+      },
+      "FeatureCollection": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "FeatureCollection",
+            "title": "Type",
+            "default": "FeatureCollection"
+          },
+          "features": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Features"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "features",
+          "metadata"
+        ],
+        "title": "FeatureCollection"
+      },
+      "FirmsSourceInfo": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "enum": [
+              "VIIRS_SNPP_NRT",
+              "VIIRS_SNPP_SP",
+              "VIIRS_NOAA20_NRT",
+              "VIIRS_NOAA20_SP",
+              "VIIRS_NOAA21_NRT",
+              "VIIRS_NOAA21_SP"
+            ],
+            "title": "Source Id"
+          },
+          "provider_id": {
+            "type": "string",
+            "title": "Provider Id"
+          },
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "satellite": {
+            "type": "string",
+            "title": "Satellite"
+          },
+          "instrument": {
+            "type": "string",
+            "title": "Instrument"
+          },
+          "product_family": {
+            "type": "string",
+            "enum": [
+              "NRT",
+              "STANDARD"
+            ],
+            "title": "Product Family"
+          },
+          "nominal_resolution_m": {
+            "type": "integer",
+            "title": "Nominal Resolution M"
+          },
+          "latency_note": {
+            "type": "string",
+            "title": "Latency Note"
+          },
+          "confidence_scale": {
+            "type": "string",
+            "title": "Confidence Scale"
+          },
+          "confidence_semantics": {
+            "type": "string",
+            "title": "Confidence Semantics"
+          },
+          "license_ref": {
+            "type": "string",
+            "title": "License Ref"
+          },
+          "attribution": {
+            "type": "string",
+            "title": "Attribution"
+          },
+          "data_format": {
+            "type": "string",
+            "title": "Data Format"
+          },
+          "supported_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Supported Fields"
+          },
+          "pilot_default": {
+            "type": "boolean",
+            "title": "Pilot Default"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_id",
+          "provider_id",
+          "product_id",
+          "satellite",
+          "instrument",
+          "product_family",
+          "nominal_resolution_m",
+          "latency_note",
+          "confidence_scale",
+          "confidence_semantics",
+          "license_ref",
+          "attribution",
+          "data_format",
+          "supported_fields",
+          "pilot_default"
+        ],
+        "title": "FirmsSourceInfo"
+      },
+      "ForecastInfo": {
+        "properties": {
+          "ingestion_run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Ingestion Run Id"
+          },
+          "forecast_run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Forecast Run Id"
+          },
+          "source_revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Revision Id"
+          },
+          "provenance_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Provenance Id"
+          },
+          "location_id": {
+            "type": "string",
+            "enum": [
+              "mugla-central",
+              "mugla-coast",
+              "mugla-inland"
+            ],
+            "title": "Location Id"
+          },
+          "provider": {
+            "type": "string",
+            "const": "open_meteo",
+            "title": "Provider",
+            "default": "open_meteo"
+          },
+          "origin": {
+            "type": "string",
+            "const": "FORECAST",
+            "title": "Origin",
+            "default": "FORECAST"
+          },
+          "product": {
+            "type": "string",
+            "const": "LIVE_FORECAST",
+            "title": "Product",
+            "default": "LIVE_FORECAST"
+          },
+          "official_warning": {
+            "type": "boolean",
+            "const": false,
+            "title": "Official Warning",
+            "default": false
+          },
+          "synthetic": {
+            "type": "boolean",
+            "const": false,
+            "title": "Synthetic",
+            "default": false
+          },
+          "requested_location": {
+            "$ref": "#/components/schemas/GeoPoint"
+          },
+          "returned_location": {
+            "$ref": "#/components/schemas/GeoPoint"
+          },
+          "srid": {
+            "type": "integer",
+            "const": 4326,
+            "title": "Srid",
+            "default": 4326
+          },
+          "requested_model": {
+            "type": "string",
+            "title": "Requested Model"
+          },
+          "reported_model": {
+            "type": "null",
+            "title": "Reported Model"
+          },
+          "forecast_initialized_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forecast Initialized At"
+          },
+          "forecast_issued_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forecast Issued At"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "available_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available At"
+          },
+          "availability_evidence": {
+            "type": "string",
+            "title": "Availability Evidence"
+          },
+          "as_of_eligible": {
+            "type": "boolean",
+            "const": false,
+            "title": "As Of Eligible",
+            "default": false
+          },
+          "uncertainty": {
+            "type": "string",
+            "const": "UNKNOWN",
+            "title": "Uncertainty",
+            "default": "UNKNOWN"
+          },
+          "run_time_status": {
+            "type": "string",
+            "const": "UNKNOWN_RUN_TIME",
+            "title": "Run Time Status",
+            "default": "UNKNOWN_RUN_TIME"
+          },
+          "retrieved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Retrieved At"
+          },
+          "first_valid_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Valid At"
+          },
+          "last_valid_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Valid At"
+          },
+          "request_url": {
+            "type": "string",
+            "title": "Request Url"
+          },
+          "request_signature": {
+            "type": "string",
+            "title": "Request Signature"
+          },
+          "http_status": {
+            "type": "integer",
+            "title": "Http Status"
+          },
+          "http_attempts": {
+            "type": "integer",
+            "title": "Http Attempts"
+          },
+          "response_bytes": {
+            "type": "integer",
+            "title": "Response Bytes"
+          },
+          "response_format": {
+            "type": "string",
+            "title": "Response Format"
+          },
+          "response_sha256": {
+            "type": "string",
+            "title": "Response Sha256"
+          },
+          "source_revision_sha256": {
+            "type": "string",
+            "title": "Source Revision Sha256"
+          },
+          "parser_version": {
+            "type": "string",
+            "title": "Parser Version"
+          },
+          "documentation_url": {
+            "type": "string",
+            "title": "Documentation Url"
+          },
+          "documentation_reviewed": {
+            "type": "string",
+            "title": "Documentation Reviewed"
+          },
+          "record_count": {
+            "type": "integer",
+            "title": "Record Count"
+          },
+          "missing_value_count": {
+            "type": "integer",
+            "title": "Missing Value Count"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "VALID",
+              "PARTIAL"
+            ],
+            "title": "Quality"
+          },
+          "license_ref": {
+            "type": "string",
+            "title": "License Ref",
+            "default": "https://creativecommons.org/licenses/by/4.0/"
+          },
+          "attribution": {
+            "type": "string",
+            "title": "Attribution",
+            "default": "Weather data by Open-Meteo.com, based on DWD ICON Global. Normalized by AFET360."
+          },
+          "attribution_url": {
+            "type": "string",
+            "title": "Attribution Url",
+            "default": "https://open-meteo.com/"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ingestion_run_id",
+          "forecast_run_id",
+          "source_revision_id",
+          "provenance_id",
+          "location_id",
+          "requested_location",
+          "returned_location",
+          "requested_model",
+          "forecast_initialized_at",
+          "forecast_issued_at",
+          "published_at",
+          "available_at",
+          "availability_evidence",
+          "retrieved_at",
+          "first_valid_at",
+          "last_valid_at",
+          "request_url",
+          "request_signature",
+          "http_status",
+          "http_attempts",
+          "response_bytes",
+          "response_format",
+          "response_sha256",
+          "source_revision_sha256",
+          "parser_version",
+          "documentation_url",
+          "documentation_reviewed",
+          "record_count",
+          "missing_value_count",
+          "quality"
+        ],
+        "title": "ForecastInfo"
+      },
+      "ForecastPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastInfo"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "next_offset"
+        ],
+        "title": "ForecastPage"
+      },
+      "GeoPoint": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "Point",
+            "title": "Type"
+          },
+          "coordinates": {
+            "prefixItems": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              }
+            ],
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Coordinates"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "title": "GeoPoint"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HotspotObservationDetail": {
+        "properties": {
+          "observation": {
+            "$ref": "#/components/schemas/HotspotObservationItem"
+          },
+          "ingestion": {
+            "$ref": "#/components/schemas/IngestionReceiptInfo"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "observation",
+          "ingestion"
+        ],
+        "title": "HotspotObservationDetail"
+      },
+      "HotspotObservationItem": {
+        "properties": {
+          "observation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Observation Id"
+          },
+          "source_revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Revision Id"
+          },
+          "provenance_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Provenance Id"
+          },
+          "ingestion_job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Ingestion Job Id"
+          },
+          "external_id": {
+            "type": "string",
+            "title": "External Id"
+          },
+          "origin": {
+            "type": "string",
+            "const": "OBSERVED",
+            "title": "Origin",
+            "default": "OBSERVED"
+          },
+          "source_id": {
+            "type": "string",
+            "enum": [
+              "VIIRS_SNPP_NRT",
+              "VIIRS_SNPP_SP",
+              "VIIRS_NOAA20_NRT",
+              "VIIRS_NOAA20_SP",
+              "VIIRS_NOAA21_NRT",
+              "VIIRS_NOAA21_SP"
+            ],
+            "title": "Source Id"
+          },
+          "product_family": {
+            "type": "string",
+            "enum": [
+              "NRT",
+              "STANDARD"
+            ],
+            "title": "Product Family"
+          },
+          "satellite": {
+            "type": "string",
+            "title": "Satellite"
+          },
+          "instrument": {
+            "type": "string",
+            "title": "Instrument"
+          },
+          "product_version": {
+            "type": "string",
+            "title": "Product Version"
+          },
+          "acquisition_mode": {
+            "type": "string",
+            "enum": [
+              "LIVE",
+              "HISTORICAL"
+            ],
+            "title": "Acquisition Mode"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At"
+          },
+          "retrieved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Retrieved At"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "available_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available At"
+          },
+          "availability_evidence": {
+            "type": "string",
+            "title": "Availability Evidence"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/DataQualityAssessment"
+          },
+          "as_of_eligible": {
+            "type": "boolean",
+            "const": false,
+            "title": "As Of Eligible",
+            "default": false
+          },
+          "coverage_status": {
+            "type": "string",
+            "const": "UNKNOWN",
+            "title": "Coverage Status",
+            "default": "UNKNOWN"
+          },
+          "official_warning": {
+            "type": "boolean",
+            "const": false,
+            "title": "Official Warning",
+            "default": false
+          },
+          "location": {
+            "$ref": "#/components/schemas/GeoPoint"
+          },
+          "srid": {
+            "type": "integer",
+            "const": 4326,
+            "title": "Srid",
+            "default": 4326
+          },
+          "bright_ti4_k": {
+            "type": "number",
+            "title": "Bright Ti4 K"
+          },
+          "bright_ti5_k": {
+            "type": "number",
+            "title": "Bright Ti5 K"
+          },
+          "scan_km": {
+            "type": "number",
+            "title": "Scan Km"
+          },
+          "track_km": {
+            "type": "number",
+            "title": "Track Km"
+          },
+          "raw_confidence": {
+            "type": "string",
+            "title": "Raw Confidence"
+          },
+          "confidence_class": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "NOMINAL",
+              "HIGH"
+            ],
+            "title": "Confidence Class"
+          },
+          "confidence_scale": {
+            "type": "string",
+            "title": "Confidence Scale",
+            "default": "VIIRS_375M_LNH"
+          },
+          "frp_mw": {
+            "type": "number",
+            "title": "Frp Mw"
+          },
+          "daynight": {
+            "type": "string",
+            "enum": [
+              "D",
+              "N"
+            ],
+            "title": "Daynight"
+          },
+          "anomaly_type": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anomaly Type"
+          },
+          "license_ref": {
+            "type": "string",
+            "title": "License Ref",
+            "default": "https://science.nasa.gov/researchers/science-information-policy/"
+          },
+          "attribution": {
+            "type": "string",
+            "title": "Attribution",
+            "default": "Active fire / thermal anomaly data by NASA LANCE FIRMS (EOSDIS), VIIRS 375m. Normalized by AFET360."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "observation_id",
+          "source_revision_id",
+          "provenance_id",
+          "ingestion_job_id",
+          "external_id",
+          "source_id",
+          "product_family",
+          "satellite",
+          "instrument",
+          "product_version",
+          "acquisition_mode",
+          "observed_at",
+          "retrieved_at",
+          "availability_evidence",
+          "quality",
+          "location",
+          "bright_ti4_k",
+          "bright_ti5_k",
+          "scan_km",
+          "track_km",
+          "raw_confidence",
+          "confidence_class",
+          "frp_mw",
+          "daynight"
+        ],
+        "title": "HotspotObservationItem"
+      },
+      "HotspotObservationPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HotspotObservationItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total_returned": {
+            "type": "integer",
+            "title": "Total Returned"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          },
+          "coverage_status": {
+            "type": "string",
+            "const": "UNKNOWN",
+            "title": "Coverage Status",
+            "default": "UNKNOWN"
+          },
+          "as_of_eligible": {
+            "type": "boolean",
+            "const": false,
+            "title": "As Of Eligible",
+            "default": false
+          },
+          "official_warning": {
+            "type": "boolean",
+            "const": false,
+            "title": "Official Warning",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "total_returned",
+          "next_offset"
+        ],
+        "title": "HotspotObservationPage"
+      },
+      "HourlyPage": {
+        "properties": {
+          "forecast": {
+            "$ref": "#/components/schemas/ForecastInfo"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HourlyValue"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "forecast",
+          "items",
+          "next_offset"
+        ],
+        "title": "HourlyPage"
+      },
+      "HourlyValue": {
+        "properties": {
+          "variable": {
+            "type": "string",
+            "title": "Variable"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "valid_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Valid At"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Valid To"
+          },
+          "quality": {
+            "type": "string",
+            "const": "VALID",
+            "title": "Quality",
+            "default": "VALID"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "variable",
+          "unit",
+          "value",
+          "valid_at",
+          "valid_from",
+          "valid_to"
+        ],
+        "title": "HourlyValue"
+      },
+      "IngestionReceiptInfo": {
+        "properties": {
+          "ingestion_run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Ingestion Run Id"
+          },
+          "source_revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Revision Id"
+          },
+          "provenance_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Provenance Id"
+          },
+          "source_id": {
+            "type": "string",
+            "enum": [
+              "VIIRS_SNPP_NRT",
+              "VIIRS_SNPP_SP",
+              "VIIRS_NOAA20_NRT",
+              "VIIRS_NOAA20_SP",
+              "VIIRS_NOAA21_NRT",
+              "VIIRS_NOAA21_SP"
+            ],
+            "title": "Source Id"
+          },
+          "product_family": {
+            "type": "string",
+            "enum": [
+              "NRT",
+              "STANDARD"
+            ],
+            "title": "Product Family"
+          },
+          "satellite": {
+            "type": "string",
+            "title": "Satellite"
+          },
+          "instrument": {
+            "type": "string",
+            "title": "Instrument"
+          },
+          "bbox_id": {
+            "type": "string",
+            "title": "Bbox Id"
+          },
+          "day_range": {
+            "type": "integer",
+            "title": "Day Range"
+          },
+          "requested_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Date"
+          },
+          "retrieved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Retrieved At"
+          },
+          "request_url_redacted": {
+            "type": "string",
+            "title": "Request Url Redacted"
+          },
+          "request_signature": {
+            "type": "string",
+            "title": "Request Signature"
+          },
+          "http_status": {
+            "type": "integer",
+            "title": "Http Status"
+          },
+          "http_attempts": {
+            "type": "integer",
+            "title": "Http Attempts"
+          },
+          "response_bytes": {
+            "type": "integer",
+            "title": "Response Bytes"
+          },
+          "response_format": {
+            "type": "string",
+            "title": "Response Format"
+          },
+          "response_sha256": {
+            "type": "string",
+            "title": "Response Sha256"
+          },
+          "canonical_sha256": {
+            "type": "string",
+            "title": "Canonical Sha256"
+          },
+          "parser_version": {
+            "type": "string",
+            "title": "Parser Version"
+          },
+          "accepted_row_count": {
+            "type": "integer",
+            "title": "Accepted Row Count"
+          },
+          "rejected_row_count": {
+            "type": "integer",
+            "title": "Rejected Row Count"
+          },
+          "duplicate_row_count": {
+            "type": "integer",
+            "title": "Duplicate Row Count"
+          },
+          "coverage_status": {
+            "type": "string",
+            "const": "UNKNOWN",
+            "title": "Coverage Status",
+            "default": "UNKNOWN"
+          },
+          "is_empty_valid": {
+            "type": "boolean",
+            "title": "Is Empty Valid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ingestion_run_id",
+          "source_revision_id",
+          "provenance_id",
+          "source_id",
+          "product_family",
+          "satellite",
+          "instrument",
+          "bbox_id",
+          "day_range",
+          "requested_date",
+          "retrieved_at",
+          "request_url_redacted",
+          "request_signature",
+          "http_status",
+          "http_attempts",
+          "response_bytes",
+          "response_format",
+          "response_sha256",
+          "canonical_sha256",
+          "parser_version",
+          "accepted_row_count",
+          "rejected_row_count",
+          "duplicate_row_count",
+          "is_empty_valid"
+        ],
+        "title": "IngestionReceiptInfo"
+      },
+      "JobDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/JobType"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "available_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Available At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority"
+          },
+          "attempt_count": {
+            "type": "integer",
+            "title": "Attempt Count"
+          },
+          "max_attempts": {
+            "type": "integer",
+            "title": "Max Attempts"
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "title": "Timeout Seconds"
+          },
+          "correlation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlation Id"
+          },
+          "cancel_requested_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancel Requested At"
+          },
+          "error_class": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorClass"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/AttemptSummary"
+            },
+            "type": "array",
+            "title": "Attempts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "created_at",
+          "available_at",
+          "started_at",
+          "finished_at",
+          "priority",
+          "attempt_count",
+          "max_attempts",
+          "timeout_seconds",
+          "correlation_id",
+          "cancel_requested_at",
+          "error_class",
+          "attempts"
+        ],
+        "title": "JobDetail"
+      },
+      "JobPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "next_offset"
+        ],
+        "title": "JobPage"
+      },
+      "JobState": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "RUNNING",
+          "RETRY_WAIT",
+          "SUCCEEDED",
+          "FAILED",
+          "CANCELLED"
+        ],
+        "title": "JobState"
+      },
+      "JobSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/JobType"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "available_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Available At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority"
+          },
+          "attempt_count": {
+            "type": "integer",
+            "title": "Attempt Count"
+          },
+          "max_attempts": {
+            "type": "integer",
+            "title": "Max Attempts"
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "title": "Timeout Seconds"
+          },
+          "correlation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlation Id"
+          },
+          "cancel_requested_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancel Requested At"
+          },
+          "error_class": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorClass"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "created_at",
+          "available_at",
+          "started_at",
+          "finished_at",
+          "priority",
+          "attempt_count",
+          "max_attempts",
+          "timeout_seconds",
+          "correlation_id",
+          "cancel_requested_at",
+          "error_class"
+        ],
+        "title": "JobSummary"
+      },
+      "JobType": {
+        "type": "string",
+        "enum": [
+          "SYNTHETIC_PROBE",
+          "OPEN_METEO_FORECAST",
+          "NASA_FIRMS_INGESTION",
+          "EARTHQUAKE_PILOT",
+          "HISTORICAL_PILOT"
+        ],
+        "title": "JobType"
+      },
+      "LatestForecast": {
+        "properties": {
+          "forecast": {
+            "$ref": "#/components/schemas/ForecastInfo"
+          },
+          "freshness": {
+            "type": "string",
+            "enum": [
+              "FRESH",
+              "STALE"
+            ],
+            "title": "Freshness"
+          },
+          "retrieval_age_seconds": {
+            "type": "integer",
+            "title": "Retrieval Age Seconds"
+          },
+          "coverage_anchor": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Coverage Anchor"
+          },
+          "usable_horizon_hours": {
+            "type": "integer",
+            "title": "Usable Horizon Hours"
+          },
+          "coverage": {
+            "items": {
+              "$ref": "#/components/schemas/Coverage"
+            },
+            "type": "array",
+            "title": "Coverage"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "forecast",
+          "freshness",
+          "retrieval_age_seconds",
+          "coverage_anchor",
+          "usable_horizon_hours",
+          "coverage"
+        ],
+        "title": "LatestForecast"
+      },
+      "Liveness": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "AVAILABLE",
+            "title": "Status",
+            "default": "AVAILABLE"
+          }
+        },
+        "type": "object",
+        "title": "Liveness"
+      },
+      "OperationSummary": {
+        "properties": {
+          "workers": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "STALE",
+              "STOPPED",
+              "NOT_RUNNING"
+            ],
+            "title": "Workers"
+          },
+          "scheduler": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "STALE",
+              "STOPPED",
+              "NOT_RUNNING"
+            ],
+            "title": "Scheduler"
+          },
+          "jobs": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/JobState"
+            },
+            "type": "object",
+            "title": "Jobs"
+          },
+          "last_job_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Job At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "workers",
+          "scheduler",
+          "jobs",
+          "last_job_at"
+        ],
+        "title": "OperationSummary"
+      },
+      "PilotBboxInfo": {
+        "properties": {
+          "bbox_id": {
+            "type": "string",
+            "title": "Bbox Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "west": {
+            "type": "number",
+            "title": "West"
+          },
+          "south": {
+            "type": "number",
+            "title": "South"
+          },
+          "east": {
+            "type": "number",
+            "title": "East"
+          },
+          "north": {
+            "type": "number",
+            "title": "North"
+          },
+          "srid": {
+            "type": "integer",
+            "const": 4326,
+            "title": "Srid",
+            "default": 4326
+          },
+          "coordinate_order": {
+            "type": "string",
+            "const": "west,south,east,north",
+            "title": "Coordinate Order",
+            "default": "west,south,east,north"
+          },
+          "classification": {
+            "type": "string",
+            "const": "PILOT_REQUEST_BBOX",
+            "title": "Classification",
+            "default": "PILOT_REQUEST_BBOX"
+          },
+          "is_official_boundary": {
+            "type": "boolean",
+            "const": false,
+            "title": "Is Official Boundary",
+            "default": false
+          },
+          "is_coverage_mask": {
+            "type": "boolean",
+            "const": false,
+            "title": "Is Coverage Mask",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bbox_id",
+          "label",
+          "west",
+          "south",
+          "east",
+          "north"
+        ],
+        "title": "PilotBboxInfo"
+      },
+      "PilotPoint": {
+        "properties": {
+          "location_id": {
+            "type": "string",
+            "enum": [
+              "mugla-central",
+              "mugla-coast",
+              "mugla-inland"
+            ],
+            "title": "Location Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "point": {
+            "$ref": "#/components/schemas/GeoPoint"
+          },
+          "srid": {
+            "type": "integer",
+            "const": 4326,
+            "title": "Srid",
+            "default": 4326
+          },
+          "classification": {
+            "type": "string",
+            "const": "PILOT_SAMPLE_POINT",
+            "title": "Classification",
+            "default": "PILOT_SAMPLE_POINT"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "location_id",
+          "label",
+          "point"
+        ],
+        "title": "PilotPoint"
+      },
+      "PointStatus": {
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/PilotPoint"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "PARTIAL",
+              "STALE",
+              "MISSING"
+            ],
+            "title": "State"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LatestForecast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "location",
+          "state"
+        ],
+        "title": "PointStatus"
+      },
+      "ProbeError": {
+        "type": "string",
+        "enum": [
+          "MISSING_CREDENTIAL",
+          "HTTP_AUTH",
+          "HTTP_FORBIDDEN",
+          "TLS",
+          "CONNECT_TIMEOUT",
+          "READ_TIMEOUT",
+          "TOTAL_TIMEOUT",
+          "TRANSPORT",
+          "HTTP_STATUS",
+          "HTTP_SERVER",
+          "RATE_LIMIT",
+          "ADDRESS_BLOCKED",
+          "REDIRECT",
+          "CONTENT_TYPE",
+          "RESPONSE_SIZE",
+          "INVALID_DOCUMENT"
+        ],
+        "title": "ProbeError"
+      },
+      "ProbeEvidence": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version",
+            "default": 1
+          },
+          "source_id": {
+            "$ref": "#/components/schemas/ProbeName"
+          },
+          "correlation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correlation Id"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AccessState"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProbeError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "http_status": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 599.0,
+                "minimum": 100.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Http Status"
+          },
+          "attempts": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Attempts"
+          },
+          "retry_after_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 86400.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After Seconds"
+          },
+          "response_bytes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 16384.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Bytes"
+          },
+          "response_format": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "application/json",
+                  "application/geo+json",
+                  "text/csv",
+                  "text/plain"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Format"
+          },
+          "response_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Sha256"
+          },
+          "record_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_id",
+          "correlation_id",
+          "checked_at",
+          "state",
+          "attempts"
+        ],
+        "title": "ProbeEvidence"
+      },
+      "ProbeName": {
+        "type": "string",
+        "enum": [
+          "open_meteo",
+          "usgs",
+          "afad",
+          "nasa_firms"
+        ],
+        "title": "ProbeName"
+      },
+      "ProcessStatus": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "WORKER",
+              "SCHEDULER"
+            ],
+            "title": "Kind"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "heartbeat_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Heartbeat At"
+          },
+          "stopped_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopped At"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "STALE",
+              "STOPPED",
+              "NOT_RUNNING"
+            ],
+            "title": "Health"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "started_at",
+          "heartbeat_at",
+          "stopped_at",
+          "health"
+        ],
+        "title": "ProcessStatus"
+      },
+      "ProviderReadiness": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "documentation_url": {
+            "type": "string",
+            "title": "Documentation Url"
+          },
+          "documentation_status": {
+            "type": "string",
+            "enum": [
+              "DOCUMENTATION_VERIFIED",
+              "UNVERIFIED"
+            ],
+            "title": "Documentation Status"
+          },
+          "documentation_checked_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Documentation Checked On"
+          },
+          "adapter_status": {
+            "type": "string",
+            "enum": [
+              "NOT_IMPLEMENTED",
+              "NOT_CONFIGURED",
+              "IMPLEMENTED"
+            ],
+            "title": "Adapter Status"
+          },
+          "credential_requirement": {
+            "$ref": "#/components/schemas/CredentialRequirement"
+          },
+          "credential_configured": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Configured"
+          },
+          "access_status": {
+            "$ref": "#/components/schemas/AccessState"
+          },
+          "license_status": {
+            "type": "string",
+            "enum": [
+              "TERMS_DOCUMENTED",
+              "LICENSE_REVIEW_REQUIRED"
+            ],
+            "title": "License Status"
+          },
+          "scientific_use": {
+            "type": "string",
+            "const": "NOT_ASSESSED",
+            "title": "Scientific Use",
+            "default": "NOT_ASSESSED"
+          },
+          "collection_status": {
+            "type": "string",
+            "const": "DISABLED",
+            "title": "Collection Status",
+            "default": "DISABLED"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "integration_phase": {
+            "type": "string",
+            "title": "Integration Phase"
+          },
+          "last_access_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Access At"
+          },
+          "last_access_success_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Access Success At"
+          },
+          "last_probe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProbeEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "documentation_url",
+          "documentation_status",
+          "documentation_checked_on",
+          "adapter_status",
+          "credential_requirement",
+          "access_status",
+          "license_status",
+          "categories",
+          "integration_phase"
+        ],
+        "title": "ProviderReadiness"
+      },
+      "ProviderStatus": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SYNTHETIC",
+              "EXTERNAL"
+            ],
+            "title": "Kind"
+          },
+          "adapter_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adapter Version"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "health": {
+            "type": "string",
+            "title": "Health"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "error_class": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorClass"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "adapter_version",
+          "status",
+          "health",
+          "checked_at",
+          "error_class"
+        ],
+        "title": "ProviderStatus"
+      },
+      "Readiness": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "DEGRADED"
+            ],
+            "title": "Status"
+          },
+          "postgres": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "UNAVAILABLE"
+            ],
+            "title": "Postgres"
+          },
+          "postgis": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "UNAVAILABLE",
+              "NOT_CHECKED"
+            ],
+            "title": "Postgis"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "postgres",
+          "postgis"
+        ],
+        "title": "Readiness"
+      },
+      "SourceStatus": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "enum": [
+              "VIIRS_SNPP_NRT",
+              "VIIRS_SNPP_SP",
+              "VIIRS_NOAA20_NRT",
+              "VIIRS_NOAA20_SP",
+              "VIIRS_NOAA21_NRT",
+              "VIIRS_NOAA21_SP"
+            ],
+            "title": "Source Id"
+          },
+          "satellite": {
+            "type": "string",
+            "title": "Satellite"
+          },
+          "product_family": {
+            "type": "string",
+            "enum": [
+              "NRT",
+              "STANDARD"
+            ],
+            "title": "Product Family"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "EMPTY_VALID",
+              "INVALID_ROWS",
+              "STALE",
+              "MISSING"
+            ],
+            "title": "State"
+          },
+          "freshness": {
+            "type": "string",
+            "enum": [
+              "FRESH",
+              "STALE",
+              "MISSING"
+            ],
+            "title": "Freshness"
+          },
+          "retrieval_age_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrieval Age Seconds"
+          },
+          "stored_observation_count": {
+            "type": "integer",
+            "title": "Stored Observation Count"
+          },
+          "latest_observed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Observed At"
+          },
+          "latest_ingestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IngestionReceiptInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage_status": {
+            "type": "string",
+            "const": "UNKNOWN",
+            "title": "Coverage Status",
+            "default": "UNKNOWN"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_id",
+          "satellite",
+          "product_family",
+          "state",
+          "freshness",
+          "stored_observation_count"
+        ],
+        "title": "SourceStatus"
+      },
+      "SystemInfo": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "const": "AFET360",
+            "title": "Name",
+            "default": "AFET360"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "api_version": {
+            "type": "string",
+            "const": "v1",
+            "title": "Api Version",
+            "default": "v1"
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "development",
+              "test"
+            ],
+            "title": "Environment"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "environment",
+          "checked_at"
+        ],
+        "title": "SystemInfo"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "ValidationStatus": {
+        "type": "string",
+        "enum": [
+          "VALID",
+          "STALE",
+          "PARTIAL",
+          "QUARANTINED",
+          "UNKNOWN"
+        ],
+        "title": "ValidationStatus"
+      },
+      "VariableInfo": {
+        "properties": {
+          "canonical_name": {
+            "type": "string",
+            "title": "Canonical Name"
+          },
+          "provider_name": {
+            "type": "string",
+            "title": "Provider Name"
+          },
+          "source_unit": {
+            "type": "string",
+            "title": "Source Unit"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "semantics": {
+            "type": "string",
+            "title": "Semantics"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "use": {
+            "type": "string",
+            "title": "Use"
+          },
+          "minimum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum"
+          },
+          "maximum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum"
+          },
+          "availability": {
+            "type": "string",
+            "title": "Availability"
+          },
+          "requested_model": {
+            "type": "string",
+            "title": "Requested Model",
+            "default": "icon_global"
+          },
+          "missing_behavior": {
+            "type": "string",
+            "const": "PRESERVE_ABSENCE",
+            "title": "Missing Behavior",
+            "default": "PRESERVE_ABSENCE"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "canonical_name",
+          "provider_name",
+          "source_unit",
+          "unit",
+          "semantics",
+          "description",
+          "use",
+          "minimum",
+          "maximum",
+          "availability"
+        ],
+        "title": "VariableInfo"
+      },
+      "VerificationStatus": {
+        "type": "string",
+        "enum": [
+          "VERIFIED",
+          "UNVERIFIED",
+          "REJECTED"
+        ],
+        "title": "VerificationStatus"
+      },
+      "WeatherStatus": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "const": "open_meteo",
+            "title": "Provider",
+            "default": "open_meteo"
+          },
+          "provider_access_last_success_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Access Last Success At"
+          },
+          "provider_access_last_probe_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Access Last Probe State"
+          },
+          "pilot_enabled": {
+            "type": "boolean",
+            "title": "Pilot Enabled"
+          },
+          "automatic_collection_enabled": {
+            "type": "boolean",
+            "title": "Automatic Collection Enabled"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/PointStatus"
+            },
+            "type": "array",
+            "title": "Points"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "provider_access_last_success_at",
+          "provider_access_last_probe_state",
+          "pilot_enabled",
+          "automatic_collection_enabled",
+          "points"
+        ],
+        "title": "WeatherStatus"
+      },
+      "WildfireObservationStatus": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "const": "nasa_firms",
+            "title": "Provider",
+            "default": "nasa_firms"
+          },
+          "credential_configured": {
+            "type": "boolean",
+            "title": "Credential Configured"
+          },
+          "provider_access_last_success_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Access Last Success At"
+          },
+          "provider_access_last_probe_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Access Last Probe State"
+          },
+          "pilot_enabled": {
+            "type": "boolean",
+            "title": "Pilot Enabled"
+          },
+          "automatic_collection_enabled": {
+            "type": "boolean",
+            "title": "Automatic Collection Enabled"
+          },
+          "pilot_bbox": {
+            "$ref": "#/components/schemas/PilotBboxInfo"
+          },
+          "total_stored_observations": {
+            "type": "integer",
+            "title": "Total Stored Observations"
+          },
+          "historical_observation_count": {
+            "type": "integer",
+            "title": "Historical Observation Count"
+          },
+          "coverage_status": {
+            "type": "string",
+            "const": "UNKNOWN",
+            "title": "Coverage Status",
+            "default": "UNKNOWN"
+          },
+          "negative_labels_generated": {
+            "type": "boolean",
+            "const": false,
+            "title": "Negative Labels Generated",
+            "default": false
+          },
+          "as_of_eligible": {
+            "type": "boolean",
+            "const": false,
+            "title": "As Of Eligible",
+            "default": false
+          },
+          "official_warning": {
+            "type": "boolean",
+            "const": false,
+            "title": "Official Warning",
+            "default": false
+          },
+          "synthetic": {
+            "type": "boolean",
+            "const": false,
+            "title": "Synthetic",
+            "default": false
+          },
+          "license_ref": {
+            "type": "string",
+            "title": "License Ref",
+            "default": "https://science.nasa.gov/researchers/science-information-policy/"
+          },
+          "attribution": {
+            "type": "string",
+            "title": "Attribution",
+            "default": "Active fire / thermal anomaly data by NASA LANCE FIRMS (EOSDIS), VIIRS 375m. Normalized by AFET360."
+          },
+          "attribution_url": {
+            "type": "string",
+            "title": "Attribution Url",
+            "default": "https://firms.modaps.eosdis.nasa.gov/"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceStatus"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "credential_configured",
+          "provider_access_last_success_at",
+          "provider_access_last_probe_state",
+          "pilot_enabled",
+          "automatic_collection_enabled",
+          "pilot_bbox",
+          "total_stored_observations",
+          "historical_observation_count",
+          "sources"
+        ],
+        "title": "WildfireObservationStatus"
+      }
+    }
+  }
+}
