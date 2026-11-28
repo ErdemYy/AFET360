@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from hashlib import sha256
+import json
 from typing import Any
 from uuid import UUID, uuid4, uuid5
 
@@ -753,3 +754,299 @@ def persist_completeness_run(
         "replayed": False,
         "spatial_cells_inserted": len(spatial_cells),
     }
+
+
+# ---------------------------------------------------------------------------
+# EQ-5 Spatiotemporal Clustering, KDE, and Spatial Statistics Persistence
+# ---------------------------------------------------------------------------
+
+
+def persist_clustering_run(
+    connection: Connection,
+    run: Any,
+) -> dict[str, Any]:
+    """Idempotently persist an immutable EQ-5 clustering run, clusters, and memberships."""
+    existing = connection.execute(
+        text("SELECT id FROM science.earthquake_clustering_runs WHERE id = :id"),
+        {"id": run.run_id},
+    ).scalar_one_or_none()
+    if existing is not None:
+        return {
+            "run_id": str(run.run_id),
+            "replayed": True,
+            "clusters_inserted": 0,
+            "memberships_inserted": 0,
+        }
+
+    connection.execute(
+        text(
+            """
+            INSERT INTO science.earthquake_clustering_runs (
+                id, snapshot_label, aoi_code, start_time, end_time,
+                provider_cohort, magnitude_threshold, mc_status,
+                magnitude_type_group, reconciliation_policy,
+                algorithm, algorithm_version, configuration_payload,
+                event_count, cluster_count, noise_count, noise_ratio,
+                runtime_seconds, peak_ram_mib, scientific_status,
+                input_checksum, output_checksum,
+                official_warning, official_early_warning,
+                causal_attribution, as_of_eligible, created_at
+            ) VALUES (
+                :id, :snapshot_label, :aoi_code, :start_time, :end_time,
+                :provider_cohort, :magnitude_threshold, :mc_status,
+                :magnitude_type_group, :reconciliation_policy,
+                :algorithm, :algorithm_version, CAST(:cfg AS jsonb),
+                :event_count, :cluster_count, :noise_count, :noise_ratio,
+                :runtime_seconds, :peak_ram_mib, :scientific_status,
+                :input_checksum, :output_checksum,
+                false, false, 'NOT_ESTABLISHED', false, :created_at
+            )
+            """
+        ),
+        {
+            "id": run.run_id,
+            "snapshot_label": run.snapshot_label,
+            "aoi_code": run.aoi_code,
+            "start_time": run.start_time,
+            "end_time": run.end_time,
+            "provider_cohort": run.provider_cohort,
+            "magnitude_threshold": run.magnitude_threshold,
+            "mc_status": run.mc_status,
+            "magnitude_type_group": run.magnitude_type_group,
+            "reconciliation_policy": run.reconciliation_policy,
+            "algorithm": run.configuration.algorithm,
+            "algorithm_version": run.configuration.algorithm_version,
+            "cfg": json.dumps(run.configuration.model_dump(mode="json")),
+            "event_count": run.event_count,
+            "cluster_count": run.cluster_count,
+            "noise_count": run.noise_count,
+            "noise_ratio": run.noise_ratio,
+            "runtime_seconds": run.runtime_seconds,
+            "peak_ram_mib": run.peak_ram_mib,
+            "scientific_status": run.scientific_status,
+            "input_checksum": run.input_checksum,
+            "output_checksum": run.output_checksum,
+            "created_at": run.created_at,
+        },
+    )
+
+    label_to_cid: dict[int, UUID] = {}
+    for cl in run.clusters:
+        label_to_cid[cl.cluster_label] = cl.cluster_id
+        connection.execute(
+            text(
+                """
+                INSERT INTO science.earthquake_clusters (
+                    id, clustering_run_id, cluster_label, event_count,
+                    core_count, border_count, temporal_start, temporal_end,
+                    duration_days, centroid_lat, centroid_lon, centroid_geom,
+                    spatial_radius_km, max_magnitude, mean_magnitude,
+                    mean_membership_strength, persistence, stability_status,
+                    cluster_payload, created_at
+                ) VALUES (
+                    :id, :run_id, :cluster_label, :event_count,
+                    :core_count, :border_count, :temporal_start, :temporal_end,
+                    :duration_days, :centroid_lat, :centroid_lon,
+                    ST_SetSRID(ST_MakePoint(:centroid_lon, :centroid_lat), 4326),
+                    :spatial_radius_km, :max_magnitude, :mean_magnitude,
+                    :mean_membership_strength, :persistence, :stability_status,
+                    CAST(:payload AS jsonb), :created_at
+                )
+                """
+            ),
+            {
+                "id": cl.cluster_id,
+                "run_id": run.run_id,
+                "cluster_label": cl.cluster_label,
+                "event_count": cl.event_count,
+                "core_count": cl.core_count,
+                "border_count": cl.border_count,
+                "temporal_start": cl.temporal_start,
+                "temporal_end": cl.temporal_end,
+                "duration_days": cl.duration_days,
+                "centroid_lat": cl.centroid_lat,
+                "centroid_lon": cl.centroid_lon,
+                "spatial_radius_km": cl.spatial_radius_km,
+                "max_magnitude": cl.max_magnitude,
+                "mean_magnitude": cl.mean_magnitude,
+                "mean_membership_strength": cl.mean_membership_strength,
+                "persistence": cl.persistence,
+                "stability_status": cl.stability_status,
+                "payload": json.dumps(cl.model_dump(mode="json")),
+                "created_at": run.created_at,
+            },
+        )
+
+    if run.memberships:
+        rows = [
+            {
+                "run_id": run.run_id,
+                "event_id": m.event_id,
+                "cluster_id": label_to_cid.get(m.cluster_label) if not m.is_noise else None,
+                "cluster_label": m.cluster_label,
+                "is_noise": m.is_noise,
+                "point_role": m.point_role,
+                "membership_strength": m.membership_strength,
+                "core_distance_km": m.core_distance_km,
+                "created_at": run.created_at,
+            }
+            for m in run.memberships
+        ]
+        connection.execute(
+            text(
+                """
+                INSERT INTO science.earthquake_cluster_memberships (
+                    clustering_run_id, event_id, cluster_id, cluster_label,
+                    is_noise, point_role, membership_strength, core_distance_km, created_at
+                ) VALUES (
+                    :run_id, :event_id, :cluster_id, :cluster_label,
+                    :is_noise, :point_role, :membership_strength, :core_distance_km, :created_at
+                )
+                """
+            ),
+            rows,
+        )
+
+    return {
+        "run_id": str(run.run_id),
+        "replayed": False,
+        "clusters_inserted": len(run.clusters),
+        "memberships_inserted": len(run.memberships),
+    }
+
+
+def persist_cluster_stability(connection: Connection, stab: Any) -> dict[str, Any]:
+    existing = connection.execute(
+        text("SELECT id FROM science.earthquake_cluster_stability_results WHERE id = :id"),
+        {"id": stab.stability_id},
+    ).scalar_one_or_none()
+    if existing is not None:
+        return {"stability_id": str(stab.stability_id), "replayed": True}
+
+    connection.execute(
+        text(
+            """
+            INSERT INTO science.earthquake_cluster_stability_results (
+                id, base_run_id, algorithm, perturbation_type, perturbation_detail,
+                shared_event_count, adjusted_rand_index, adjusted_mutual_info,
+                base_cluster_count, perturbed_cluster_count, stability_status,
+                random_seed, official_warning, official_early_warning,
+                causal_attribution, as_of_eligible
+            ) VALUES (
+                :id, :base_run_id, :algorithm, :perturbation_type, :perturbation_detail,
+                :shared_event_count, :ari, :ami,
+                :base_cluster_count, :perturbed_cluster_count, :stability_status,
+                :random_seed, false, false, 'NOT_ESTABLISHED', false
+            )
+            """
+        ),
+        {
+            "id": stab.stability_id,
+            "base_run_id": stab.base_run_id,
+            "algorithm": stab.algorithm,
+            "perturbation_type": stab.perturbation_type,
+            "perturbation_detail": stab.perturbation_detail,
+            "shared_event_count": stab.shared_event_count,
+            "ari": stab.adjusted_rand_index,
+            "ami": stab.adjusted_mutual_info,
+            "base_cluster_count": stab.base_cluster_count,
+            "perturbed_cluster_count": stab.perturbed_cluster_count,
+            "stability_status": stab.stability_status,
+            "random_seed": stab.random_seed,
+        },
+    )
+    return {"stability_id": str(stab.stability_id), "replayed": False}
+
+
+def persist_density_run(connection: Connection, kde: Any) -> dict[str, Any]:
+    existing = connection.execute(
+        text("SELECT id FROM science.earthquake_density_runs WHERE id = :id"),
+        {"id": kde.run_id},
+    ).scalar_one_or_none()
+    if existing is not None:
+        return {"run_id": str(kde.run_id), "replayed": True}
+
+    connection.execute(
+        text(
+            """
+            INSERT INTO science.earthquake_density_runs (
+                id, snapshot_label, aoi_code, magnitude_cohort, magnitude_threshold,
+                observation_years, event_count, kernel_type, bandwidth_km,
+                spatial_resolution_deg, max_density, mean_density, density_payload,
+                input_checksum, output_checksum,
+                official_warning, official_early_warning, causal_attribution, as_of_eligible
+            ) VALUES (
+                :id, :snapshot_label, :aoi_code, :magnitude_cohort, :magnitude_threshold,
+                :observation_years, :event_count, :kernel_type, :bandwidth_km,
+                :spatial_resolution_deg, :max_density, :mean_density, CAST(:payload AS jsonb),
+                :input_checksum, :output_checksum,
+                false, false, 'NOT_ESTABLISHED', false
+            )
+            """
+        ),
+        {
+            "id": kde.run_id,
+            "snapshot_label": kde.snapshot_label,
+            "aoi_code": kde.aoi_code,
+            "magnitude_cohort": kde.magnitude_cohort,
+            "magnitude_threshold": kde.magnitude_threshold,
+            "observation_years": kde.observation_years,
+            "event_count": kde.event_count,
+            "kernel_type": kde.kernel_type,
+            "bandwidth_km": kde.bandwidth_km,
+            "spatial_resolution_deg": kde.spatial_resolution_deg,
+            "max_density": kde.max_density,
+            "mean_density": kde.mean_density,
+            "payload": json.dumps(kde.model_dump(mode="json")),
+            "input_checksum": kde.input_checksum,
+            "output_checksum": kde.output_checksum,
+        },
+    )
+    return {"run_id": str(kde.run_id), "replayed": False}
+
+
+def persist_spatial_study(
+    connection: Connection,
+    *,
+    study_id: UUID,
+    study_type: str,
+    snapshot_label: str,
+    aoi_code: str,
+    scientific_status: str,
+    payload: dict[str, Any],
+    input_checksum: str,
+    clustering_run_id: UUID | None = None,
+) -> dict[str, Any]:
+    existing = connection.execute(
+        text("SELECT id FROM science.earthquake_spatial_statistics_studies WHERE id = :id"),
+        {"id": study_id},
+    ).scalar_one_or_none()
+    if existing is not None:
+        return {"study_id": str(study_id), "replayed": True}
+
+    connection.execute(
+        text(
+            """
+            INSERT INTO science.earthquake_spatial_statistics_studies (
+                id, study_type, clustering_run_id, snapshot_label, aoi_code,
+                scientific_status, study_payload, input_checksum,
+                official_warning, official_early_warning, causal_attribution, as_of_eligible
+            ) VALUES (
+                :id, :study_type, :clustering_run_id, :snapshot_label, :aoi_code,
+                :scientific_status, CAST(:payload AS jsonb), :input_checksum,
+                false, false, 'NOT_ESTABLISHED', false
+            )
+            """
+        ),
+        {
+            "id": study_id,
+            "study_type": study_type,
+            "clustering_run_id": clustering_run_id,
+            "snapshot_label": snapshot_label,
+            "aoi_code": aoi_code,
+            "scientific_status": scientific_status,
+            "payload": json.dumps(payload),
+            "input_checksum": input_checksum,
+        },
+    )
+    return {"study_id": str(study_id), "replayed": False}

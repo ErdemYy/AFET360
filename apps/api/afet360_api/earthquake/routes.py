@@ -1535,3 +1535,460 @@ async def analytics_inter_event_time(
         "aoi_code": run["aoi_code"],
         "inter_event_time": run["inter_event_payload"],
     }
+
+
+
+# ---------------------------------------------------------------------------
+# EQ-5 Read-Only Spatiotemporal Clustering, KDE, and Spatial Statistics APIs
+# (11 new endpoints; preserves all 37 existing earthquake endpoints)
+# ---------------------------------------------------------------------------
+
+EQ5_SCIENTIFIC_ENVELOPE: dict[str, Any] = {
+    "official_warning": False,
+    "official_early_warning": False,
+    "causal_attribution": "NOT_ESTABLISHED",
+    "as_of_eligible": False,
+}
+
+
+@router.get("/clustering/readiness")
+async def clustering_readiness() -> dict[str, Any]:
+    from .clustering import get_clustering_readiness
+
+    return get_clustering_readiness().model_dump(mode="json")
+
+
+@router.get("/clustering/runs")
+async def clustering_runs(
+    connection: Database,
+    snapshot_label: str | None = None,
+    aoi_code: str | None = None,
+    algorithm: str | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    clauses: list[str] = []
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    if snapshot_label:
+        clauses.append("snapshot_label = :snapshot_label")
+        params["snapshot_label"] = snapshot_label
+    if aoi_code:
+        clauses.append("aoi_code = :aoi_code")
+        params["aoi_code"] = aoi_code
+    if algorithm:
+        clauses.append("algorithm = :algorithm")
+        params["algorithm"] = algorithm
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, snapshot_label, aoi_code, start_time, end_time,
+                           provider_cohort, magnitude_threshold, mc_status,
+                           magnitude_type_group, reconciliation_policy,
+                           algorithm, algorithm_version, configuration_payload,
+                           event_count, cluster_count, noise_count, noise_ratio,
+                           runtime_seconds, peak_ram_mib, scientific_status,
+                           input_checksum, output_checksum, created_at
+                    FROM science.earthquake_clustering_runs
+                    {where}
+                    ORDER BY created_at DESC, id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **EQ5_SCIENTIFIC_ENVELOPE,
+        "count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "runs": [dict(r) for r in rows],
+    }
+
+
+@router.get("/clustering/runs/{run_id}")
+async def clustering_run_detail(connection: Database, run_id: UUID) -> dict[str, Any]:
+    row = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, snapshot_label, aoi_code, start_time, end_time,
+                           provider_cohort, magnitude_threshold, mc_status,
+                           magnitude_type_group, reconciliation_policy,
+                           algorithm, algorithm_version, configuration_payload,
+                           event_count, cluster_count, noise_count, noise_ratio,
+                           runtime_seconds, peak_ram_mib, scientific_status,
+                           input_checksum, output_checksum, created_at
+                    FROM science.earthquake_clustering_runs
+                    WHERE id = :run_id
+                    """
+                ),
+                {"run_id": run_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(404, "Clustering run not found")
+    return {**EQ5_SCIENTIFIC_ENVELOPE, "run": dict(row)}
+
+
+@router.get("/clustering/clusters")
+async def clustering_clusters(
+    connection: Database,
+    run_id: UUID | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    where = ""
+    if run_id is not None:
+        where = "WHERE clustering_run_id = :run_id"
+        params["run_id"] = run_id
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, clustering_run_id, cluster_label, event_count,
+                           core_count, border_count, temporal_start, temporal_end,
+                           duration_days, centroid_lat, centroid_lon,
+                           spatial_radius_km, max_magnitude, mean_magnitude,
+                           mean_membership_strength, persistence, stability_status,
+                           created_at
+                    FROM science.earthquake_clusters
+                    {where}
+                    ORDER BY event_count DESC, cluster_label ASC
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **EQ5_SCIENTIFIC_ENVELOPE,
+        "count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "clusters": [dict(r) for r in rows],
+    }
+
+
+@router.get("/clustering/clusters/{cluster_id}")
+async def clustering_cluster_detail(
+    connection: Database, cluster_id: UUID
+) -> dict[str, Any]:
+    row = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, clustering_run_id, cluster_label, event_count,
+                           core_count, border_count, temporal_start, temporal_end,
+                           duration_days, centroid_lat, centroid_lon,
+                           spatial_radius_km, max_magnitude, mean_magnitude,
+                           mean_membership_strength, persistence, stability_status,
+                           cluster_payload, created_at
+                    FROM science.earthquake_clusters
+                    WHERE id = :cluster_id
+                    """
+                ),
+                {"cluster_id": cluster_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(404, "Cluster not found")
+    return {**EQ5_SCIENTIFIC_ENVELOPE, "cluster": dict(row)}
+
+
+@router.get("/clustering/clusters/{cluster_id}/members")
+async def clustering_cluster_members(
+    connection: Database,
+    cluster_id: UUID,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    exists = (
+        await connection.execute(
+            text("SELECT id FROM science.earthquake_clusters WHERE id = :cid"),
+            {"cid": cluster_id},
+        )
+    ).scalar_one_or_none()
+    if exists is None:
+        raise HTTPException(404, "Cluster not found")
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT clustering_run_id, event_id, cluster_id, cluster_label,
+                           is_noise, point_role, membership_strength, core_distance_km
+                    FROM science.earthquake_cluster_memberships
+                    WHERE cluster_id = :cid
+                    ORDER BY event_id ASC
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                {"cid": cluster_id, "limit": limit, "offset": offset},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **EQ5_SCIENTIFIC_ENVELOPE,
+        "cluster_id": str(cluster_id),
+        "count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "members": [dict(r) for r in rows],
+    }
+
+
+@router.get("/clustering/geojson")
+async def clustering_geojson(
+    connection: Database,
+    run_id: UUID | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    params: dict[str, Any] = {"limit": limit}
+    where = ""
+    if run_id is not None:
+        where = "WHERE clustering_run_id = :run_id"
+        params["run_id"] = run_id
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, clustering_run_id, cluster_label, event_count,
+                           temporal_start, temporal_end, duration_days,
+                           centroid_lat, centroid_lon, spatial_radius_km,
+                           max_magnitude, mean_membership_strength, persistence,
+                           stability_status
+                    FROM science.earthquake_clusters
+                    {where}
+                    ORDER BY event_count DESC, cluster_label ASC
+                    LIMIT :limit
+                    """
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    features = [
+        {
+            "type": "Feature",
+            "id": str(r["id"]),
+            "geometry": {
+                "type": "Point",
+                "coordinates": [float(r["centroid_lon"]), float(r["centroid_lat"])],
+            },
+            "properties": {
+                "cluster_id": str(r["id"]),
+                "clustering_run_id": str(r["clustering_run_id"]),
+                "cluster_label": r["cluster_label"],
+                "event_count": r["event_count"],
+                "temporal_start": r["temporal_start"].isoformat() if r["temporal_start"] else None,
+                "temporal_end": r["temporal_end"].isoformat() if r["temporal_end"] else None,
+                "duration_days": r["duration_days"],
+                "spatial_radius_km": r["spatial_radius_km"],
+                "max_magnitude": r["max_magnitude"],
+                "mean_membership_strength": r["mean_membership_strength"],
+                "persistence": r["persistence"],
+                "stability_status": r["stability_status"],
+            },
+        }
+        for r in rows
+    ]
+    return {
+        "type": "FeatureCollection",
+        **EQ5_SCIENTIFIC_ENVELOPE,
+        "count": len(features),
+        "features": features,
+    }
+
+
+@router.get("/clustering/stability")
+async def clustering_stability(
+    connection: Database,
+    base_run_id: UUID | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    params: dict[str, Any] = {"limit": limit}
+    where = ""
+    if base_run_id is not None:
+        where = "WHERE base_run_id = :base_run_id"
+        params["base_run_id"] = base_run_id
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, base_run_id, algorithm, perturbation_type,
+                           perturbation_detail, shared_event_count,
+                           adjusted_rand_index, adjusted_mutual_info,
+                           base_cluster_count, perturbed_cluster_count,
+                           stability_status, random_seed, created_at
+                    FROM science.earthquake_cluster_stability_results
+                    {where}
+                    ORDER BY created_at DESC, id
+                    LIMIT :limit
+                    """
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **EQ5_SCIENTIFIC_ENVELOPE,
+        "count": len(rows),
+        "results": [dict(r) for r in rows],
+    }
+
+
+@router.get("/clustering/density")
+async def clustering_density(
+    connection: Database,
+    snapshot_label: str | None = None,
+    aoi_code: str | None = None,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    clauses: list[str] = []
+    params: dict[str, Any] = {"limit": limit}
+    if snapshot_label:
+        clauses.append("snapshot_label = :snapshot_label")
+        params["snapshot_label"] = snapshot_label
+    if aoi_code:
+        clauses.append("aoi_code = :aoi_code")
+        params["aoi_code"] = aoi_code
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, snapshot_label, aoi_code, magnitude_cohort,
+                           magnitude_threshold, observation_years, event_count,
+                           kernel_type, bandwidth_km, spatial_resolution_deg,
+                           max_density, mean_density, density_payload,
+                           input_checksum, output_checksum, created_at
+                    FROM science.earthquake_density_runs
+                    {where}
+                    ORDER BY created_at DESC, id
+                    LIMIT :limit
+                    """
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **EQ5_SCIENTIFIC_ENVELOPE,
+        "count": len(rows),
+        "density_runs": [dict(r) for r in rows],
+    }
+
+
+@router.get("/clustering/spatial-autocorrelation")
+async def clustering_spatial_autocorrelation(
+    connection: Database,
+    snapshot_label: str | None = None,
+    aoi_code: str | None = None,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    clauses = ["study_type = 'MORANS_I'"]
+    params: dict[str, Any] = {"limit": limit}
+    if snapshot_label:
+        clauses.append("snapshot_label = :snapshot_label")
+        params["snapshot_label"] = snapshot_label
+    if aoi_code:
+        clauses.append("aoi_code = :aoi_code")
+        params["aoi_code"] = aoi_code
+    where = f"WHERE {' AND '.join(clauses)}"
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, snapshot_label, aoi_code, scientific_status,
+                           study_payload, input_checksum, created_at
+                    FROM science.earthquake_spatial_statistics_studies
+                    {where}
+                    ORDER BY created_at DESC, id
+                    LIMIT :limit
+                    """
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **EQ5_SCIENTIFIC_ENVELOPE,
+        "count": len(rows),
+        "studies": [dict(r) for r in rows],
+    }
+
+
+@router.get("/clustering/fault-association")
+async def clustering_fault_association(
+    connection: Database,
+    snapshot_label: str | None = None,
+    aoi_code: str | None = None,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    clauses = ["study_type = 'FAULT_CLUSTER_ASSOCIATION'"]
+    params: dict[str, Any] = {"limit": limit}
+    if snapshot_label:
+        clauses.append("snapshot_label = :snapshot_label")
+        params["snapshot_label"] = snapshot_label
+    if aoi_code:
+        clauses.append("aoi_code = :aoi_code")
+        params["aoi_code"] = aoi_code
+    where = f"WHERE {' AND '.join(clauses)}"
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, clustering_run_id, snapshot_label, aoi_code,
+                           scientific_status, study_payload, input_checksum, created_at
+                    FROM science.earthquake_spatial_statistics_studies
+                    {where}
+                    ORDER BY created_at DESC, id
+                    LIMIT :limit
+                    """
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **EQ5_SCIENTIFIC_ENVELOPE,
+        "count": len(rows),
+        "studies": [dict(r) for r in rows],
+    }

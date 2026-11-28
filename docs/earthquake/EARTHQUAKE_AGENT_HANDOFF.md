@@ -1,6 +1,6 @@
-# AFET360 Deprem Modülü — Ajanlar Arası Devir Teslim (EQ-0 Kapanış & EQ-1)
+# AFET360 Deprem Modülü — Ajanlar Arası Devir Teslim (EQ-4 Kapanış & EQ-5)
 
-**Tarih:** 27 Kasım 2026 · **Aktif Geliştirme Ajanı:** Google Antigravity  
+**Tarih:** 28 Kasım 2026 · **Aktif Geliştirme Ajanı:** Google Antigravity
 **İzole Branch:** `antigravity/earthquake-eq0-foundation` · **Draft PR:** https://github.com/ErdemYy/AFET360/pull/7
 
 > **Merge Conflict Koruması:** Ana çalışma dizinindeki orman yangını Phase 4A (`antigravity/phase-4a-wildfire-historical-data`, PR #6) ile çakışma yaratmamak için ortak `docs/PROJECT_STATUS.md`, `docs/ROADMAP.md` ve `docs/AGENT_HANDOFF.md` dosyalarına dokunulmamıştır.
@@ -11,10 +11,10 @@
 | --- | --- | --- |
 | Wildfire Phase 4A | `IN_PROGRESS / REVIEW_REQUIRED` | Ana worktree ve PR #6 izole ve dokunulmadı. |
 | Wildfire Phase 4B | `NOT_STARTED` | Kullanıcı onayı bekler. |
-| **Earthquake EQ-0** | **`ACCEPTED / CLOSED`** | Gitleaks yanlış pozitif çözümü (`690669f`), Review CI `46025561711` **19/19 PASS**. |
-| **Earthquake EQ-1** | **`ACCEPTED / CLOSED`** | `f1ee0c8b`, Review CI `46030453749` **19/19 PASS**, izole Graphify başlangıç grafı (`1.940` düğüm) oluşturuldu. |
-| **Earthquake EQ-2** | **`REVIEW_REQUIRED`** | `eq2-aegean-v1` (19.582 sağlayıcı kaydı → 11.026 canonical olay, 387 belirsiz kuyruk, 7,69 MiB ağ), bağımsız 4-pencere doğrulama, `eq2_earthquake_reconciliation` migration ve 8 salt okunur API ucu tamamlandı. |
-| **Earthquake EQ-3** | **`NOT_STARTED`** | EQ-2 kabulü ve kullanıcı açık başlangıç onayı beklenir (GEM GAF-DB aktif fay entegrasyonu). |
+| **Earthquake EQ-0 – EQ-3** | **`ACCEPTED / CLOSED`** | Tüm kapılar ve kapanış raporları tamamlandı. |
+| **Earthquake EQ-4** | **`ACCEPTED / CLOSED`** | `EQ_4_REVIEW_RESOLUTION.md`, commit `ff92d52`, `eq4-mugla-offshore-lowmag-v2` (`48.934` canonical), 3.600 GR Monte Carlo, `EQ-H2 = PARTIALLY_SUPPORTED`. |
+| **Earthquake EQ-5** | **`REVIEW_REQUIRED`** | `clustering.py` (DBSCAN/HDBSCAN/ST-DBSCAN/KDE/Moran's I/Zaliapin NN/EQ-H3), `eq5_earthquake_clustering` migration (`47` science tablo), 11 yeni salt-okunur `/clustering/*` API ucu (`48` toplam), `EQ-H3 = PARTIALLY_SUPPORTED`, `0` frontend değişikliği. |
+| **Earthquake EQ-6** | **`NOT_STARTED`** | Kullanıcı açık onayı beklenir (ETAS / PSHA hazırlığı). |
 | Otomatik dış veri toplama | `DISABLED` | Tüm sağlayıcılarda kapalı. |
 
 ## 2. Onaylı Araştırma Kapsamı (Kullanıcı Kararı — 27 Kasım 2026)
