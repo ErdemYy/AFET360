@@ -274,8 +274,12 @@ class TrainingOnlyPreprocessor:
             missing_part: list[float] = []
             for fid in self._feature_order:
                 raw_v = vals[fid]
-                is_miss = raw_v is None
-                filled = self._medians.get(fid, 0.0) if is_miss else float(raw_v)  # type: ignore[arg-type]
+                if raw_v is None:
+                    is_miss = True
+                    filled = self._medians.get(fid, 0.0)
+                else:
+                    is_miss = False
+                    filled = float(raw_v)
                 if self._scale_features:
                     scaled = (filled - self._means[fid]) / self._stds[fid]
                 else:

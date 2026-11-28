@@ -19,7 +19,7 @@ from pathlib import Path
 import sys
 import time
 import tracemalloc
-from typing import Any
+from typing import Any, Literal
 from uuid import NAMESPACE_URL, uuid5
 
 from afet360_api.science.common import DataOrigin
@@ -97,7 +97,7 @@ def get_os_process_memory_mib() -> tuple[float, float]:
 def _compute_split_imbalance(
     *,
     horizon: ForecastHorizon,
-    split_name: str,
+    split_name: Literal["TRAIN", "VALIDATION", "TEST"],
     labels_all: list[ObservationLabel],
     applied_pos_weight: float = 1.0,
 ) -> ClassImbalanceStats:
@@ -108,7 +108,7 @@ def _compute_split_imbalance(
     prev = round(pos / eligible, 6) if eligible > 0 else None
     return ClassImbalanceStats(
         horizon=horizon,
-        split_name=split_name,  # type: ignore[arg-type]
+        split_name=split_name,
         positive_count=pos,
         observed_negative_count=neg,
         unknown_or_excluded_count=unk,
@@ -384,11 +384,17 @@ def train_synthetic_model(
         applied_pos_weight=applied_w,
     )
     conv_raw = str(train_meta.get("convergence_status", "CONVERGED"))
-    conv_status = (
-        conv_raw
-        if conv_raw in {"CONVERGED", "MAX_ITER_REACHED", "NOT_APPLICABLE", "FAILED", "BLOCKED"}
-        else "CONVERGED"
-    )
+    conv_status: Literal["CONVERGED", "MAX_ITER_REACHED", "NOT_APPLICABLE", "FAILED", "BLOCKED"]
+    if conv_raw == "MAX_ITER_REACHED":
+        conv_status = "MAX_ITER_REACHED"
+    elif conv_raw == "NOT_APPLICABLE":
+        conv_status = "NOT_APPLICABLE"
+    elif conv_raw == "FAILED":
+        conv_status = "FAILED"
+    elif conv_raw == "BLOCKED":
+        conv_status = "BLOCKED"
+    else:
+        conv_status = "CONVERGED"
 
     out_checksum = sha256(
         json.dumps(
@@ -420,7 +426,7 @@ def train_synthetic_model(
         scientific_readiness=ReadinessVerdict.READY_SYNTHETIC_ONLY,
         run_status=RunStatus.SYNTHETIC_SMOKE_TEST,
         training_succeeded=True,
-        convergence_status=conv_status,  # type: ignore[arg-type]
+        convergence_status=conv_status,
         artifact=artifact_meta,
         peak_process_rss_mib=peak_rss_mib,
         peak_traced_mib=peak_traced_mib,

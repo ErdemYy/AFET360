@@ -37,6 +37,8 @@ module = [
     "cdsapi.*",
     "h5py",
     "h5py.*",
+    "scipy",
+    "scipy.*",
     "sklearn",
     "sklearn.*",
     "xgboost",
@@ -45,3 +47,4 @@ module = [
     "lightgbm.*",
 ]
 ignore_missing_imports = true
+follow_imports = "silent"
