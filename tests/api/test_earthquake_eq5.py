@@ -363,7 +363,7 @@ def test_eq5_isolated_postgis_persistence_immutability_and_api() -> None:
         permutations=99,
     )
 
-    with isolated_database() as (_, owner, runtime_url):
+    with isolated_database() as (_name, owner, app_engine):
         with owner.begin() as conn:
             r1 = persist_clustering_run(conn, run)
             r2 = persist_clustering_run(conn, run)
@@ -407,12 +407,21 @@ def test_eq5_isolated_postgis_persistence_immutability_and_api() -> None:
                 )
 
         # Test all 11 read-only EQ-5 API endpoints
-        settings = Settings(app_env="development", database_url=runtime_url)
-        app = create_app(settings)
+        settings = Settings(
+            _env_file=None,
+            env="development",
+            database_url=app_engine.url.render_as_string(hide_password=False),
+        )
 
         async def _check_api() -> None:
-            transport = httpx.ASGITransport(app=app)
-            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            app = create_app(settings)
+            async with (
+                app.router.lifespan_context(app),
+                httpx.AsyncClient(
+                    base_url="http://127.0.0.1",
+                    transport=httpx.ASGITransport(app=app),
+                ) as client,
+            ):
                 cid = run.clusters[0].cluster_id
                 endpoints = [
                     "/api/v1/earthquakes/clustering/readiness",
