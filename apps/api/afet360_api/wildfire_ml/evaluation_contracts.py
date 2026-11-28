@@ -214,7 +214,7 @@ class ClassificationMetricResult(Contract):
         evaluated_at: UtcTime,
         mode: EvaluationMode = EvaluationMode.SYNTHETIC,
     ) -> EvaluationRecord:
-        metrics_map: dict[str, float] = {}
+        metrics_map: dict[str, ScientificNumber] = {}
         for k, v in (
             ("average_precision", self.average_precision),
             ("trapezoidal_pr_auc", self.trapezoidal_pr_auc),

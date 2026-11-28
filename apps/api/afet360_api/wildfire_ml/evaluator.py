@@ -14,7 +14,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import time
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from afet360_api.science.common import DataOrigin
@@ -654,6 +654,10 @@ def run_synthetic_evaluation_suite(
         comparisons: list[dict[str, Any]] = []
         clim_key = ModelFamily.CLIMATOLOGY_BASELINE.value
         lr_key = ModelFamily.LOGISTIC_REGRESSION.value
+        paired_metrics: tuple[Literal["average_precision", "brier_score"], ...] = (
+            "average_precision",
+            "brier_score",
+        )
         if clim_key in test_cal_by_family:
             for fam_name in (
                 ModelFamily.LOGISTIC_REGRESSION.value,
@@ -662,7 +666,7 @@ def run_synthetic_evaluation_suite(
                 ModelFamily.LIGHTGBM_CPU.value,
             ):
                 if fam_name in test_cal_by_family:
-                    for metric_n in ("average_precision", "brier_score"):
+                    for metric_n in paired_metrics:
                         comp = paired_block_bootstrap_comparison(
                             samples_a=test_cal_by_family[fam_name],
                             samples_b=test_cal_by_family[clim_key],
@@ -766,7 +770,7 @@ def run_synthetic_evaluation_suite(
             experiment_id="wf-4d-prep-spatial-h24",
         )
         cand_by_id = {c.sample_id: c for c in spatial_ds.candidates}
-        s_preds = {
+        s_preds: dict[UUID, tuple[float | None, float | None, CalibrationStatus]] = {
             p.sample_id: (
                 p.raw_score,
                 p.uncalibrated_probability_like,
@@ -832,7 +836,7 @@ def run_synthetic_evaluation_suite(
         f.stat().st_size for f in safe_dir.rglob("*") if f.is_file()
     )
 
-    summary = {
+    summary: dict[str, Any] = {
         "protocol_version": proto.protocol_version,
         "fixture_version": fixture.version,
         "seed": seed,

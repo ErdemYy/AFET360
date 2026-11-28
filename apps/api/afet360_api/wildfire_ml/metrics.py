@@ -465,6 +465,9 @@ def compute_classification_metrics(
     prev = round(pos / n, 8)
     cal_status = eligible_samples[0].calibration_status
 
+    ap: float | None
+    trap_pr: float | None
+    roc: float | None
     if pos == 0 or neg == 0:
         ap = None
         trap_pr = None
