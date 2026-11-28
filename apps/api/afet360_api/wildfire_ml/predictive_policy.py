@@ -235,9 +235,10 @@ class TrainingOnlyPreprocessor:
         constants: list[str] = []
         for fid in self._feature_order:
             med = self._medians.get(fid, 0.0)
-            col_vals = [
-                r_vals[fid] if r_vals[fid] is not None else med for _, _, r_vals in cleaned
-            ]
+            col_vals: list[float] = []
+            for _, _, r_vals in cleaned:
+                cell_v = r_vals[fid]
+                col_vals.append(cell_v if cell_v is not None else med)
             mean_v = sum(col_vals) / len(col_vals)
             var_v = sum((x - mean_v) ** 2 for x in col_vals) / len(col_vals)
             std_v = math.sqrt(var_v)
