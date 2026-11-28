@@ -489,3 +489,73 @@ def test_dataset_builder_determinism_real_fail_closed_and_resource_bounds() -> N
     )
     assert pkg_only.real_dataset_generation_allowed is False
     assert pkg_only.verdict == ReadinessVerdict.BLOCKED
+
+
+def test_outcome_coverage_and_future_prior_coverage_rejected() -> None:
+    issue_t = datetime(2023, 7, 1, 6, 0, tzinfo=UTC)
+    cid = uuid5(NAMESPACE_URL, "cov-leak-cell")
+    sid = uuid5(NAMESPACE_URL, "cov-leak-sample")
+    rev = uuid5(NAMESPACE_URL, "cov-leak-rev")
+    cov = OutcomeCoverageEvidence(
+        coverage_status=CoverageStatus.SUFFICIENT,
+        temporal_completeness_verified=True,
+        pass_count=4,
+        valid_pixel_count=200,
+        fire_mask_valid=True,
+        cloud_fraction=0.05,
+        spatial_coverage_fraction=0.95,
+        acquisition_complete=True,
+    )
+    cand = TrainingSampleCandidate(
+        sample_id=sid,
+        grid_id="mugla-synthetic-10km-v1",
+        cell_id=cid,
+        grid_resolution_m=10000,
+        parent_10km_cell_id=cid,
+        aoi_version="1",
+        forecast_issue_time=issue_t,
+        horizon=ForecastHorizon.HOURS_24,
+        feature_history_start=issue_t - timedelta(days=7),
+        feature_history_end=issue_t,
+        outcome_start=issue_t,
+        outcome_end=issue_t + timedelta(hours=24),
+        source_revision_ids=(rev,),
+        experiment_class=ExperimentClass.RETROSPECTIVE_EXPLANATORY,
+        data_origin=DataOrigin.SYNTHETIC,
+        feature_eligible=True,
+        label_decision=evaluate_label_eligibility(
+            sample_id=sid,
+            cell_id=cid,
+            outcome_start=issue_t,
+            outcome_end=issue_t + timedelta(hours=24),
+            coverage=cov,
+            clusters=[],
+        ),
+        dataset_version=SYNTHETIC_DATASET_VERSION,
+    )
+    vec = FeatureVector(
+        sample_id=sid,
+        cell_id=cid,
+        forecast_issue_time=issue_t,
+        horizon=ForecastHorizon.HOURS_24,
+        values={"outcome_coverage_fraction": 0.95, "coverage_status": 1.0},
+        missingness_mask={"outcome_coverage_fraction": False, "coverage_status": False},
+        missing_reasons={"outcome_coverage_fraction": None, "coverage_status": None},
+        observations=(
+            FeatureObservation(
+                feature_id="viirs_prior_coverage_fraction_7d",
+                cell_id=cid,
+                value=0.90,
+                source_dataset="nasa_cmr_viirs_l2_catalog",
+                source_revision_id=rev,
+                data_origin=DataOrigin.SYNTHETIC,
+                valid_start=issue_t - timedelta(days=6),
+                valid_end=issue_t + timedelta(hours=12),  # future outcome overlap!
+                availability_evidence="VERIFIED_PUBLICATION_PROOF",
+            ),
+        ),
+    )
+    findings = detect_feature_leakage(candidates=[cand], feature_vectors=[vec])
+    rules = {f.rule_id for f in findings}
+    assert "LEAK_OUTCOME_COVERAGE_IN_FEATURES" in rules
+    assert "LEAK_FUTURE_VALID_END" in rules

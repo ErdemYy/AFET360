@@ -17,6 +17,43 @@ from .contracts import (
 )
 from .feature_registry import WILDFIRE_FEATURE_REGISTRY
 
+FORBIDDEN_PREDICTIVE_FEATURE_NAMES: frozenset[str] = frozenset(
+    {
+        "label",
+        "target",
+        "target_cluster_id",
+        "target_cluster_ids",
+        "future_target_count",
+        "outcome_coverage",
+        "outcome_coverage_fraction",
+        "outcome_coverage_status",
+        "coverage_status",
+        "pass_count",
+        "valid_pixel_count",
+        "fire_mask_valid",
+        "negative_label_generation_blocked",
+        "temporal_completeness_verified",
+        "acquisition_complete",
+        "outcome_end_result",
+        "future_observation_status",
+        "future_source_revision",
+        "split",
+        "dataset_split",
+    }
+)
+
+
+def _is_forbidden_predictive_name(feature_id: str) -> bool:
+    low = feature_id.lower()
+    if low in FORBIDDEN_PREDICTIVE_FEATURE_NAMES:
+        return True
+    return (
+        low.startswith("outcome_")
+        or low.startswith("future_")
+        or low.startswith("target_")
+        or low.startswith("label_")
+    )
+
 
 def detect_feature_leakage(
     *,
@@ -34,7 +71,37 @@ def detect_feature_leakage(
         issue_time = cand.forecast_issue_time
         is_strict = cand.experiment_class == ExperimentClass.STRICT_AS_OF_FORECAST_RESEARCH
 
+        for key in vec.values:
+            if _is_forbidden_predictive_name(key):
+                findings.append(
+                    LeakageFinding(
+                        rule_id="LEAK_OUTCOME_COVERAGE_IN_FEATURES",
+                        severity="CRITICAL",
+                        sample_id=cand.sample_id,
+                        feature_id=key,
+                        message=(
+                            "Outcome-window coverage, label eligibility, or target metadata "
+                            "is strictly forbidden in predictive feature vectors."
+                        ),
+                        evidence={"forbidden_feature_key": key},
+                    )
+                )
+
         for obs in vec.observations:
+            if _is_forbidden_predictive_name(obs.feature_id):
+                findings.append(
+                    LeakageFinding(
+                        rule_id="LEAK_OUTCOME_COVERAGE_IN_FEATURES",
+                        severity="CRITICAL",
+                        sample_id=cand.sample_id,
+                        feature_id=obs.feature_id,
+                        message=(
+                            "Outcome-window coverage or label metadata observation is forbidden "
+                            "as a predictive input feature."
+                        ),
+                        evidence={"forbidden_feature_id": obs.feature_id},
+                    )
+                )
             feat_def = WILDFIRE_FEATURE_REGISTRY.get(obs.feature_id)
 
             # 1. Centered rolling window prohibition
