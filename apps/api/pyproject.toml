@@ -21,4 +21,7 @@ dependencies = [
     "pyproj>=3.8.0",
     "cdsapi>=0.7.5",
     "h5py>=3.12.0",
+    "scikit-learn>=1.9,<2",
+    "xgboost-cpu>=3.4,<4",
+    "lightgbm>=4.7,<5",
 ]

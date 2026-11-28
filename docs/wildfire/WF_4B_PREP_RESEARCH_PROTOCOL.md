@@ -1,7 +1,7 @@
 # AFET360 — WF-4B-PREP Araştırma Protokolü (Feature Engineering & Dataset Foundation)
 
 - **Tez Başlığı:** *Muğla Bölgesinde Mekânsal-Zamansal Makine Öğrenmesi ve Belirsizlik Farkındalığı ile Orman Yangınına İlişkin Uydu Sıcak Nokta Kümelerinin Öngörülmesi: AFET360*
-- **Faz Durumu:** `WF-4B-PREP` = **`REVIEW_REQUIRED`** · Gerçek `Phase 4A` = `IN_PROGRESS / REVIEW_REQUIRED` · Gerçek `Phase 4B` = **`NOT_STARTED`** · `WF-4C-PREP` = **`NOT_STARTED`**
+- **Faz Durumu:** `WF-4B-PREP` = **`ACCEPTED / CLOSED`** (CI `46164369242`) · `WF-4C-PREP` = **`REVIEW_REQUIRED`** · `WF-4D-PREP` = **`NOT_STARTED`** · Gerçek `Phase 4A` = `IN_PROGRESS / REVIEW_REQUIRED` · Gerçek `Phase 4B` = **`NOT_STARTED`**
 - **Çalışma Alanı İzolasyonu:** Ayrı Git worktree `C:\Users\Erdem\Documents\AFET360-WildfireML`, dal `antigravity/wf-4b-prep-dataset-foundation` (baz: `806e8286e38c9b893eff4cf7ecbcef39458d754d`). Ana wildfire worktree ve çalışan 31 paketlik veri edinimine sıfır müdahale.
 
 ## 1. Korunan Bilimsel Kimlik ve Hipotezler

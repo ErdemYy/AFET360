@@ -30,5 +30,18 @@ python_version = "3.12"
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["rasterio", "rasterio.*", "cdsapi", "cdsapi.*", "h5py", "h5py.*"]
+module = [
+    "rasterio",
+    "rasterio.*",
+    "cdsapi",
+    "cdsapi.*",
+    "h5py",
+    "h5py.*",
+    "sklearn",
+    "sklearn.*",
+    "xgboost",
+    "xgboost.*",
+    "lightgbm",
+    "lightgbm.*",
+]
 ignore_missing_imports = true
