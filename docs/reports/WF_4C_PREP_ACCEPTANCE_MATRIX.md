@@ -1,7 +1,7 @@
 # AFET360 — WF-4C-PREP Kabul Matrisi (43 Madde)
 
 - **Önceki Faz:** `WF-4B-PREP` (**`ACCEPTED / CLOSED`** — CI `46164369242` `19/19 PASS`)
-- **Aktif Faz:** `WF-4C-PREP` (**`REVIEW_REQUIRED`**) · **WF-4D-PREP:** `NOT_STARTED` · **Gerçek Phase 4B:** `NOT_STARTED`
+- **Aktif Faz:** `WF-4C-PREP` (**`ACCEPTED / CLOSED`** — CI `46167032762` `19/19 PASS` on `63c96caf0fd2f217f1d0b6f4ca9b93dcecc1d689`, 5/5 artifact round-trip `0.0` fark) · **WF-4D-PREP:** Başlatıldı (kapanış sonrası) · **Gerçek Phase 4B:** `NOT_STARTED`
 
 | # | Kabul Kriteri | Durum | Gerçek Kanıt |
 | --- | --- | --- | --- |
@@ -41,7 +41,7 @@
 | 34 | Graphify | `PASS` | İzole focused subgraph `AFET360-WildfireML/graphify-out/` güncellendi + tam SHA-256 doğrulandı |
 | 35 | Security gates | `PASS` | `git diff --check`, secret scan `0`, `uv audit` `0` zafiyet, artifact/venv Git dışı |
 | 36 | Frontend freeze | `PASS` | `apps/web/` = `0` dosya değişikliği |
-| 37 | Review CI | `PENDING_FINAL_CI` | Final WF-4C-PREP push sonrası gerçek CI run ID ile doğrulanacaktır |
+| 37 | Review CI | `PASS` | GitHub Actions `46167032762` (`AFET360 quality`, **19/19 PASS**, `222/222 pytest`, strict `mypy PASS` on `63c96caf0fd2f217f1d0b6f4ca9b93dcecc1d689`) |
 | 38 | WF-4D-PREP NOT_STARTED | `PASS` | Yalnızca fizibilite (`WF_4D_PREP_FEASIBILITY.md`); değerlendirme motoru yazılmadı |
 | 39 | Phase 4B NOT_STARTED | `PASS` | Gerçek Wildfire Phase 4B başlatılmadı |
 | 40 | Gerçek negative label count = 0 | `PASS` | `0` |

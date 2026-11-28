@@ -147,12 +147,36 @@ def train_synthetic_model(
     cfg_hash = config.config_hash()
     model_run_id = uuid5(NAMESPACE_URL, f"afet360:wf4c:run:{experiment_id}:{cfg_hash}")
 
-    # 1. Non-bypassable real-data fail-closed gate
-    if config.data_origin != DataOrigin.SYNTHETIC or dataset.manifest.data_origin != DataOrigin.SYNTHETIC:
+    # 1. Non-bypassable real-data fail-closed gate (checks config, manifest, AND every candidate/observation!)
+    non_synth_cand = next(
+        (c.data_origin for c in dataset.candidates if c.data_origin != DataOrigin.SYNTHETIC),
+        None,
+    )
+    non_synth_obs = next(
+        (
+            obs.data_origin
+            for vec in dataset.feature_vectors
+            for obs in vec.observations
+            if obs.data_origin != DataOrigin.SYNTHETIC
+        ),
+        None,
+    )
+    if (
+        config.data_origin != DataOrigin.SYNTHETIC
+        or dataset.manifest.data_origin != DataOrigin.SYNTHETIC
+        or non_synth_cand is not None
+        or non_synth_obs is not None
+    ):
         effective_origin = (
             config.data_origin
             if config.data_origin != DataOrigin.SYNTHETIC
             else dataset.manifest.data_origin
+            if dataset.manifest.data_origin != DataOrigin.SYNTHETIC
+            else non_synth_cand
+            if non_synth_cand is not None
+            else non_synth_obs
+            if non_synth_obs is not None
+            else DataOrigin.OBSERVED
         )
         readiness = evaluate_dataset_readiness(
             data_origin=effective_origin,

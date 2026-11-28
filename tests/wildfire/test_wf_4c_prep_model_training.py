@@ -19,6 +19,7 @@ from afet360_api.wildfire_ml.adapters import (
     RowContext,
     create_adapter,
     list_model_families,
+    load_adapter_from_artifact,
 )
 from afet360_api.wildfire_ml.builder import build_wildfire_dataset
 from afet360_api.wildfire_ml.contracts import (
@@ -463,3 +464,58 @@ def test_nonconvergent_logreg_honestly_reported(
     ds_fut = ds.model_copy(update={"feature_vectors": (fv_bad, *ds.feature_vectors[1:])})
     with pytest.raises(TrainingGateError, match="LEAK_FUTURE_VALID_END"):
         train_synthetic_model(dataset=ds_fut, config=cfg, artifact_dir=tmp_path / "fut")
+
+
+@pytest.mark.parametrize("family", list(ModelFamily))
+def test_all_five_models_artifact_round_trip_inference_parity(
+    family: ModelFamily,
+    fixture_v2: SyntheticModelFixtureV2,
+    tmp_path: Path,
+) -> None:
+    ds = _horizon_ds(fixture_v2, ForecastHorizon.HOURS_24)
+    cfg = _cfg_for(family, ds, ForecastHorizon.HOURS_24)
+    outcome = train_synthetic_model(
+        dataset=ds,
+        config=cfg,
+        artifact_dir=tmp_path / f"rt_{family.value.lower()}",
+        train_end=fixture_v2.train_end,
+        val_end=fixture_v2.val_end,
+    )
+    assert outcome.record.artifact is not None
+    restored = load_adapter_from_artifact(outcome.record.artifact)
+
+    # Run inference on the exact same held-out synthetic test samples
+    vec_by_id = {v.sample_id: v for v in ds.feature_vectors}
+    cand_by_id = {c.sample_id: c for c in ds.candidates}
+    test_rows = [vec_by_id[p.sample_id].values for p in outcome.synthetic_test_predictions]
+    test_ctxs = [
+        RowContext(
+            sample_id=p.sample_id,
+            cell_id=cand_by_id[p.sample_id].cell_id,
+            issue_time=cand_by_id[p.sample_id].forecast_issue_time,
+            split="TEST",
+        )
+        for p in outcome.synthetic_test_predictions
+    ]
+    restored_scores = restored.predict_proba(
+        rows=test_rows,
+        contexts=test_ctxs,
+        expected_feature_order=cfg.feature_order,
+    )
+    orig_probs = [p.uncalibrated_probability_like for p in outcome.synthetic_test_predictions]
+    rest_probs = [prob for _, prob in restored_scores]
+    max_diff = max(abs(a - b) for a, b in zip(orig_probs, rest_probs, strict=True))
+    assert max_diff <= 1e-6
+
+
+def test_forged_manifest_cannot_bypass_real_training_block(
+    fixture_v2: SyntheticModelFixtureV2,
+    tmp_path: Path,
+) -> None:
+    ds = _horizon_ds(fixture_v2, ForecastHorizon.HOURS_24)
+    cfg = _cfg_for(ModelFamily.LOGISTIC_REGRESSION, ds, ForecastHorizon.HOURS_24)
+    # Forge a dataset where top-level manifest says SYNTHETIC, but a candidate has OBSERVED origin
+    forged_cand = ds.candidates[0].model_copy(update={"data_origin": DataOrigin.OBSERVED})
+    forged_ds = ds.model_copy(update={"candidates": (forged_cand, *ds.candidates[1:])})
+    with pytest.raises(RealTrainingBlockedError):
+        train_synthetic_model(dataset=forged_ds, config=cfg, artifact_dir=tmp_path / "forged")

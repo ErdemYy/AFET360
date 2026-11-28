@@ -163,6 +163,10 @@ class WildfireModelAdapter(ABC):
     @abstractmethod
     def validate_artifact(self, metadata: ModelArtifactMetadata) -> bool: ...
 
+    @classmethod
+    @abstractmethod
+    def load_from_artifact(cls, metadata: ModelArtifactMetadata) -> WildfireModelAdapter: ...
+
 
 # ---------------------------------------------------------------------------
 # Model 01: Climatology Baseline (Global / Seasonal / Cell-Conditioned)
@@ -347,6 +351,28 @@ class ClimatologyBaselineAdapter(WildfireModelAdapter):
             raise ArtifactSecurityError("Artifact feature_order mismatch")
         return True
 
+    @classmethod
+    def load_from_artifact(cls, metadata: ModelArtifactMetadata) -> ClimatologyBaselineAdapter:
+        path = _verify_artifact_path_and_checksum(metadata)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("model_family") != cls.family.value:
+            raise ArtifactSecurityError("Artifact model_family mismatch")
+        inst = cls()
+        raw_mode = str(data.get("mode", "cell_conditioned"))
+        if raw_mode == "global":
+            inst._mode = "global"
+        elif raw_mode == "seasonal":
+            inst._mode = "seasonal"
+        else:
+            inst._mode = "cell_conditioned"
+        inst._smoothing_alpha = float(data["smoothing_alpha"])
+        inst._global_prob = float(data["global_prob"])
+        inst._seasonal_probs = {int(k): float(v) for k, v in data["seasonal_probs"].items()}
+        inst._cell_probs = {str(k): float(v) for k, v in data["cell_probs"].items()}
+        inst._feature_order = tuple(str(x) for x in data["feature_order"])
+        inst._fitted = True
+        return inst
+
 
 # ---------------------------------------------------------------------------
 # Model 02: L2 Regularized Logistic Regression (JSON_NATIVE artifact)
@@ -525,6 +551,22 @@ class LogisticRegressionAdapter(WildfireModelAdapter):
         if len(data["coef"]) != len(prep.output_feature_names):
             raise ArtifactSecurityError("Artifact coefficient length mismatch")
         return True
+
+    @classmethod
+    def load_from_artifact(cls, metadata: ModelArtifactMetadata) -> LogisticRegressionAdapter:
+        path = _verify_artifact_path_and_checksum(metadata)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("model_family") != cls.family.value:
+            raise ArtifactSecurityError("Artifact model_family mismatch")
+        prep = TrainingOnlyPreprocessor.from_dict(data["preprocessor"])
+        if prep.feature_order != metadata.feature_order:
+            raise ArtifactSecurityError("Artifact preprocessor feature_order mismatch")
+        inst = cls()
+        inst._preprocessor = prep
+        inst._coef = [float(v) for v in data["coef"]]
+        inst._intercept = float(data["intercept"])
+        inst._fitted = True
+        return inst
 
 
 # ---------------------------------------------------------------------------
@@ -729,6 +771,21 @@ class RandomForestAdapter(WildfireModelAdapter):
             raise ArtifactSecurityError("Artifact preprocessor feature_order mismatch")
         return True
 
+    @classmethod
+    def load_from_artifact(cls, metadata: ModelArtifactMetadata) -> RandomForestAdapter:
+        path = _verify_artifact_path_and_checksum(metadata)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("model_family") != cls.family.value or not data.get("trees"):
+            raise ArtifactSecurityError("Invalid RandomForest JSON artifact")
+        prep = TrainingOnlyPreprocessor.from_dict(data["preprocessor"])
+        if prep.feature_order != metadata.feature_order:
+            raise ArtifactSecurityError("Artifact preprocessor feature_order mismatch")
+        inst = cls()
+        inst._preprocessor = prep
+        inst._trees_json = list(data["trees"])
+        inst._fitted = True
+        return inst
+
 
 # ---------------------------------------------------------------------------
 # Model 04: CPU XGBoost (Native XGBOOST_JSON serialization)
@@ -851,7 +908,18 @@ class XGBoostAdapter(WildfireModelAdapter):
             self._preprocessor.transform(rows, expected_feature_order=expected_feature_order),
             dtype=np.float32,
         )
-        probs = self._model.predict_proba(x_mat)[:, 1].tolist()
+        if hasattr(self._model, "predict_proba"):
+            probs = self._model.predict_proba(x_mat)[:, 1].tolist()
+        else:
+            import xgboost as xgb
+
+            dmat = xgb.DMatrix(x_mat)
+            if self._best_iteration is not None:
+                probs = self._model.predict(
+                    dmat, iteration_range=(0, self._best_iteration + 1)
+                ).tolist()
+            else:
+                probs = self._model.predict(dmat).tolist()
         out: list[tuple[float, float]] = []
         for p in probs:
             pc = round(min(1.0, max(0.0, float(p))), 8)
@@ -898,6 +966,7 @@ class XGBoostAdapter(WildfireModelAdapter):
             json.dumps(
                 {
                     "model_family": self.family.value,
+                    "best_iteration": self._best_iteration,
                     "preprocessor": self._preprocessor.to_dict(),
                     "data_origin": config.data_origin.value,
                 },
@@ -929,6 +998,30 @@ class XGBoostAdapter(WildfireModelAdapter):
         booster = xgb.Booster()
         booster.load_model(str(path))
         return True
+
+    @classmethod
+    def load_from_artifact(cls, metadata: ModelArtifactMetadata) -> XGBoostAdapter:
+        path = _verify_artifact_path_and_checksum(metadata)
+        sidecar = path.with_suffix(".meta.json")
+        if not sidecar.is_file():
+            raise ArtifactSecurityError(f"Missing XGBoost sidecar metadata: {sidecar}")
+        meta_data = json.loads(sidecar.read_text(encoding="utf-8"))
+        if meta_data.get("model_family") != cls.family.value:
+            raise ArtifactSecurityError("XGBoost sidecar model_family mismatch")
+        prep = TrainingOnlyPreprocessor.from_dict(meta_data["preprocessor"])
+        if prep.feature_order != metadata.feature_order:
+            raise ArtifactSecurityError("XGBoost sidecar feature_order mismatch")
+        import xgboost as xgb
+
+        booster = xgb.Booster()
+        booster.load_model(str(path))
+        inst = cls()
+        inst._preprocessor = prep
+        inst._model = booster
+        best_it = meta_data.get("best_iteration")
+        inst._best_iteration = int(best_it) if best_it is not None else None
+        inst._fitted = True
+        return inst
 
 
 # ---------------------------------------------------------------------------
@@ -1039,7 +1132,10 @@ class LightGBMAdapter(WildfireModelAdapter):
             self._preprocessor.transform(rows, expected_feature_order=expected_feature_order),
             dtype=np.float32,
         )
-        probs = self._model.predict_proba(x_mat)[:, 1].tolist()
+        if hasattr(self._model, "predict_proba"):
+            probs = self._model.predict_proba(x_mat)[:, 1].tolist()
+        else:
+            probs = self._model.predict(x_mat).tolist()
         out: list[tuple[float, float]] = []
         for p in probs:
             pc = round(min(1.0, max(0.0, float(p))), 8)
@@ -1116,6 +1212,27 @@ class LightGBMAdapter(WildfireModelAdapter):
         lgb.Booster(model_file=str(path))
         return True
 
+    @classmethod
+    def load_from_artifact(cls, metadata: ModelArtifactMetadata) -> LightGBMAdapter:
+        path = _verify_artifact_path_and_checksum(metadata)
+        sidecar = path.with_suffix(".meta.json")
+        if not sidecar.is_file():
+            raise ArtifactSecurityError(f"Missing LightGBM sidecar metadata: {sidecar}")
+        meta_data = json.loads(sidecar.read_text(encoding="utf-8"))
+        if meta_data.get("model_family") != cls.family.value:
+            raise ArtifactSecurityError("LightGBM sidecar model_family mismatch")
+        prep = TrainingOnlyPreprocessor.from_dict(meta_data["preprocessor"])
+        if prep.feature_order != metadata.feature_order:
+            raise ArtifactSecurityError("LightGBM sidecar feature_order mismatch")
+        import lightgbm as lgb
+
+        booster = lgb.Booster(model_file=str(path))
+        inst = cls()
+        inst._preprocessor = prep
+        inst._model = booster
+        inst._fitted = True
+        return inst
+
 
 ADAPTER_REGISTRY: dict[ModelFamily, type[WildfireModelAdapter]] = {
     ModelFamily.CLIMATOLOGY_BASELINE: ClimatologyBaselineAdapter,
@@ -1128,6 +1245,11 @@ ADAPTER_REGISTRY: dict[ModelFamily, type[WildfireModelAdapter]] = {
 
 def create_adapter(family: ModelFamily) -> WildfireModelAdapter:
     return ADAPTER_REGISTRY[family]()
+
+
+def load_adapter_from_artifact(metadata: ModelArtifactMetadata) -> WildfireModelAdapter:
+    """Verify SHA-256 checksum & security boundary and restore a fresh adapter instance."""
+    return ADAPTER_REGISTRY[metadata.model_family].load_from_artifact(metadata)
 
 
 def list_model_families() -> list[dict[str, Any]]:
