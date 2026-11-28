@@ -1,6 +1,6 @@
 # AFET360 — WF-4B-PREP Kabul Matrisi (42 Madde)
 
-- **Faz:** `WF-4B-PREP` (`REVIEW_REQUIRED`) · **Gerçek Phase 4B:** `NOT_STARTED` · **WF-4C-PREP:** `NOT_STARTED`
+- **Faz:** `WF-4B-PREP` (**`ACCEPTED / CLOSED`** — CI `46164369242` `19/19 PASS` on `a6dc19903710fb6889cffceb068f285c49bba98c`) · **Gerçek Phase 4B:** `NOT_STARTED` · **WF-4C-PREP:** Başlatıldı (kapanış sonrası)
 
 | # | Kabul Kriteri | Durum | Gerçek Kanıt |
 | --- | --- | --- | --- |
@@ -35,13 +35,13 @@
 | 29 | Dataset readiness | `PASS` | 13+1 kapılı `evaluate_dataset_readiness` gerçek veri için `BLOCKED` |
 | 30 | Sentetik fixture doğrulaması | `PASS` | 16 hücre, 60 gün, 24/48/72s, 15 senaryo, deterministik checksum doğrulandı |
 | 31 | CLI | `PASS` | `scripts/wildfire_dataset_prep.py` 6 komut doğrulandı (`build-real` exit code `2`) |
-| 32 | Testler | `PASS` | `pytest` `11/11 PASSED` (`0,73 s`), `ruff` `0` hata (`mypy` yerel WDAC engelli) |
+| 32 | Testler | `PASS` | `pytest` `12/12` (CI `210/210 PASS`), `ruff` `0` hata, uzak CI `mypy` strict `PASS` (`15,491 s`) |
 | 33 | Kaynak bütçesi | `PASS` | Ağ `0 B`, tepe traced RAM `3,20 MiB << 1 GiB`, disk `< 1 MiB << 500 MiB`, GPU yok |
 | 34 | Graphify | `PASS` | İzole `AFET360-WildfireML/graphify-out/` güncellendi ve SHA-256 manifest doğrulandı |
 | 35 | Security | `PASS` | `git diff --check`, secret taraması, büyük dosya/arşiv dışlama ve TLS/credential sıfır sızıntı |
 | 36 | Frontend freeze | `PASS` | `apps/web/` = `0` dosya değişikliği |
 | 37 | Draft PR | `PASS` | Staged Draft PR (`antigravity/wf-4b-prep-dataset-foundation` → `antigravity/phase-4a-wildfire-historical-data`) |
-| 38 | Review CI | `NOT_RUN` | Staged PR baz dalı `antigravity/phase-4a-wildfire-historical-data` olduğu için CI tetiklenme durumu push sonrası gerçek çıktıyla güncellenir |
+| 38 | Review CI | `PASS` | GitHub Actions `46164369242` (`AFET360 quality`, **19/19 PASS** on `a6dc19903710fb6889cffceb068f285c49bba98c`) |
 | 39 | Phase 4B NOT_STARTED | `PASS` | Gerçek Phase 4B başlatılmadı |
 | 40 | Gerçek negative label count=0 | `PASS` | `real_negative_labels_generated = 0` |
 | 41 | Gerçek research prediction count=0 | `PASS` | `real_research_predictions_generated = 0` |
