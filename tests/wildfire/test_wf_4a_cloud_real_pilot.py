@@ -25,6 +25,7 @@ from afet360_api.wildfire.cloud_real_pilot import (
     RealPilotBudget,
     RealPilotCheckpointError,
     RealPilotGranulePair,
+    discover_source_bundle_pair,
     export_real_pilot_bundle,
     import_real_pilot_to_quarantine,
     load_real_pilot_plan,
@@ -696,18 +697,28 @@ def test_17_cli_and_16_cell_colab_notebook_audit(
     blk_payload = json.loads(capsys.readouterr().out)
     assert blk_payload["status"] == "BLOCKED"
 
-    # Verify upgraded 16-cell zero-coding Colab notebook
+    # Verify streamlined 5-cell Drive-first Colab notebook (no blocking files.upload(), all code cells compile)
     audit = audit_notebook_for_secret_leakage(COLAB_NOTEBOOK_PATH)
     assert audit["passed"] is True
-    assert audit["cell_count"] == 16
+    assert audit["cell_count"] == 5
     assert audit["non_empty_code_outputs"] == 0
-    nb_text = COLAB_NOTEBOOK_PATH.read_text(encoding="utf-8")
-    assert "ENABLE_REAL_CLOUD_PILOT = False" in nb_text
-    assert "ENABLE_REAL_CLOUD_ACQUISITION = False" in nb_text
+    nb_data = json.loads(COLAB_NOTEBOOK_PATH.read_text(encoding="utf-8"))
+    code_sources = [
+        "".join(c["source"]) for c in nb_data["cells"] if c.get("cell_type") == "code"
+    ]
+    for idx, src in enumerate(code_sources):
+        compile(src, f"colab_code_cell_{idx}", "exec")
+        non_comment = "\n".join(
+            ln for ln in src.splitlines() if not ln.lstrip().startswith("#")
+        )
+        assert "files.upload(" not in non_comment
+    combined_code = "\n".join(code_sources)
+    assert "ENABLE_REAL_CLOUD_PILOT = False" in combined_code
+    assert "ENABLE_REAL_CLOUD_ACQUISITION = False" in combined_code
 
 
-# 18. Colab Cell 12 resume after runtime restart (PILOT_SUMMARY undefined) preserves budget
-def test_18_colab_cell12_resume_after_runtime_restart_without_pilot_summary(
+# 18. Colab Cell 4 resume after runtime restart (PILOT_SUMMARY undefined) preserves budget & exports ZIP
+def test_18_colab_cell4_resume_after_runtime_restart_without_pilot_summary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     full_plan = load_real_pilot_plan(PILOT_PLAN_PATH)
@@ -716,6 +727,8 @@ def test_18_colab_cell12_resume_after_runtime_restart_without_pilot_summary(
     )
     aoi = _find_mugla_aoi(tmp_path, monkeypatch)
     storage_dir = tmp_path / "real_pilot_restart_resume"
+    export_dir = tmp_path / "exported_bundles"
+    export_dir.mkdir(parents=True, exist_ok=True)
     token = _make_fake_token()
 
     # Initial run before simulated restart: pair 1 completes, pair 2 fails with retry bytes
@@ -733,10 +746,10 @@ def test_18_colab_cell12_resume_after_runtime_restart_without_pilot_summary(
     assert res1["failed_or_retry_transfer_bytes"] > 0
     prior_cum = res1["cumulative_transfer_bytes"]
 
-    # Execute actual Colab Cell 12 in a fresh namespace WITHOUT PILOT_SUMMARY defined
+    # Execute actual Colab Cell 4 (index 3) in a fresh namespace WITHOUT PILOT_SUMMARY defined
     nb = json.loads(COLAB_NOTEBOOK_PATH.read_text(encoding="utf-8"))
-    cell12_src = "".join(nb["cells"][11]["source"])
-    assert "globals().get('PILOT_SUMMARY')" in cell12_src
+    cell4_src = "".join(nb["cells"][3]["source"])
+    assert "globals().get('PILOT_SUMMARY')" in cell4_src
 
     mock_dl = _make_mock_downloader()
 
@@ -752,12 +765,15 @@ def test_18_colab_cell12_resume_after_runtime_restart_without_pilot_summary(
         "ENABLE_REAL_CLOUD_PILOT": True,
         "PILOT_PLAN": small_plan,
         "REAL_PILOT_DIR": storage_dir,
+        "BUNDLE_EXPORT_DIR": export_dir,
         "AOI_PATH": aoi,
         "resolved_secrets": {"EARTHDATA_TOKEN": token},
         "run_real_cloud_pilot": _wrapped_run,
+        "export_real_pilot_bundle": export_real_pilot_bundle,
+        "validate_and_inspect_bundle_zip": validate_and_inspect_bundle_zip,
     }
     assert "PILOT_SUMMARY" not in ns
-    exec(compile(cell12_src, "colab_cell_12", "exec"), ns)
+    exec(compile(cell4_src, "colab_cell_4_pilot", "exec"), ns)
 
     resumed = ns["PILOT_SUMMARY"]
     assert isinstance(resumed, dict)
@@ -770,6 +786,8 @@ def test_18_colab_cell12_resume_after_runtime_restart_without_pilot_summary(
         int(resumed["failed_or_retry_transfer_bytes"])
         >= res1["failed_or_retry_transfer_bytes"]
     )
+    assert isinstance(ns.get("EXPORTED_BUNDLE_PATH"), Path)
+    assert ns["EXPORTED_BUNDLE_PATH"].is_file()  # type: ignore[union-attr]
 
 
 # 19. Mandatory Source Bundle SHA-256 and hardened ZIP extraction checks
@@ -873,19 +891,41 @@ def test_19_source_bundle_mandatory_sha256_and_zip_hardening(
         )
 
 
-# 20. Colab Cell 4 fails closed when .sha256 file is missing
-def test_20_colab_cell4_fail_closed_when_sha256_missing(tmp_path: Path) -> None:
+# 20. Colab Cell 2 (One-Click Setup) fails closed without hanging when .sha256 is missing
+def test_20_colab_cell2_fail_closed_when_sha256_missing(tmp_path: Path) -> None:
     nb = json.loads(COLAB_NOTEBOOK_PATH.read_text(encoding="utf-8"))
-    cell4_src = "".join(nb["cells"][3]["source"])
-    work_root = tmp_path / "colab_work"
-    upload_dir = work_root / "uploads"
-    upload_dir.mkdir(parents=True, exist_ok=True)
+    cell2_src = "".join(nb["cells"][1]["source"])
+    drive_base = tmp_path / "MyDrive" / "AFET360_Cloud_Outputs"
+    source_dir = drive_base / "source_bundle"
+    source_dir.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(
-        upload_dir / "AFET360_Cloud_Pilot_Source_Bundle.zip", "w"
+        source_dir / "AFET360_Cloud_Pilot_Source_Bundle.zip", "w"
     ) as zf:
         zf.writestr("hello.txt", b"ok")
 
-    ns: dict[str, object] = {"IN_COLAB": False, "WORK_ROOT": work_root}
+    ns: dict[str, object] = {
+        "DRIVE_BASE": drive_base,
+        "WORK_ROOT": tmp_path / "colab_work",
+    }
     with pytest.raises(RuntimeError, match="FAIL-CLOSED"):
-        exec(compile(cell4_src, "colab_cell_4", "exec"), ns)
+        exec(compile(cell2_src, "colab_cell_2_setup", "exec"), ns)
     assert ns.get("SOURCE_BUNDLE_VERIFIED") is False
+
+
+# 21. Drive-first source bundle discovery locates (ZIP, .sha256) pair cleanly
+def test_21_drive_first_source_bundle_discovery(tmp_path: Path) -> None:
+    empty_dir = tmp_path / "empty"
+    empty_dir.mkdir()
+    drive_dir = tmp_path / "drive_source"
+    drive_dir.mkdir()
+    z = drive_dir / "AFET360_Cloud_Pilot_Source_Bundle.zip"
+    s = drive_dir / "AFET360_Cloud_Pilot_Source_Bundle.zip.sha256"
+    z.write_bytes(b"zip")
+    # Without .sha256 -> returns None (fail-closed)
+    assert discover_source_bundle_pair((empty_dir, drive_dir)) is None
+    # With .sha256 -> returns exact pair
+    s.write_text(
+        "0" * 64 + "  AFET360_Cloud_Pilot_Source_Bundle.zip\n", encoding="utf-8"
+    )
+    found = discover_source_bundle_pair((empty_dir, drive_dir))
+    assert found == (z, s)

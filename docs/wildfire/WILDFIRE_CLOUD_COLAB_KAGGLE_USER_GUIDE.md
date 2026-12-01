@@ -1,68 +1,36 @@
-# AFET360 — Google Colab Sıfır-Kodlama Kontrollü Gerçek VIIRS Pilot Kullanıcı Kılavuzu
+# AFET360 — Google Colab Tek-Tıkla (Drive-First) Kontrollü Gerçek VIIRS Pilot Kullanıcı Kılavuzu
 
 **Durum:** `READY_FOR_USER_EXECUTION` (`WF-4A-CLOUD-PREP: ACCEPTED / CLOSED`, `WF-4A-CLOUD-PILOT-ENABLEMENT: REVIEW_REQUIRED`)  
-**Gerçek Pilot Kapsamı:** Yalnızca `pkg-04` (`2021-05-01`, 5 adet doğrulanmış NASA VIIRS çifti, beklenen ~867.87 MiB, sert üst sınır `<= 1 GiB`, `<= 15 dk`, tek worker, CPU-only).  
-**Güvenlik Garantisi:** `Run All` güvenlidir (`ENABLE_REAL_CLOUD_PILOT = False` ve `ENABLE_REAL_CLOUD_ACQUISITION = False` varsayılandır). Sınırsız toplu veri edinimi ve gerçek yerel arşive (`.local/research/wildfire/`) doğrudan yazım **ENGELLİDİR**.
+**Gerçek Pilot Kapsamı:** Yalnızca `pkg-04` (`2021-05-01`, 5 doğrulanmış NASA VIIRS çifti, ~867,87 MiB, sert sınırlar `<= 1 GiB`, `<= 900 sn`, tek worker, CPU-only, `<= 2 GiB` RAM).  
+**Takılma Koruması:** Tarayıcıda takılabilen `google.colab.files.upload()` tamamen kaldırıldı. Kaynak paket **Google Drive** üzerinden otomatik bulunur ve tüm güvenli kurulum/ön-kontrol **tek bir hücrede (Hücre 2)** `Ctrl+F9` (`Run all`) ile çalışır.
 
 ---
 
-## 1. Ön Gereksinimler
+## 1. Yalnızca 3 Manuel Adım (Sıfır Python Kodlaması)
 
-1. **Google Hesabı ve Google Drive:** Çıktıların ve checkpoint dosyasının oturum kopmalarında korunması için Google Drive (`MyDrive/AFET360_Cloud_Outputs/real_pilot/`).
-   - **Önemli Not:** Google AI Pro aboneliği otomatik olarak Colab Pro/Pro+ olarak varsayılmaz. Notebook'un **Hücre 2** adımı gerçek CPU, RAM ve disk kaynaklarını kendisi ölçer.
-2. **NASA Earthdata Token (`EARTHDATA_TOKEN`):** NASA Earthdata Login hesabınızdan üretilmiş Bearer token (asla notebook koduna, `.env` dosyasına veya ZIP paketine yazmayın).
-3. **Hazır Yerel Dosyalar (Git'e eklenmeyen yerel kaynak paketi dahil):**
-   - **Notebook:** `notebooks/AFET360_Wildfire_Cloud_Acquisition_Colab.ipynb`
-   - **Kaynak Paketi (ZIP):** `.local/cloud_pilot_release/AFET360_Cloud_Pilot_Source_Bundle.zip`
-   - **Doğrulama Özeti (SHA-256):** `.local/cloud_pilot_release/AFET360_Cloud_Pilot_Source_Bundle.zip.sha256`
+### Adım 1 — Kaynak Paketi Google Drive'a Bir Kez Yükleyin
+Tarayıcıda Google Drive (`https://drive.google.com`) içinde **`AFET360_Cloud_Outputs/source_bundle/`** klasörünü açın ve şu **iki dosyayı birden (ikisi de zorunlu)** sürükleyip bırakın:
+- `C:\Users\Erdem\Documents\AFET360-CloudAcquisition\.local\cloud_pilot_release\AFET360_Cloud_Pilot_Source_Bundle.zip`
+- `C:\Users\Erdem\Documents\AFET360-CloudAcquisition\.local\cloud_pilot_release\AFET360_Cloud_Pilot_Source_Bundle.zip.sha256`
 
----
+*(Bu adım yalnızca bir kez yapılır; Colab oturumu kopsa bile dosyalar Drive'da kalır.)*
 
-## 2. Adım Adım Sıfır-Kodlama Google Colab Akışı
+### Adım 2 — Notebook'u Açın ve `EARTHDATA_TOKEN` Ekleyin
+1. [https://colab.research.google.com](https://colab.research.google.com) → **File → Upload notebook** → `C:\Users\Erdem\Documents\AFET360-CloudAcquisition\notebooks\AFET360_Wildfire_Cloud_Acquisition_Colab.ipynb`.
+2. Sol kenar çubuğundaki **Secrets (anahtar simgesi)** bölümüne `EARTHDATA_TOKEN` (ana AFET360 `.env` dosyanızdaki NASA Earthdata Bearer token) ekleyin ve **Notebook access** anahtarını açın.
+   - *İsteğe bağlı alternatif:* Token'ı yalnızca kendi özel Google Drive'ınızda `MyDrive/AFET360_Secrets/earthdata_token.txt` (`EARTHDATA_TOKEN=...` biçiminde) tutarsanız Hücre 2 bunu otomatik ve ekrana yazdırmadan okur. Token asla Git'e, notebook koduna veya ZIP paketlerine yazılmaz.
 
-Kullanıcı hiçbir Python kodu yazmaz; yalnızca aşağıdaki sırayı izler:
-
-### Adım A — Notebook Yükleme
-1. Tarayıcıda [https://colab.research.google.com](https://colab.research.google.com) adresini açın.
-2. **File → Upload notebook** menüsünden `notebooks/AFET360_Wildfire_Cloud_Acquisition_Colab.ipynb` dosyasını yükleyin.
-3. **Runtime → Change runtime type** bölümünde **CPU** seçili olsun (GPU gerekli değildir; pilot CPU-only çalışır).
-
-### Adım B — `EARTHDATA_TOKEN` Sırrını Colab Secrets'a Ekleme
-1. Sol kenar çubuğundaki **Secrets (anahtar simgesi)** sekmesini açın.
-2. **Add new secret** düğmesine tıklayın:
-   - **Name:** `EARTHDATA_TOKEN`
-   - **Value:** NASA Earthdata Bearer token değeriniz
-3. **Notebook access** anahtarını **AÇIK** konuma getirin.
-
-### Adım C — Güvenli Ön-Kontrol Hücrelerini Çalıştırma (Hücre 2 → Hücre 9)
-Hücreleri sırayla çalıştırın:
-- **Hücre 2:** Gerçek Colab CPU/RAM/disk kaynaklarını ölçer.
-- **Hücre 3:** Google Drive'ı bağlar ve `MyDrive/AFET360_Cloud_Outputs/real_pilot/` ile `synthetic_smoke/` dizinlerini oluşturur.
-- **Hücre 4:** Dosya yükleme penceresi açılır. Yerel bilgisayarınızdan **`AFET360_Cloud_Pilot_Source_Bundle.zip`** ve **`AFET360_Cloud_Pilot_Source_Bundle.zip.sha256`** dosyalarını **ikisini birden (zorunlu)** seçip yükleyin. Eksik veya uyuşmayan `.sha256` dosyasında gerçek pilot fail-closed engellenir; hücre path containment, symlink, duplicate entry ve boyut/oran denetimleriyle güvenli açar.
-- **Hücre 5:** Minimal bilimsel paketleri (`h5py`, `httpx`, `pydantic`, `pyproj`, `shapely`, `numpy`, `psutil`) kurar ve Muğla AOI v1 (229 primary / 813 sensitivity, `EPSG:32635`) referansını doğrular.
-- **Hücre 6:** `EARTHDATA_TOKEN` varlığını doğrular (**token değerini asla ekrana yazdırmaz**).
-- **Hücre 7:** `pkg-04-pilot-s001.json` planını (5 gerçek VIIRS çifti, ~867.87 MiB) **0 B transfer** ile özetler.
-- **Hücre 8:** İzole `synthetic_smoke/` dizininde **0 B gerçek transfer** ile sentetik smoke testi çalıştırır.
-- **Hücre 9:** 8/8 **Readiness Gate** ön-kontrol raporunu yazdırır. Tüm maddeler `true` ise gerçek pilota hazırsınız.
-
-### Adım D — Kontrollü Gerçek Pilotu Onaylama ve Çalıştırma (Hücre 10 → Hücre 16)
-1. **Hücre 10** içinde yalnızca aşağıdaki satırı `True` yapın:
-   ```python
-   ENABLE_REAL_CLOUD_PILOT = True
-   ```
-   (`ENABLE_REAL_CLOUD_ACQUISITION = False` satırına dokunmayın; toplu edinim daima kapalı kalır.)
-2. **Hücre 11:** 5 gerçek NASA VIIRS çiftini tek tek indirir, Muğla 229/813 EPSG:32635 ızgarasına işler, atomik checkpoint yazar, **doğrulama sonrası ham HDF5/NetCDF geçici dosyalarını siler** ve gizli-bilgisiz canlı ilerleme gösterir.
-   - Bağlantı koparsa yeniden bağlanıp Hücre 2–7 ve 10 (`True`) sonrası **Hücre 12 (Resume)** ile kaldığınız yerden güvenle devam edebilirsiniz. Kümülatif `1 GiB` sayacı sıfırlanmaz.
-3. **Hücre 13:** İşlenmiş bilimsel çıktıları (`data_origin=observed`, 229/813 hücre sayıları, 9 kapsama metriği) doğrular.
-4. **Hücre 14:** `AFET360_Real_Pilot_pkg-04-pilot-s001.zip` ve `.sha256` paketini üretir ve sertleştirilmiş güvenlik öz-denetiminden geçirir (0 ham HDF5/NetCDF, 0 sır).
-5. **Hücre 15:** Paketi Google Drive'a (`MyDrive/AFET360_Cloud_Outputs/exported_bundles/`) kalıcı kaydeder ve tarayıcıdan indirmenizi başlatır.
-6. **Hücre 16:** Gerçek ölçülen pilot benchmark özetini (indirme hızı, işleme süresi, pik RAM, geçici disk, yeniden deneme ve bütçe kullanımı — tam arşiv ETA iddiası **olmadan**) yazdırır.
+### Adım 3 — Tek Tıkla Çalıştırın (`Ctrl+F9` / Run all)
+1. **Runtime → Run all (`Ctrl+F9`)** tıklayın.
+   - **Hücre 2** otomatik olarak donanım ölçümü, Google Drive bağlantısı, zorunlu `.sha256` + sertleştirilmiş ZIP doğrulaması, minimal `pip` kurulumu, Muğla AOI v1 doğrulaması, `EARTHDATA_TOKEN` kontrolü, Dry-Run (`0 B`), Sentetik Smoke Test (`0 B`) ve 8/8 Readiness Gate raporunu tek seferde tamamlar.
+   - **Hücre 3** varsayılan olarak `ENABLE_REAL_CLOUD_PILOT = False` olduğu için gerçek NASA indirmesi otomatik başlamaz (`Run all` güvenlidir).
+2. Ön-kontrol raporu `"ready": true` verdiğinde **Hücre 3** içinde yalnızca `ENABLE_REAL_CLOUD_PILOT = True` yapıp **Hücre 4**'ü çalıştırın.
+   - Hücre 4 tek seferde: 5 gerçek VIIRS çiftini indirir/işler (kesinti olursa tekrar çalıştırdığınızda kümülatif 1 GiB bütçeyi sıfırlamadan otomatik devam eder), ham HDF5 geçici dosyalarını siler, doğrulanmış `AFET360_Real_Pilot_pkg-04-pilot-s001.zip` + `.sha256` paketini Google Drive'a (`MyDrive/AFET360_Cloud_Outputs/exported_bundles/`) kaydeder ve benchmark özetini yazdırır.
+3. *(İsteğe bağlı)* **Hücre 5** paketi tarayıcıdan yerel bilgisayarınıza indirir.
 
 ---
 
-## 3. Yerel Bilgisayarda Karantina Doğrulama Komutu
-
-İndirdiğiniz `AFET360_Real_Pilot_pkg-04-pilot-s001.zip` paketini yerel bilgisayarınızda gerçek arşive dokunmadan **izole karantina** doğrulamasından geçirmek için PowerShell'de şu komutu çalıştırın:
+## 2. Yerel Karantina Doğrulama Komutu
 
 ```powershell
 python scripts/wildfire_cloud_acquire.py inspect-import `
@@ -70,11 +38,15 @@ python scripts/wildfire_cloud_acquire.py inspect-import `
   --target-dir ".local/cloud_prep/real_pilot_quarantine"
 ```
 
-- Bu komut **salt-okunur dry-run** çalışır, 9 güvenlik/bilimsel/SHA-256/grid/bütçe kontrolünü doğrular ve `.local/research/wildfire/` dizinine **asla yazmaz**.
-- İzole karantina dizinine kopyalamak için (yalnızca dry-run başarılı olduktan sonra) `import-bundle --commit` kullanılabilir; bu yine gerçek yerel arşive dokunmaz.
+Gerçek yerel arşive (`.local/research/wildfire/`) yazım kalıcı olarak engellidir.
 
 ---
 
-## 4. Kaggle Alternatifi Notu
+## 3. Alternatif Bulut Ortamları (Colab Yavaş/Yetersiz Kalırsa)
 
-Kaggle Notebook (`notebooks/AFET360_Wildfire_Cloud_Acquisition_Kaggle.ipynb`) sentetik doğrulama ve yedek çalışma ortamı olarak korunmaktadır. Birincil kontrollü gerçek pilot akışı yukarıdaki **Google Colab** notebook'u üzerinden yürütülür.
+1. **Kaggle Notebook (Önerilen İlk Alternatif):**
+   - **Artıları:** 9 saatlik kesintisiz arka plan çalışması (`Save & Run All (Commit)`), ücretsiz 4 vCPU / 30 GB RAM, Kaggle Secrets ile güvenli `EARTHDATA_TOKEN`, kaynak paketi özel Kaggle Dataset olarak tek seferde bağlama (sıfır tarayıcı upload takılması), 20 GB kalıcı `/kaggle/working/` çıktısı.
+   - **Eksileri:** Çıktı ZIP'i her çalıştırma sonunda Kaggle Output'tan indirilir; 12 saatlik/haftalık CPU kota takibi gerekir.
+2. **NASA Data-Proximate Computing (AWS `us-west-2` — Earthdata Cloud / Openscapes / MAAP):**
+   - **Artıları:** NASA LPDAAC / LAADS DAAC S3 kovaları `us-west-2` bölgesinde olduğundan `1,27 TiB` çok yıllı VIIRS verisi dış internet egress'i olmadan çok yüksek bant genişliğiyle (`> 100 MiB/s`) doğrudan işlenebilir; uzun vadeli 26 paketlik VIIRS tam sezon işleme için en verimli mimaridir.
+   - **Eksileri:** Kurumsal/akademik erişim veya AWS hesabı gerektirir; mevcut kontrollü 5 çiftlik pilot için gerekli değildir.

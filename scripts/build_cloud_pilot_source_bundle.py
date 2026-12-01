@@ -34,20 +34,21 @@ numpy>=1.26.0,<3.0.0
 psutil>=5.9.0,<7.0.0
 """
 
-COLAB_SETUP_TXT = """AFET360 Controlled Real Google Colab VIIRS Pilot — Source Bundle
-================================================================
-1. Open Google Colab (https://colab.research.google.com) and upload:
-   notebooks/AFET360_Wildfire_Cloud_Acquisition_Colab.ipynb
-2. In Colab left sidebar -> Secrets (key icon), add:
-   Name: EARTHDATA_TOKEN   (enable Notebook access)
-3. Run cells 1-9 in order. When prompted in Cell 4, upload BOTH (mandatory):
+COLAB_SETUP_TXT = """AFET360 Controlled Real Google Colab VIIRS Pilot — Drive-First One-Click Bundle
+===============================================================================
+1. Drag-and-drop BOTH files ONCE into Google Drive:
+   MyDrive/AFET360_Cloud_Outputs/source_bundle/
    - AFET360_Cloud_Pilot_Source_Bundle.zip
-   - AFET360_Cloud_Pilot_Source_Bundle.zip.sha256 (required — fail-closed if missing)
-4. Dry-run and synthetic smoke test run first with 0 B real transfer.
-5. Only when ready for the 5-pair (<= 1 GiB) real NASA VIIRS pilot,
-   set ENABLE_REAL_CLOUD_PILOT = True in Cell 10 and run Cells 10-16.
-6. Download the exported real-pilot ZIP bundle from Google Drive and
-   validate it locally with scripts/wildfire_cloud_acquire.py inspect-import.
+   - AFET360_Cloud_Pilot_Source_Bundle.zip.sha256 (mandatory — fail-closed if missing)
+2. Open Google Colab (https://colab.research.google.com) and upload:
+   notebooks/AFET360_Wildfire_Cloud_Acquisition_Colab.ipynb
+3. In Colab left sidebar -> Secrets (key icon), add:
+   Name: EARTHDATA_TOKEN   (enable Notebook access)
+4. Click Runtime -> Run all (Ctrl+F9). Cell 2 runs full setup, SHA-256 verification,
+   dependency install, dry-run, synthetic smoke test, and 8/8 readiness automatically
+   with 0 B real NASA transfer.
+5. When ready for the 5-pair (<= 1 GiB) real pilot, set ENABLE_REAL_CLOUD_PILOT = True
+   in Cell 3 and run Cell 4. Output ZIP is saved automatically to Google Drive.
 """
 
 REQUIRED_PYTHON_FILES: tuple[str, ...] = (

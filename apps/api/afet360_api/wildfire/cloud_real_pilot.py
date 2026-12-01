@@ -1566,3 +1566,24 @@ def verify_and_extract_source_bundle_zip(
         "total_uncompressed_bytes": actual_written_bytes,
         "dest_dir": str(dest_root).replace("\\", "/"),
     }
+
+
+def discover_source_bundle_pair(
+    search_dirs: tuple[Path, ...],
+    *,
+    bundle_zip_name: str = "AFET360_Cloud_Pilot_Source_Bundle.zip",
+    bundle_sha_name: str = "AFET360_Cloud_Pilot_Source_Bundle.zip.sha256",
+) -> tuple[Path, Path] | None:
+    """Locate a verified (ZIP, .sha256) pair across Drive/local search directories without blocking UI uploads.
+
+    Returns the first directory containing BOTH the ZIP and its matching `.sha256` file,
+    or None if missing (caller remains fail-closed).
+    """
+    for directory in search_dirs:
+        if not directory.is_dir():
+            continue
+        exact_zip = directory / bundle_zip_name
+        exact_sha = directory / bundle_sha_name
+        if exact_zip.is_file() and exact_sha.is_file():
+            return exact_zip, exact_sha
+    return None
