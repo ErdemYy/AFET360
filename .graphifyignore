@@ -231,3 +231,17 @@
 !/tests/api/test_earthquake_eq1.py
 !/tests/api/test_earthquake_eq2.py
 !/tests/api/test_security_gate.py
+
+# EQ-8A hand-authored frontend implementation, tests, styles and frozen API contract.
+!/apps/web/app/earthquake/
+!/apps/web/app/earthquake/*.ts
+!/apps/web/app/earthquake/*.tsx
+!/apps/web/app/earthquake/earthquake.css
+!/apps/web/app/api/earthquake/
+!/apps/web/app/api/earthquake/overview/
+!/apps/web/app/api/earthquake/overview/route.ts
+!/apps/web/lib/earthquake.ts
+!/apps/web/lib/earthquake.test.ts
+!/apps/web/e2e/earthquake.spec.ts
+!/docs/earthquake/contracts/
+!/docs/earthquake/contracts/earthquake_openapi_eq7.json

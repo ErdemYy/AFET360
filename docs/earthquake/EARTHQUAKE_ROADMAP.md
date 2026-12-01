@@ -2,6 +2,19 @@
 
 Bu yol haritası, AFET360 Deprem Modülünün **EQ-0'dan EQ-9'a** kadar olan fazlarını tanımlar. Her faz bir önceki fazın kabulü (`ACCEPTED`) ve kullanıcının açık başlangıç onayı ile ilerler. **EQ-0 kabul edilmeden EQ-1 başlatılmaz.** Mevcut orman yangını fazları (`Phase 4A+`) ile paralel ancak izole branch/worktree disiplininde yürütülür.
 
+## EQ-8 alt fazları
+
+| Faz | Kapsam | Durum |
+| --- | --- | --- |
+| EQ-8A | Deprem araştırma tasarım sistemi, Genel Bakış, kaynak ve yetenek sicili, gerçek API entegrasyonu | REVIEW_REQUIRED |
+| EQ-8B | Etkileşimli 2B/3B atlas, fay katmanları ve olay denetçisi | NOT_STARTED |
+| EQ-8C | Sismisite ve kümelendirme laboratuvarları | NOT_STARTED |
+| EQ-8D | Artçı dizileri ve istatistiksel araştırma modelleri | NOT_STARTED |
+| EQ-8E | Yer hareketi, kaynak sicilinin genişletilmesi ve bilimsel raporlama | NOT_STARTED |
+| EQ-8F | Görsel iyileştirme, hareket, erişilebilirlik, duyarlı düzen ve performans | NOT_STARTED |
+
+EQ-8B, EQ-8A görsel kabulü ve kullanıcının açık başlangıç onayı ile başlar. [Teslim](../reports/EQ_8A_REPORT.md) · [Fizibilite](EQ_8B_FEASIBILITY.md)
+
 ---
 
 | Faz | Kapsam (Scope) | Çıktılar (Deliverables) | Bağımlılıklar | Veri Gereksinimleri | Kabul Kriterleri (Acceptance Criteria) | Bilimsel Sınırlar | Testler | Kaynak Bütçesi |

@@ -37,7 +37,8 @@ Güncelleme 25 Kasım 2026.
 | Earthquake EQ-6 | ACCEPTED / CLOSED | 5 referans dizi/kohort, Gardner–Knopoff & Zaliapin–Ben-Zion, Omori–Utsu, Båth, Poisson, Temporal ETAS, 3 GMM senaryosu ve ESHM20 metadata kabul edildi. |
 | Earthquake EQ-7 | ACCEPTED / CLOSED | Backend entegrasyonu, canlı izole PostGIS doğrulaması ve Review CI `46157906232` (`19/19 PASS`) ile kapatıldı. |
 | Earthquake EQ-7R | ACCEPTED / CLOSED | Tam arşiv aktarımı (`40.710` izinli revizyon, `103.832` snapshot-bazlı kanonik üyelik, `11.026` Ege proximity), `63/63` canlı API, `28/28` idempotency, Review CI `46161331685` (`19/19 PASS`) ve [EARTHQUAKE_BACKEND_FREEZE.md](earthquake/EARTHQUAKE_BACKEND_FREEZE.md) ile donduruldu. |
-| Earthquake EQ-8 | NOT_STARTED — DEFERRED_UNTIL_USER_CODEX_APPROVAL | Deprem frontend geliştirmesi kullanıcı kararıyla ertelendi; yalnızca kullanıcı açıkça Codex'e geçiş onayı verdiğinde başlatılacaktır. |
+| Earthquake EQ-8A | REVIEW_REQUIRED | 1 Aralık 2026 kullanıcı başlangıç onayıyla tarihsel araştırma arayüzü geliştirildi. Görsel kabul bekleniyor. [Teslim raporu](reports/EQ_8A_REPORT.md) · [Kabul matrisi](reports/EQ_8A_ACCEPTANCE_MATRIX.md) |
+| Earthquake EQ-8B–EQ-8F | NOT_STARTED | Araştırma atlası ve laboratuvarlar sonraki fazlara ayrıldı. [EQ-8B fizibilitesi](earthquake/EQ_8B_FEASIBILITY.md) |
 | Earthquake EQ-9 | NOT_STARTED | Başlatılmadı. |
 | Phase 5–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |
 
