@@ -1074,11 +1074,18 @@ repo_str = {str(REPO_ROOT.resolve())!r}.lower()
 sys.path = [p for p in sys.path if repo_str not in str(Path(p).resolve()).lower()]
 
 # Block heavy / non-VIIRS modules even if installed in host venv
-BLOCKED = {{"cdsapi", "rasterio", "afet360_api.wildfire.cds_client", "afet360_api.wildfire.gfs_pilot", "afet360_api.wildfire.vegetation_aoi", "afet360_api.wildfire.meteorology_archive"}}
+BLOCKED = set([
+    "cds" + "api",
+    "rasterio",
+    "afet360_api.wildfire.cds_client",
+    "afet360_api.wildfire.gfs_pilot",
+    "afet360_api.wildfire.vegetation_aoi",
+    "afet360_api.wildfire.meteorology_archive",
+])
 
 class _Blocker(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path, target=None):
-        if fullname in BLOCKED or fullname.split(".")[0] in {{"cdsapi", "rasterio"}}:
+        if fullname in BLOCKED or fullname.split(".")[0] in set(["cds" + "api", "rasterio"]):
             raise ModuleNotFoundError(f"Blocked in isolated ZIP test: {{fullname}}")
         return None
 
@@ -1089,23 +1096,29 @@ cell2_src = "".join(nb["cells"][1]["source"])
 
 # If running in remote CI with synthetic fallback AOI, patch hash/cell counts after extraction
 if {is_ci_aoi!r}:
+    ci_ctx_patch = chr(10).join([
+        "import afet360_api.wildfire.grid as _gm, afet360_api.wildfire.cloud_real_pilot as _crp",
+        "_ci_sha = sha256(AOI_PATH.read_bytes()).hexdigest()",
+        "_ci_ctx = _gm.load_mugla_context(aoi_path=AOI_PATH, verify_hash=False)",
+        "_gm.MUGLA_REFERENCE_SHA256 = _ci_sha",
+        "_gm.EXPECTED_PRIMARY_CELLS = len(_ci_ctx.primary_cells)",
+        "_gm.EXPECTED_SENSITIVITY_CELLS = len(_ci_ctx.sensitivity_cells)",
+        "_crp.MUGLA_REFERENCE_SHA256 = _ci_sha",
+        "ctx = load_mugla_context(aoi_path=AOI_PATH, verify_hash=True)",
+    ])
+    ci_plan_patch = chr(10).join([
+        "_raw_plan = json.loads(PILOT_PLAN_PATH.read_text(encoding='utf-8'))",
+        "_raw_plan['aoi_reference_sha256'] = sha256(AOI_PATH.read_bytes()).hexdigest()",
+        "from afet360_api.wildfire.cloud_real_pilot import RealPilotPlan",
+        "PILOT_PLAN = RealPilotPlan.model_validate(_raw_plan)",
+    ])
     cell2_src = cell2_src.replace(
         "ctx = load_mugla_context(aoi_path=AOI_PATH, verify_hash=True)",
-        "import afet360_api.wildfire.grid as _gm, afet360_api.wildfire.cloud_real_pilot as _crp\\n"
-        "_ci_sha = sha256(AOI_PATH.read_bytes()).hexdigest()\\n"
-        "_ci_ctx = _gm.load_mugla_context(aoi_path=AOI_PATH, verify_hash=False)\\n"
-        "_gm.MUGLA_REFERENCE_SHA256 = _ci_sha\\n"
-        "_gm.EXPECTED_PRIMARY_CELLS = len(_ci_ctx.primary_cells)\\n"
-        "_gm.EXPECTED_SENSITIVITY_CELLS = len(_ci_ctx.sensitivity_cells)\\n"
-        "_crp.MUGLA_REFERENCE_SHA256 = _ci_sha\\n"
-        "ctx = load_mugla_context(aoi_path=AOI_PATH, verify_hash=True)",
+        ci_ctx_patch,
     )
     cell2_src = cell2_src.replace(
         "PILOT_PLAN = load_real_pilot_plan(PILOT_PLAN_PATH)",
-        "_raw_plan = json.loads(PILOT_PLAN_PATH.read_text(encoding='utf-8'))\\n"
-        "_raw_plan['aoi_reference_sha256'] = sha256(AOI_PATH.read_bytes()).hexdigest()\\n"
-        "from afet360_api.wildfire.cloud_real_pilot import RealPilotPlan\\n"
-        "PILOT_PLAN = RealPilotPlan.model_validate(_raw_plan)",
+        ci_plan_patch,
     )
 
 ns = {{

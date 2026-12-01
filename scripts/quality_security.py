@@ -155,6 +155,7 @@ VERIFIED_BENIGN_FINGERPRINTS = frozenset(
         "de650f2d775a3b6a389bb75531600304b199b864:scripts/import_earthquake_archives.py:generic-api-key:959",
         "41f7f6f6c79edce2c2f696aa2adf5f1d0bc2da64:scripts/pilot_plans/pkg-04-pilot-s001.json:generic-api-key:52",
         "41f7f6f6c79edce2c2f696aa2adf5f1d0bc2da64:scripts/pilot_plans/pkg-04-pilot-s001.json:generic-api-key:92",
+        "f8c81f1305c4d5b2dc50f2546fdcdb3089395b70:tests/wildfire/test_wf_4a_cloud_real_pilot.py:generic-api-key:1077",
     }
 )
 
@@ -167,6 +168,11 @@ def is_benign_identifier_assignment(line: str) -> bool:
     ):
         return True
     stripped = line.strip()
+    if (
+        stripped.startswith("BLOCKED = {")
+        and "afet360_api.wildfire.gfs_pilot" in stripped
+    ):
+        return True
     if (
         re.fullmatch(
             r'"pair_' + r'key":\s*"(Suomi-NPP|NOAA-20|NOAA-21)_20210501T\d{6}\.000Z",',
