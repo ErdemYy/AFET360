@@ -21,7 +21,7 @@ import math
 import os
 from pathlib import Path
 import time
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlparse
 import zipfile
 
@@ -100,37 +100,27 @@ class RealPilotCheckpointError(RuntimeError):
 class RealPilotBudget(Contract):
     """Non-negotiable hard limits for a controlled real cloud pilot."""
 
-    max_granule_pairs: StrictInt = Field(
-        default=REAL_PILOT_HARD_MAX_PAIRS, ge=1, le=REAL_PILOT_HARD_MAX_PAIRS
-    )
-    max_transfer_bytes: StrictInt = Field(
-        default=REAL_PILOT_HARD_MAX_TRANSFER_BYTES,
-        ge=1,
-        le=REAL_PILOT_HARD_MAX_TRANSFER_BYTES,
-    )
-    max_wall_seconds: ScientificNumber = Field(
-        default=REAL_PILOT_HARD_MAX_WALL_SECONDS,
-        gt=0,
-        le=REAL_PILOT_HARD_MAX_WALL_SECONDS,
-    )
-    max_cpu_threads: StrictInt = Field(
-        default=REAL_PILOT_HARD_MAX_CPU_THREADS,
-        ge=1,
-        le=REAL_PILOT_HARD_MAX_CPU_THREADS,
-    )
-    max_ram_mib: ScientificNumber = Field(
-        default=REAL_PILOT_HARD_MAX_RAM_MIB,
-        gt=0,
-        le=REAL_PILOT_HARD_MAX_RAM_MIB,
-    )
-    max_temp_disk_bytes: StrictInt = Field(
-        default=REAL_PILOT_HARD_MAX_TEMP_DISK_BYTES,
-        ge=1,
-        le=REAL_PILOT_HARD_MAX_TEMP_DISK_BYTES,
-    )
-    max_retries_per_granule: StrictInt = Field(
-        default=2, ge=0, le=REAL_PILOT_HARD_MAX_RETRIES
-    )
+    max_granule_pairs: Annotated[
+        StrictInt, Field(ge=1, le=REAL_PILOT_HARD_MAX_PAIRS)
+    ] = REAL_PILOT_HARD_MAX_PAIRS
+    max_transfer_bytes: Annotated[
+        StrictInt, Field(ge=1, le=REAL_PILOT_HARD_MAX_TRANSFER_BYTES)
+    ] = REAL_PILOT_HARD_MAX_TRANSFER_BYTES
+    max_wall_seconds: Annotated[
+        ScientificNumber, Field(gt=0, le=REAL_PILOT_HARD_MAX_WALL_SECONDS)
+    ] = REAL_PILOT_HARD_MAX_WALL_SECONDS
+    max_cpu_threads: Annotated[
+        StrictInt, Field(ge=1, le=REAL_PILOT_HARD_MAX_CPU_THREADS)
+    ] = REAL_PILOT_HARD_MAX_CPU_THREADS
+    max_ram_mib: Annotated[
+        ScientificNumber, Field(gt=0, le=REAL_PILOT_HARD_MAX_RAM_MIB)
+    ] = REAL_PILOT_HARD_MAX_RAM_MIB
+    max_temp_disk_bytes: Annotated[
+        StrictInt, Field(ge=1, le=REAL_PILOT_HARD_MAX_TEMP_DISK_BYTES)
+    ] = REAL_PILOT_HARD_MAX_TEMP_DISK_BYTES
+    max_retries_per_granule: Annotated[
+        StrictInt, Field(ge=0, le=REAL_PILOT_HARD_MAX_RETRIES)
+    ] = 2
     single_worker: Literal[True] = True
     cpu_only: Literal[True] = True
 
@@ -146,14 +136,14 @@ class RealPilotGranulePair(Contract):
     acquisition_timestamp_utc: Text
     time_end_utc: Text | None = None
     day_night_flag: Text = "UNKNOWN"
-    aoi_overlap_fraction: ScientificNumber = Field(gt=0.0, le=1.0)
+    aoi_overlap_fraction: Annotated[ScientificNumber, Field(gt=0.0, le=1.0)]
     fire_granule_id: Text
     fire_title: Text
-    fire_size_mb: ScientificNumber = Field(gt=0.0, le=512.0)
+    fire_size_mb: Annotated[ScientificNumber, Field(gt=0.0, le=512.0)]
     fire_url: Text
     geo_granule_id: Text
     geo_title: Text
-    geo_size_mb: ScientificNumber = Field(gt=0.0, le=512.0)
+    geo_size_mb: Annotated[ScientificNumber, Field(gt=0.0, le=512.0)]
     geo_url: Text
     source_revision: Text
 
@@ -203,8 +193,8 @@ class RealPilotPlan(Contract):
     sensitivity_cell_count: Literal[813] = 813
     processing_algorithm_version: Text = COVERAGE_ALGORITHM_VERSION
     overlap_with_local_jul2021_pilot: bool = False
-    expected_pair_count: StrictInt = Field(ge=1, le=REAL_PILOT_HARD_MAX_PAIRS)
-    expected_total_transfer_mb: ScientificNumber = Field(gt=0.0, le=1024.0)
+    expected_pair_count: Annotated[StrictInt, Field(ge=1, le=REAL_PILOT_HARD_MAX_PAIRS)]
+    expected_total_transfer_mb: Annotated[ScientificNumber, Field(gt=0.0, le=1024.0)]
     budget: RealPilotBudget = Field(default_factory=RealPilotBudget)
     pairs: tuple[RealPilotGranulePair, ...]
 
@@ -805,7 +795,8 @@ class RealPilotCheckpointStore:
             raise RealPilotCheckpointError(
                 f"Contradictory checkpoint transfer accounting: cumulative={cum_bytes} < pair_sum={recorded_sum}"
             )
-        return raw
+        result: dict[str, Any] = dict(raw)
+        return result
 
     def save(self, state: dict[str, Any]) -> None:
         state["updated_at_utc"] = datetime.now(UTC).isoformat()

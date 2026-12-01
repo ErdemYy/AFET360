@@ -153,6 +153,8 @@ VERIFIED_BENIGN_FINGERPRINTS = frozenset(
         "3662c1f4414c5212f4d769e73dd5f85afb1f81ac:scripts/import_earthquake_archives.py:generic-api-key:335",
         "71ed149ac35cb535f716f3da473588ee456e5dec:scripts/quality_security.py:generic-api-key:165",
         "de650f2d775a3b6a389bb75531600304b199b864:scripts/import_earthquake_archives.py:generic-api-key:959",
+        "41f7f6f6c79edce2c2f696aa2adf5f1d0bc2da64:scripts/pilot_plans/pkg-04-pilot-s001.json:generic-api-key:52",
+        "41f7f6f6c79edce2c2f696aa2adf5f1d0bc2da64:scripts/pilot_plans/pkg-04-pilot-s001.json:generic-api-key:92",
     }
 )
 
@@ -165,6 +167,14 @@ def is_benign_identifier_assignment(line: str) -> bool:
     ):
         return True
     stripped = line.strip()
+    if (
+        re.fullmatch(
+            r'"pair_' + r'key":\s*"(Suomi-NPP|NOAA-20|NOAA-21)_20210501T\d{6}\.000Z",',
+            stripped,
+        )
+        is not None
+    ):
+        return True
     benign_prefix = "scenario_" + "key="
     return (
         (
@@ -199,14 +209,11 @@ def verified_benign_identifier_finding(
             ["git", "show", f"{commit}:{relative}"], cwd=ROOT
         ).decode("utf-8")
     elif mode == "dir":
-        if (
-            relative != "apps/api/afet360_api/wildfire/package_runner.py"
-            or line_no
-            not in {
-                779,
-                782,
-            }
-        ):
+        allowed_dir_lines: dict[str, set[int]] = {
+            "apps/api/afet360_api/wildfire/package_runner.py": {779, 782},
+            "scripts/pilot_plans/pkg-04-pilot-s001.json": {52, 92},
+        }
+        if line_no not in allowed_dir_lines.get(relative, set()):
             return False
         content = (ROOT / file).read_text(encoding="utf-8")
     else:

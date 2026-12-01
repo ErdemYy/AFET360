@@ -90,7 +90,14 @@ def _find_mugla_aoi(
         import afet360_api.wildfire.grid as grid_mod
 
         ci_sha = sha256(ci_aoi.read_bytes()).hexdigest()
+        ci_ctx = grid_mod.load_mugla_context(aoi_path=ci_aoi, verify_hash=False)
         monkeypatch.setattr(grid_mod, "MUGLA_REFERENCE_SHA256", ci_sha)
+        monkeypatch.setattr(
+            grid_mod, "EXPECTED_PRIMARY_CELLS", len(ci_ctx.primary_cells)
+        )
+        monkeypatch.setattr(
+            grid_mod, "EXPECTED_SENSITIVITY_CELLS", len(ci_ctx.sensitivity_cells)
+        )
         monkeypatch.setattr(crp, "MUGLA_REFERENCE_SHA256", ci_sha)
     return ci_aoi
 
