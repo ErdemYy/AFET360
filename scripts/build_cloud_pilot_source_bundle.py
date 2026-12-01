@@ -40,9 +40,9 @@ COLAB_SETUP_TXT = """AFET360 Controlled Real Google Colab VIIRS Pilot — Source
    notebooks/AFET360_Wildfire_Cloud_Acquisition_Colab.ipynb
 2. In Colab left sidebar -> Secrets (key icon), add:
    Name: EARTHDATA_TOKEN   (enable Notebook access)
-3. Run cells 1-9 in order. When prompted in Cell 4, upload:
+3. Run cells 1-9 in order. When prompted in Cell 4, upload BOTH (mandatory):
    - AFET360_Cloud_Pilot_Source_Bundle.zip
-   - (optional) AFET360_Cloud_Pilot_Source_Bundle.zip.sha256
+   - AFET360_Cloud_Pilot_Source_Bundle.zip.sha256 (required — fail-closed if missing)
 4. Dry-run and synthetic smoke test run first with 0 B real transfer.
 5. Only when ready for the 5-pair (<= 1 GiB) real NASA VIIRS pilot,
    set ENABLE_REAL_CLOUD_PILOT = True in Cell 10 and run Cells 10-16.

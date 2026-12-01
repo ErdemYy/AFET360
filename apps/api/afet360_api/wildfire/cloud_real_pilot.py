@@ -19,7 +19,8 @@ from hashlib import sha256
 import json
 import math
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import stat
 import time
 from typing import Annotated, Any, Final, Literal
 from urllib.parse import urlparse
@@ -1442,4 +1443,126 @@ def import_real_pilot_to_quarantine(
         "new_items": new_items,
         "duplicate_items": duplicate_items,
         "cumulative_transfer_bytes": cum_tb,
+    }
+
+
+def verify_and_extract_source_bundle_zip(
+    *,
+    zip_path: Path,
+    sha256_path: Path,
+    dest_dir: Path,
+    max_archive_bytes: int = 25 * 1024 * 1024,
+    max_uncompressed_bytes: int = 100 * 1024 * 1024,
+    max_members: int = 200,
+    max_compression_ratio: float = 100.0,
+) -> dict[str, Any]:
+    """Verify mandatory SHA-256 and safely extract the Cloud Pilot Source Bundle ZIP.
+
+    Fail-closed on: missing or mismatched `.sha256` file, oversized archive or
+    uncompressed payload, excessive compression ratio, duplicate entries, symlinks,
+    or path traversal / zip-slip attempts.
+    """
+    if not zip_path.is_file():
+        raise BundleSecurityError(f"Source bundle ZIP not found: {zip_path}")
+    if not sha256_path.is_file():
+        raise BundleSecurityError(
+            f"Mandatory source bundle SHA-256 file missing: {sha256_path}"
+        )
+
+    archive_size = zip_path.stat().st_size
+    if archive_size <= 0 or archive_size > max_archive_bytes:
+        raise BundleSecurityError(
+            f"Source bundle ZIP size {archive_size} B outside allowed limit (1..{max_archive_bytes} B)"
+        )
+
+    sha_tokens = sha256_path.read_text(encoding="utf-8").strip().split()
+    if not sha_tokens or len(sha_tokens[0]) != 64:
+        raise BundleSecurityError("Malformed source bundle .sha256 file")
+    expected_sha = sha_tokens[0].lower()
+    actual_sha = sha256(zip_path.read_bytes()).hexdigest()
+    if actual_sha != expected_sha:
+        raise BundleSecurityError(
+            f"Source bundle SHA-256 mismatch: expected {expected_sha}, got {actual_sha}"
+        )
+
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest_root = dest_dir.resolve()
+    seen_entries: set[str] = set()
+    extracted_files = 0
+    total_uncompressed = 0
+
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        infos = zf.infolist()
+        if len(infos) == 0 or len(infos) > max_members:
+            raise BundleSecurityError(
+                f"Source bundle member count {len(infos)} outside allowed limit (1..{max_members})"
+            )
+
+        # Pre-validate EVERY member before writing anything to disk
+        validated: list[tuple[zipfile.ZipInfo, Path]] = []
+        for info in infos:
+            raw_name = info.filename
+            if "\\" in raw_name or raw_name.startswith("/"):
+                raise BundleSecurityError(f"Unsafe ZIP path rejected: {raw_name}")
+            posix_path = PurePosixPath(raw_name)
+            if (
+                posix_path.is_absolute()
+                or ".." in posix_path.parts
+                or any(":" in part for part in posix_path.parts)
+            ):
+                raise BundleSecurityError(f"Path traversal entry rejected: {raw_name}")
+
+            norm_key = posix_path.as_posix().rstrip("/")
+            if norm_key in seen_entries:
+                raise BundleSecurityError(f"Duplicate ZIP entry rejected: {raw_name}")
+            seen_entries.add(norm_key)
+
+            unix_mode = info.external_attr >> 16
+            if stat.S_ISLNK(unix_mode):
+                raise BundleSecurityError(f"Symlink ZIP entry rejected: {raw_name}")
+
+            target = (dest_root / Path(*posix_path.parts)).resolve()
+            if not target.is_relative_to(dest_root):
+                raise BundleSecurityError(
+                    f"Zip-slip outside destination rejected: {raw_name}"
+                )
+
+            if info.file_size < 0:
+                raise BundleSecurityError(f"Negative ZIP file_size: {raw_name}")
+            if (
+                info.compress_size > 0
+                and (info.file_size / info.compress_size) > max_compression_ratio
+            ):
+                raise BundleSecurityError(
+                    f"Excessive ZIP compression ratio rejected: {raw_name}"
+                )
+            total_uncompressed += info.file_size
+            if total_uncompressed > max_uncompressed_bytes:
+                raise BundleSecurityError(
+                    f"Total uncompressed size {total_uncompressed} B exceeds limit {max_uncompressed_bytes} B"
+                )
+            validated.append((info, target))
+
+        actual_written_bytes = 0
+        for info, target in validated:
+            if info.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+            else:
+                data = zf.read(info)
+                actual_written_bytes += len(data)
+                if actual_written_bytes > max_uncompressed_bytes:
+                    raise BundleSecurityError(
+                        "Actual extracted bytes exceeded max_uncompressed_bytes"
+                    )
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+                extracted_files += 1
+
+    return {
+        "verified": True,
+        "sha256": actual_sha,
+        "archive_bytes": archive_size,
+        "extracted_files": extracted_files,
+        "total_uncompressed_bytes": actual_written_bytes,
+        "dest_dir": str(dest_root).replace("\\", "/"),
     }

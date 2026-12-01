@@ -30,6 +30,7 @@ from afet360_api.wildfire.cloud_real_pilot import (
     load_real_pilot_plan,
     run_real_cloud_pilot,
     validate_real_pilot_readiness,
+    verify_and_extract_source_bundle_zip,
 )
 from afet360_api.wildfire.cloud_security import (
     BundleSecurityError,
@@ -703,3 +704,188 @@ def test_17_cli_and_16_cell_colab_notebook_audit(
     nb_text = COLAB_NOTEBOOK_PATH.read_text(encoding="utf-8")
     assert "ENABLE_REAL_CLOUD_PILOT = False" in nb_text
     assert "ENABLE_REAL_CLOUD_ACQUISITION = False" in nb_text
+
+
+# 18. Colab Cell 12 resume after runtime restart (PILOT_SUMMARY undefined) preserves budget
+def test_18_colab_cell12_resume_after_runtime_restart_without_pilot_summary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    full_plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    small_plan = full_plan.model_copy(
+        update={"pairs": full_plan.pairs[:2], "expected_pair_count": 2}
+    )
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    storage_dir = tmp_path / "real_pilot_restart_resume"
+    token = _make_fake_token()
+
+    # Initial run before simulated restart: pair 1 completes, pair 2 fails with retry bytes
+    res1 = run_real_cloud_pilot(
+        plan=small_plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=storage_dir,
+        temp_dir=tmp_path / "tmp_before_restart",
+        aoi_path=aoi,
+        bearer_token=token,
+        downloader=_make_mock_downloader(fail_on_call=3, extra_retry_bytes=2048),
+    )
+    assert res1["completed_total"] == 1
+    assert res1["failed_or_retry_transfer_bytes"] > 0
+    prior_cum = res1["cumulative_transfer_bytes"]
+
+    # Execute actual Colab Cell 12 in a fresh namespace WITHOUT PILOT_SUMMARY defined
+    nb = json.loads(COLAB_NOTEBOOK_PATH.read_text(encoding="utf-8"))
+    cell12_src = "".join(nb["cells"][11]["source"])
+    assert "globals().get('PILOT_SUMMARY')" in cell12_src
+
+    mock_dl = _make_mock_downloader()
+
+    def _wrapped_run(**kwargs: object) -> dict[str, object]:
+        kwargs["downloader"] = mock_dl
+        return run_real_cloud_pilot(**kwargs)  # type: ignore[arg-type]
+
+    ns: dict[str, object] = {
+        "Path": Path,
+        "CloudPlatform": CloudPlatform,
+        "ExecutionMode": ExecutionMode,
+        "SOURCE_BUNDLE_VERIFIED": True,
+        "ENABLE_REAL_CLOUD_PILOT": True,
+        "PILOT_PLAN": small_plan,
+        "REAL_PILOT_DIR": storage_dir,
+        "AOI_PATH": aoi,
+        "resolved_secrets": {"EARTHDATA_TOKEN": token},
+        "run_real_cloud_pilot": _wrapped_run,
+    }
+    assert "PILOT_SUMMARY" not in ns
+    exec(compile(cell12_src, "colab_cell_12", "exec"), ns)
+
+    resumed = ns["PILOT_SUMMARY"]
+    assert isinstance(resumed, dict)
+    assert resumed["status"] == "COMPLETED"
+    assert resumed["skipped_resumed"] == 1
+    assert resumed["processed_this_run"] == 1
+    assert resumed["completed_total"] == 2
+    assert int(resumed["cumulative_transfer_bytes"]) > prior_cum
+    assert (
+        int(resumed["failed_or_retry_transfer_bytes"])
+        >= res1["failed_or_retry_transfer_bytes"]
+    )
+
+
+# 19. Mandatory Source Bundle SHA-256 and hardened ZIP extraction checks
+def test_19_source_bundle_mandatory_sha256_and_zip_hardening(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import stat
+
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    scripts_dir = str(REPO_ROOT / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import build_cloud_pilot_source_bundle
+
+    if aoi.name == "ci_mugla_reference.geojson":
+        monkeypatch.setattr(
+            build_cloud_pilot_source_bundle,
+            "MUGLA_REFERENCE_SHA256",
+            sha256(aoi.read_bytes()).hexdigest(),
+        )
+
+    zip_path, sha_path, digest = build_cloud_pilot_source_bundle.build_source_bundle(
+        repo_root=REPO_ROOT, aoi_source_path=aoi, output_dir=tmp_path / "rel"
+    )
+
+    # Valid extraction passes
+    ok = verify_and_extract_source_bundle_zip(
+        zip_path=zip_path, sha256_path=sha_path, dest_dir=tmp_path / "ok_out"
+    )
+    assert ok["verified"] is True
+    assert ok["sha256"] == digest
+
+    # Missing .sha256 fails closed
+    with pytest.raises(BundleSecurityError, match="SHA-256 file missing"):
+        verify_and_extract_source_bundle_zip(
+            zip_path=zip_path,
+            sha256_path=tmp_path / "missing.sha256",
+            dest_dir=tmp_path / "fail_missing",
+        )
+
+    # Mismatched .sha256 fails closed
+    bad_sha = tmp_path / "bad.sha256"
+    bad_sha.write_text("0" * 64 + "  bad.zip\n", encoding="utf-8")
+    with pytest.raises(BundleSecurityError, match="SHA-256 mismatch"):
+        verify_and_extract_source_bundle_zip(
+            zip_path=zip_path, sha256_path=bad_sha, dest_dir=tmp_path / "fail_sha"
+        )
+
+    # Helper to build evil zip + matching sha256
+    def _seal(zpath: Path) -> Path:
+        spath = zpath.with_suffix(".zip.sha256")
+        spath.write_text(
+            f"{sha256(zpath.read_bytes()).hexdigest()}  {zpath.name}\n",
+            encoding="utf-8",
+        )
+        return spath
+
+    # Path traversal rejected
+    trav_zip = tmp_path / "trav.zip"
+    with zipfile.ZipFile(trav_zip, "w") as zf:
+        zf.writestr("../escape.txt", b"evil")
+    with pytest.raises(BundleSecurityError, match="Path traversal"):
+        verify_and_extract_source_bundle_zip(
+            zip_path=trav_zip,
+            sha256_path=_seal(trav_zip),
+            dest_dir=tmp_path / "fail_trav",
+        )
+
+    # Symlink entry rejected
+    sym_zip = tmp_path / "sym.zip"
+    with zipfile.ZipFile(sym_zip, "w") as zf:
+        zi = zipfile.ZipInfo("link.txt")
+        zi.external_attr = (stat.S_IFLNK | 0o777) << 16
+        zf.writestr(zi, b"/etc/passwd")
+    with pytest.raises(BundleSecurityError, match="Symlink"):
+        verify_and_extract_source_bundle_zip(
+            zip_path=sym_zip,
+            sha256_path=_seal(sym_zip),
+            dest_dir=tmp_path / "fail_sym",
+        )
+
+    # Duplicate entry rejected
+    dup_zip = tmp_path / "dup.zip"
+    with zipfile.ZipFile(dup_zip, "w") as zf:
+        zf.writestr("a.txt", b"one")
+        zf.writestr("a.txt", b"two")
+    with pytest.raises(BundleSecurityError, match="Duplicate"):
+        verify_and_extract_source_bundle_zip(
+            zip_path=dup_zip,
+            sha256_path=_seal(dup_zip),
+            dest_dir=tmp_path / "fail_dup",
+        )
+
+    # Oversized archive rejected
+    with pytest.raises(BundleSecurityError, match="outside allowed limit"):
+        verify_and_extract_source_bundle_zip(
+            zip_path=zip_path,
+            sha256_path=sha_path,
+            dest_dir=tmp_path / "fail_size",
+            max_archive_bytes=128,
+        )
+
+
+# 20. Colab Cell 4 fails closed when .sha256 file is missing
+def test_20_colab_cell4_fail_closed_when_sha256_missing(tmp_path: Path) -> None:
+    nb = json.loads(COLAB_NOTEBOOK_PATH.read_text(encoding="utf-8"))
+    cell4_src = "".join(nb["cells"][3]["source"])
+    work_root = tmp_path / "colab_work"
+    upload_dir = work_root / "uploads"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(
+        upload_dir / "AFET360_Cloud_Pilot_Source_Bundle.zip", "w"
+    ) as zf:
+        zf.writestr("hello.txt", b"ok")
+
+    ns: dict[str, object] = {"IN_COLAB": False, "WORK_ROOT": work_root}
+    with pytest.raises(RuntimeError, match="FAIL-CLOSED"):
+        exec(compile(cell4_src, "colab_cell_4", "exec"), ns)
+    assert ns.get("SOURCE_BUNDLE_VERIFIED") is False

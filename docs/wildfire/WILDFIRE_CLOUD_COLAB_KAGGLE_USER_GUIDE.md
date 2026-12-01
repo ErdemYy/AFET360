@@ -38,7 +38,7 @@ Kullanıcı hiçbir Python kodu yazmaz; yalnızca aşağıdaki sırayı izler:
 Hücreleri sırayla çalıştırın:
 - **Hücre 2:** Gerçek Colab CPU/RAM/disk kaynaklarını ölçer.
 - **Hücre 3:** Google Drive'ı bağlar ve `MyDrive/AFET360_Cloud_Outputs/real_pilot/` ile `synthetic_smoke/` dizinlerini oluşturur.
-- **Hücre 4:** Dosya yükleme penceresi açılır. Yerel bilgisayarınızdan **`AFET360_Cloud_Pilot_Source_Bundle.zip`** ve **`AFET360_Cloud_Pilot_Source_Bundle.zip.sha256`** dosyalarını seçip yükleyin. Hücre SHA-256 özetini otomatik doğrular ve zip-slip korumalı olarak açar.
+- **Hücre 4:** Dosya yükleme penceresi açılır. Yerel bilgisayarınızdan **`AFET360_Cloud_Pilot_Source_Bundle.zip`** ve **`AFET360_Cloud_Pilot_Source_Bundle.zip.sha256`** dosyalarını **ikisini birden (zorunlu)** seçip yükleyin. Eksik veya uyuşmayan `.sha256` dosyasında gerçek pilot fail-closed engellenir; hücre path containment, symlink, duplicate entry ve boyut/oran denetimleriyle güvenli açar.
 - **Hücre 5:** Minimal bilimsel paketleri (`h5py`, `httpx`, `pydantic`, `pyproj`, `shapely`, `numpy`, `psutil`) kurar ve Muğla AOI v1 (229 primary / 813 sensitivity, `EPSG:32635`) referansını doğrular.
 - **Hücre 6:** `EARTHDATA_TOKEN` varlığını doğrular (**token değerini asla ekrana yazdırmaz**).
 - **Hücre 7:** `pkg-04-pilot-s001.json` planını (5 gerçek VIIRS çifti, ~867.87 MiB) **0 B transfer** ile özetler.
