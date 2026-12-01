@@ -1069,9 +1069,12 @@ import os
 from pathlib import Path
 import sys
 
-# Strip ALL repo paths so ONLY the extracted ZIP can provide afet360_api
+# Strip repo source paths (keeping site-packages when .venv lives inside repo on CI)
 repo_str = {str(REPO_ROOT.resolve())!r}.lower()
-sys.path = [p for p in sys.path if repo_str not in str(Path(p).resolve()).lower()]
+sys.path = [
+    p for p in sys.path
+    if "site-packages" in p.lower() or (p and repo_str not in str(Path(p).resolve()).lower())
+]
 
 # Block heavy / non-VIIRS modules even if installed in host venv
 BLOCKED = set([
