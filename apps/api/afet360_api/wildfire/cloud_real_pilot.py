@@ -21,7 +21,7 @@ import math
 import os
 from pathlib import Path
 import time
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Final, Literal
 from urllib.parse import urlparse
 import zipfile
 
@@ -70,14 +70,14 @@ from .manifests import (
     write_atomic_json,
 )
 
-REAL_PILOT_SCHEMA_VERSION = "afet360.wildfire.real_cloud_pilot_plan.v1"
-REAL_PILOT_HARD_MAX_PAIRS = 5
-REAL_PILOT_HARD_MAX_TRANSFER_BYTES = 1024 * 1024 * 1024  # 1 GiB
-REAL_PILOT_HARD_MAX_WALL_SECONDS = 900.0  # 15 minutes
-REAL_PILOT_HARD_MAX_CPU_THREADS = 2
-REAL_PILOT_HARD_MAX_RAM_MIB = 2048.0
-REAL_PILOT_HARD_MAX_TEMP_DISK_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB
-REAL_PILOT_HARD_MAX_RETRIES = 3
+REAL_PILOT_SCHEMA_VERSION: Final = "afet360.wildfire.real_cloud_pilot_plan.v1"
+REAL_PILOT_HARD_MAX_PAIRS: Final = 5
+REAL_PILOT_HARD_MAX_TRANSFER_BYTES: Final = 1024 * 1024 * 1024  # 1 GiB
+REAL_PILOT_HARD_MAX_WALL_SECONDS: Final = 900.0  # 15 minutes
+REAL_PILOT_HARD_MAX_CPU_THREADS: Final = 2
+REAL_PILOT_HARD_MAX_RAM_MIB: Final = 2048.0
+REAL_PILOT_HARD_MAX_TEMP_DISK_BYTES: Final = 2 * 1024 * 1024 * 1024  # 2 GiB
+REAL_PILOT_HARD_MAX_RETRIES: Final = 3
 
 _FORBIDDEN_SYNTHETIC_TOKENS = ("syn-", "synthetic", "dummy", "mock-granule", "fake-")
 _VALID_PLATFORM_PRODUCTS: dict[str, tuple[str, str]] = {
