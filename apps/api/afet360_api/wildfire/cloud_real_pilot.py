@@ -39,7 +39,6 @@ from afet360_api.science.common import (
 )
 
 from .catalog import PRIMARY_GRID_M, SENSITIVITY_GRID_M
-from .cds_client import get_process_rss_bytes
 from .cloud_contracts import (
     CLOUD_BUNDLE_SCHEMA_VERSION,
     CloudBundleManifest,
@@ -68,6 +67,7 @@ from .manifests import (
     deterministic_provenance_id,
     deterministic_revision_id,
     file_sha256,
+    get_process_rss_bytes,
     write_atomic_json,
 )
 

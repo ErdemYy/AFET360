@@ -19,7 +19,6 @@ import numpy as np
 from shapely.geometry import Polygon  # type: ignore[import-untyped]
 
 from .catalog import PHASE_4A_BUDGET, PRIMARY_GRID_M, ResourceBudget
-from .cds_client import get_process_rss_bytes
 from .earthdata_coverage import (
     CMR_GRANULES_URL,
     NASA_LICENSE,
@@ -32,6 +31,7 @@ from .manifests import (
     deterministic_provenance_id,
     deterministic_revision_id,
     file_sha256,
+    get_process_rss_bytes,
     write_atomic_bytes,
     write_atomic_json,
 )
@@ -109,7 +109,9 @@ def compute_coverage_metrics(class_counts: dict[str, int]) -> dict[str, Any]:
         + int(class_counts.get("nominal_confidence_fire", 0))
         + int(class_counts.get("high_confidence_fire", 0))
     )
-    total = clear_land + clouds + water + bow_tie + not_proc + glint + unclassified + fire
+    total = (
+        clear_land + clouds + water + bow_tie + not_proc + glint + unclassified + fire
+    )
     non_water = max(0, total - water)
     land_sky_denom = clear_land + fire + clouds
     unprocessed_total = not_proc + glint + unclassified
@@ -144,12 +146,22 @@ def compute_coverage_metrics(class_counts: dict[str, int]) -> dict[str, Any]:
 
 def check_nasa_harmony_subsetting() -> dict[str, Any]:
     """Query real NASA Harmony capabilities metadata for VIIRS L2 fire/geolocation products."""
-    products = ["VJ103IMG", "VJ114IMG", "VNP03IMG", "VNP14IMG", "VJ203IMG", "VJ214IMG", "VNP13A1"]
+    products = [
+        "VJ103IMG",
+        "VJ114IMG",
+        "VNP03IMG",
+        "VNP14IMG",
+        "VJ203IMG",
+        "VJ214IMG",
+        "VNP13A1",
+    ]
     results: dict[str, Any] = {}
     with httpx.Client(timeout=20.0, follow_redirects=True, verify=True) as client:
         for short_name in products:
             try:
-                r = client.get(HARMONY_CAPABILITIES_URL, params={"shortname": short_name})
+                r = client.get(
+                    HARMONY_CAPABILITIES_URL, params={"shortname": short_name}
+                )
                 if r.status_code == 200:
                     data = r.json()
                     services = [s.get("name") for s in data.get("services", [])]
@@ -157,7 +169,9 @@ def check_nasa_harmony_subsetting() -> dict[str, Any]:
                     results[short_name] = {
                         "http_status": 200,
                         "harmony_supported": bool(services),
-                        "spatial_subsetting": bool(caps.get("subsetting", {}).get("bbox")),
+                        "spatial_subsetting": bool(
+                            caps.get("subsetting", {}).get("bbox")
+                        ),
                         "services": services,
                     }
                 else:
@@ -221,8 +235,16 @@ def build_cmr_multiyear_granule_inventory(
                             "page_size": 25,
                         },
                     )
-                    hits = int(r.headers.get("cmr-hits", "0")) if r.status_code == 200 else 0
-                    entries = r.json().get("feed", {}).get("entry", []) if r.status_code == 200 else []
+                    hits = (
+                        int(r.headers.get("cmr-hits", "0"))
+                        if r.status_code == 200
+                        else 0
+                    )
+                    entries = (
+                        r.json().get("feed", {}).get("entry", [])
+                        if r.status_code == 200
+                        else []
+                    )
                     totals_by_product[sn] = totals_by_product.get(sn, 0) + hits
                     by_year[yr_key][sn] = hits
                     for g in entries:
@@ -235,7 +257,9 @@ def build_cmr_multiyear_granule_inventory(
                             for pg in g.get("polygons") or []:
                                 for p_str in pg:
                                     poly = _parse_cmr_polygon(p_str)
-                                    if poly is not None and poly.intersects(ctx.aoi_wgs84):
+                                    if poly is not None and poly.intersects(
+                                        ctx.aoi_wgs84
+                                    ):
                                         hit_aoi = True
                                         break
                             if hit_aoi:
@@ -248,18 +272,28 @@ def build_cmr_multiyear_granule_inventory(
     aoi_pass_rate = round(aoi_intersected / max(1, bbox_checked), 4)
     bbox_fp_rate = round(1.0 - aoi_pass_rate, 4)
 
-    fire_total_bbox = sum(totals_by_product.get(p["fire_product"], 0) for p in VIIRS_COVERAGE_PAIRS)
-    geo_total_bbox = sum(totals_by_product.get(p["geo_product"], 0) for p in VIIRS_COVERAGE_PAIRS)
+    fire_total_bbox = sum(
+        totals_by_product.get(p["fire_product"], 0) for p in VIIRS_COVERAGE_PAIRS
+    )
+    geo_total_bbox = sum(
+        totals_by_product.get(p["geo_product"], 0) for p in VIIRS_COVERAGE_PAIRS
+    )
     est_aoi_fire_granules = round(fire_total_bbox * aoi_pass_rate)
     est_aoi_geo_granules = round(geo_total_bbox * aoi_pass_rate)
 
     # Exact transfer estimate using real mean granule sizes from CMR
     fire_gib_all = sum(
-        totals_by_product.get(p["fire_product"], 0) * aoi_pass_rate * mean_size_mb.get(p["fire_product"], 0.7) / 1024.0
+        totals_by_product.get(p["fire_product"], 0)
+        * aoi_pass_rate
+        * mean_size_mb.get(p["fire_product"], 0.7)
+        / 1024.0
         for p in VIIRS_COVERAGE_PAIRS
     )
     geo_tib_all = sum(
-        totals_by_product.get(p["geo_product"], 0) * aoi_pass_rate * mean_size_mb.get(p["geo_product"], 170.0) / (1024.0**2)
+        totals_by_product.get(p["geo_product"], 0)
+        * aoi_pass_rate
+        * mean_size_mb.get(p["geo_product"], 170.0)
+        / (1024.0**2)
         for p in VIIRS_COVERAGE_PAIRS
     )
 
@@ -270,7 +304,10 @@ def build_cmr_multiyear_granule_inventory(
         for p in VIIRS_COVERAGE_PAIRS
     )
     geo_tib_2021_2025 = sum(
-        by_year[str(y)].get(p["geo_product"], 0) * aoi_pass_rate * mean_size_mb.get(p["geo_product"], 170.0) / (1024.0**2)
+        by_year[str(y)].get(p["geo_product"], 0)
+        * aoi_pass_rate
+        * mean_size_mb.get(p["geo_product"], 170.0)
+        / (1024.0**2)
         for y in range(2021, 2026)
         for p in VIIRS_COVERAGE_PAIRS
     )
@@ -299,7 +336,9 @@ def build_cmr_multiyear_granule_inventory(
     out_path = processed_dir / "viirs_cmr_2018_2025_inventory.json"
     write_atomic_json(out_path, inventory)
     digest = file_sha256(out_path)
-    rev_id = deterministic_revision_id("viirs_cmr_inventory_2018_2025", "CMR", "2018_2025", digest)
+    rev_id = deterministic_revision_id(
+        "viirs_cmr_inventory_2018_2025", "CMR", "2018_2025", digest
+    )
     prov_id = deterministic_provenance_id(rev_id, "cmr-multiyear-granule-inventory.v1")
     manifest = AcquisitionManifest(
         dataset_id="viirs_cmr_multiyear_inventory_2018_2025",
@@ -309,8 +348,14 @@ def build_cmr_multiyear_granule_inventory(
         data_origin="METADATA",
         source_url_redacted=CMR_GRANULES_URL,
         query_params_redacted={"bounding_box": bbox_str, "years": "2018-2025"},
-        requested_temporal_coverage={"start": "2018-01-01T00:00:00Z", "end": "2025-12-31T23:59:59Z"},
-        returned_temporal_coverage={"start": "2018-01-01T00:00:00Z", "end": "2025-12-31T23:59:59Z"},
+        requested_temporal_coverage={
+            "start": "2018-01-01T00:00:00Z",
+            "end": "2025-12-31T23:59:59Z",
+        },
+        returned_temporal_coverage={
+            "start": "2018-01-01T00:00:00Z",
+            "end": "2025-12-31T23:59:59Z",
+        },
         retrieved_at=datetime.now(UTC),
         publication_evidence="UNKNOWN",
         as_of_eligible=False,
@@ -340,7 +385,9 @@ class StreamingGranuleLedger:
         self.path = path
         self.entries: dict[str, dict[str, Any]] = {}
         if path.is_file():
-            self.entries = json.loads(path.read_text(encoding="utf-8")).get("entries", {})
+            self.entries = json.loads(path.read_text(encoding="utf-8")).get(
+                "entries", {}
+            )
 
     def state(self, key: str) -> str | None:
         rec = self.entries.get(key)
@@ -426,16 +473,28 @@ def _find_matched_pair_granules(
     with httpx.Client(timeout=30.0, verify=True) as client:
         rf = client.get(
             CMR_GRANULES_URL,
-            params={"short_name": spec.fire_product, "bounding_box": bbox, "temporal": temporal, "page_size": 15},
+            params={
+                "short_name": spec.fire_product,
+                "bounding_box": bbox,
+                "temporal": temporal,
+                "page_size": 15,
+            },
         )
         rg = client.get(
             CMR_GRANULES_URL,
-            params={"short_name": spec.geo_product, "bounding_box": bbox, "temporal": temporal, "page_size": 15},
+            params={
+                "short_name": spec.geo_product,
+                "bounding_box": bbox,
+                "temporal": temporal,
+                "page_size": 15,
+            },
         )
         if rf.status_code != 200 or rg.status_code != 200:
             return None
         f_entries = rf.json().get("feed", {}).get("entry", [])
-        g_by_start = {e.get("time_start"): e for e in rg.json().get("feed", {}).get("entry", [])}
+        g_by_start = {
+            e.get("time_start"): e for e in rg.json().get("feed", {}).get("entry", [])
+        }
 
     def _extract_url(entry: dict[str, Any]) -> str | None:
         for lk in entry.get("links", []):
@@ -461,7 +520,11 @@ def _find_matched_pair_granules(
             for p_str in pg:
                 poly = _parse_cmr_polygon(p_str)
                 if poly is not None and poly.intersects(ctx.aoi_wgs84):
-                    overlap = max(overlap, poly.intersection(ctx.aoi_wgs84).area / max(1e-9, ctx.aoi_wgs84.area))
+                    overlap = max(
+                        overlap,
+                        poly.intersection(ctx.aoi_wgs84).area
+                        / max(1e-9, ctx.aoi_wgs84.area),
+                    )
         if overlap > 0.1:
             candidates.append(
                 (
@@ -515,14 +578,20 @@ def run_streaming_coverage_pilot(
     for spec in MULTI_CONDITION_PILOT_SPECS:
         matched = _find_matched_pair_granules(spec, ctx)
         if matched is None:
-            ledger.transition(spec.pilot_id, "BLOCKED", reason="No matched CMR pair found")
-            pass_results.append({"pilot_id": spec.pilot_id, "status": "NO_MATCHED_PAIR"})
+            ledger.transition(
+                spec.pilot_id, "BLOCKED", reason="No matched CMR pair found"
+            )
+            pass_results.append(
+                {"pilot_id": spec.pilot_id, "status": "NO_MATCHED_PAIR"}
+            )
             continue
 
         fg, gg = matched
         est_bytes = int((fg["size_mb"] + gg["size_mb"]) * 1024**2)
         if total_network_bytes + est_bytes > max_transfer_bytes:
-            ledger.transition(spec.pilot_id, "BLOCKED", reason="Exceeded 2 GiB pilot transfer cap")
+            ledger.transition(
+                spec.pilot_id, "BLOCKED", reason="Exceeded 2 GiB pilot transfer cap"
+            )
             pass_results.append({"pilot_id": spec.pilot_id, "status": "BUDGET_CAPPED"})
             continue
 
@@ -544,13 +613,24 @@ def run_streaming_coverage_pilot(
         g_tmp = temp_dir / Path(urlparse(gg["data_url"]).path).name
 
         try:
-            ledger.transition(spec.pilot_id, "DOWNLOADING", fire_granule=fg["title"], geo_granule=gg["title"])
+            ledger.transition(
+                spec.pilot_id,
+                "DOWNLOADING",
+                fire_granule=fg["title"],
+                geo_granule=gg["title"],
+            )
             t_dl0 = time.perf_counter()
             f_dl = download_earthdata_granule(
-                url=fg["data_url"], dest_path=f_tmp, bearer_token=bearer_token, max_bytes=budget.max_single_download_bytes
+                url=fg["data_url"],
+                dest_path=f_tmp,
+                bearer_token=bearer_token,
+                max_bytes=budget.max_single_download_bytes,
             )
             g_dl = download_earthdata_granule(
-                url=gg["data_url"], dest_path=g_tmp, bearer_token=bearer_token, max_bytes=budget.max_single_download_bytes
+                url=gg["data_url"],
+                dest_path=g_tmp,
+                bearer_token=bearer_token,
+                max_bytes=budget.max_single_download_bytes,
             )
             dl_sec = max(0.01, time.perf_counter() - t_dl0)
             pair_bytes = f_dl["file_size_bytes"] + g_dl["file_size_bytes"]
@@ -567,30 +647,49 @@ def run_streaming_coverage_pilot(
                 lat_arr = np.asarray(geo["latitude"][:], dtype=np.float64)
                 lon_arr = np.asarray(geo["longitude"][:], dtype=np.float64)
                 if fm.shape != lat_arr.shape:
-                    raise ValueError(f"Pixel registration mismatch: {fm.shape} != {lat_arr.shape}")
+                    raise ValueError(
+                        f"Pixel registration mismatch: {fm.shape} != {lat_arr.shape}"
+                    )
 
             west, south, east, north = ctx.bounds_wgs84
             in_bbox = (
-                (lon_arr >= west) & (lon_arr <= east) & (lat_arr >= south) & (lat_arr <= north)
-                & np.isfinite(lon_arr) & np.isfinite(lat_arr)
+                (lon_arr >= west)
+                & (lon_arr <= east)
+                & (lat_arr >= south)
+                & (lat_arr <= north)
+                & np.isfinite(lon_arr)
+                & np.isfinite(lat_arr)
             )
             xs, ys = ctx.to_32635.transform(lon_arr[in_bbox], lat_arr[in_bbox])
             sub_fm = fm[in_bbox]
 
-            aoi_counts: dict[str, int] = {name: 0 for name in VIIRS_14IMG_FIRE_MASK_CLASSES.values()}
+            aoi_counts: dict[str, int] = {
+                name: 0 for name in VIIRS_14IMG_FIRE_MASK_CLASSES.values()
+            }
             cell_buckets: dict[str, dict[str, int]] = {}
             for x, y, cls_code in zip(xs, ys, sub_fm, strict=True):
-                c10 = (math.floor(float(y) / PRIMARY_GRID_M), math.floor(float(x) / PRIMARY_GRID_M))
+                c10 = (
+                    math.floor(float(y) / PRIMARY_GRID_M),
+                    math.floor(float(x) / PRIMARY_GRID_M),
+                )
                 cell10 = ctx.primary_cells.get(c10)
                 if cell10 is None:
                     continue
-                cname = VIIRS_14IMG_FIRE_MASK_CLASSES.get(int(cls_code), f"unknown_{int(cls_code)}")
+                cname = VIIRS_14IMG_FIRE_MASK_CLASSES.get(
+                    int(cls_code), f"unknown_{int(cls_code)}"
+                )
                 aoi_counts[cname] = aoi_counts.get(cname, 0) + 1
-                b = cell_buckets.setdefault(cell10.cell_key, {n: 0 for n in VIIRS_14IMG_FIRE_MASK_CLASSES.values()})
+                b = cell_buckets.setdefault(
+                    cell10.cell_key,
+                    {n: 0 for n in VIIRS_14IMG_FIRE_MASK_CLASSES.values()},
+                )
                 b[cname] = b.get(cname, 0) + 1
 
             rev_id = deterministic_revision_id(
-                f"streaming_{spec.pilot_id}", spec.fire_product, fg["time_start"], f_dl["sha256"]
+                f"streaming_{spec.pilot_id}",
+                spec.fire_product,
+                fg["time_start"],
+                f_dl["sha256"],
             )
             prov_id = deterministic_provenance_id(rev_id, COVERAGE_ALGORITHM_VERSION)
             rows = []
@@ -613,7 +712,9 @@ def run_streaming_coverage_pilot(
                         "provenance_record_id": str(prov_id),
                     }
                 )
-            jsonl_bytes = "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows).encode("utf-8")
+            jsonl_bytes = "".join(
+                json.dumps(r, separators=(",", ":")) + "\n" for r in rows
+            ).encode("utf-8")
             write_atomic_bytes(out_gz, gzip.compress(jsonl_bytes, compresslevel=6))
             out_sha = file_sha256(out_gz)
             proc_sec = time.perf_counter() - t_proc0
@@ -621,7 +722,12 @@ def run_streaming_coverage_pilot(
             tracemalloc.stop()
             peak_ram_bytes = max(peak_ram_bytes, peak_traced)
 
-            ledger.transition(spec.pilot_id, "COMMITTED", output_sha256=out_sha, output_bytes=out_gz.stat().st_size)
+            ledger.transition(
+                spec.pilot_id,
+                "COMMITTED",
+                output_sha256=out_sha,
+                output_bytes=out_gz.stat().st_size,
+            )
             # Safe temp cleanup (ONLY inside temp_dir!)
             safe_cleanup_temp_file(f_tmp, temp_dir)
             safe_cleanup_temp_file(g_tmp, temp_dir)
@@ -659,13 +765,24 @@ def run_streaming_coverage_pilot(
                 product_version=COVERAGE_ALGORITHM_VERSION,
                 data_origin="OBSERVED",
                 source_url_redacted=fg["data_url"],
-                query_params_redacted={"condition": spec.condition_label, "temp_cleaned": True},
-                requested_temporal_coverage={"start": fg["time_start"], "end": fg["time_end"]},
-                returned_temporal_coverage={"start": fg["time_start"], "end": fg["time_end"]},
+                query_params_redacted={
+                    "condition": spec.condition_label,
+                    "temp_cleaned": True,
+                },
+                requested_temporal_coverage={
+                    "start": fg["time_start"],
+                    "end": fg["time_end"],
+                },
+                returned_temporal_coverage={
+                    "start": fg["time_start"],
+                    "end": fg["time_end"],
+                },
                 retrieved_at=datetime.now(UTC),
                 publication_evidence="UNKNOWN",
                 as_of_eligible=False,
-                coverage_status="SUFFICIENT" if len(cell_buckets) > 0 else "INSUFFICIENT",
+                coverage_status="SUFFICIENT"
+                if len(cell_buckets) > 0
+                else "INSUFFICIENT",
                 record_count=len(rows),
                 accepted_count=len(rows),
                 rejected_count=0,
@@ -684,13 +801,17 @@ def run_streaming_coverage_pilot(
                     "Pilot evidence only; zero negative training labels generated.",
                 ),
             )
-            manifest.save(manifest_dir / f"streaming_coverage_{spec.pilot_id}_manifest.json")
+            manifest.save(
+                manifest_dir / f"streaming_coverage_{spec.pilot_id}_manifest.json"
+            )
             pass_results.append(pass_summary)
         except Exception as exc:
             if tracemalloc.is_tracing():
                 tracemalloc.stop()
             ledger.transition(spec.pilot_id, "RETRYABLE_ERROR", error=str(exc)[:200])
-            pass_results.append({"pilot_id": spec.pilot_id, "status": "ERROR", "error": str(exc)[:200]})
+            pass_results.append(
+                {"pilot_id": spec.pilot_id, "status": "ERROR", "error": str(exc)[:200]}
+            )
 
     # Audit previous 2022-06-22 NOAA-20 pilot with corrected 9-metric denominator
     prev_pilot_audit = compute_coverage_metrics(
@@ -729,7 +850,7 @@ class ContiguousBlockSpec:
     block_id: str
     label: str
     start_date_utc: str  # YYYY-MM-DD
-    end_date_utc: str    # YYYY-MM-DD (inclusive)
+    end_date_utc: str  # YYYY-MM-DD (inclusive)
     candidate_issue_utc: str  # ISO UTC anchor for [t, t+24), [t, t+48), [t, t+72)
 
 
@@ -887,7 +1008,8 @@ def pair_fire_and_geo_entries(
                     if poly.intersects(ctx.aoi_wgs84):
                         aoi_overlap_frac = max(
                             aoi_overlap_frac,
-                            poly.intersection(ctx.aoi_wgs84).area / max(1e-9, ctx.aoi_wgs84.area),
+                            poly.intersection(ctx.aoi_wgs84).area
+                            / max(1e-9, ctx.aoi_wgs84.area),
                         )
         if not valid_poly_found:
             invalid_footprints += 1
@@ -904,7 +1026,9 @@ def pair_fire_and_geo_entries(
                     "geo_product": pair_spec["geo_product"],
                     "time_start": ts,
                     "time_end": fe.get("time_end"),
-                    "day_night_flag": str(fe.get("day_night_flag") or "UNKNOWN").upper(),
+                    "day_night_flag": str(
+                        fe.get("day_night_flag") or "UNKNOWN"
+                    ).upper(),
                     "aoi_overlap_fraction": round(aoi_overlap_frac, 4),
                     "fire_id": fe.get("id"),
                     "fire_title": f_title,
@@ -931,7 +1055,9 @@ def pair_fire_and_geo_entries(
         "duplicate_geo_timestamps": dup_geo_ts,
         "collection_mismatches": collection_mismatches,
         "invalid_or_missing_footprints": invalid_footprints,
-        "aoi_fire_total_mb": round(sum(p["fire_size_mb"] for p in matched_aoi_pairs), 2),
+        "aoi_fire_total_mb": round(
+            sum(p["fire_size_mb"] for p in matched_aoi_pairs), 2
+        ),
         "aoi_geo_total_mb": round(sum(p["geo_size_mb"] for p in matched_aoi_pairs), 2),
         "pairs": matched_aoi_pairs,
     }
@@ -983,16 +1109,30 @@ def build_exact_seasonal_pairing_inventory(
                 if yr < int(pair["start_year"]):
                     continue
                 f_ent = _query_cmr_all_entries(
-                    client, short_name=pair["fire_product"], bbox_str=bbox_str, temporal=temporal
+                    client,
+                    short_name=pair["fire_product"],
+                    bbox_str=bbox_str,
+                    temporal=temporal,
                 )
                 g_ent = _query_cmr_all_entries(
-                    client, short_name=pair["geo_product"], bbox_str=bbox_str, temporal=temporal
+                    client,
+                    short_name=pair["geo_product"],
+                    bbox_str=bbox_str,
+                    temporal=temporal,
                 )
-                paired = pair_fire_and_geo_entries(f_ent, g_ent, ctx=ctx, pair_spec=pair)
+                paired = pair_fire_and_geo_entries(
+                    f_ent, g_ent, ctx=ctx, pair_spec=pair
+                )
                 # Drop verbose pair list in aggregate summary to keep JSON compact
-                yr_platforms[pair["platform"]] = {k: v for k, v in paired.items() if k != "pairs"}
+                yr_platforms[pair["platform"]] = {
+                    k: v for k, v in paired.items() if k != "pairs"
+                }
                 for k in totals:
-                    totals[k] = round(totals[k] + paired[k], 2) if isinstance(totals[k], float) else totals[k] + paired[k]
+                    totals[k] = (
+                        round(totals[k] + paired[k], 2)
+                        if isinstance(totals[k], float)
+                        else totals[k] + paired[k]
+                    )
             by_year_season[yr_key] = yr_platforms
 
             # Pre-selected off-season control block: Feb 15-28 each year (14 days x 5 yrs = 70 control days)
@@ -1003,16 +1143,26 @@ def build_exact_seasonal_pairing_inventory(
                 if yr < int(pair["start_year"]):
                     continue
                 f_ent = _query_cmr_all_entries(
-                    client, short_name=pair["fire_product"], bbox_str=bbox_str, temporal=off_temp
+                    client,
+                    short_name=pair["fire_product"],
+                    bbox_str=bbox_str,
+                    temporal=off_temp,
                 )
                 g_ent = _query_cmr_all_entries(
-                    client, short_name=pair["geo_product"], bbox_str=bbox_str, temporal=off_temp
+                    client,
+                    short_name=pair["geo_product"],
+                    bbox_str=bbox_str,
+                    temporal=off_temp,
                 )
-                paired = pair_fire_and_geo_entries(f_ent, g_ent, ctx=ctx, pair_spec=pair)
+                paired = pair_fire_and_geo_entries(
+                    f_ent, g_ent, ctx=ctx, pair_spec=pair
+                )
                 off_pairs += paired["matched_pairs_aoi"]
                 off_mb += paired["aoi_fire_total_mb"] + paired["aoi_geo_total_mb"]
             offseason_control_totals["matched_pairs_aoi"] += off_pairs
-            offseason_control_totals["aoi_total_mb"] = round(offseason_control_totals["aoi_total_mb"] + off_mb, 2)
+            offseason_control_totals["aoi_total_mb"] = round(
+                offseason_control_totals["aoi_total_mb"] + off_mb, 2
+            )
             offseason_control_totals["by_year"][yr_key] = {
                 "window": f"{yr}-02-15..{yr}-02-28",
                 "matched_pairs_aoi": off_pairs,
@@ -1036,14 +1186,18 @@ def build_exact_seasonal_pairing_inventory(
         "by_year_may_oct": by_year_season,
         "offseason_control_feb15_28_2021_2025": {
             "matched_pairs_aoi": offseason_control_totals["matched_pairs_aoi"],
-            "total_transfer_gib": round(offseason_control_totals["aoi_total_mb"] / 1024.0, 2),
+            "total_transfer_gib": round(
+                offseason_control_totals["aoi_total_mb"] / 1024.0, 2
+            ),
             "by_year": offseason_control_totals["by_year"],
         },
     }
     out_path = processed_dir / "viirs_2021_2025_exact_seasonal_pairing_inventory.json"
     write_atomic_json(out_path, report)
     digest = file_sha256(out_path)
-    rev_id = deterministic_revision_id("viirs_exact_seasonal_pairing_2021_2025", "CMR", "may_oct_2021_2025", digest)
+    rev_id = deterministic_revision_id(
+        "viirs_exact_seasonal_pairing_2021_2025", "CMR", "may_oct_2021_2025", digest
+    )
     prov_id = deterministic_provenance_id(rev_id, "cmr-exact-granule-pairing.v1")
     manifest = AcquisitionManifest(
         dataset_id="viirs_cmr_exact_seasonal_pairing_2021_2025",
@@ -1052,9 +1206,18 @@ def build_exact_seasonal_pairing_inventory(
         product_version="C2 / C2.1 / 002",
         data_origin="METADATA",
         source_url_redacted=CMR_GRANULES_URL,
-        query_params_redacted={"years": "2021-2025", "months": "May-Oct + Feb15-28 control"},
-        requested_temporal_coverage={"start": "2021-05-01T00:00:00Z", "end": "2025-10-31T23:59:59Z"},
-        returned_temporal_coverage={"start": "2021-05-01T00:00:00Z", "end": "2025-10-31T23:59:59Z"},
+        query_params_redacted={
+            "years": "2021-2025",
+            "months": "May-Oct + Feb15-28 control",
+        },
+        requested_temporal_coverage={
+            "start": "2021-05-01T00:00:00Z",
+            "end": "2025-10-31T23:59:59Z",
+        },
+        returned_temporal_coverage={
+            "start": "2021-05-01T00:00:00Z",
+            "end": "2025-10-31T23:59:59Z",
+        },
         retrieved_at=datetime.now(UTC),
         publication_evidence="UNKNOWN",
         as_of_eligible=False,
@@ -1062,8 +1225,12 @@ def build_exact_seasonal_pairing_inventory(
         record_count=int(totals["matched_pairs_aoi"]),
         accepted_count=int(totals["matched_pairs_aoi"]),
         rejected_count=int(totals["invalid_or_missing_footprints"]),
-        duplicate_count=int(totals["duplicate_fire_timestamps"] + totals["duplicate_geo_timestamps"]),
-        missing_count=int(totals["missing_geo_counterpart"] + totals["missing_fire_counterpart"]),
+        duplicate_count=int(
+            totals["duplicate_fire_timestamps"] + totals["duplicate_geo_timestamps"]
+        ),
+        missing_count=int(
+            totals["missing_geo_counterpart"] + totals["missing_fire_counterpart"]
+        ),
         file_size_bytes=out_path.stat().st_size,
         sha256=digest,
         license_ref=NASA_LICENSE,
@@ -1102,7 +1269,8 @@ def evaluate_outcome_window_continuity(
     if planned_pairs_in_block is not None and completed_pairs_in_block is not None:
         block_completeness = (
             "COMPLETE_BLOCK"
-            if completed_pairs_in_block >= planned_pairs_in_block and planned_pairs_in_block > 0
+            if completed_pairs_in_block >= planned_pairs_in_block
+            and planned_pairs_in_block > 0
             else "INCOMPLETE_PARTIAL_BLOCK"
         )
     else:
@@ -1116,12 +1284,16 @@ def evaluate_outcome_window_continuity(
 
         cell_all_passes: dict[str, int] = {k: 0 for k in all_primary_cell_keys}
         cell_qualifying_passes: dict[str, int] = {k: 0 for k in all_primary_cell_keys}
-        cell_single_or_low_px_passes: dict[str, int] = {k: 0 for k in all_primary_cell_keys}
+        cell_single_or_low_px_passes: dict[str, int] = {
+            k: 0 for k in all_primary_cell_keys
+        }
         cell_platforms: dict[str, set[str]] = {k: set() for k in all_primary_cell_keys}
         passes_in_window: set[str] = set()
 
         for rec in pass_cell_records:
-            acq_dt = datetime.fromisoformat(str(rec["acquisition_utc"]).replace("Z", "+00:00"))
+            acq_dt = datetime.fromisoformat(
+                str(rec["acquisition_utc"]).replace("Z", "+00:00")
+            )
             if not (w_start <= acq_dt < w_end):
                 continue
             ck = str(rec["cell_key"])
@@ -1147,7 +1319,9 @@ def evaluate_outcome_window_continuity(
         low_px_only_rejected = sum(
             1
             for ck in all_primary_cell_keys
-            if cell_all_passes[ck] > 0 and cell_qualifying_passes[ck] == 0 and cell_single_or_low_px_passes[ck] > 0
+            if cell_all_passes[ck] > 0
+            and cell_qualifying_passes[ck] == 0
+            and cell_single_or_low_px_passes[ck] > 0
         )
 
         windows_out[f"{h_hours}h"] = {
@@ -1161,7 +1335,9 @@ def evaluate_outcome_window_continuity(
             "unobserved_cells_kept_unknown": unobserved,
             "multi_granule_overlap_cells": multi_granule_overlap,
             "low_pixel_intersection_rejected_cells": low_px_only_rejected,
-            "qualifying_fraction": round(qualifying / max(1, len(all_primary_cell_keys)), 4),
+            "qualifying_fraction": round(
+                qualifying / max(1, len(all_primary_cell_keys)), 4
+            ),
             "window_temporal_completeness": block_completeness,
             "negative_label_generation_blocked": True,
             "negative_training_labels_generated": 0,
@@ -1225,13 +1401,23 @@ def run_contiguous_coverage_validation_blocks(
                 if yr < int(pair_spec["start_year"]):
                     continue
                 f_ent = _query_cmr_all_entries(
-                    client, short_name=pair_spec["fire_product"], bbox_str=bbox_str, temporal=temporal
+                    client,
+                    short_name=pair_spec["fire_product"],
+                    bbox_str=bbox_str,
+                    temporal=temporal,
                 )
                 g_ent = _query_cmr_all_entries(
-                    client, short_name=pair_spec["geo_product"], bbox_str=bbox_str, temporal=temporal
+                    client,
+                    short_name=pair_spec["geo_product"],
+                    bbox_str=bbox_str,
+                    temporal=temporal,
                 )
-                paired = pair_fire_and_geo_entries(f_ent, g_ent, ctx=ctx, pair_spec=pair_spec)
-                pairing_audit[pair_spec["platform"]] = {k: v for k, v in paired.items() if k != "pairs"}
+                paired = pair_fire_and_geo_entries(
+                    f_ent, g_ent, ctx=ctx, pair_spec=pair_spec
+                )
+                pairing_audit[pair_spec["platform"]] = {
+                    k: v for k, v in paired.items() if k != "pairs"
+                }
                 block_pairs.extend(paired["pairs"])
 
         block_pairs.sort(key=lambda p: (str(p["time_start"]), str(p["platform"])))
@@ -1266,27 +1452,45 @@ def run_contiguous_coverage_validation_blocks(
 
             est_b = int((float(p["fire_size_mb"]) + float(p["geo_size_mb"])) * 1024**2)
             if total_network_bytes + est_b > max_transfer_bytes:
-                ledger.transition(pkey, "BLOCKED", reason="Exceeded 10 GiB block transfer cap")
+                ledger.transition(
+                    pkey, "BLOCKED", reason="Exceeded 10 GiB block transfer cap"
+                )
                 block_budget_skipped += 1
                 total_pairs_skipped_budget += 1
                 stop_reason = f"Reached max_transfer_bytes={max_transfer_bytes} cap"
                 continue
 
-            if max_wall_seconds is not None and (time.perf_counter() - t0_all) >= max_wall_seconds:
-                stop_reason = f"Reached max_wall_seconds={max_wall_seconds}s safety limit"
+            if (
+                max_wall_seconds is not None
+                and (time.perf_counter() - t0_all) >= max_wall_seconds
+            ):
+                stop_reason = (
+                    f"Reached max_wall_seconds={max_wall_seconds}s safety limit"
+                )
                 continue
 
             f_tmp = temp_dir / Path(urlparse(p["fire_url"]).path).name
             g_tmp = temp_dir / Path(urlparse(p["geo_url"]).path).name
             tracemalloc.start()
             try:
-                ledger.transition(pkey, "DOWNLOADING", fire_title=p["fire_title"], geo_title=p["geo_title"])
+                ledger.transition(
+                    pkey,
+                    "DOWNLOADING",
+                    fire_title=p["fire_title"],
+                    geo_title=p["geo_title"],
+                )
                 t_dl0 = time.perf_counter()
                 f_dl = download_earthdata_granule(
-                    url=p["fire_url"], dest_path=f_tmp, bearer_token=bearer_token, max_bytes=budget.max_single_download_bytes
+                    url=p["fire_url"],
+                    dest_path=f_tmp,
+                    bearer_token=bearer_token,
+                    max_bytes=budget.max_single_download_bytes,
                 )
                 g_dl = download_earthdata_granule(
-                    url=p["geo_url"], dest_path=g_tmp, bearer_token=bearer_token, max_bytes=budget.max_single_download_bytes
+                    url=p["geo_url"],
+                    dest_path=g_tmp,
+                    bearer_token=bearer_token,
+                    max_bytes=budget.max_single_download_bytes,
                 )
                 dl_sec = max(0.01, time.perf_counter() - t_dl0)
                 total_dl_seconds += dl_sec
@@ -1303,28 +1507,49 @@ def run_contiguous_coverage_validation_blocks(
                     lat_arr = np.asarray(geo["latitude"][:], dtype=np.float64)
                     lon_arr = np.asarray(geo["longitude"][:], dtype=np.float64)
                     if fm.shape != lat_arr.shape:
-                        raise ValueError(f"Pixel registration mismatch: {fm.shape} != {lat_arr.shape}")
+                        raise ValueError(
+                            f"Pixel registration mismatch: {fm.shape} != {lat_arr.shape}"
+                        )
 
                 west, south, east, north = ctx.bounds_wgs84
                 in_bbox = (
-                    (lon_arr >= west) & (lon_arr <= east) & (lat_arr >= south) & (lat_arr <= north)
-                    & np.isfinite(lon_arr) & np.isfinite(lat_arr)
+                    (lon_arr >= west)
+                    & (lon_arr <= east)
+                    & (lat_arr >= south)
+                    & (lat_arr <= north)
+                    & np.isfinite(lon_arr)
+                    & np.isfinite(lat_arr)
                 )
                 xs, ys = ctx.to_32635.transform(lon_arr[in_bbox], lat_arr[in_bbox])
                 sub_fm = fm[in_bbox]
 
                 cell_buckets: dict[str, dict[str, int]] = {}
                 for x, y, cls_code in zip(xs, ys, sub_fm, strict=True):
-                    c10 = (math.floor(float(y) / PRIMARY_GRID_M), math.floor(float(x) / PRIMARY_GRID_M))
+                    c10 = (
+                        math.floor(float(y) / PRIMARY_GRID_M),
+                        math.floor(float(x) / PRIMARY_GRID_M),
+                    )
                     cell10 = ctx.primary_cells.get(c10)
                     if cell10 is None:
                         continue
-                    cname = VIIRS_14IMG_FIRE_MASK_CLASSES.get(int(cls_code), f"unknown_{int(cls_code)}")
-                    b = cell_buckets.setdefault(cell10.cell_key, {n: 0 for n in VIIRS_14IMG_FIRE_MASK_CLASSES.values()})
+                    cname = VIIRS_14IMG_FIRE_MASK_CLASSES.get(
+                        int(cls_code), f"unknown_{int(cls_code)}"
+                    )
+                    b = cell_buckets.setdefault(
+                        cell10.cell_key,
+                        {n: 0 for n in VIIRS_14IMG_FIRE_MASK_CLASSES.values()},
+                    )
                     b[cname] = b.get(cname, 0) + 1
 
-                rev_id = deterministic_revision_id(f"prod_block_{pkey}", p["fire_product"], p["time_start"], f_dl["sha256"])
-                prov_id = deterministic_provenance_id(rev_id, COVERAGE_ALGORITHM_VERSION)
+                rev_id = deterministic_revision_id(
+                    f"prod_block_{pkey}",
+                    p["fire_product"],
+                    p["time_start"],
+                    f_dl["sha256"],
+                )
+                prov_id = deterministic_provenance_id(
+                    rev_id, COVERAGE_ALGORITHM_VERSION
+                )
                 rows = []
                 for cell_key, counts in sorted(cell_buckets.items()):
                     m = compute_coverage_metrics(counts)
@@ -1346,7 +1571,9 @@ def run_contiguous_coverage_validation_blocks(
                             "provenance_record_id": str(prov_id),
                         }
                     )
-                jsonl_bytes = "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows).encode("utf-8")
+                jsonl_bytes = "".join(
+                    json.dumps(r, separators=(",", ":")) + "\n" for r in rows
+                ).encode("utf-8")
                 write_atomic_bytes(out_gz, gzip.compress(jsonl_bytes, compresslevel=6))
                 out_sha = file_sha256(out_gz)
                 proc_sec = time.perf_counter() - t_proc0
@@ -1356,7 +1583,12 @@ def run_contiguous_coverage_validation_blocks(
                 peak_traced_bytes = max(peak_traced_bytes, peak_traced)
                 peak_rss_bytes = max(peak_rss_bytes, get_process_rss_bytes())
 
-                ledger.transition(pkey, "COMMITTED", output_sha256=out_sha, output_bytes=out_gz.stat().st_size)
+                ledger.transition(
+                    pkey,
+                    "COMMITTED",
+                    output_sha256=out_sha,
+                    output_bytes=out_gz.stat().st_size,
+                )
                 safe_cleanup_temp_file(f_tmp, temp_dir)
                 safe_cleanup_temp_file(g_tmp, temp_dir)
                 ledger.transition(
@@ -1410,8 +1642,16 @@ def run_contiguous_coverage_validation_blocks(
         "total_network_transfer_gib": round(total_network_bytes / (1024**3), 3),
         "total_pairs_processed_this_run": total_pairs_processed,
         "total_pairs_skipped_budget": total_pairs_skipped_budget,
-        "measured_download_throughput_mib_s": round((total_network_bytes / (1024**2)) / max(0.1, total_dl_seconds), 2) if total_dl_seconds > 0 else None,
-        "mean_processing_seconds_per_pair": round(total_proc_seconds / max(1, total_pairs_processed), 2) if total_pairs_processed > 0 else None,
+        "measured_download_throughput_mib_s": round(
+            (total_network_bytes / (1024**2)) / max(0.1, total_dl_seconds), 2
+        )
+        if total_dl_seconds > 0
+        else None,
+        "mean_processing_seconds_per_pair": round(
+            total_proc_seconds / max(1, total_pairs_processed), 2
+        )
+        if total_pairs_processed > 0
+        else None,
         "peak_temp_disk_mib": round(peak_temp_disk_bytes / (1024**2), 2),
         "temp_files_remaining": len(list(temp_dir.glob("*"))),
         "peak_process_rss_mib": round(peak_rss_bytes / (1024**2), 2),
@@ -1423,7 +1663,12 @@ def run_contiguous_coverage_validation_blocks(
     out_sum = processed_dir / "viirs_contiguous_blocks_summary.json"
     write_atomic_json(out_sum, summary)
     sum_sha = file_sha256(out_sum)
-    rev_id = deterministic_revision_id("viirs_contiguous_blocks_prod", "VIIRS_14IMG_03IMG", str(total_pairs_processed), sum_sha)
+    rev_id = deterministic_revision_id(
+        "viirs_contiguous_blocks_prod",
+        "VIIRS_14IMG_03IMG",
+        str(total_pairs_processed),
+        sum_sha,
+    )
     prov_id = deterministic_provenance_id(rev_id, "viirs-contiguous-coverage-blocks.v1")
     manifest = AcquisitionManifest(
         dataset_id="viirs_contiguous_coverage_validation_blocks",
@@ -1432,9 +1677,18 @@ def run_contiguous_coverage_validation_blocks(
         product_version=COVERAGE_ALGORITHM_VERSION,
         data_origin="OBSERVED",
         source_url_redacted=CMR_GRANULES_URL,
-        query_params_redacted={"blocks": [b.block_id for b in blocks], "max_transfer_gib": round(max_transfer_bytes / (1024**3), 2)},
-        requested_temporal_coverage={"start": "2021-07-15T00:00:00Z", "end": "2024-08-18T23:59:59Z"},
-        returned_temporal_coverage={"start": "2021-07-15T00:00:00Z", "end": "2024-08-18T23:59:59Z"},
+        query_params_redacted={
+            "blocks": [b.block_id for b in blocks],
+            "max_transfer_gib": round(max_transfer_bytes / (1024**3), 2),
+        },
+        requested_temporal_coverage={
+            "start": "2021-07-15T00:00:00Z",
+            "end": "2024-08-18T23:59:59Z",
+        },
+        returned_temporal_coverage={
+            "start": "2021-07-15T00:00:00Z",
+            "end": "2024-08-18T23:59:59Z",
+        },
         retrieved_at=datetime.now(UTC),
         publication_evidence="UNKNOWN",
         as_of_eligible=False,

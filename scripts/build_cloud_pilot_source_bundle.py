@@ -24,12 +24,12 @@ if str(REPO_ROOT / "apps" / "api") not in sys.path:
 from afet360_api.wildfire.cloud_security import SECRET_PATTERNS  # noqa: E402
 from afet360_api.wildfire.grid import MUGLA_REFERENCE_SHA256  # noqa: E402
 
-REQUIREMENTS_COLAB_PILOT = """# Minimal Google Colab runtime requirements for AFET360 Controlled Real VIIRS Pilot
+REQUIREMENTS_COLAB_PILOT = """# Minimal Google Colab (Python 3.12/3.13) runtime requirements for AFET360 Controlled Real VIIRS Pilot
 httpx>=0.27.0,<1.0.0
-pydantic>=2.7.0,<3.0.0
-pyproj>=3.6.0,<4.0.0
-shapely>=2.0.0,<3.0.0
-h5py>=3.10.0,<4.0.0
+pydantic>=2.10.0,<3.0.0
+pyproj>=3.7.0,<4.0.0
+shapely>=2.0.6,<3.0.0
+h5py>=3.12.0,<4.0.0
 numpy>=1.26.0,<3.0.0
 psutil>=5.9.0,<7.0.0
 """
@@ -57,7 +57,6 @@ REQUIRED_PYTHON_FILES: tuple[str, ...] = (
     "apps/api/afet360_api/science/common.py",
     "apps/api/afet360_api/wildfire/__init__.py",
     "apps/api/afet360_api/wildfire/catalog.py",
-    "apps/api/afet360_api/wildfire/cds_client.py",
     "apps/api/afet360_api/wildfire/cloud_contracts.py",
     "apps/api/afet360_api/wildfire/cloud_real_pilot.py",
     "apps/api/afet360_api/wildfire/cloud_runner.py",

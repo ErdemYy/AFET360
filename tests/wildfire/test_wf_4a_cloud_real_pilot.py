@@ -929,3 +929,213 @@ def test_21_drive_first_source_bundle_discovery(tmp_path: Path) -> None:
     )
     found = discover_source_bundle_pair((empty_dir, drive_dir))
     assert found == (z, s)
+
+
+# 22. Complete AST dependency closure of Source Bundle ZIP (zero missing modules, zero cdsapi/gfs/ndvi)
+def test_22_source_bundle_complete_dependency_closure_and_zero_cds_gfs_ndvi(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import ast
+    import re
+
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    scripts_dir = str(REPO_ROOT / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import build_cloud_pilot_source_bundle
+
+    if aoi.name == "ci_mugla_reference.geojson":
+        monkeypatch.setattr(
+            build_cloud_pilot_source_bundle,
+            "MUGLA_REFERENCE_SHA256",
+            sha256(aoi.read_bytes()).hexdigest(),
+        )
+
+    zip_path, sha_path, _ = build_cloud_pilot_source_bundle.build_source_bundle(
+        repo_root=REPO_ROOT, aoi_source_path=aoi, output_dir=tmp_path / "rel"
+    )
+    ext_dir = tmp_path / "extracted_only"
+    verify_and_extract_source_bundle_zip(
+        zip_path=zip_path, sha256_path=sha_path, dest_dir=ext_dir
+    )
+
+    # Parse allowed external packages from requirements_colab_pilot.txt
+    req_lines = (
+        (ext_dir / "requirements_colab_pilot.txt")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
+    declared_pkgs: set[str] = set()
+    for ln in req_lines:
+        clean = ln.strip()
+        if clean and not clean.startswith("#"):
+            pkg = re.split(r"[<>=!~\s]", clean, maxsplit=1)[0].lower().replace("-", "_")
+            declared_pkgs.add(pkg)
+
+    forbidden_top_level = {
+        "cdsapi",
+        "rasterio",
+        "cds_client",
+        "gfs_pilot",
+        "vegetation_aoi",
+        "meteorology_archive",
+    }
+    api_root = ext_dir / "apps" / "api"
+
+    for py_file in sorted(ext_dir.rglob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        for node in tree.body:
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    top = alias.name.split(".")[0]
+                    assert top not in forbidden_top_level, (
+                        f"Forbidden top-level import {top!r} in {py_file.name}"
+                    )
+                    if top not in sys.stdlib_module_names and top != "afet360_api":
+                        assert top.lower() in declared_pkgs, (
+                            f"Undeclared external import {top!r} in {py_file.name}"
+                        )
+            elif isinstance(node, ast.ImportFrom):
+                if node.level > 0:
+                    # Resolve relative import inside extracted ZIP
+                    base_dir = py_file.parent
+                    for _ in range(node.level - 1):
+                        base_dir = base_dir.parent
+                    mod_name = node.module or ""
+                    assert mod_name not in forbidden_top_level, (
+                        f"Forbidden relative import .{mod_name} in {py_file.name}"
+                    )
+                    if mod_name:
+                        target_py = base_dir / (mod_name.replace(".", "/") + ".py")
+                        target_pkg = (
+                            base_dir / mod_name.replace(".", "/") / "__init__.py"
+                        )
+                        assert target_py.is_file() or target_pkg.is_file(), (
+                            f"Missing bundled module for relative import .{mod_name} in {py_file.name}"
+                        )
+                elif node.module:
+                    top = node.module.split(".")[0]
+                    assert top not in forbidden_top_level, (
+                        f"Forbidden top-level import {node.module!r} in {py_file.name}"
+                    )
+                    if top == "afet360_api":
+                        rel_mod = node.module.replace(".", "/")
+                        assert (api_root / f"{rel_mod}.py").is_file() or (
+                            api_root / rel_mod / "__init__.py"
+                        ).is_file(), (
+                            f"Missing bundled internal module {node.module} imported by {py_file.name}"
+                        )
+                    elif top not in sys.stdlib_module_names and top != "google":
+                        assert top.lower() in declared_pkgs, (
+                            f"Undeclared external import {top!r} in {py_file.name}"
+                        )
+
+
+# 23. Isolated subprocess executes full Colab Cell 2 using ONLY extracted ZIP (repo & cdsapi blocked)
+def test_23_isolated_subprocess_executes_full_colab_cell2_from_zip_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+    import subprocess
+
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    scripts_dir = str(REPO_ROOT / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import build_cloud_pilot_source_bundle
+
+    is_ci_aoi = aoi.name == "ci_mugla_reference.geojson"
+    if is_ci_aoi:
+        monkeypatch.setattr(
+            build_cloud_pilot_source_bundle,
+            "MUGLA_REFERENCE_SHA256",
+            sha256(aoi.read_bytes()).hexdigest(),
+        )
+
+    drive_base = tmp_path / "MyDrive" / "AFET360_Cloud_Outputs"
+    source_dir = drive_base / "source_bundle"
+    zip_path, sha_path, _ = build_cloud_pilot_source_bundle.build_source_bundle(
+        repo_root=REPO_ROOT, aoi_source_path=aoi, output_dir=source_dir
+    )
+    assert zip_path.is_file() and sha_path.is_file()
+
+    # Write a standalone runner executed with NO repository paths in sys.path and cdsapi/rasterio/gfs blocked
+    runner = tmp_path / "isolated_cell2_runner.py"
+    runner.write_text(
+        f"""
+import importlib.abc
+import json
+import os
+from pathlib import Path
+import sys
+
+# Strip ALL repo paths so ONLY the extracted ZIP can provide afet360_api
+repo_str = {str(REPO_ROOT.resolve())!r}.lower()
+sys.path = [p for p in sys.path if repo_str not in str(Path(p).resolve()).lower()]
+
+# Block heavy / non-VIIRS modules even if installed in host venv
+BLOCKED = {{"cdsapi", "rasterio", "afet360_api.wildfire.cds_client", "afet360_api.wildfire.gfs_pilot", "afet360_api.wildfire.vegetation_aoi", "afet360_api.wildfire.meteorology_archive"}}
+
+class _Blocker(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path, target=None):
+        if fullname in BLOCKED or fullname.split(".")[0] in {{"cdsapi", "rasterio"}}:
+            raise ModuleNotFoundError(f"Blocked in isolated ZIP test: {{fullname}}")
+        return None
+
+sys.meta_path.insert(0, _Blocker())
+
+nb = json.loads(Path({str(COLAB_NOTEBOOK_PATH)!r}).read_text(encoding="utf-8"))
+cell2_src = "".join(nb["cells"][1]["source"])
+
+# If running in remote CI with synthetic fallback AOI, patch hash/cell counts after extraction
+if {is_ci_aoi!r}:
+    cell2_src = cell2_src.replace(
+        "ctx = load_mugla_context(aoi_path=AOI_PATH, verify_hash=True)",
+        "import afet360_api.wildfire.grid as _gm, afet360_api.wildfire.cloud_real_pilot as _crp\\n"
+        "_ci_sha = sha256(AOI_PATH.read_bytes()).hexdigest()\\n"
+        "_ci_ctx = _gm.load_mugla_context(aoi_path=AOI_PATH, verify_hash=False)\\n"
+        "_gm.MUGLA_REFERENCE_SHA256 = _ci_sha\\n"
+        "_gm.EXPECTED_PRIMARY_CELLS = len(_ci_ctx.primary_cells)\\n"
+        "_gm.EXPECTED_SENSITIVITY_CELLS = len(_ci_ctx.sensitivity_cells)\\n"
+        "_crp.MUGLA_REFERENCE_SHA256 = _ci_sha\\n"
+        "ctx = load_mugla_context(aoi_path=AOI_PATH, verify_hash=True)",
+    )
+    cell2_src = cell2_src.replace(
+        "PILOT_PLAN = load_real_pilot_plan(PILOT_PLAN_PATH)",
+        "_raw_plan = json.loads(PILOT_PLAN_PATH.read_text(encoding='utf-8'))\\n"
+        "_raw_plan['aoi_reference_sha256'] = sha256(AOI_PATH.read_bytes()).hexdigest()\\n"
+        "from afet360_api.wildfire.cloud_real_pilot import RealPilotPlan\\n"
+        "PILOT_PLAN = RealPilotPlan.model_validate(_raw_plan)",
+    )
+
+ns = {{
+    "DRIVE_BASE": Path({str(drive_base)!r}),
+    "WORK_ROOT": Path({str(tmp_path / "work")!r}),
+}}
+exec(compile(cell2_src, "isolated_colab_cell_2", "exec"), ns)
+
+assert ns.get("SOURCE_BUNDLE_VERIFIED") is True
+assert ns.get("PILOT_READY") is True
+# Verify afet360_api was imported EXCLUSIVELY from extracted WORK_ROOT/src, NEVER from repo!
+import afet360_api.wildfire.cloud_real_pilot as _loaded
+loaded_path = str(Path(_loaded.__file__).resolve()).lower()
+assert str((Path({str(tmp_path / "work")!r}) / "src").resolve()).lower() in loaded_path, loaded_path
+assert repo_str not in loaded_path, loaded_path
+print("ISOLATED_CELL2_OK", loaded_path)
+""",
+        encoding="utf-8",
+    )
+
+    clean_env = {k: v for k, v in os.environ.items() if k.upper() != "PYTHONPATH"}
+    clean_env["EARTHDATA_TOKEN"] = _make_fake_token()
+    proc = subprocess.run(
+        [sys.executable, str(runner)],
+        cwd=str(tmp_path),
+        env=clean_env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert proc.returncode == 0, f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+    assert "ISOLATED_CELL2_OK" in proc.stdout

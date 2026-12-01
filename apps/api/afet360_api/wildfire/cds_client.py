@@ -4,13 +4,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 import calendar
-import ctypes
 import gzip
 import json
 import math
 import os
 from pathlib import Path
-import sys
 import time
 import tracemalloc
 from typing import Any
@@ -30,50 +28,16 @@ from .manifests import (
     deterministic_provenance_id,
     deterministic_revision_id,
     file_sha256,
+    get_process_rss_bytes as get_process_rss_bytes,
     write_atomic_json,
 )
 
-
-def get_process_rss_bytes() -> int:
-    """Return real OS process Resident Set Size (WorkingSetSize on Windows, ru_maxrss on POSIX)."""
-    if sys.platform == "win32":
-        class _ProcessMemoryCounters(ctypes.Structure):
-            _fields_ = [
-                ("cb", ctypes.c_ulong),
-                ("PageFaultCount", ctypes.c_ulong),
-                ("PeakWorkingSetSize", ctypes.c_size_t),
-                ("WorkingSetSize", ctypes.c_size_t),
-                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
-                ("QuotaPagedPoolUsage", ctypes.c_size_t),
-                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
-                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
-                ("PagefileUsage", ctypes.c_size_t),
-                ("PeakPagefileUsage", ctypes.c_size_t),
-            ]
-
-        counters = _ProcessMemoryCounters()
-        counters.cb = ctypes.sizeof(counters)
-        get_proc = ctypes.windll.kernel32.GetCurrentProcess
-        get_proc.restype = ctypes.c_void_p
-        get_mem = ctypes.windll.psapi.GetProcessMemoryInfo
-        get_mem.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong]
-        get_mem.restype = ctypes.c_int
-        handle = get_proc()
-        if get_mem(handle, ctypes.byref(counters), counters.cb):
-            return int(counters.WorkingSetSize)
-        return 0
-    import resource  # pragma: no cover
-
-    return int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) * 1024  # pragma: no cover
-
 CDS_API_URL = "https://cds.climate.copernicus.eu/api"
-CDS_LICENSE_URL = "https://cds.climate.copernicus.eu/licences/licence-to-use-copernicus-products"
-CDS_ERA5_ATTRIBUTION = (
-    "Contains modified Copernicus Climate Change Service information (ERA5, ECMWF / CDS), CC BY 4.0."
+CDS_LICENSE_URL = (
+    "https://cds.climate.copernicus.eu/licences/licence-to-use-copernicus-products"
 )
-CDS_ERA5_LAND_ATTRIBUTION = (
-    "Contains modified Copernicus Climate Change Service information (ERA5-Land, ECMWF / CDS), CC BY 4.0."
-)
+CDS_ERA5_ATTRIBUTION = "Contains modified Copernicus Climate Change Service information (ERA5, ECMWF / CDS), CC BY 4.0."
+CDS_ERA5_LAND_ATTRIBUTION = "Contains modified Copernicus Climate Change Service information (ERA5-Land, ECMWF / CDS), CC BY 4.0."
 
 # Muğla bounding box in CDS [North, West, South, East] order
 MUGLA_CDS_AREA: list[float] = [37.75, 27.0, 36.25, 29.75]
@@ -174,15 +138,26 @@ def validate_and_extract_netcdf(downloaded_path: Path, extract_dir: Path) -> lis
         nc_files: list[Path] = []
         with zipfile.ZipFile(downloaded_path, "r") as zf:
             for member in zf.namelist():
-                if not member.endswith(".nc") or ".." in member or member.startswith("/"):
+                if (
+                    not member.endswith(".nc")
+                    or ".." in member
+                    or member.startswith("/")
+                ):
                     continue
                 target = extract_dir / Path(member).name
                 target.write_bytes(zf.read(member))
-                if target.read_bytes()[:8] != HDF5_MAGIC and target.read_bytes()[:4] not in NETCDF_CLASSIC_MAGICS:
-                    raise ValueError(f"Extracted member is not a valid NetCDF file: {target}")
+                if (
+                    target.read_bytes()[:8] != HDF5_MAGIC
+                    and target.read_bytes()[:4] not in NETCDF_CLASSIC_MAGICS
+                ):
+                    raise ValueError(
+                        f"Extracted member is not a valid NetCDF file: {target}"
+                    )
                 nc_files.append(target)
         if not nc_files:
-            raise ValueError(f"ZIP archive contained no valid NetCDF files: {downloaded_path}")
+            raise ValueError(
+                f"ZIP archive contained no valid NetCDF files: {downloaded_path}"
+            )
         return sorted(nc_files)
     raise ValueError(f"Downloaded CDS file is not valid NetCDF/ZIP (magic={head!r})")
 
@@ -207,7 +182,16 @@ def inspect_netcdf_files(nc_files: list[Path]) -> dict[str, Any]:
                     times_raw = [int(x) for x in f[t_name][:]]
 
             for k in f.keys():
-                if k in {"latitude", "longitude", "lat", "lon", "valid_time", "time", "number", "expver"}:
+                if k in {
+                    "latitude",
+                    "longitude",
+                    "lat",
+                    "lon",
+                    "valid_time",
+                    "time",
+                    "number",
+                    "expver",
+                }:
                     continue
                 ds = f[k]
                 if not isinstance(ds, h5py.Dataset) or ds.ndim < 2:
@@ -220,7 +204,11 @@ def inspect_netcdf_files(nc_files: list[Path]) -> dict[str, Any]:
                         arr = np.where(arr == fill_f, np.nan, arr)
                 valid = arr[np.isfinite(arr)]
                 units_attr = ds.attrs.get("units", b"")
-                units = units_attr.decode("utf-8", errors="replace") if isinstance(units_attr, bytes) else str(units_attr)
+                units = (
+                    units_attr.decode("utf-8", errors="replace")
+                    if isinstance(units_attr, bytes)
+                    else str(units_attr)
+                )
                 variables[k] = {
                     "shape": list(ds.shape),
                     "units": units,
@@ -335,7 +323,9 @@ def run_cds_pilot(
         valid_vals = sum(v["valid_values"] for v in meta["variables"].values())
         missing_vals = sum(v["missing_values"] for v in meta["variables"].values())
 
-        rev_id = deterministic_revision_id(ds_id, dataset_name, f"{pilot_year}-{pilot_month}-{pilot_day}", sha)
+        rev_id = deterministic_revision_id(
+            ds_id, dataset_name, f"{pilot_year}-{pilot_month}-{pilot_day}", sha
+        )
         prov_id = deterministic_provenance_id(rev_id, "cds-netcdf-pilot-validation.v1")
         manifest = AcquisitionManifest(
             dataset_id=ds_id,
@@ -398,8 +388,10 @@ def run_cds_pilot(
     if om_2020.is_file():
         results["cds_vs_open_meteo_comparison"] = _compare_cds_and_open_meteo(
             om_2020_gz=om_2020,
-            cds_era5_dir=raw_dir / f"cds_era5_single_levels_pilot_{pilot_year}{pilot_month}{pilot_day}_nc",
-            cds_era5_file=raw_dir / f"cds_era5_single_levels_pilot_{pilot_year}{pilot_month}{pilot_day}.download",
+            cds_era5_dir=raw_dir
+            / f"cds_era5_single_levels_pilot_{pilot_year}{pilot_month}{pilot_day}_nc",
+            cds_era5_file=raw_dir
+            / f"cds_era5_single_levels_pilot_{pilot_year}{pilot_month}{pilot_day}.download",
             pilot_date=f"{pilot_year}-{pilot_month}-{pilot_day}",
             target_lat=37.25,
             target_lon=28.25,
@@ -425,7 +417,10 @@ def _compare_cds_and_open_meteo(
             if f'"{pilot_date}T' not in line:
                 continue
             row = json.loads(line)
-            if abs(float(row["requested_lat"]) - target_lat) < 0.01 and abs(float(row["requested_lon"]) - target_lon) < 0.01:
+            if (
+                abs(float(row["requested_lat"]) - target_lat) < 0.01
+                and abs(float(row["requested_lon"]) - target_lon) < 0.01
+            ):
                 om_rows[row["valid_time_utc"][:13]] = row
 
     nc_files = list(cds_era5_dir.glob("*.nc")) if cds_era5_dir.is_dir() else []
@@ -444,11 +439,17 @@ def _compare_cds_and_open_meteo(
             if "t2m" in f:
                 cds_t2m_c = [kelvin_to_celsius(float(x)) for x in f["t2m"][:, li, lo]]
             if "tp" in f:
-                cds_tp_mm = [meters_to_millimeters(max(0.0, float(x))) for x in f["tp"][:, li, lo]]
+                cds_tp_mm = [
+                    meters_to_millimeters(max(0.0, float(x)))
+                    for x in f["tp"][:, li, lo]
+                ]
             if "u10" in f and "v10" in f:
                 u = np.asarray(f["u10"][:, li, lo], dtype=np.float64)
                 v = np.asarray(f["v10"][:, li, lo], dtype=np.float64)
-                cds_ws_ms = [round(float(math.hypot(ui, vi)), 4) for ui, vi in zip(u, v, strict=True)]
+                cds_ws_ms = [
+                    round(float(math.hypot(ui, vi)), 4)
+                    for ui, vi in zip(u, v, strict=True)
+                ]
 
     hours = [f"{pilot_date}T{h:02d}" for h in range(24)]
     om_t2m = [float(om_rows[h]["temperature_2m"]) for h in hours if h in om_rows]
@@ -461,9 +462,13 @@ def _compare_cds_and_open_meteo(
         "comparison_date_utc": pilot_date,
         "grid_point": {"lat": target_lat, "lon": target_lon},
         "hours_matched": min(len(cds_t2m_c), len(om_t2m)),
-        "t2m_mean_abs_diff_c": round(sum(t_diffs) / max(1, len(t_diffs)), 4) if t_diffs else None,
+        "t2m_mean_abs_diff_c": round(sum(t_diffs) / max(1, len(t_diffs)), 4)
+        if t_diffs
+        else None,
         "t2m_max_abs_diff_c": round(max(t_diffs), 4) if t_diffs else None,
-        "wind_speed_mean_abs_diff_ms": round(sum(ws_diffs) / max(1, len(ws_diffs)), 4) if ws_diffs else None,
+        "wind_speed_mean_abs_diff_ms": round(sum(ws_diffs) / max(1, len(ws_diffs)), 4)
+        if ws_diffs
+        else None,
         "cds_total_precip_mm": round(sum(cds_tp_mm), 4) if cds_tp_mm else None,
         "open_meteo_total_precip_mm": round(sum(om_tp), 4) if om_tp else None,
         "scientific_conclusion": (
@@ -506,9 +511,21 @@ def deaccumulate_era5_land_series(
             out[i] = np.where(np.isfinite(arr[i]), np.maximum(0.0, arr[i]), np.nan)
             reset_01_count += 1
             if i > 0 and timestamps_utc[i - 1].hour == 0:
-                prev_mean = float(np.nanmean(arr[i - 1])) if np.any(np.isfinite(arr[i - 1])) else math.nan
-                cur_mean = float(np.nanmean(arr[i])) if np.any(np.isfinite(arr[i])) else math.nan
-                if math.isfinite(prev_mean) and math.isfinite(cur_mean) and cur_mean <= prev_mean + 1e-6:
+                prev_mean = (
+                    float(np.nanmean(arr[i - 1]))
+                    if np.any(np.isfinite(arr[i - 1]))
+                    else math.nan
+                )
+                cur_mean = (
+                    float(np.nanmean(arr[i]))
+                    if np.any(np.isfinite(arr[i]))
+                    else math.nan
+                )
+                if (
+                    math.isfinite(prev_mean)
+                    and math.isfinite(cur_mean)
+                    and cur_mean <= prev_mean + 1e-6
+                ):
                     midnight_drop_to_01_count += 1
         elif i == 0:
             # First step of a monthly file at 00:00 UTC carries previous month's final 24h total;
@@ -529,12 +546,16 @@ def deaccumulate_era5_land_series(
         "reset_01_utc_count": reset_01_count,
         "midnight_00_utc_count": midnight_00_count,
         "verified_00_to_01_reset_transitions": midnight_drop_to_01_count,
-        "first_step_00_utc_masked_for_boundary": bool(timestamps_utc and timestamps_utc[0].hour == 0),
+        "first_step_00_utc_masked_for_boundary": bool(
+            timestamps_utc and timestamps_utc[0].hour == 0
+        ),
     }
     return out, audit
 
 
-def _parse_netcdf_utc_timestamps(times_raw: list[int], units_str: str) -> list[datetime]:
+def _parse_netcdf_utc_timestamps(
+    times_raw: list[int], units_str: str
+) -> list[datetime]:
     """Decode CF-convention NetCDF time integers into timezone-aware UTC datetimes."""
     u = units_str.strip().lower()
     if "since" in u:
@@ -559,7 +580,11 @@ def validate_era5_land_monthly_netcdf(
     month: int,
 ) -> dict[str, Any]:
     """Scientifically validate one monthly CDS ERA5-Land NetCDF file (or variable-group files)."""
-    input_paths = [downloaded_path] if isinstance(downloaded_path, Path) else list(downloaded_path)
+    input_paths = (
+        [downloaded_path]
+        if isinstance(downloaded_path, Path)
+        else list(downloaded_path)
+    )
     nc_files: list[Path] = []
     formats: set[str] = set()
     file_hashes: dict[str, str] = {}
@@ -584,7 +609,9 @@ def validate_era5_land_monthly_netcdf(
     h_all = hashlib.sha256()
     for fname in sorted(file_hashes):
         h_all.update(f"{fname}:{file_hashes[fname]}\n".encode("utf-8"))
-    sha = file_hashes[input_paths[0].name] if len(input_paths) == 1 else h_all.hexdigest()
+    sha = (
+        file_hashes[input_paths[0].name] if len(input_paths) == 1 else h_all.hexdigest()
+    )
 
     lats: list[float] = []
     lons: list[float] = []
@@ -605,10 +632,23 @@ def validate_era5_land_monthly_netcdf(
                 if tname in f and not times_raw:
                     times_raw = [int(x) for x in f[tname][:]]
                     tu = f[tname].attrs.get("units", b"seconds since 1970-01-01")
-                    time_units = tu.decode("utf-8", errors="replace") if isinstance(tu, bytes) else str(tu)
+                    time_units = (
+                        tu.decode("utf-8", errors="replace")
+                        if isinstance(tu, bytes)
+                        else str(tu)
+                    )
 
             for k in f.keys():
-                if k in {"latitude", "longitude", "lat", "lon", "valid_time", "time", "number", "expver"}:
+                if k in {
+                    "latitude",
+                    "longitude",
+                    "lat",
+                    "lon",
+                    "valid_time",
+                    "time",
+                    "number",
+                    "expver",
+                }:
                     continue
                 ds = f[k]
                 if not isinstance(ds, h5py.Dataset) or ds.ndim < 3:
@@ -622,7 +662,11 @@ def validate_era5_land_monthly_netcdf(
                 arrays[k] = arr
                 valid = arr[np.isfinite(arr)]
                 u_attr = ds.attrs.get("units", b"")
-                u_str = u_attr.decode("utf-8", errors="replace") if isinstance(u_attr, bytes) else str(u_attr)
+                u_str = (
+                    u_attr.decode("utf-8", errors="replace")
+                    if isinstance(u_attr, bytes)
+                    else str(u_attr)
+                )
                 var_meta[k] = {
                     "shape": list(ds.shape),
                     "units": u_str,
@@ -666,9 +710,15 @@ def validate_era5_land_monthly_netcdf(
         tp_valid = tp_hourly_mm[np.isfinite(tp_hourly_mm)]
         accum_checks["tp_mm_hourly"] = {
             **tp_audit,
-            "hourly_min_mm": round(float(np.min(tp_valid)), 4) if tp_valid.size else None,
-            "hourly_max_mm": round(float(np.max(tp_valid)), 4) if tp_valid.size else None,
-            "hourly_mean_mm": round(float(np.mean(tp_valid)), 5) if tp_valid.size else None,
+            "hourly_min_mm": round(float(np.min(tp_valid)), 4)
+            if tp_valid.size
+            else None,
+            "hourly_max_mm": round(float(np.max(tp_valid)), 4)
+            if tp_valid.size
+            else None,
+            "hourly_mean_mm": round(float(np.mean(tp_valid)), 5)
+            if tp_valid.size
+            else None,
         }
     if "ssrd" in arrays and timestamps:
         ssrd_hourly_mj, ssrd_audit = deaccumulate_era5_land_series(
@@ -677,9 +727,15 @@ def validate_era5_land_monthly_netcdf(
         ssrd_valid = ssrd_hourly_mj[np.isfinite(ssrd_hourly_mj)]
         accum_checks["ssrd_mj_m2_hourly"] = {
             **ssrd_audit,
-            "hourly_min_mj_m2": round(float(np.min(ssrd_valid)), 4) if ssrd_valid.size else None,
-            "hourly_max_mj_m2": round(float(np.max(ssrd_valid)), 4) if ssrd_valid.size else None,
-            "hourly_mean_wm2": round(float(np.mean(ssrd_valid)) * 1e6 / 3600.0, 2) if ssrd_valid.size else None,
+            "hourly_min_mj_m2": round(float(np.min(ssrd_valid)), 4)
+            if ssrd_valid.size
+            else None,
+            "hourly_max_mj_m2": round(float(np.max(ssrd_valid)), 4)
+            if ssrd_valid.size
+            else None,
+            "hourly_mean_wm2": round(float(np.mean(ssrd_valid)) * 1e6 / 3600.0, 2)
+            if ssrd_valid.size
+            else None,
         }
 
     unit_checks: dict[str, Any] = {}
@@ -741,7 +797,9 @@ def validate_era5_land_monthly_netcdf(
             "actual_hours": len(timestamps),
             "missing_hours": missing_h,
             "duplicate_timestamps": duplicate_ts,
-            "complete": missing_h == 0 and duplicate_ts == 0 and len(timestamps) == expected_h,
+            "complete": missing_h == 0
+            and duplicate_ts == 0
+            and len(timestamps) == expected_h,
         },
         "variable_count": len(var_meta),
         "grid_time_row_count": grid_time_rows,
@@ -791,7 +849,9 @@ def run_cds_era5_land_monthly_acquisition(
     manifest_dir.mkdir(parents=True, exist_ok=True)
 
     target_area = list(area_nwse or MUGLA_CDS_PRODUCTION_AREA)
-    planned_months = months if months is not None else plan_era5_land_monthly_chunks(2018, 2025)
+    planned_months = (
+        months if months is not None else plan_era5_land_monthly_chunks(2018, 2025)
+    )
     checkpoint_path = monthly_raw / "cds_era5_land_monthly_checkpoint.json"
     state: dict[str, Any] = (
         json.loads(checkpoint_path.read_text(encoding="utf-8"))
@@ -820,13 +880,18 @@ def run_cds_era5_land_monthly_acquisition(
         ]
         existing = state["months"].get(m_key, {})
 
-        if existing.get("status") == "COMPLETED" and all(gf.is_file() for gf in group_files):
+        if existing.get("status") == "COMPLETED" and all(
+            gf.is_file() for gf in group_files
+        ):
             continue
 
         if max_months is not None and months_completed_this_run >= max_months:
             stop_reason = f"Reached max_months={max_months} limit for controlled run"
             break
-        if max_wall_seconds is not None and (time.perf_counter() - run_t0) >= max_wall_seconds:
+        if (
+            max_wall_seconds is not None
+            and (time.perf_counter() - run_t0) >= max_wall_seconds
+        ):
             stop_reason = f"Reached max_wall_seconds={max_wall_seconds}s safety limit; remaining months checkpointed"
             break
         if bytes_downloaded_this_run >= max_total_bytes:
@@ -840,17 +905,24 @@ def run_cds_era5_land_monthly_acquisition(
             "requested_at_utc": datetime.now(UTC).isoformat(),
             "area_nwse": target_area,
             "var_groups_total": len(ERA5_LAND_VAR_GROUPS),
-            "var_groups_completed": sum(1 for gf in group_files if gf.is_file() and gf.stat().st_size >= 16),
+            "var_groups_completed": sum(
+                1 for gf in group_files if gf.is_file() and gf.stat().st_size >= 16
+            ),
         }
         _save_cp()
 
         t_req0 = time.perf_counter()
         tracemalloc.start()
         try:
-            for (gname, gvars), gfile in zip(ERA5_LAND_VAR_GROUPS, group_files, strict=True):
+            for (gname, gvars), gfile in zip(
+                ERA5_LAND_VAR_GROUPS, group_files, strict=True
+            ):
                 if gfile.is_file() and gfile.stat().st_size >= 16:
                     continue
-                if max_wall_seconds is not None and (time.perf_counter() - run_t0) >= max_wall_seconds:
+                if (
+                    max_wall_seconds is not None
+                    and (time.perf_counter() - run_t0) >= max_wall_seconds
+                ):
                     stop_reason = f"Reached max_wall_seconds={max_wall_seconds}s mid-month at {m_key}/{gname}; partial groups checkpointed"
                     break
                 req: dict[str, Any] = {
@@ -895,7 +967,9 @@ def run_cds_era5_land_monthly_acquisition(
             rev_id = deterministic_revision_id(
                 "cds_era5_land_monthly", "reanalysis-era5-land", m_key, sha
             )
-            prov_id = deterministic_provenance_id(rev_id, "cds-era5-land-monthly-validation.v1")
+            prov_id = deterministic_provenance_id(
+                rev_id, "cds-era5-land-monthly-validation.v1"
+            )
             manifest = AcquisitionManifest(
                 dataset_id=f"cds_era5_land_{year:04d}_{month:02d}",
                 provider="copernicus_cds",
@@ -921,7 +995,9 @@ def run_cds_era5_land_monthly_acquisition(
                 retrieved_at=datetime.now(UTC),
                 publication_evidence="UNKNOWN",
                 as_of_eligible=False,
-                coverage_status="SUFFICIENT" if validation["temporal"]["complete"] else "INSUFFICIENT",
+                coverage_status="SUFFICIENT"
+                if validation["temporal"]["complete"]
+                else "INSUFFICIENT",
                 record_count=int(validation["scalar_value_count_total"]),
                 accepted_count=int(validation["scalar_value_count_valid_land"]),
                 rejected_count=0,
@@ -933,18 +1009,26 @@ def run_cds_era5_land_monthly_acquisition(
                 attribution=CDS_ERA5_LAND_ATTRIBUTION,
                 source_revision_id=rev_id,
                 provenance_record_id=prov_id,
-                acquisition_status="COMPLETED" if validation["temporal"]["complete"] else "PARTIAL",
-                local_artifact_ref=str(monthly_raw / f"era5_land_mugla_{year:04d}_{month:02d}_*.nc").replace("\\", "/"),
+                acquisition_status="COMPLETED"
+                if validation["temporal"]["complete"]
+                else "PARTIAL",
+                local_artifact_ref=str(
+                    monthly_raw / f"era5_land_mugla_{year:04d}_{month:02d}_*.nc"
+                ).replace("\\", "/"),
                 notes=(
                     "Monthly Copernicus CDS ERA5-Land 0.1 deg reanalysis (split into 5 <=2-var groups to obey CDS cost limit).",
                     "Kept strictly separate from Open-Meteo ERA5 0.25 deg archive.",
                     "Historical reanalysis is strictly as_of_eligible=False.",
                 ),
             )
-            manifest.save(manifest_dir / f"cds_era5_land_{year:04d}_{month:02d}_manifest.json")
+            manifest.save(
+                manifest_dir / f"cds_era5_land_{year:04d}_{month:02d}_manifest.json"
+            )
 
             state["months"][m_key] = {
-                "status": "COMPLETED" if validation["temporal"]["complete"] else "INCOMPLETE",
+                "status": "COMPLETED"
+                if validation["temporal"]["complete"]
+                else "INCOMPLETE",
                 "files": [str(gf).replace("\\", "/") for gf in group_files],
                 "file_size_bytes": fsize,
                 "sha256": sha,
@@ -993,7 +1077,9 @@ def run_cds_era5_land_monthly_acquisition(
         for k in completed_keys
     )
     total_valid_land_rows = sum(
-        int(state["months"][k].get("validation", {}).get("valid_land_grid_time_rows", 0))
+        int(
+            state["months"][k].get("validation", {}).get("valid_land_grid_time_rows", 0)
+        )
         for k in completed_keys
     )
     total_scalars = sum(
@@ -1001,12 +1087,19 @@ def run_cds_era5_land_monthly_acquisition(
         for k in completed_keys
     )
     total_valid_land_scalars = sum(
-        int(state["months"][k].get("validation", {}).get("scalar_value_count_valid_land", 0))
+        int(
+            state["months"][k]
+            .get("validation", {})
+            .get("scalar_value_count_valid_land", 0)
+        )
         for k in completed_keys
     )
     mean_month_bytes = total_bytes_all / len(completed_keys) if completed_keys else 0.0
     mean_req_sec = (
-        sum(float(state["months"][k].get("queue_and_download_seconds", 0.0)) for k in completed_keys)
+        sum(
+            float(state["months"][k].get("queue_and_download_seconds", 0.0))
+            for k in completed_keys
+        )
         / len(completed_keys)
         if completed_keys
         else 0.0
@@ -1035,7 +1128,9 @@ def run_cds_era5_land_monthly_acquisition(
         "mean_month_mib": round(mean_month_bytes / (1024**2), 3),
         "projected_96_month_gib": round((mean_month_bytes * 96) / (1024**3), 3),
         "mean_queue_and_download_seconds": round(mean_req_sec, 2),
-        "projected_remaining_hours": round((len(pending_keys) * mean_req_sec) / 3600.0, 2),
+        "projected_remaining_hours": round(
+            (len(pending_keys) * mean_req_sec) / 3600.0, 2
+        ),
         "total_grid_time_rows": total_grid_time_rows,
         "total_valid_land_grid_time_rows": total_valid_land_rows,
         "total_scalar_values": total_scalars,
