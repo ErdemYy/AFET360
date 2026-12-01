@@ -1,6 +1,6 @@
 # EQ-8A kabul matrisi
 
-1 Aralık 2026 · **REVIEW_REQUIRED**. PASS yerel kanıtı gösterir. Görsel kabul kullanıcıya aittir.
+1 Aralık 2026 · **ACCEPTED / CLOSED**. Görsel kullanıcı kabulü ve teknik kapanış doğrulandı.
 
 | # | Kontrol | Durum | Kanıt |
 | --- | --- | --- | --- |
@@ -37,8 +37,8 @@
 | 31 | Frontend testleri | PASS | Vitest 16, platform 3 Playwright, EQ-8A 4 Playwright |
 | 32 | Backend regresyon | PASS | İzole DB üzerinde Selector döngüsüyle 261/261 |
 | 33 | Güvenlik denetimi | PASS | Birleşik Full'da Gitleaks, JS/Python audit ve Actionlint geçti. Üç tarihsel yanlış pozitif için commit ve satır doğrulaması. |
-| 34 | Review CI | NOT_RUN | Kapanış adayının uzak CI sonucu bekleniyor. |
+| 34 | Review CI | PASS | `46af47e` · [46742065120](https://github.com/ErdemYy/AFET360/actions/runs/46742065120) |
 | 35 | EQ-8B NOT_STARTED | PASS | Fizibilite belgesi hazır, atlas rotası uygulanmadı |
 | 36 | Main merge yapılmadı | PASS | İnceleme commit'i yalnız EQ dalında |
 
-Çalıştırılmayan veya ayrı yürütülen doğrulamalar [teslim raporunda](EQ_8A_REPORT.md) ayrıntılıdır. EQ-0–EQ-7R ACCEPTED/CLOSED, EQ-8B–EQ-8F ve EQ-9 NOT_STARTED.
+Çalıştırılmayan veya ayrı yürütülen doğrulamalar [kapanış raporunda](EQ_8A_CLOSURE_REPORT.md) ayrıntılıdır. EQ-0–EQ-7R ACCEPTED/CLOSED. EQ-8B kullanıcı onayıyla ayrı fazda yürütülür.

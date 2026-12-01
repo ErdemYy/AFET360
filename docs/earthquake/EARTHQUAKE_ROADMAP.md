@@ -6,8 +6,8 @@ Bu yol haritası, AFET360 Deprem Modülünün **EQ-0'dan EQ-9'a** kadar olan faz
 
 | Faz | Kapsam | Durum |
 | --- | --- | --- |
-| EQ-8A | Deprem araştırma tasarım sistemi, Genel Bakış, kaynak ve yetenek sicili, gerçek API entegrasyonu | REVIEW_REQUIRED |
-| EQ-8B | Etkileşimli 2B/3B atlas, fay katmanları ve olay denetçisi | NOT_STARTED |
+| EQ-8A | Deprem araştırma tasarım sistemi, Genel Bakış, kaynak ve yetenek sicili, gerçek API entegrasyonu | ACCEPTED / CLOSED |
+| EQ-8B | Etkileşimli 2B/3B atlas, fay katmanları ve olay denetçisi | IN_PROGRESS |
 | EQ-8C | Sismisite ve kümelendirme laboratuvarları | NOT_STARTED |
 | EQ-8D | Artçı dizileri ve istatistiksel araştırma modelleri | NOT_STARTED |
 | EQ-8E | Yer hareketi, kaynak sicilinin genişletilmesi ve bilimsel raporlama | NOT_STARTED |

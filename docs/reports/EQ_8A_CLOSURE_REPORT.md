@@ -1,6 +1,6 @@
 # EQ-8A teknik kapanış denetimi
 
-1 Aralık 2026 · Kullanıcı Genel Bakış, araştırma navigasyonu ve bilimsel sınırlar panelini görsel olarak kabul etti. Teknik kapanış için birleşik Full koşusu ve Draft PR #7 üzerindeki Review CI sonucu kaydedilir.
+1 Aralık 2026 · **ACCEPTED / CLOSED**. Kullanıcı Genel Bakış, araştırma navigasyonu ve bilimsel sınırlar panelini görsel olarak kabul etti. Birleşik Full koşusu ve Draft PR #7 Review CI geçti.
 
 ## Geçmiş sır taraması
 
@@ -23,4 +23,4 @@ Her doğrulama kuralı tam Git fingerprint'i ile commit, yol, kural ve satır e�
 
 Windows'ta birleşik Full **19/19 PASS**. Aynı koşuda 262 Pytest, 16 Vitest ve 3 platform Playwright testi geçti. Fixture backup/restore geçti. Genel tarihsel recovery arşivi yerelde bulunmadığından bu alt kontrol `NOT_RUN`. Gerçek EQ-7R arşivine bağlı dört EQ-8A Playwright testi ayrıca geçti. Full Gitleaks temiz, pnpm ve uv audit açık sayısı sıfır, Actionlint PASS.
 
-Review CI sonucu uzak depoda doğrulanana kadar teknik durum `REVIEW_REQUIRED`. [Önceki EQ-8A teslimi](EQ_8A_REPORT.md) · [Kabul matrisi](EQ_8A_ACCEPTANCE_MATRIX.md) · [Draft PR #7](https://github.com/ErdemYy/AFET360/pull/7)
+Draft PR #7, açık kullanıcı izniyle fast-forward gönderildi. Review CI `46af47eeb78982d4167f0dd9ee8df7dcc9116c42` üzerinde başarılı. Main merge yapılmadı. [Review CI](https://github.com/ErdemYy/AFET360/actions/runs/46742065120) · [Önceki EQ-8A teslimi](EQ_8A_REPORT.md) · [Kabul matrisi](EQ_8A_ACCEPTANCE_MATRIX.md) · [Draft PR #7](https://github.com/ErdemYy/AFET360/pull/7)
