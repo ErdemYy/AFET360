@@ -156,9 +156,9 @@ export function SourceRegistry({ data, t }: { data: Overview; t: Translate }) {
           <p>{source ? t(source.detail[0], source.detail[1]) : t("Kaynak için açıklama yok.", "No description for this source.")}</p>
           <code>{gate}</code>
           {provider && <small>{provider.product_id} · {state(t, provider.tls_status)}</small>}
-          {key === "afad" && <small><code>{data.status.afad_record_access}</code></small>}
+          {key === "afad" && data.status.afad_record_access !== gate && <small><code>{data.status.afad_record_access}</code></small>}
           {faultSource?.license_spdx && <small>{faultSource.license_spdx}</small>}
-          {signedMetadata && <small><code>{signedMetadata}</code></small>}
+          {signedMetadata && signedMetadata !== gate && <small><code>{signedMetadata}</code></small>}
           {attribution && <small>{t("Atıf", "Attribution")} · {attribution}</small>}
           {provider?.license_ref?.startsWith("https://") && <a className="eq-text-link" href={provider.license_ref} target="_blank" rel="noreferrer">{t("Lisans kaydı", "Licence record")} <ArrowUpRight size={14} aria-hidden="true"/></a>}
         </div>

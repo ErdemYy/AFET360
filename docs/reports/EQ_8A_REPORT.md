@@ -48,7 +48,7 @@ Microsoft Edge, Node 24 ve yerel Next.js üretim derlemesi. Ekranlar iki tema ve
 
 Beş boyutta yatay taşma testi geçti. Sınanan 13 metin/zemin çifti iki temada en az 4,5:1 verdi. Klavye ile içeriğe atlama, kaynak açıklaması, odak ve seçicinin erişilebilir adı kontrol edildi. Azaltılmış hareket altında geçiş süresi 0 sn. Açılabilir alanlar yerel HTML `details` öğeleriyle çalışır. Bu ekranda modal bulunmadığından modal odak tuzağı ve Escape testi uygulanamaz. Tam ekran okuyucu veya bağımsız WCAG denetimi **NOT_RUN**. Canlı Playwright akışında tarayıcı konsolu, beklenmeyen HTTP hatası ve dış origin isteği sıfırdı.
 
-Üretim ölçümü tek yerel makinede. 20 ısınmış, sıralı özet isteği p50 112 ms, p95 131 ms. Sıkıştırma öncesi JSON 18.324 bayt. Bir 1440 px tarayıcı yüklemesinde FCP 964 ms, katalog hazır 1.287 ms, gözlenen etkileşimsiz yerleşim kayması toplamı 0,0134. Bu değerler geniş saha ölçümü kapsamına girmez. [Kabul matrisi](EQ_8A_ACCEPTANCE_MATRIX.md)
+Üretim ölçümü tek yerel makinede. 20 ısınmış, sıralı özet isteği p50 169 ms, p95 247 ms. Sıkıştırma öncesi JSON 18.324 bayt. Bir 1440 px tarayıcı yüklemesinde FCP 972 ms, katalog hazır 1.204 ms, gözlenen etkileşimsiz yerleşim kayması toplamı 0,0134. Bu değerler geniş saha ölçümü kapsamına girmez. [Kabul matrisi](EQ_8A_ACCEPTANCE_MATRIX.md)
 
 ## Kalite kapıları ve güvenlik
 
@@ -77,8 +77,8 @@ Tek ortak graf yerel AST artımı ile yenilendi. İlk artım, JS/TS çözümleme
 
 | Çıktı | SHA-256 |
 | --- | --- |
-| Kapsam manifestinin sıralı kaynak girdileri | `5c9d440f57d52d47ef86c2ff4a0bbbfdb2c4429e27bf6203c617fd6d1702f21e` |
-| `graphify-out/manifest.json` | `d60f445d2d856cfafb5ada991a1686b3e0af169436c1ee23d8f644ccddd78b06` |
+| Kapsam manifestinin sıralı kaynak girdileri | `a362e16ce1515034463422095604536972d902dcfca3458ea63d083cc80f1657` |
+| `graphify-out/manifest.json` | `38fea7c69fd7ece60cc8d40ff6ec40369d15adaa3e224a5a4c900b4fa6fbd8b4` |
 | `graphify-out/graph.json` | `18dfb728e9cf07485c1a82ac85bca38c5f1a6c9d658ff5a6ceb1a0ccbc6d874d` |
 
 `.env`, ham arşivler, QA ekranları, yerel runtime verisi, DB dump, bağımlılıklar ve üretim çıktıları graf girdilerinin dışında tutuldu.

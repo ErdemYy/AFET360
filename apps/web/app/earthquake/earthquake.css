@@ -162,6 +162,7 @@
 .eq-folds summary::after, .eq-provenance summary::after { content: "+"; color: var(--sub); margin-left: auto; font-size: 17px; }
 .eq-folds details[open] > summary::after, .eq-provenance[open] > summary::after { content: "−"; }
 .eq-folds summary > .eq-tag { margin-left: auto; }
+.eq-folds summary:has(> .eq-tag)::after { margin-left: 8px; }
 .eq-folds ul { list-style: none; padding: 0 8px 8px; }
 .eq-folds li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; padding: 7px 8px; border-top: 1px solid var(--edge); font-size: 13px; }
 .eq-source-detail { display: grid; gap: 5px; padding: 0 10px 12px 33px; color: var(--sub); }
