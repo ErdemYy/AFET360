@@ -2,7 +2,9 @@
 
 Platform-independent (Linux / Colab / Kaggle / Windows).
 Default execution mode is DRY_RUN / SYNTHETIC.
-Real external bulk acquisition is BLOCKED without explicit user approval and pilot budgets.
+Controlled real pilot (`APPROVED_REAL_PILOT`) requires an explicit verified pilot plan
+(3-5 pairs, <= 1 GiB total transfer), `--user-approved`, `EARTHDATA_TOKEN`, and an
+isolated real-pilot storage directory. Unlimited bulk real acquisition remains BLOCKED.
 """
 
 from __future__ import annotations
@@ -19,8 +21,17 @@ if str(REPO_ROOT / "apps" / "api") not in sys.path:
 
 from afet360_api.science.common import DataOrigin  # noqa: E402
 from afet360_api.wildfire.cloud_contracts import (  # noqa: E402
+    CloudPlatform,
     ExecutionMode,
     ShardBudget,
+)
+from afet360_api.wildfire.cloud_real_pilot import (  # noqa: E402
+    RealPilotBlockedError,
+    RealPilotCheckpointError,
+    export_real_pilot_bundle,
+    import_real_pilot_to_quarantine,
+    load_real_pilot_plan,
+    run_real_cloud_pilot,
 )
 from afet360_api.wildfire.cloud_runner import (  # noqa: E402
     CloudCheckpointStore,
@@ -39,9 +50,13 @@ from afet360_api.wildfire.cloud_security import (  # noqa: E402
 from afet360_api.wildfire.package_runner import build_package_plan  # noqa: E402
 
 
+def _default_aoi_path() -> Path:
+    return REPO_ROOT / ".local" / "phase-2-def" / "mugla-reference.geojson"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="AFET360 WF-4A-CLOUD-PREP Portable Cloud Acquisition CLI"
+        description="AFET360 Portable Cloud Acquisition CLI (Synthetic + Controlled Real Pilot)"
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -57,6 +72,7 @@ def main(argv: list[str] | None = None) -> int:
     p_dry = sub.add_parser("dry-run", help="Plan and dry-run one shard (0 B transfer)")
     p_dry.add_argument("--package", default="pkg-04")
     p_dry.add_argument("--shard-index", type=int, default=1)
+    p_dry.add_argument("--pilot-plan", type=Path, default=None)
 
     p_plan = sub.add_parser(
         "plan-shard", help="Show versioned shard breakdown for a package"
@@ -66,7 +82,8 @@ def main(argv: list[str] | None = None) -> int:
     p_plan.add_argument("--max-gib", type=float, default=1.0)
 
     p_run = sub.add_parser(
-        "run-shard", help="Run one shard (default SYNTHETIC; real blocked)"
+        "run-shard",
+        help="Run one shard (default SYNTHETIC; APPROVED_REAL_PILOT requires --pilot-plan + --user-approved)",
     )
     p_run.add_argument("--package", default="pkg-04")
     p_run.add_argument("--shard-id", default="pkg-04-s001")
@@ -82,16 +99,37 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_run.add_argument("--max-pairs", type=int, default=10)
     p_run.add_argument("--user-approved", action="store_true")
+    p_run.add_argument("--pilot-plan", type=Path, default=None)
+    p_run.add_argument("--aoi-path", type=Path, default=_default_aoi_path())
+    p_run.add_argument(
+        "--platform",
+        choices=[p.value for p in CloudPlatform],
+        default=CloudPlatform.COLAB_FREE.value,
+    )
 
     p_res = sub.add_parser(
-        "resume-shard", help="Resume one synthetic shard from persistent checkpoint"
+        "resume-shard",
+        help="Resume one synthetic or controlled real pilot shard from persistent checkpoint",
     )
     p_res.add_argument("--package", default="pkg-04")
     p_res.add_argument("--shard-id", default="pkg-04-s001")
     p_res.add_argument(
+        "--mode",
+        choices=[m.value for m in ExecutionMode],
+        default=ExecutionMode.SYNTHETIC.value,
+    )
+    p_res.add_argument(
         "--storage-dir",
         type=Path,
         default=REPO_ROOT / ".local" / "cloud_prep" / "synthetic_workspace",
+    )
+    p_res.add_argument("--user-approved", action="store_true")
+    p_res.add_argument("--pilot-plan", type=Path, default=None)
+    p_res.add_argument("--aoi-path", type=Path, default=_default_aoi_path())
+    p_res.add_argument(
+        "--platform",
+        choices=[p.value for p in CloudPlatform],
+        default=CloudPlatform.COLAB_FREE.value,
     )
 
     p_val = sub.add_parser(
@@ -106,11 +144,22 @@ def main(argv: list[str] | None = None) -> int:
     p_exp.add_argument("--package", default="pkg-04")
     p_exp.add_argument("--shard-id", default="pkg-04-s001")
     p_exp.add_argument(
+        "--mode",
+        choices=[m.value for m in ExecutionMode],
+        default=ExecutionMode.SYNTHETIC.value,
+    )
+    p_exp.add_argument("--pilot-plan", type=Path, default=None)
+    p_exp.add_argument(
         "--storage-dir",
         type=Path,
         default=REPO_ROOT / ".local" / "cloud_prep" / "synthetic_workspace",
     )
     p_exp.add_argument("--output", type=Path, required=True)
+    p_exp.add_argument(
+        "--platform",
+        choices=[p.value for p in CloudPlatform],
+        default=CloudPlatform.COLAB_FREE.value,
+    )
 
     p_insp = sub.add_parser(
         "inspect-import", help="Dry-run import inspection of a cloud ZIP bundle"
@@ -119,20 +168,23 @@ def main(argv: list[str] | None = None) -> int:
     p_insp.add_argument(
         "--target-dir",
         type=Path,
-        default=REPO_ROOT / ".local" / "cloud_prep" / "synthetic_import_target",
+        default=REPO_ROOT / ".local" / "cloud_prep" / "quarantine_import_target",
     )
 
     p_imp = sub.add_parser(
-        "import-bundle", help="Import validated cloud ZIP bundle (dry-run by default)"
+        "import-bundle",
+        help="Import validated cloud ZIP bundle (dry-run by default; quarantine only for OBSERVED)",
     )
     p_imp.add_argument("--bundle", type=Path, required=True)
     p_imp.add_argument(
         "--target-dir",
         type=Path,
-        default=REPO_ROOT / ".local" / "cloud_prep" / "synthetic_import_target",
+        default=REPO_ROOT / ".local" / "cloud_prep" / "quarantine_import_target",
     )
     p_imp.add_argument(
-        "--commit", action="store_true", help="Commit to isolated synthetic target dir"
+        "--commit",
+        action="store_true",
+        help="Commit to isolated target/quarantine directory (never real archive)",
     )
 
     args = parser.parse_args(argv)
@@ -161,6 +213,31 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "status":
+        real_cp = args.storage_dir / "real_pilot_checkpoint.json"
+        if real_cp.is_file():
+            data = json.loads(real_cp.read_text(encoding="utf-8"))
+            pairs = data.get("pair_records", {})
+            print(
+                json.dumps(
+                    {
+                        "storage_dir": str(args.storage_dir),
+                        "mode": ExecutionMode.APPROVED_REAL_PILOT.value,
+                        "pilot_id": data.get("pilot_id"),
+                        "package_id": data.get("package_id"),
+                        "completed": sum(
+                            1
+                            for rec in pairs.values()
+                            if rec.get("status") == "COMPLETED"
+                        ),
+                        "recorded_pairs": len(pairs),
+                        "cumulative_transfer_bytes": data.get(
+                            "cumulative_transfer_bytes", 0
+                        ),
+                    },
+                    indent=2,
+                )
+            )
+            return 0
         storage = LocalFilesystemAdapter(args.storage_dir)
         store = CloudCheckpointStore(storage)
         entries = store.all_entries()
@@ -168,6 +245,7 @@ def main(argv: list[str] | None = None) -> int:
             json.dumps(
                 {
                     "storage_dir": str(storage.root_dir()),
+                    "mode": ExecutionMode.SYNTHETIC.value,
                     "checkpoint_entries": len(entries),
                     "completed": sum(
                         1
@@ -202,6 +280,24 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "dry-run":
+        if args.pilot_plan is not None:
+            rplan = load_real_pilot_plan(args.pilot_plan)
+            print(
+                json.dumps(
+                    {
+                        "mode": ExecutionMode.DRY_RUN.value,
+                        "pilot_id": rplan.pilot_id,
+                        "package_id": rplan.package_id,
+                        "pair_count": len(rplan.pairs),
+                        "expected_total_transfer_mb": rplan.expected_total_transfer_mb,
+                        "budget": rplan.budget.model_dump(mode="json"),
+                        "real_external_transfer_bytes": 0,
+                        "auto_started_next_shard": False,
+                    },
+                    indent=2,
+                )
+            )
+            return 0
         shards = plan_package_shards(args.package, data_origin=DataOrigin.SYNTHETIC)
         idx = max(0, min(len(shards) - 1, args.shard_index - 1))
         shard = shards[idx]
@@ -219,11 +315,39 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command in {"run-shard", "resume-shard"}:
-        mode = (
-            ExecutionMode(args.mode)
-            if args.command == "run-shard"
-            else ExecutionMode.SYNTHETIC
-        )
+        mode = ExecutionMode(args.mode)
+        if mode == ExecutionMode.APPROVED_REAL_PILOT:
+            if args.pilot_plan is None:
+                print(
+                    json.dumps(
+                        {
+                            "status": "BLOCKED",
+                            "reason": "APPROVED_REAL_PILOT requires --pilot-plan <path> and --user-approved.",
+                        },
+                        indent=2,
+                    )
+                )
+                return 2
+            try:
+                rplan = load_real_pilot_plan(args.pilot_plan)
+                with tempfile.TemporaryDirectory(
+                    prefix="afet360_real_pilot_tmp_"
+                ) as td:
+                    res = run_real_cloud_pilot(
+                        plan=rplan,
+                        mode=mode,
+                        user_approved=bool(args.user_approved),
+                        storage_dir=args.storage_dir,
+                        temp_dir=Path(td),
+                        aoi_path=args.aoi_path,
+                        platform_runtime=CloudPlatform(args.platform),
+                    )
+            except (RealPilotBlockedError, RealPilotCheckpointError, ValueError) as exc:
+                print(json.dumps({"status": "BLOCKED", "reason": str(exc)}, indent=2))
+                return 2
+            print(json.dumps(res, indent=2))
+            return 0
+
         shard, items = generate_synthetic_cloud_fixture(
             package_id=args.package, shard_id=args.shard_id
         )
@@ -251,6 +375,40 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "export-bundle":
+        mode = ExecutionMode(args.mode)
+        if mode == ExecutionMode.APPROVED_REAL_PILOT:
+            if args.pilot_plan is None:
+                print(
+                    json.dumps(
+                        {
+                            "status": "BLOCKED",
+                            "reason": "Real pilot export requires --pilot-plan <path>.",
+                        },
+                        indent=2,
+                    )
+                )
+                return 2
+            rplan = load_real_pilot_plan(args.pilot_plan)
+            bpath, manifest = export_real_pilot_bundle(
+                plan=rplan,
+                storage_dir=args.storage_dir,
+                output_zip=args.output,
+                platform_runtime=CloudPlatform(args.platform),
+            )
+            print(
+                json.dumps(
+                    {
+                        "bundle_path": str(bpath),
+                        "bundle_id": manifest.bundle_id,
+                        "data_origin": manifest.data_origin.value,
+                        "item_count": manifest.item_count,
+                        "size_bytes": bpath.stat().st_size,
+                    },
+                    indent=2,
+                )
+            )
+            return 0
+
         shard, _ = generate_synthetic_cloud_fixture(
             package_id=args.package, shard_id=args.shard_id
         )
@@ -267,6 +425,7 @@ def main(argv: list[str] | None = None) -> int:
                 {
                     "bundle_path": str(bpath),
                     "bundle_id": manifest.bundle_id,
+                    "data_origin": manifest.data_origin.value,
                     "item_count": manifest.item_count,
                     "size_bytes": bpath.stat().st_size,
                 },
@@ -288,6 +447,7 @@ def main(argv: list[str] | None = None) -> int:
                     "bundle_id": manifest.bundle_id,
                     "package_id": manifest.package_id,
                     "shard_id": manifest.shard_id,
+                    "data_origin": manifest.data_origin.value,
                     "item_count": manifest.item_count,
                 },
                 indent=2,
@@ -297,6 +457,29 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command in {"inspect-import", "import-bundle"}:
         dry = True if args.command == "inspect-import" else (not args.commit)
+        try:
+            manifest, _ = validate_and_inspect_bundle_zip(args.bundle)
+        except BundleSecurityError as exc:
+            print(
+                json.dumps(
+                    {"status": "SECURITY_REJECTED", "reason": str(exc)}, indent=2
+                )
+            )
+            return 2
+
+        if manifest.data_origin == DataOrigin.OBSERVED:
+            try:
+                qrep = import_real_pilot_to_quarantine(
+                    bundle_zip=args.bundle,
+                    quarantine_dir=args.target_dir,
+                    commit=(not dry),
+                )
+            except (RealPilotBlockedError, BundleSecurityError) as exc:
+                print(json.dumps({"status": "REJECTED", "reason": str(exc)}, indent=2))
+                return 2
+            print(json.dumps(qrep, indent=2))
+            return 0
+
         report = import_bundle_to_archive(
             bundle_path=args.bundle,
             target_archive_dir=args.target_dir,

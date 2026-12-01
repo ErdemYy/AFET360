@@ -1,63 +1,80 @@
-# AFET360 — Google Colab ve Kaggle Adım Adım Kullanıcı Rehberi (Türkçe)
+# AFET360 — Google Colab Sıfır-Kodlama Kontrollü Gerçek VIIRS Pilot Kullanıcı Kılavuzu
 
-Bu rehber, teknik bilgisi sınırlı bir kullanıcının AFET360 bulut veri işleme notebook'larını **güvenli şekilde** (şifre/token sızdırmadan ve yanlışlıkla büyük indirme başlatmadan) çalıştırabilmesi için ekran sırasına göre hazırlanmıştır.
-
-> [!IMPORTANT]
-> Her iki notebook'ta da gerçek veri indirme anahtarı varsayılan olarak **KAPALIDIR** (`ENABLE_REAL_CLOUD_ACQUISITION = False`). "Tümünü Çalıştır" (`Run All`) komutuna bassanız bile yalnızca güvenli sentetik test çalışır; gerçek büyük indirme başlamaz.
+**Durum:** `READY_FOR_USER_EXECUTION` (`WF-4A-CLOUD-PREP: ACCEPTED / CLOSED`, `WF-4A-CLOUD-PILOT-ENABLEMENT: REVIEW_REQUIRED`)  
+**Gerçek Pilot Kapsamı:** Yalnızca `pkg-04` (`2021-05-01`, 5 adet doğrulanmış NASA VIIRS çifti, beklenen ~867.87 MiB, sert üst sınır `<= 1 GiB`, `<= 15 dk`, tek worker, CPU-only).  
+**Güvenlik Garantisi:** `Run All` güvenlidir (`ENABLE_REAL_CLOUD_PILOT = False` ve `ENABLE_REAL_CLOUD_ACQUISITION = False` varsayılandır). Sınırsız toplu veri edinimi ve gerçek yerel arşive (`.local/research/wildfire/`) doğrudan yazım **ENGELLİDİR**.
 
 ---
 
-## BÖLÜM 1 — Google Colab (Birincil Ücretsiz Seçenek)
+## 1. Ön Gereksinimler
 
-### Adım 1: Notebook Dosyasını Google Colab'a Yükleme
-1. Tarayıcınızda **https://colab.research.google.com** adresini açın ve Google hesabınızla giriş yapın.
-2. Açılan pencerede **Yükle (Upload)** sekmesine tıklayın.
-3. Bilgisayarınızdan `notebooks/AFET360_Wildfire_Cloud_Acquisition_Colab.ipynb` dosyasını seçin.
-4. Üst menüden **Çalışma zamanı (Runtime) -> Çalışma zamanı türünü değiştir (Change runtime type)** yolunu açın ve **CPU** seçili olduğundan emin olun (GPU gerekmez).
+1. **Google Hesabı ve Google Drive:** Çıktıların ve checkpoint dosyasının oturum kopmalarında korunması için Google Drive (`MyDrive/AFET360_Cloud_Outputs/real_pilot/`).
+   - **Önemli Not:** Google AI Pro aboneliği otomatik olarak Colab Pro/Pro+ olarak varsayılmaz. Notebook'un **Hücre 2** adımı gerçek CPU, RAM ve disk kaynaklarını kendisi ölçer.
+2. **NASA Earthdata Token (`EARTHDATA_TOKEN`):** NASA Earthdata Login hesabınızdan üretilmiş Bearer token (asla notebook koduna, `.env` dosyasına veya ZIP paketine yazmayın).
+3. **Hazır Yerel Dosyalar (Git'e eklenmeyen yerel kaynak paketi dahil):**
+   - **Notebook:** `notebooks/AFET360_Wildfire_Cloud_Acquisition_Colab.ipynb`
+   - **Kaynak Paketi (ZIP):** `.local/cloud_pilot_release/AFET360_Cloud_Pilot_Source_Bundle.zip`
+   - **Doğrulama Özeti (SHA-256):** `.local/cloud_pilot_release/AFET360_Cloud_Pilot_Source_Bundle.zip.sha256`
 
-### Adım 2: Gizli Anahtarları (Secrets) Güvenle Tanımlama
-1. Sol menüdeki **Anahtar (Secrets)** simgesine tıklayın.
-2. **Yeni gizli anahtar ekle (Add new secret)** düğmesine basın:
-   - Ad: `EARTHDATA_TOKEN` -> Değer: NASA Earthdata token'ınız (yalnızca gerçek pilot onaylandığında gereklidir).
-   - (İsteğe bağlı meteoroloji paketi için) Ad: `CDSAPI_KEY` -> Değer: Copernicus CDS anahtarınız.
-3. Her anahtarın yanındaki **Notebook erişimi (Notebook access)** düğmesini açık konuma getirin.
-4. **ÖNEMLİ:** Token değerlerini asla kod hücrelerinin içine yapıştırmayın.
+---
 
-### Adım 3: Google Drive'ı Bağlama (Checkpoint Kaybını Önlemek İçin)
-1. Sol menüdeki **Dosyalar (Files)** simgesine tıklayın ve **Drive'ı bağla (Mount Drive)** düğmesine basın.
-2. Çıkan izin penceresini onaylayın. Böylece oturum kapansa bile işlenmiş küçük çıktılar ve checkpoint dosyaları `/content/drive/MyDrive/AFET360_Cloud_Outputs` klasöründe güvende kalır.
+## 2. Adım Adım Sıfır-Kodlama Google Colab Akışı
 
-### Adım 4: Hücreleri Sırayla Çalıştırma
-1. **Hücre 2–5:** CPU, RAM, geçici disk ve gizli anahtar hazırlığını kontrol eder (token değerleri ekrana yazılmaz).
-2. **Hücre 6–8:** Hangi paketin ve küçük shard'ın (`<= 1 GiB`, `<= 10` çift) seçildiğini gösterir (Dry-Run, 0 B indirme).
-3. **Hücre 9:** Sentetik test verisiyle tüm işleme, checkpoint ve geçici dosya temizliğini çevrimdışı doğrular.
-4. **Hücre 10:** Gerçek indirme koruma hücresidir. Yalnızca siz açıkça onayladığınızda ve her iki bayrağı `True` yaptığınızda pilot kilidi kontrol edilir.
-5. **Hücre 13–14:** İşlenmiş küçük çıktıları (ham HDF5 olmadan) SHA-256 doğrulamalı bir **ZIP paketine** dönüştürür ve 11 güvenlik kontrolünden geçirir.
+Kullanıcı hiçbir Python kodu yazmaz; yalnızca aşağıdaki sırayı izler:
 
-### Adım 5: Küçük ZIP Paketini Bilgisayarınıza İndirme ve İçe Aktarma
-1. Google Drive'daki `AFET360_Cloud_Outputs/exports/` klasöründen küçük `.zip` dosyasını bilgisayarınıza indirin.
-2. Windows PowerShell'de önce dry-run ile paketi kontrol edin:
-   ```powershell
-   python scripts/wildfire_cloud_acquire.py inspect-import --bundle C:\indirdiginiz\pkg-04-s001_bundle.zip
+### Adım A — Notebook Yükleme
+1. Tarayıcıda [https://colab.research.google.com](https://colab.research.google.com) adresini açın.
+2. **File → Upload notebook** menüsünden `notebooks/AFET360_Wildfire_Cloud_Acquisition_Colab.ipynb` dosyasını yükleyin.
+3. **Runtime → Change runtime type** bölümünde **CPU** seçili olsun (GPU gerekli değildir; pilot CPU-only çalışır).
+
+### Adım B — `EARTHDATA_TOKEN` Sırrını Colab Secrets'a Ekleme
+1. Sol kenar çubuğundaki **Secrets (anahtar simgesi)** sekmesini açın.
+2. **Add new secret** düğmesine tıklayın:
+   - **Name:** `EARTHDATA_TOKEN`
+   - **Value:** NASA Earthdata Bearer token değeriniz
+3. **Notebook access** anahtarını **AÇIK** konuma getirin.
+
+### Adım C — Güvenli Ön-Kontrol Hücrelerini Çalıştırma (Hücre 2 → Hücre 9)
+Hücreleri sırayla çalıştırın:
+- **Hücre 2:** Gerçek Colab CPU/RAM/disk kaynaklarını ölçer.
+- **Hücre 3:** Google Drive'ı bağlar ve `MyDrive/AFET360_Cloud_Outputs/real_pilot/` ile `synthetic_smoke/` dizinlerini oluşturur.
+- **Hücre 4:** Dosya yükleme penceresi açılır. Yerel bilgisayarınızdan **`AFET360_Cloud_Pilot_Source_Bundle.zip`** ve **`AFET360_Cloud_Pilot_Source_Bundle.zip.sha256`** dosyalarını seçip yükleyin. Hücre SHA-256 özetini otomatik doğrular ve zip-slip korumalı olarak açar.
+- **Hücre 5:** Minimal bilimsel paketleri (`h5py`, `httpx`, `pydantic`, `pyproj`, `shapely`, `numpy`, `psutil`) kurar ve Muğla AOI v1 (229 primary / 813 sensitivity, `EPSG:32635`) referansını doğrular.
+- **Hücre 6:** `EARTHDATA_TOKEN` varlığını doğrular (**token değerini asla ekrana yazdırmaz**).
+- **Hücre 7:** `pkg-04-pilot-s001.json` planını (5 gerçek VIIRS çifti, ~867.87 MiB) **0 B transfer** ile özetler.
+- **Hücre 8:** İzole `synthetic_smoke/` dizininde **0 B gerçek transfer** ile sentetik smoke testi çalıştırır.
+- **Hücre 9:** 8/8 **Readiness Gate** ön-kontrol raporunu yazdırır. Tüm maddeler `true` ise gerçek pilota hazırsınız.
+
+### Adım D — Kontrollü Gerçek Pilotu Onaylama ve Çalıştırma (Hücre 10 → Hücre 16)
+1. **Hücre 10** içinde yalnızca aşağıdaki satırı `True` yapın:
+   ```python
+   ENABLE_REAL_CLOUD_PILOT = True
    ```
-3. `DRY_RUN_VALID` sonucunu gördükten sonra (ileride gerçek pilot onaylandığında) güvenli içe aktarımı gerçekleştirin.
+   (`ENABLE_REAL_CLOUD_ACQUISITION = False` satırına dokunmayın; toplu edinim daima kapalı kalır.)
+2. **Hücre 11:** 5 gerçek NASA VIIRS çiftini tek tek indirir, Muğla 229/813 EPSG:32635 ızgarasına işler, atomik checkpoint yazar, **doğrulama sonrası ham HDF5/NetCDF geçici dosyalarını siler** ve gizli-bilgisiz canlı ilerleme gösterir.
+   - Bağlantı koparsa yeniden bağlanıp Hücre 2–7 ve 10 (`True`) sonrası **Hücre 12 (Resume)** ile kaldığınız yerden güvenle devam edebilirsiniz. Kümülatif `1 GiB` sayacı sıfırlanmaz.
+3. **Hücre 13:** İşlenmiş bilimsel çıktıları (`data_origin=observed`, 229/813 hücre sayıları, 9 kapsama metriği) doğrular.
+4. **Hücre 14:** `AFET360_Real_Pilot_pkg-04-pilot-s001.zip` ve `.sha256` paketini üretir ve sertleştirilmiş güvenlik öz-denetiminden geçirir (0 ham HDF5/NetCDF, 0 sır).
+5. **Hücre 15:** Paketi Google Drive'a (`MyDrive/AFET360_Cloud_Outputs/exported_bundles/`) kalıcı kaydeder ve tarayıcıdan indirmenizi başlatır.
+6. **Hücre 16:** Gerçek ölçülen pilot benchmark özetini (indirme hızı, işleme süresi, pik RAM, geçici disk, yeniden deneme ve bütçe kullanımı — tam arşiv ETA iddiası **olmadan**) yazdırır.
 
 ---
 
-## BÖLÜM 2 — Kaggle Notebooks (İkincil Ücretsiz Seçenek — Arka Planda Çalıştırma)
+## 3. Yerel Bilgisayarda Karantina Doğrulama Komutu
 
-### Adım 1: Hesap ve İnternet Ayarı
-1. **https://www.kaggle.com** adresine giriş yapın (Internet erişimi için Kaggle hesap ayarlarından telefon doğrulaması yapılmış olmalıdır).
-2. Sol menüden **Code -> New Notebook** seçin.
-3. Üst menüden **File -> Import Notebook** ile `notebooks/AFET360_Wildfire_Cloud_Acquisition_Kaggle.ipynb` dosyasını yükleyin.
-4. Sağdaki **Notebook Options** panelinde:
-   - **Accelerator:** `None` (CPU-only, 4 CPU / ~30 GB RAM).
-   - **Internet:** Gerçek pilot yapılacağı zaman `On` (sentetik test için `Off` kalabilir).
+İndirdiğiniz `AFET360_Real_Pilot_pkg-04-pilot-s001.zip` paketini yerel bilgisayarınızda gerçek arşive dokunmadan **izole karantina** doğrulamasından geçirmek için PowerShell'de şu komutu çalıştırın:
 
-### Adım 2: Kaggle Secrets Tanımlama
-1. Üst menüden **Add-ons -> Secrets** bölümünü açın.
-2. **Add a new Secret** ile `EARTHDATA_TOKEN` (ve gerekirse `CDSAPI_KEY`) ekleyin ve kutucuğu işaretleyin.
+```powershell
+python scripts/wildfire_cloud_acquire.py inspect-import `
+  --bundle "C:\Users\Erdem\Downloads\AFET360_Real_Pilot_pkg-04-pilot-s001.zip" `
+  --target-dir ".local/cloud_prep/real_pilot_quarantine"
+```
 
-### Adım 3: Çalıştırma ve Çıktıyı Alma
-1. Etkileşimli olarak hücreleri sırayla çalıştırın veya **Save Version -> Save & Run All (Commit)** ile arka planda çalıştırın (12 saate kadar tarayıcı kapalıyken bile çalışır; varsayılan olarak yalnızca sentetik test çalışır).
-2. İşlem bittiğinde **Output** sekmesinden `/kaggle/working/` altındaki küçük `*_kaggle_bundle.zip` dosyasını bilgisayarınıza indirin ve yukarıdaki `inspect-import` komutuyla doğrulayın.
+- Bu komut **salt-okunur dry-run** çalışır, 9 güvenlik/bilimsel/SHA-256/grid/bütçe kontrolünü doğrular ve `.local/research/wildfire/` dizinine **asla yazmaz**.
+- İzole karantina dizinine kopyalamak için (yalnızca dry-run başarılı olduktan sonra) `import-bundle --commit` kullanılabilir; bu yine gerçek yerel arşive dokunmaz.
+
+---
+
+## 4. Kaggle Alternatifi Notu
+
+Kaggle Notebook (`notebooks/AFET360_Wildfire_Cloud_Acquisition_Kaggle.ipynb`) sentetik doğrulama ve yedek çalışma ortamı olarak korunmaktadır. Birincil kontrollü gerçek pilot akışı yukarıdaki **Google Colab** notebook'u üzerinden yürütülür.

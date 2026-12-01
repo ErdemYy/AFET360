@@ -211,6 +211,7 @@ class Quality:
             [
                 "tests/api",
                 "tests/wildfire/test_wf_4a_cloud_prep.py",
+                "tests/wildfire/test_wf_4a_cloud_real_pilot.py",
             ]
             if integration
             else [
@@ -219,6 +220,7 @@ class Quality:
                 "tests/api/test_provider_readiness.py",
                 "tests/api/test_science_contracts.py",
                 "tests/wildfire/test_wf_4a_cloud_prep.py",
+                "tests/wildfire/test_wf_4a_cloud_real_pilot.py",
             ]
         )
         code, _ = self.command(

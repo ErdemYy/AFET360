@@ -1,6 +1,6 @@
 # AFET360 — WF-4A-CLOUD-PREP Kabul Matrisi (38 Kriter)
 
-- **Durum:** `REVIEW_REQUIRED` (Madde 31 Review CI push sonrası uzak GitHub Actions ile doğrulanacaktır)
+- **Durum:** `ACCEPTED / CLOSED` (WF-4A-CLOUD-PREP hazırlık kapanışı doğrulandı; canlı Colab/Kaggle çalıştırması `NOT_RUN` olarak korunur; kontrollü gerçek pilot etkinleştirmesi `WF-4A-CLOUD-PILOT-ENABLEMENT` kapsamındadır)
 - **Worktree:** `C:\Users\Erdem\Documents\AFET360-CloudAcquisition`
 - **Branch:** `antigravity/wf-4a-cloud-acquisition`
 
@@ -36,7 +36,7 @@
 | 28 | Real pilot plan | `PASS` | `WILDFIRE_CLOUD_PILOT_PLAN.md` (`3–5` çift, `<= 1 GiB`, `<= 15 dk`, `NOT_STARTED`) |
 | 29 | Graphify | `PASS` | İzole `AFET360-CloudAcquisition/graphify-out/` odak alt-grafı + SHA-256 manifest oluşturuldu |
 | 30 | Security | `PASS` | Sıfır secret, sıfır raw archive commit, 11 bundle güvenlik kontrolü, `uv lock --check` & `uv audit` PASS |
-| 31 | Review CI | `PENDING_CI` | Push ve yeni staged Draft PR sonrası uzak `AFET360 quality` koşusuyla doğrulanacak |
+| 31 | Review CI | `PASS` | Uzak GitHub Actions `AFET360 quality` koşusu **`46174811239`** (`321b04e30b31efc64869424b2f327e9e40d8f3fd`): **`19/19 PASS`** (`206/206 pytest`, strict `mypy PASS`, `12/12 vitest`, `3/3 playwright`, `gitleaks 0`, `uv-audit 55 pkgs / 0 vulns`, `pnpm-audit 0`) |
 | 32 | Frontend freeze | `PASS` | `apps/web/` `0` değişiklik |
 | 33 | Gerçek acquisition otomatik başlatılmadı | `PASS` | Gerçek indirme `0 B`, yerel durmuş süreç yeniden başlatılmadı |
 | 34 | Gerçek Phase 4B `NOT_STARTED` | `PASS` | Korumalar ve belgeler `NOT_STARTED` |

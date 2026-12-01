@@ -125,3 +125,19 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **Durum:** `WF-4A-CLOUD-PREP = REVIEW_REQUIRED` · Cloud real pilot = `NOT_STARTED` · `WF-4B/4C/4D-PREP = ACCEPTED/CLOSED (ML_PREPARATION_FREEZE, PR #8 CI 46173217646 19/19 PASS)` · `Earthquake EQ-0..EQ-7R = ACCEPTED/CLOSED`, `EQ-8 = DEFERRED_UNTIL_USER_CODEX_APPROVAL` · `Phase 4A = IN_PROGRESS / REVIEW_REQUIRED` · `Phase 4B = NOT_STARTED`.
 - **Teslimatlar:** Taşınabilir bulut edinim motoru (`apps/api/afet360_api/wildfire/cloud_{contracts,security,runner}.py`), 10 komutlu CLI (`scripts/wildfire_cloud_acquire.py`), çıktısız/korumalı Colab & Kaggle notebook'ları (`notebooks/AFET360_Wildfire_Cloud_Acquisition_{Colab,Kaggle}.ipynb`), `8/8` çevrimdışı test (`tests/wildfire/test_wf_4a_cloud_prep.py`, `scripts/quality.py` kayıtlı), 12 Türkçe teknik belge ve adım adım Colab/Kaggle rehberi ([WF_4A_CLOUD_PREP_REPORT.md](reports/WF_4A_CLOUD_PREP_REPORT.md), [WF_4A_CLOUD_PREP_ACCEPTANCE_MATRIX.md](reports/WF_4A_CLOUD_PREP_ACCEPTANCE_MATRIX.md), [WILDFIRE_CLOUD_COLAB_KAGGLE_USER_GUIDE.md](wildfire/WILDFIRE_CLOUD_COLAB_KAGGLE_USER_GUIDE.md)) ve izole `graphify-out/` odak alt-grafı.
 - **Korunan sınırlar:** Gerçek bilimsel toplu indirme `0 B`, yerel durmuş indirme yeniden başlatılmadı, gerçek model eğitimi `0`, gerçek negatif etiket `0`, gerçek araştırma tahmini `0`, otomatik dış veri toplama `DISABLED`, `apps/web/` `0` değişiklik, PR `#6/#7/#8` dokunulmadı.
+
+## WF_4A_CLOUD_PILOT_ENABLEMENT_HANDOFF
+
+- **Tarih ve ajan:** 1 Aralık 2026 · Google Antigravity · Review dalı `antigravity/wf-4a-cloud-acquisition` · Staged Draft PR #9.
+- **Durum:**
+  - `WF-4A-CLOUD-PREP`: **`ACCEPTED / CLOSED`** (Review CI `46174811239`, `19/19 PASS`, `206/206 pytest`, strict `mypy PASS`, `gitleaks 0`).
+  - `WF-4A-CLOUD-PILOT-ENABLEMENT`: **`REVIEW_REQUIRED`**.
+  - `Cloud Real Pilot`: **`READY_FOR_USER_EXECUTION`** (`Cloud Real Pilot Executed: false`, canlı Google Colab çalıştırması `NOT_RUN`).
+  - `Phase 4A`: **`IN_PROGRESS / REVIEW_REQUIRED`** · `Phase 4B`: **`NOT_STARTED`** · `WF-4B/4C/4D-PREP`: **`ACCEPTED / CLOSED`** (`ML_PREPARATION_FREEZE`) · `Earthquake EQ-0..EQ-7R`: **`ACCEPTED / CLOSED`** · `EQ-8`: **`DEFERRED_UNTIL_USER_CODEX_APPROVAL`**.
+- **Tamamlanan kapsam:**
+  - Yeni bilimsel pilot motoru: `apps/api/afet360_api/wildfire/cloud_real_pilot.py` (8/8 readiness gate, exact transfer accounting dahil retry/partial/fail, Muğla 229/813 EPSG:32635 HDF5 işleme, atomik resume-safe checkpoint, doğrulanmış çıktı sonrası ham HDF5 temizliği, `OBSERVED` ZIP bundle export ve yalnızca izole karantinaya import).
+  - Gerçek `pkg-04` pilot planı: `scripts/pilot_plans/pkg-04-pilot-s001.json` (`2021-05-01`, 5 gerçek VIIRS çifti, `867,87 MiB < 1 GiB`, yerel Temmuz 2021 pilotuyla 0 çakışma).
+  - CLI ve kaynak paket üretici: `scripts/wildfire_cloud_acquire.py` (`APPROVED_REAL_PILOT` desteği + karantina import), `scripts/build_cloud_pilot_source_bundle.py` (yerel gitignored `AFET360_Cloud_Pilot_Source_Bundle.zip` + `.sha256`).
+  - 16 hücreli sıfır-kodlama Google Colab notebook: `notebooks/AFET360_Wildfire_Cloud_Acquisition_Colab.ipynb` (`Run All` güvenli, `ENABLE_REAL_CLOUD_PILOT = False`, `ENABLE_REAL_CLOUD_ACQUISITION = False`, `0` çıktı, `0` sır).
+  - Testler ve dokümantasyon: `tests/wildfire/test_wf_4a_cloud_real_pilot.py` (17 senaryo / 16 test fonksiyonu, `scripts/quality.py` kayıtlı), `docs/wildfire/WILDFIRE_CLOUD_COLAB_KAGGLE_USER_GUIDE.md`, `docs/reports/WF_4A_CLOUD_PILOT_ENABLEMENT_REPORT.md`, `docs/reports/WF_4A_CLOUD_PREP_ACCEPTANCE_MATRIX.md`.
+- **Korunan sınırlar:** `0` frontend (`apps/web/`) değişikliği, `.local/research/wildfire/` arşivine `0` yazım, yerel otomatik toplu indirme `DISABLED`, `0` gerçek eğitim/negatif etiket/tahmin.

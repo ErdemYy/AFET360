@@ -1,0 +1,698 @@
+"""Comprehensive 17-scenario tests for WF-4A-CLOUD-PILOT-ENABLEMENT (Controlled Real Colab Pilot).
+
+All tests run 100% offline with synthetic HDF5 fixtures and mocked downloader hooks;
+0 B real NASA network transfer and 0 writes to `.local/research/wildfire`.
+"""
+
+from __future__ import annotations
+
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+import zipfile
+
+import h5py
+import numpy as np
+from pydantic import ValidationError
+import pytest
+
+from afet360_api.science.common import DataOrigin
+from afet360_api.wildfire.cloud_contracts import CloudPlatform, ExecutionMode
+from afet360_api.wildfire.cloud_real_pilot import (
+    DownloadAccountingResult,
+    RealPilotBlockedError,
+    RealPilotBudget,
+    RealPilotCheckpointError,
+    RealPilotGranulePair,
+    export_real_pilot_bundle,
+    import_real_pilot_to_quarantine,
+    load_real_pilot_plan,
+    run_real_cloud_pilot,
+    validate_real_pilot_readiness,
+)
+from afet360_api.wildfire.cloud_security import (
+    BundleSecurityError,
+    SECRET_PATTERNS,
+    audit_notebook_for_secret_leakage,
+    validate_and_inspect_bundle_zip,
+)
+from afet360_api.wildfire.grid import MUGLA_REFERENCE_SHA256
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PILOT_PLAN_PATH = REPO_ROOT / "scripts" / "pilot_plans" / "pkg-04-pilot-s001.json"
+COLAB_NOTEBOOK_PATH = (
+    REPO_ROOT / "notebooks" / "AFET360_Wildfire_Cloud_Acquisition_Colab.ipynb"
+)
+# Locate real Muğla AOI v1 reference GeoJSON (in worktree or sibling main repo)
+_AOI_CANDIDATES = (
+    REPO_ROOT / ".local" / "phase-2-def" / "mugla-reference.geojson",
+    REPO_ROOT.parent / "AFET360" / ".local" / "phase-2-def" / "mugla-reference.geojson",
+)
+
+
+def _find_mugla_aoi(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch | None = None
+) -> Path:
+    for cand in _AOI_CANDIDATES:
+        if (
+            cand.is_file()
+            and sha256(cand.read_bytes()).hexdigest() == MUGLA_REFERENCE_SHA256
+        ):
+            return cand
+    # Remote CI checkout does not contain gitignored .local/phase-2-def/mugla-reference.geojson.
+    # Build a clean synthetic Muğla bounding-box GeoJSON and patch MUGLA_REFERENCE_SHA256 for CI tests.
+    ci_aoi = tmp_path / "ci_mugla_reference.geojson"
+    geojson = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {"name": "Mugla-CI-Fixture"},
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [
+                        [
+                            [27.2, 36.4],
+                            [29.6, 36.4],
+                            [29.6, 37.5],
+                            [27.2, 37.5],
+                            [27.2, 36.4],
+                        ]
+                    ],
+                },
+            }
+        ],
+    }
+    ci_aoi.write_text(json.dumps(geojson), encoding="utf-8")
+    if monkeypatch is not None:
+        import afet360_api.wildfire.cloud_real_pilot as crp
+        import afet360_api.wildfire.grid as grid_mod
+
+        ci_sha = sha256(ci_aoi.read_bytes()).hexdigest()
+        monkeypatch.setattr(grid_mod, "MUGLA_REFERENCE_SHA256", ci_sha)
+        monkeypatch.setattr(crp, "MUGLA_REFERENCE_SHA256", ci_sha)
+    return ci_aoi
+
+
+def _make_fake_token() -> str:
+    # Constructed dynamically so secret scanners never flag test fixtures
+    return "edl_" + "unit_test_" + "placeholder_987654321"
+
+
+def _write_mock_viirs_hdf5_pair(fire_path: Path, geo_path: Path) -> tuple[int, int]:
+    """Create tiny valid HDF5/NetCDF-4 files with Muğla coordinates and VIIRS fire mask classes."""
+    fire_path.parent.mkdir(parents=True, exist_ok=True)
+    geo_path.parent.mkdir(parents=True, exist_ok=True)
+    fm = np.array(
+        [
+            [5, 5, 4, 3],
+            [5, 8, 5, 1],
+            [4, 5, 5, 5],
+            [5, 5, 0, 5],
+        ],
+        dtype=np.uint8,
+    )
+    # Coordinates inside Muğla province (around 28.36 E, 37.21 N)
+    lats = np.linspace(37.10, 37.30, 4, dtype=np.float64)
+    lons = np.linspace(28.20, 28.50, 4, dtype=np.float64)
+    lon_grid, lat_grid = np.meshgrid(lons, lats)
+
+    with h5py.File(fire_path, "w") as ff:
+        ff.create_dataset("fire mask", data=fm)
+    with h5py.File(geo_path, "w") as gf:
+        grp = gf.create_group("geolocation_data")
+        grp.create_dataset("latitude", data=lat_grid)
+        grp.create_dataset("longitude", data=lon_grid)
+
+    return fire_path.stat().st_size, geo_path.stat().st_size
+
+
+def _make_mock_downloader(
+    *,
+    fail_on_call: int | None = None,
+    extra_retry_bytes: int = 0,
+    force_budget_exceeded_on_call: int | None = None,
+):
+    state = {"calls": 0}
+
+    def _dl(
+        url: str,
+        dest_path: Path,
+        bearer_token: str,
+        remaining_budget_bytes: int,
+        max_retries: int,
+    ) -> DownloadAccountingResult:
+        state["calls"] += 1
+        call_no = state["calls"]
+        if (
+            force_budget_exceeded_on_call is not None
+            and call_no == force_budget_exceeded_on_call
+        ):
+            return DownloadAccountingResult(
+                status="BUDGET_EXCEEDED",
+                local_path=None,
+                file_size_bytes=0,
+                total_bytes_transferred=remaining_budget_bytes + 1024,
+                failed_or_retry_bytes=remaining_budget_bytes + 1024,
+                retry_count=1,
+                sha256=None,
+                elapsed_seconds=0.02,
+                error_message="Simulated transfer budget exceeded",
+            )
+        if fail_on_call is not None and call_no == fail_on_call:
+            return DownloadAccountingResult(
+                status="FAILED_DOWNLOAD",
+                local_path=None,
+                file_size_bytes=0,
+                total_bytes_transferred=4096,
+                failed_or_retry_bytes=4096,
+                retry_count=max_retries,
+                sha256=None,
+                elapsed_seconds=0.01,
+                error_message="Simulated transient network error",
+            )
+
+        # Write valid HDF5 fire or geo file based on URL product name
+        tmp_pair_dir = dest_path.parent
+        dummy_other = tmp_pair_dir / "_tmp_other.nc"
+        if "14IMG" in url:
+            _write_mock_viirs_hdf5_pair(dest_path, dummy_other)
+        else:
+            _write_mock_viirs_hdf5_pair(dummy_other, dest_path)
+        dummy_other.unlink(missing_ok=True)
+        size = dest_path.stat().st_size
+        total = size + extra_retry_bytes
+        if total > remaining_budget_bytes:
+            dest_path.unlink(missing_ok=True)
+            return DownloadAccountingResult(
+                status="BUDGET_EXCEEDED",
+                local_path=None,
+                file_size_bytes=0,
+                total_bytes_transferred=total,
+                failed_or_retry_bytes=total,
+                retry_count=1 if extra_retry_bytes else 0,
+                sha256=None,
+                elapsed_seconds=0.01,
+                error_message="Transfer budget exceeded",
+            )
+        return DownloadAccountingResult(
+            status="DOWNLOADED",
+            local_path=str(dest_path).replace("\\", "/"),
+            file_size_bytes=size,
+            total_bytes_transferred=total,
+            failed_or_retry_bytes=extra_retry_bytes,
+            retry_count=1 if extra_retry_bytes else 0,
+            sha256=sha256(dest_path.read_bytes()).hexdigest(),
+            elapsed_seconds=0.01,
+        )
+
+    return _dl
+
+
+# 1. Default real pilot disabled (user_approved=False or non-APPROVED mode)
+def test_01_default_real_pilot_blocked_without_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    with pytest.raises(RealPilotBlockedError, match="Explicit user approval"):
+        run_real_cloud_pilot(
+            plan=plan,
+            mode=ExecutionMode.APPROVED_REAL_PILOT,
+            user_approved=False,
+            storage_dir=tmp_path / "real_pilot",
+            temp_dir=tmp_path / "tmp",
+            aoi_path=aoi,
+            bearer_token=_make_fake_token(),
+        )
+
+
+# 2. Missing EARTHDATA_TOKEN blocks readiness gate and never leaks token
+def test_02_missing_earthdata_token_blocks_readiness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("EARTHDATA_TOKEN", raising=False)
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    rep = validate_real_pilot_readiness(
+        plan=plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=tmp_path / "real_pilot",
+        aoi_path=aoi,
+        bearer_token="",
+    )
+    assert rep.ready is False
+    assert rep.checks["earthdata_token_available"] is False
+
+
+# 3. Synthetic granule IDs and mismatched fire/geo products rejected
+def test_03_synthetic_granule_id_and_mismatched_products_rejected() -> None:
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    p0 = plan.pairs[0].model_dump()
+    p0_syn = {**p0, "fire_granule_id": "syn-fake-001"}
+    with pytest.raises(ValidationError, match="synthetic identifier"):
+        RealPilotGranulePair.model_validate(p0_syn)
+
+    p0_bad_prod = {**p0, "platform": "NOAA-20", "fire_product": "VNP14IMG"}
+    with pytest.raises(ValidationError, match="do not match platform"):
+        RealPilotGranulePair.model_validate(p0_bad_prod)
+
+
+# 4. Budget exceeding hard pilot caps rejected
+def test_04_budget_exceeding_hard_limits_rejected() -> None:
+    with pytest.raises(ValidationError):
+        RealPilotBudget(max_granule_pairs=6)
+    with pytest.raises(ValidationError):
+        RealPilotBudget(max_transfer_bytes=2 * 1024 * 1024 * 1024)
+    with pytest.raises(ValidationError):
+        RealPilotBudget(max_wall_seconds=1200.0)
+    with pytest.raises(ValidationError):
+        RealPilotBudget(max_cpu_threads=4)
+    with pytest.raises(ValidationError):
+        RealPilotBudget(max_ram_mib=4096.0)
+
+
+# 5. Synthetic workspace or real local archive path rejected for real pilot storage
+def test_05_non_isolated_storage_paths_blocked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    rep_syn = validate_real_pilot_readiness(
+        plan=plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=tmp_path / "synthetic_workspace",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+    )
+    assert rep_syn.ready is False
+    assert rep_syn.checks["isolated_checkpoint_storage"] is False
+
+    rep_real = validate_real_pilot_readiness(
+        plan=plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=tmp_path / ".local" / "research" / "wildfire" / "coverage",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+    )
+    assert rep_real.ready is False
+    assert rep_real.checks["isolated_checkpoint_storage"] is False
+
+
+# 6. Assignment conflict blocks readiness gate
+def test_06_assignment_conflict_blocks_readiness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    rep = validate_real_pilot_readiness(
+        plan=plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=tmp_path / "real_pilot",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        active_assignments=[
+            {"status": "ASSIGNED", "shard_id": plan.pilot_id, "item_ids": []}
+        ],
+    )
+    assert rep.ready is False
+    assert rep.checks["no_assignment_conflict"] is False
+
+
+# 7. Missing or tampered Muğla AOI v1 GeoJSON blocks readiness gate
+def test_07_tampered_aoi_blocks_readiness(tmp_path: Path) -> None:
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    bad_aoi = tmp_path / "bad_aoi.geojson"
+    bad_aoi.write_text('{"type":"FeatureCollection","features":[]}', encoding="utf-8")
+    rep = validate_real_pilot_readiness(
+        plan=plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=tmp_path / "real_pilot",
+        aoi_path=bad_aoi,
+        bearer_token=_make_fake_token(),
+    )
+    assert rep.ready is False
+    assert rep.checks["scientific_engine_ready"] is False
+
+
+# 8. End-to-end mocked real HDF5 pilot run (229/813 EPSG:32635, temp cleanup, sanitized progress)
+def test_08_end_to_end_mocked_real_pilot_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    full_plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    small_plan = full_plan.model_copy(
+        update={"pairs": full_plan.pairs[:2], "expected_pair_count": 2}
+    )
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    storage_dir = tmp_path / "real_pilot_store"
+    temp_dir = tmp_path / "real_pilot_tmp"
+    progress_seen: list[dict[str, object]] = []
+    token = _make_fake_token()
+
+    res = run_real_cloud_pilot(
+        plan=small_plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=storage_dir,
+        temp_dir=temp_dir,
+        aoi_path=aoi,
+        bearer_token=token,
+        downloader=_make_mock_downloader(),
+        progress_callback=progress_seen.append,
+        platform_runtime=CloudPlatform.COLAB_FREE,
+    )
+
+    assert res["status"] == "COMPLETED"
+    assert res["completed_total"] == 2
+    assert res["temp_raw_files_remaining"] == 0
+    assert res["full_archive_eta_claimed"] is False
+    assert res["auto_started_next_shard"] is False
+    assert len(progress_seen) == 2
+    assert token not in json.dumps(res)
+
+    out_files = sorted((storage_dir / "processed").glob("*.coverage.json"))
+    assert len(out_files) == 2
+    sample = json.loads(out_files[0].read_text(encoding="utf-8"))
+    assert sample["data_origin"] == DataOrigin.OBSERVED.value
+    assert sample["grid_crs"] == "EPSG:32635"
+    assert sample["primary_cell_count_total"] > 0
+    assert sample["sensitivity_cell_count_total"] > 0
+    assert sample["primary_cells_observed"] > 0
+    assert "land_observation_opportunity" in sample["aoi_metrics"]
+
+
+# 9. Exact transfer accounting including retries/partials stops at budget cap
+def test_09_transfer_accounting_includes_retries_and_stops_at_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    full_plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    tight_budget = RealPilotBudget(max_granule_pairs=2, max_transfer_bytes=35_000)
+    small_plan = full_plan.model_copy(
+        update={
+            "pairs": full_plan.pairs[:2],
+            "expected_pair_count": 2,
+            "budget": tight_budget,
+        }
+    )
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    res = run_real_cloud_pilot(
+        plan=small_plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=tmp_path / "real_pilot_budget",
+        temp_dir=tmp_path / "tmp_budget",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        downloader=_make_mock_downloader(
+            extra_retry_bytes=5_000, force_budget_exceeded_on_call=3
+        ),
+    )
+    assert res["status"] == "STOPPED_BUDGET"
+    assert res["stop_reason"] == "BUDGET_EXCEEDED"
+    assert res["completed_total"] == 1
+    assert res["failed_or_retry_transfer_bytes"] > 0
+    assert res["total_retries"] >= 2
+
+
+# 10. Resume skips completed pairs and preserves cumulative_transfer_bytes
+def test_10_resume_skips_completed_and_preserves_cumulative_transfer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    full_plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    small_plan = full_plan.model_copy(
+        update={"pairs": full_plan.pairs[:2], "expected_pair_count": 2}
+    )
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    storage_dir = tmp_path / "real_pilot_resume"
+
+    # First run: pair 1 succeeds, pair 2 fire fails
+    res1 = run_real_cloud_pilot(
+        plan=small_plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=storage_dir,
+        temp_dir=tmp_path / "tmp_r1",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        downloader=_make_mock_downloader(fail_on_call=3),
+    )
+    assert res1["completed_total"] == 1
+    cum_after_run1 = res1["cumulative_transfer_bytes"]
+    assert cum_after_run1 > 0
+
+    # Resume run: pair 1 skipped, pair 2 completes, cumulative transfer strictly increases
+    res2 = run_real_cloud_pilot(
+        plan=small_plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=storage_dir,
+        temp_dir=tmp_path / "tmp_r2",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        downloader=_make_mock_downloader(),
+    )
+    assert res2["status"] == "COMPLETED"
+    assert res2["skipped_resumed"] == 1
+    assert res2["processed_this_run"] == 1
+    assert res2["completed_total"] == 2
+    assert res2["cumulative_transfer_bytes"] > cum_after_run1
+
+
+# 11. Contradictory or corrupted checkpoint fails closed
+def test_11_corrupted_or_contradictory_checkpoint_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    full_plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    small_plan = full_plan.model_copy(
+        update={"pairs": full_plan.pairs[:1], "expected_pair_count": 1}
+    )
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    storage_dir = tmp_path / "real_pilot_corrupt"
+
+    run_real_cloud_pilot(
+        plan=small_plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=storage_dir,
+        temp_dir=tmp_path / "tmp_c",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        downloader=_make_mock_downloader(),
+    )
+
+    # Tamper with processed output file so SHA-256 no longer matches checkpoint
+    out_file = next((storage_dir / "processed").glob("*.coverage.json"))
+    out_file.write_text('{"tampered": true}', encoding="utf-8")
+
+    with pytest.raises(RealPilotCheckpointError, match="SHA-256 mismatch"):
+        run_real_cloud_pilot(
+            plan=small_plan,
+            mode=ExecutionMode.APPROVED_REAL_PILOT,
+            user_approved=True,
+            storage_dir=storage_dir,
+            temp_dir=tmp_path / "tmp_c2",
+            aoi_path=aoi,
+            bearer_token=_make_fake_token(),
+            downloader=_make_mock_downloader(),
+        )
+
+
+# 12 & 13. Export real pilot ZIP bundle and import to quarantine (dry-run, commit, duplicate)
+def test_12_13_export_bundle_and_quarantine_import_lifecycle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    full_plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    small_plan = full_plan.model_copy(
+        update={"pairs": full_plan.pairs[:2], "expected_pair_count": 2}
+    )
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    storage_dir = tmp_path / "real_pilot_exp"
+
+    run_real_cloud_pilot(
+        plan=small_plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=storage_dir,
+        temp_dir=tmp_path / "tmp_exp",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        downloader=_make_mock_downloader(),
+    )
+
+    zip_out = tmp_path / "exports" / "real_pilot_bundle.zip"
+    bpath, manifest = export_real_pilot_bundle(
+        plan=small_plan,
+        storage_dir=storage_dir,
+        output_zip=zip_out,
+    )
+    assert bpath.is_file()
+    assert manifest.bundle_id.startswith("real-pilot-")
+    assert manifest.data_origin == DataOrigin.OBSERVED
+    assert manifest.contains_raw_hdf5_or_netcdf is False
+
+    with zipfile.ZipFile(bpath, "r") as zf:
+        names = set(zf.namelist())
+        assert "granule_manifest.json" in names
+        assert "provenance.json" in names
+        assert "transfer_accounting.json" in names
+        assert "checkpoint_delta.json" in names
+        assert "benchmark_report.json" in names
+        assert not any(n.endswith((".nc", ".h5", ".hdf", ".hdf5")) for n in names)
+
+    # Dry-run quarantine validation
+    q_dir = tmp_path / "quarantine"
+    dry_rep = import_real_pilot_to_quarantine(
+        bundle_zip=bpath, quarantine_dir=q_dir, commit=False
+    )
+    assert dry_rep["status"] == "QUARANTINE_DRY_RUN_VALID"
+    assert dry_rep["real_archive_modified"] is False
+    assert all(dry_rep["validation_checks"].values())
+    assert len(dry_rep["new_items"]) == 2
+
+    # Commit to quarantine
+    comm_rep = import_real_pilot_to_quarantine(
+        bundle_zip=bpath, quarantine_dir=q_dir, commit=True
+    )
+    assert comm_rep["status"] == "IMPORTED_TO_QUARANTINE"
+    assert comm_rep["committed"] is True
+
+    # Re-import detects duplicates
+    dup_rep = import_real_pilot_to_quarantine(
+        bundle_zip=bpath, quarantine_dir=q_dir, commit=False
+    )
+    assert len(dup_rep["new_items"]) == 0
+    assert len(dup_rep["duplicate_items"]) == 2
+
+
+# 14. Direct import into real local archive (.local/research/wildfire) is BLOCKED
+def test_14_direct_import_into_real_local_archive_blocked(tmp_path: Path) -> None:
+    real_archive_path = tmp_path / ".local" / "research" / "wildfire" / "coverage"
+    with pytest.raises(RealPilotBlockedError, match="BLOCKED"):
+        import_real_pilot_to_quarantine(
+            bundle_zip=tmp_path / "any.zip",
+            quarantine_dir=real_archive_path,
+            commit=True,
+        )
+
+
+# 15. Tampered real pilot ZIP bundle is rejected
+def test_15_tampered_real_pilot_bundle_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    full_plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    small_plan = full_plan.model_copy(
+        update={"pairs": full_plan.pairs[:1], "expected_pair_count": 1}
+    )
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    storage_dir = tmp_path / "real_pilot_tamper"
+    run_real_cloud_pilot(
+        plan=small_plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=storage_dir,
+        temp_dir=tmp_path / "tmp_t",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        downloader=_make_mock_downloader(),
+    )
+    zip_out = tmp_path / "clean.zip"
+    export_real_pilot_bundle(
+        plan=small_plan, storage_dir=storage_dir, output_zip=zip_out
+    )
+
+    tampered = tmp_path / "tampered.zip"
+    with zipfile.ZipFile(zip_out, "r") as src, zipfile.ZipFile(tampered, "w") as dst:
+        for item in src.infolist():
+            data = src.read(item.filename)
+            if item.filename == "benchmark_report.json":
+                data = b'{"tampered": true}\n'
+            dst.writestr(item, data)
+
+    with pytest.raises(BundleSecurityError, match="SHA-256 mismatch"):
+        validate_and_inspect_bundle_zip(tampered)
+
+
+# 16. Source bundle builder creates verified ZIP + .sha256 with 0 secrets
+def test_16_source_bundle_builder_verified_and_secret_free(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    scripts_dir = str(REPO_ROOT / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import build_cloud_pilot_source_bundle
+
+    if aoi.name == "ci_mugla_reference.geojson":
+        monkeypatch.setattr(
+            build_cloud_pilot_source_bundle,
+            "MUGLA_REFERENCE_SHA256",
+            sha256(aoi.read_bytes()).hexdigest(),
+        )
+    zip_path, sha_path, digest = build_cloud_pilot_source_bundle.build_source_bundle(
+        repo_root=REPO_ROOT, aoi_source_path=aoi, output_dir=tmp_path / "release"
+    )
+    assert zip_path.is_file() and sha_path.is_file()
+    assert sha256(zip_path.read_bytes()).hexdigest() == digest
+    assert sha_path.read_text(encoding="utf-8").startswith(digest)
+
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        names = set(zf.namelist())
+        assert "scripts/pilot_plans/pkg-04-pilot-s001.json" in names
+        assert ".local/phase-2-def/mugla-reference.geojson" in names
+        assert "requirements_colab_pilot.txt" in names
+        assert "source_manifest.json" in names
+        assert "checksums.sha256" in names
+        assert not any(n.endswith(".env") for n in names)
+        for n in names:
+            txt = zf.read(n).decode("utf-8", errors="ignore")
+            for pat in SECRET_PATTERNS:
+                assert not pat.search(txt), f"Secret pattern found in {n}"
+
+
+# 17. CLI real pilot dry-run, blocked real run, and 16-cell Colab notebook audit
+def test_17_cli_and_16_cell_colab_notebook_audit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    scripts_dir = str(REPO_ROOT / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import wildfire_cloud_acquire
+
+    rc_dry = wildfire_cloud_acquire.main(
+        ["dry-run", "--pilot-plan", str(PILOT_PLAN_PATH)]
+    )
+    assert rc_dry == 0
+    dry_payload = json.loads(capsys.readouterr().out)
+    assert dry_payload["pair_count"] == 5
+    assert dry_payload["real_external_transfer_bytes"] == 0
+
+    # Real pilot without --user-approved must fail closed (rc=2)
+    rc_blk = wildfire_cloud_acquire.main(
+        [
+            "run-shard",
+            "--mode",
+            "APPROVED_REAL_PILOT",
+            "--pilot-plan",
+            str(PILOT_PLAN_PATH),
+            "--storage-dir",
+            str(tmp_path / "real_cli"),
+        ]
+    )
+    assert rc_blk == 2
+    blk_payload = json.loads(capsys.readouterr().out)
+    assert blk_payload["status"] == "BLOCKED"
+
+    # Verify upgraded 16-cell zero-coding Colab notebook
+    audit = audit_notebook_for_secret_leakage(COLAB_NOTEBOOK_PATH)
+    assert audit["passed"] is True
+    assert audit["cell_count"] == 16
+    assert audit["non_empty_code_outputs"] == 0
+    nb_text = COLAB_NOTEBOOK_PATH.read_text(encoding="utf-8")
+    assert "ENABLE_REAL_CLOUD_PILOT = False" in nb_text
+    assert "ENABLE_REAL_CLOUD_ACQUISITION = False" in nb_text
