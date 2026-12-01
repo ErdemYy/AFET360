@@ -36,8 +36,8 @@
 | 30 | TypeScript | PASS | Strict typecheck ve build |
 | 31 | Frontend testleri | PASS | Vitest 16, platform 3 Playwright, EQ-8A 4 Playwright |
 | 32 | Backend regresyon | PASS | İzole DB üzerinde Selector döngüsüyle 261/261 |
-| 33 | Güvenlik denetimi | PARTIAL | JS/Python audit, Actionlint ve EQ-8A taraması temiz. Geniş Git geçmişi taraması üç mevcut eşleşme. |
-| 34 | Review CI | NOT_RUN | EQ-8A yerel commit. Push açık onay bekliyor. |
+| 33 | Güvenlik denetimi | PASS | Birleşik Full'da Gitleaks, JS/Python audit ve Actionlint geçti. Üç tarihsel yanlış pozitif için commit ve satır doğrulaması. |
+| 34 | Review CI | NOT_RUN | Kapanış adayının uzak CI sonucu bekleniyor. |
 | 35 | EQ-8B NOT_STARTED | PASS | Fizibilite belgesi hazır, atlas rotası uygulanmadı |
 | 36 | Main merge yapılmadı | PASS | İnceleme commit'i yalnız EQ dalında |
 

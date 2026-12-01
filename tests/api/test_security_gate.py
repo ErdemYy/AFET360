@@ -1,6 +1,7 @@
 """Offline regression tests for the pinned Gitleaks security gate."""
 
 from pathlib import Path
+from hashlib import sha256
 
 from scripts import quality_security as qs
 
@@ -49,3 +50,28 @@ def test_benign_fingerprint_scope_is_strictly_pinned() -> None:
         ),
     }
     assert not qs.verified_benign_identifier_finding(other_commit, target, "git")
+
+
+def test_history_digest_requires_exact_finding_and_source(monkeypatch) -> None:
+    commit = "1" * 40
+    target = Path("tests/fixture.py")
+    fingerprint = f"{commit}:{target.as_posix()}:generic-api-key:2"
+    report = {
+        "RuleID": "generic-api-key",
+        "Commit": commit,
+        "StartLine": 2,
+        "Fingerprint": fingerprint,
+    }
+    source = b"# Import policy\nblocked = ('sample_module',)\n"
+    monkeypatch.setitem(
+        qs.VERIFIED_BENIGN_LINE_DIGESTS,
+        fingerprint,
+        sha256(source.splitlines()[1]).hexdigest(),
+    )
+    monkeypatch.setattr(qs.subprocess, "check_output", lambda *_args, **_kwargs: source)
+    assert qs.verified_benign_identifier_finding(report, target, "git")
+    assert not qs.verified_benign_identifier_finding(report, target, "dir")
+    assert not qs.verified_benign_identifier_finding(report, Path("tests/other.py"), "git")
+    assert not qs.verified_benign_identifier_finding({**report, "StartLine": 1}, target, "git")
+    source = b"# Import policy\nblocked = ('another_module',)\n"
+    assert not qs.verified_benign_identifier_finding(report, target, "git")

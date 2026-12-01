@@ -61,9 +61,15 @@ def download_tool(name: str, destination: Path) -> Path:
         raise Blocked("No pinned tool artifact for this platform")
     suffix, digest = assets[sys.platform]
     url = f"https://github.com/{repository}/releases/download/v{version}/{name}_{version}_{suffix}"
+    archive_name = f"{name}_{version}_{suffix}"
+    local_archive = ROOT / ".local" / "quality-tool-archives" / archive_name
     try:
-        with urlopen(url, timeout=25) as response:
-            archive = response.read(32_000_000)
+        if local_archive.is_file():
+            with local_archive.open("rb") as source:
+                archive = source.read(32_000_000)
+        else:
+            with urlopen(url, timeout=25) as response:
+                archive = response.read(32_000_000)
     except OSError as exc:
         raise Blocked("Pinned tool release is unavailable") from exc
     if sha256(archive).hexdigest() != digest:
@@ -156,6 +162,15 @@ VERIFIED_BENIGN_FINGERPRINTS = frozenset(
     }
 )
 
+# Digest the exact immutable source lines for these historical false positives.
+VERIFIED_BENIGN_LINE_DIGESTS = {
+    # Test fixture's module import denylist.
+    "f8c81f1305c4d5b2dc50f2546fdcdb3089395b70:tests/wildfire/test_wf_4a_cloud_real_pilot.py:generic-api-key:1077": "c521f43e830df1d660fec13d685f5be104f18e5162fd6db01d27d9315ef45838",
+    # Pair identifiers generated from platform and acquisition timestamp.
+    "41f7f6f6c79edce2c2f696aa2adf5f1d0bc2da64:scripts/pilot_plans/pkg-04-pilot-s001.json:generic-api-key:52": "7779d5460d477ab7b91a06f9e352a79a9a28c542dc8417b920eebb00f3063103",
+    "41f7f6f6c79edce2c2f696aa2adf5f1d0bc2da64:scripts/pilot_plans/pkg-04-pilot-s001.json:generic-api-key:92": "01d22976435ad20bfe5bd67ee8e659d3b86896102ac5e0e85bbcc1d3bb585dc3",
+}
+
 
 def is_benign_identifier_assignment(line: str) -> bool:
     """Confirm the flagged line is a verified benign non-secret identifier or scenario name."""
@@ -185,24 +200,32 @@ def is_benign_identifier_assignment(line: str) -> bool:
 def verified_benign_identifier_finding(
     finding: dict[str, object], file: Path, mode: str
 ) -> bool:
-    if (
-        mode != "git"
-        or finding.get("RuleID") != "generic-api-key"
-        or str(finding.get("Fingerprint", "")) not in VERIFIED_BENIGN_FINGERPRINTS
-    ):
+    if mode != "git" or finding.get("RuleID") != "generic-api-key":
         return False
     commit = str(finding.get("Commit", ""))
     relative = file.as_posix()
-    if not re.fullmatch(r"[a-f0-9]{40}", commit):
+    line_number = str(finding.get("StartLine", ""))
+    if not re.fullmatch(r"[a-f0-9]{40}", commit) or not re.fullmatch(
+        r"[1-9][0-9]*", line_number
+    ):
+        return False
+    fingerprint = f"{commit}:{relative}:generic-api-key:{line_number}"
+    expected_digest = VERIFIED_BENIGN_LINE_DIGESTS.get(fingerprint)
+    if fingerprint != finding.get("Fingerprint") or (
+        expected_digest is None and fingerprint not in VERIFIED_BENIGN_FINGERPRINTS
+    ):
         return False
     content = subprocess.check_output(
         ["git", "show", f"{commit}:{relative}"], cwd=ROOT
     ).decode("utf-8")
-    line_no = int(str(finding["StartLine"]))
+    line_no = int(line_number)
     lines = content.splitlines()
     if not (1 <= line_no <= len(lines)):
         return False
-    return is_benign_identifier_assignment(lines[line_no - 1])
+    line = lines[line_no - 1]
+    if expected_digest is not None:
+        return sha256(line.encode()).hexdigest() == expected_digest
+    return is_benign_identifier_assignment(line)
 
 
 def secret_scan(

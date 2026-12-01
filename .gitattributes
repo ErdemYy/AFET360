@@ -1,2 +1,4 @@
 *.sh text eol=lf
 *.sql text eol=lf
+packages/contracts/schema.json text eol=lf
+packages/contracts/scientific.d.ts text eol=lf
