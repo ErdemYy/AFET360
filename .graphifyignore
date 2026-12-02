@@ -245,3 +245,15 @@
 !/apps/web/e2e/earthquake.spec.ts
 !/docs/earthquake/contracts/
 !/docs/earthquake/contracts/earthquake_openapi_eq7.json
+
+# EQ-8B frontend atlas and read-only API adapter.
+!/apps/web/app/earthquake/atlas/
+!/apps/web/app/earthquake/atlas/*.ts
+!/apps/web/app/earthquake/atlas/*.tsx
+!/apps/web/app/earthquake/atlas/atlas.css
+!/apps/web/app/api/earthquake/atlas/
+!/apps/web/app/api/earthquake/atlas/**/
+!/apps/web/app/api/earthquake/atlas/**/route.ts
+!/apps/web/lib/earthquake-atlas.ts
+!/apps/web/lib/earthquake-atlas.test.ts
+!/apps/web/e2e/earthquake-atlas.spec.ts

@@ -1,80 +1,27 @@
 "use client";
 
-import { Activity, ArrowDownRight, ArrowLeft, ArrowUpRight, Boxes, ChevronDown, Database, FlaskConical, Gauge, Globe, Layers3, Moon, RefreshCw, Sun, Waves } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ChevronDown, Database, FlaskConical, Globe, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { selectSnapshot } from "../../lib/earthquake";
-import { defaults, preferenceStorageKey, readPreferences, type Preferences } from "../workspace/catalog";
-import { time, translator } from "../workspace/strings";
-import { BrandMark } from "../workspace/ui";
+import { time } from "../workspace/strings";
 import { AreaPreview, Boundaries, CapabilityExplorer, CatalogueFacts, Completeness, Provenance, ScientificNotes, SourceRegistry, Tag } from "./panels";
 import { snapshotName } from "./strings";
+import { researchHref, ResearchHeader, ResearchRail, useResearchView } from "./research-nav";
 import { useOverview } from "./use-overview";
 
 export function EarthquakeWorkspace() {
-  const [view, setView] = useState({ preferences: defaults, systemDark: true, requested: null as string | null });
-  const { preferences, systemDark, requested } = view;
-  const { locale } = preferences;
-  const dark = preferences.theme === "dark" || (preferences.theme === "system" && systemDark);
-  const [anchor, setAnchor] = useState("");
-  const planned = useRef<HTMLDetailsElement>(null);
+  const view = useResearchView();
+  const { preferences, dark, locale, requested, pickSnapshot, t } = view;
   const { remote, retry } = useOverview();
   const data = "data" in remote ? remote.data : undefined;
   const snapshot = data ? selectSnapshot(data, requested) : undefined;
-  const t = translator(locale);
-
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const syncLocation = () => {
-      setAnchor(window.location.hash);
-      setView((previous) => ({ ...previous, requested: new URLSearchParams(window.location.search).get("snapshot") }));
-    };
-    const syncTheme = () => setView((previous) => ({ ...previous, systemDark: media.matches }));
-    const frame = window.requestAnimationFrame(() => {
-      let saved = defaults;
-      try { saved = readPreferences(localStorage.getItem(preferenceStorageKey)); } catch { /* Storage is optional. */ }
-      setView((previous) => ({ ...previous, preferences: saved, systemDark: media.matches }));
-      syncLocation();
-      if (planned.current && window.matchMedia("(max-width: 860px)").matches) planned.current.open = false;
-    });
-    media.addEventListener("change", syncTheme);
-    window.addEventListener("hashchange", syncLocation);
-    window.addEventListener("popstate", syncLocation);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      media.removeEventListener("change", syncTheme);
-      window.removeEventListener("hashchange", syncLocation);
-      window.removeEventListener("popstate", syncLocation);
-      document.documentElement.lang = "tr";
-    };
-  }, []);
-  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   useEffect(() => {
     if (data && window.location.hash && !window.scrollY) {
       document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
     }
   }, [data]);
 
-  function setPreferences(patch: Partial<Preferences>) {
-    const updated = { ...preferences, ...patch };
-    setView({ ...view, preferences: updated });
-    try { localStorage.setItem(preferenceStorageKey, JSON.stringify(updated)); } catch { /* Storage is optional. */ }
-  }
-
-  function pickSnapshot(label: string) {
-    const url = new URL(window.location.href);
-    url.searchParams.set("snapshot", label);
-    window.history.replaceState(null, "", url);
-    setView({ ...view, requested: label });
-  }
-
-  const future = [
-    [Globe, t("Deprem Atlası", "Earthquake Atlas")],
-    [Activity, t("Sismisite Laboratuvarı", "Seismicity Laboratory")],
-    [Boxes, t("Mekânsal Kümelendirme", "Spatial Clustering")],
-    [Waves, t("Artçı Deprem Laboratuvarı", "Aftershock Laboratory")],
-    [Gauge, t("Yer Hareketi Araştırmaları", "Ground Motion Research")],
-  ] as const;
   const errorLabels = {
     offline: t("Tarayıcı çevrimdışı.", "The browser is offline."),
     timeout: t("Araştırma API’si zamanında yanıt vermedi.", "The research API timed out."),
@@ -84,31 +31,9 @@ export function EarthquakeWorkspace() {
   };
 
   return <div className="eq" data-theme={dark ? "dark" : "light"} data-reduced={preferences.reduce} lang={locale}>
-    <a className="eq-skip" href="#overview">{t("İçeriğe geç", "Skip to content")}</a>
-    <header className="eq-header">
-      <Link href="/" className="eq-brand" aria-label={t("AFET360 ana sayfa", "AFET360 home")}><BrandMark/><b>AFET<span>360</span></b></Link>
-      <span className="eq-platform">{t("Coğrafi Afet İstihbaratı", "Geospatial Disaster Intelligence")}</span>
-      <nav aria-label={t("Platform", "Platform")} className="eq-global">
-        <Link href="/"><Layers3 size={16} aria-hidden="true"/>{t("Ana Harita", "Main Map")}</Link>
-        <Link href="/earthquake" aria-current="page"><Activity size={16} aria-hidden="true"/>{t("Deprem", "Earthquake")}</Link>
-      </nav>
-      <div className="eq-actions">
-        <button aria-label={t("Dili İngilizceye değiştir", "Switch language to Turkish")} onClick={() => setPreferences({ locale: locale === "tr" ? "en" : "tr" })}>{locale.toUpperCase()}</button>
-        <button aria-label={dark ? t("Açık tema", "Light theme") : t("Koyu tema", "Dark theme")} onClick={() => setPreferences({ theme: dark ? "light" : "dark" })}>{dark ? <Sun size={18} aria-hidden="true"/> : <Moon size={18} aria-hidden="true"/>}</button>
-      </div>
-    </header>
+    <ResearchHeader model={view} target="overview" snapshot={snapshot?.label}/>
     <div className="eq-shell">
-      <nav className="eq-rail" aria-label={t("Deprem araştırma menüsü", "Earthquake research navigation")}>
-        <span className="eq-nav-title">{t("Araştırma alanları", "Research workspaces")}</span>
-        <a href="#overview" aria-current={!["#sources", "#capabilities"].includes(anchor) ? "location" : undefined}><Activity size={17} aria-hidden="true"/>{t("Genel Bakış", "Overview")}</a>
-        <a href="#capabilities" aria-current={anchor === "#capabilities" ? "location" : undefined}><FlaskConical size={17} aria-hidden="true"/>{t("Bilimsel Yetenekler", "Scientific Capabilities")}</a>
-        <a href="#sources" aria-current={anchor === "#sources" ? "location" : undefined}><Database size={17} aria-hidden="true"/>{t("Bilimsel Kaynak Merkezi", "Scientific Source Centre")}</a>
-        <details className="eq-rail-future" ref={planned} open>
-          <summary className="eq-nav-title">{t("Planlanan alanlar", "Planned workspaces")}</summary>
-          <ul>{future.map(([Icon, label]) => <li key={label}><Icon size={17} aria-hidden="true"/><span>{label}<small>{t("Başlatılmadı", "Not started")}</small></span></li>)}</ul>
-        </details>
-        <Link className="eq-back" href="/?mode=earthquake"><ArrowLeft size={15} aria-hidden="true"/>{t("Platform deprem katmanı", "Platform earthquake layer")}</Link>
-      </nav>
+      <ResearchRail model={view} page="overview" snapshot={snapshot?.label}/>
       <main id="overview" className="eq-main" tabIndex={-1}>
         <div className="eq-hero">
           <div className="eq-hero-meta"><Tag tone="research"><FlaskConical size={14} aria-hidden="true"/>{t("Yalnızca araştırma", "Research only")}</Tag><span>{t("Tarihsel katalog", "Historical catalogue")}</span></div>
@@ -140,7 +65,11 @@ export function EarthquakeWorkspace() {
                   {snapshot.area ? <AreaPreview area={snapshot.area} all={data.aois.items} locale={locale} t={t}/>
                     : <p className="eq-map eq-map-empty">{t("Bu snapshot için AOI sınırı bulunamadı.", "No AOI extent is available for this snapshot.")}</p>}
                 </div>
-                <div className="eq-catalogue-foot"><code>{snapshot.label}</code><a href="#sources">{t("Kaynak sicilini incele", "Explore source registry")} <ArrowDownRight size={15} aria-hidden="true"/></a></div>
+                <div className="eq-catalogue-foot">
+                  <code>{snapshot.label}</code>
+                  <Link href={researchHref("atlas", snapshot.label)}><Globe size={15} aria-hidden="true"/>{t("Deprem Atlasını Aç", "Open Earthquake Atlas")} <ArrowUpRight size={15} aria-hidden="true"/></Link>
+                  <a href="#sources">{t("Kaynak sicilini incele", "Explore source registry")} <ArrowDownRight size={15} aria-hidden="true"/></a>
+                </div>
               </> : <p className="eq-empty">{t("Katalog snapshot’ı bulunamadı.", "No catalogue snapshots are available.")}</p>)}
           </section>
           <div className="eq-context"><Boundaries t={t}/>{data && <div className="eq-context-note">

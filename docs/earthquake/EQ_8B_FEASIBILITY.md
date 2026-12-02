@@ -1,6 +1,6 @@
 # EQ-8B deprem atlası fizibilitesi
 
-Durum **NOT_STARTED**. Başlangıç için EQ-8A görsel kabulü ve kullanıcının açık EQ-8B onayı gerekir.
+Başlangıç fizibilite kaydı. EQ-8A kapanışından sonra atlas geliştirildi ve EQ-8B **REVIEW_REQUIRED** durumundadır. İzole runtime'ın yerel arazi varlığı sağlamaması durumunda 3B kapalı kalır. [Teslim](../reports/EQ_8B_REPORT.md)
 
 1. `/earthquake/atlas` rotasını çalışma alanının tema, çeviri, snapshot ve yerel API sınırlarıyla birleştir. AOI sınırlarını `/aois` coğrafi koordinatlarından üret. Atlasın ilk açılışında veri katmanları için kaynak ve zaman kapsamını göster.
 2. `/canonical-events` sözleşmesindeki snapshot, AOI, dönem, büyüklük ve sayfalama filtrelerini koru. Bu donmuş uç, harita bbox parametresi kabul etmiyor. Tam atlas için bbox veya tile sorgusu ayrı backend sözleşme incelemesi gerektirir. Yerel prototipte açıkça sınırlanmış bir sayfanın harita filtresi ve MapLibre GeoJSON nokta kümelendirmesi denenebilir. Görünümde sayfa truncation, yükleme bütçesi ve zoom kapsaması görünür olmalı. Binlerce DOM marker oluşturma.

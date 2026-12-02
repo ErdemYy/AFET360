@@ -89,3 +89,10 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - `/earthquake` tarihsel Genel Bakış, snapshot seçimi, AOI koordinat şeması, Mc özetleri, yetenek ve kaynak sicilini sunar. Yerel FastAPI ile bağlantı `AFET360_EARTHQUAKE_API_URL` üzerinden kurulur. EQ-7R bilimsel backend ve ISC fail-closed sınırı korunur.
 - Orman yangını Phase 4A PAUSED/REVIEW_REQUIRED, WF-4B/4C/4D-PREP ACCEPTED/CLOSED, Cloud Real Pilot BLOCKED_AUTH/DEFERRED. Otomatik dış veri toplama DISABLED. Bu oturumda wildfire edinimi, model eğitimi, negatif etiket veya araştırma tahmini üretilmedi.
 - Görsel kabul bekleniyor. Sonraki faz başlangıcı ayrı açık kullanıcı onayı gerektirir. [Teslim ve testler](reports/EQ_8A_REPORT.md) · [Kabul matrisi](reports/EQ_8A_ACCEPTANCE_MATRIX.md) · [EQ-8B fizibilitesi](earthquake/EQ_8B_FEASIBILITY.md)
+
+## EARTHQUAKE_EQ8B_CODEX_REVIEW_HANDOFF
+
+- 2 Aralık 2026 · Codex. EQ-8A kullanıcı görsel kabulü, Windows Full 19/19 ve Review CI 46742065120 sonrasında ACCEPTED/CLOSED. EQ-8B REVIEW_REQUIRED. EQ-8C–EQ-8F ve EQ-9 NOT_STARTED.
+- `/earthquake/atlas` aynı tema, navigasyon ve MapLibre altyapısında gerçek EQ-7R olayları, AOI, GEM GAF-DB fayları, yerel zaman çizelgesi ve olay/fay inceleyicisini sunar. İzole deprem runtime'ı `NOT_GENERATED` arazi manifesti döndürüyor. 3B geçişi onaylı ve kapsayan yerel Terrarium DEM varlığıyla açılır.
+- Bilimsel backend freeze ve ISC local-only politikası korunur. Otomatik dış koleksiyon DISABLED. Wildfire Phase 4A PAUSED/REVIEW_REQUIRED, Cloud Real Pilot BLOCKED_AUTH/DEFERRED, WF-4B/4C/4D-PREP ACCEPTED/CLOSED.
+- Sonraki başlangıç için görsel kabul ve ayrı açık kullanıcı onayı gerekir. [EQ-8A kapanış](reports/EQ_8A_CLOSURE_REPORT.md) · [Atlas testleri ve çalışma zamanı](reports/EQ_8B_REPORT.md) · [EQ-8C fizibilitesi](earthquake/EQ_8C_FEASIBILITY.md)

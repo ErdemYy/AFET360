@@ -8,7 +8,7 @@ Platform üst menüsündeki Deprem bağlantısı `/earthquake` çalışma alanı
 | Bilimsel Yetenekler | `/earthquake#capabilities` | Backend yetenek kayıtları |
 | Bilimsel Veri ve Kaynak Merkezi | `/earthquake#sources` | Kaynak kapıları, haklar, atıf ve TLS |
 | Bilimsel uyarılar | `/earthquake#scientific-notes` | API uyarıları ve yerel araştırma sınırları |
-| Deprem Atlası | Planlanan alanlar | NOT_STARTED |
+| Deprem Atlası | `/earthquake/atlas` | Gerçek arşiv olayları, AOI, fay katmanı ve tarihsel oynatma |
 | Sismisite Laboratuvarı | Planlanan alanlar | NOT_STARTED |
 | Mekânsal Kümelendirme | Planlanan alanlar | NOT_STARTED |
 | Artçı Deprem Laboratuvarı | Planlanan alanlar | NOT_STARTED |

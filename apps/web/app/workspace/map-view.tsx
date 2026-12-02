@@ -37,6 +37,8 @@ interface Props {
   onCamera: (point: [number, number], zoom: number, bearing: number, extent: Bounds) => void;
   onStatus: (status: "loading" | "ready" | "fallback" | "unavailable") => void; retry: number;
   terrain?: MapTerrainProps;
+  onMap?: (instance: MapInstance | null) => void;
+  fitKey?: string;
 }
 
 const rasterTerrainLayers = ["elevation", "slope", "aspect", "hillshade"] as const;
@@ -188,10 +190,10 @@ export function MapView(props: Props) {
         live.current.onStatus(live.current.vector && instance.getStyle().sources.openmaptiles ? "ready" : "fallback");
         instance.resize();
       });
-      instance.once("load", () => { fit(0); updateCamera(); setInitialized(true); });
+      instance.once("load", () => { fit(0); updateCamera(); setInitialized(true); live.current.onMap?.(instance); });
     }).catch(() => { if (!disposed) live.current.onStatus("unavailable"); });
     return () => {
-      disposed = true; observer?.disconnect(); map?.remove(); mapRef.current = null; live.current.actions.current = null;
+      disposed = true; observer?.disconnect(); live.current.onMap?.(null); map?.remove(); mapRef.current = null; live.current.actions.current = null;
     };
   }, []);
 
@@ -223,16 +225,17 @@ export function MapView(props: Props) {
     return cleanup;
   }, [initialized, dark, vector, retry]);
 
-  const { overlays, selected, bounds, terrain } = props;
+  const { overlays, selected, bounds, terrain, fitKey } = props;
   const mode3d = terrain?.mode3d ?? false;
-  const firstBounds = useRef(false);
+  const fittedKey = useRef<string | undefined>(undefined);
   const prevMode3d = useRef(false);
   useEffect(() => {
-    if (initialized && bounds && !firstBounds.current) {
-      firstBounds.current = true;
+    const request = fitKey ?? "";
+    if (initialized && bounds && fittedKey.current !== request) {
+      fittedKey.current = request;
       live.current.actions.current?.fit();
     }
-  }, [initialized, bounds]);
+  }, [initialized, bounds, fitKey]);
 
   useEffect(() => {
     const map = mapRef.current;

@@ -81,7 +81,7 @@ test.describe("Live EQ-7R archive", () => {
     expect(data.acquisitions.items.every((item: object) => !("raw_sha256" in item))).toBe(true);
     expect((await request.get(`${base}/api/earthquake/overview`, { headers: { "Sec-Fetch-Site": "cross-site" } })).status()).toBe(403);
     expect((await request.post(`${base}/api/earthquake/overview`)).status()).toBe(405);
-    expect((await request.get(`${base}/earthquake/atlas`)).status()).toBe(404);
+    expect((await request.get(`${base}/earthquake/atlas`)).status()).toBe(200);
     expect((await request.get(`${base}/?mode=earthquake`)).ok()).toBe(true);
     expect(errors).toEqual([]);
     expect(external).toEqual([]);
