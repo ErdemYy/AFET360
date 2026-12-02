@@ -155,3 +155,9 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - `scripts/wildfire_cloud_acquire.py`: açık `auth-preflight` CLI komutu.
   - `notebooks/AFET360_Wildfire_Cloud_Acquisition_Colab.ipynb`: 5 hücreli Drive-first akış korundu; Hücre 2 `0 B` offline kalır; Hücre 4 Colab Secrets'tan taze `EARTHDATA_TOKEN` okur, önce canlı auth preflight çalıştırır ve doğrulama başarısızsa gerçek pilotu başlatmadan fail-closed durur.
 - **Doğrulama:** `35/35` hedefli pytest PASS, Ruff `0`, Mypy `0`, izole Linux Python 3.13 ZIP + notebook smoke testi doğrulandı, `graphify-out/scope-manifest.json` yalnızca CloudAcquisition worktree içinde güncellendi. Gerçek toplu edinim kapalıdır; `apps/web/`, diğer worktree'ler ve PR #6/#7/#8 değiştirilmemiştir.
+
+## WF_4A_CLOUD_PILOT_CLOSURE_HANDOFF
+
+- **Tarih ve ajan:** 2 Aralık 2026 · Google Antigravity · İzole `AFET360-CloudAcquisition` worktree · Branch `antigravity/wf-4a-cloud-acquisition` · Draft PR #9.
+- **Durumlar:** `WF-4A-CLOUD-PREP = ACCEPTED/CLOSED` · `NASA Earthdata Authentication = VERIFIED_REAL_COLAB` · `Cloud Real Pilot = COMPLETED — 5/5` · `Pilot Local Quarantine Validation = PASS (8/8)` · `WF-4A-CLOUD-PILOT = ACCEPTED/CLOSED — REAL_COLAB_VALIDATED`.
+- **Gerçek pilot kanıtı:** `AFET360_Real_Pilot_pkg-04-pilot-s001.zip` (`255.822 B`, SHA-256 `3fe7df2547d7fcb613c180a8105398f13bd8c2ef7990912af246727fec97ba72`) izole `.local/cloud_prep/real_pilot_quarantine` dizininde `8/8` kontrolle doğrulandı (`real_archive_modified=false`). `5/5` `OBSERVED` çift (`867,867 MiB`, `128 B` diagnostic, `50 B` önceki auth hatası korundu, `0` retry, `65,33 sn`, `~20,58 MiB/s`, pik RAM `1.011,36 MiB`, `0` ham kalıntı). Rapor: [WF_4A_CLOUD_PILOT_CLOSURE_REPORT.md](reports/WF_4A_CLOUD_PILOT_CLOSURE_REPORT.md).
