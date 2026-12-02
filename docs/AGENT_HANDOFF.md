@@ -96,3 +96,10 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - `/earthquake/atlas` aynı tema, navigasyon ve MapLibre altyapısında gerçek EQ-7R olayları, AOI, GEM GAF-DB fayları, yerel zaman çizelgesi ve olay/fay inceleyicisini sunar. İzole deprem runtime'ı `NOT_GENERATED` arazi manifesti döndürüyor. 3B geçişi onaylı ve kapsayan yerel Terrarium DEM varlığıyla açılır.
 - Bilimsel backend freeze ve ISC local-only politikası korunur. Otomatik dış koleksiyon DISABLED. Wildfire Phase 4A PAUSED/REVIEW_REQUIRED, Cloud Real Pilot BLOCKED_AUTH/DEFERRED, WF-4B/4C/4D-PREP ACCEPTED/CLOSED.
 - Sonraki başlangıç için görsel kabul ve ayrı açık kullanıcı onayı gerekir. [EQ-8A kapanış](reports/EQ_8A_CLOSURE_REPORT.md) · [Atlas testleri ve çalışma zamanı](reports/EQ_8B_REPORT.md) · [EQ-8C fizibilitesi](earthquake/EQ_8C_FEASIBILITY.md)
+
+## EQ-8B çözümü ve EQ-8C inceleme devri
+
+- 2 Aralık 2026 · Codex. EQ-8B ve EQ-8C **REVIEW_REQUIRED**. EQ-0–EQ-8A kabul ve kapanış durumları korunuyor. EQ-8D–EQ-8F ve EQ-9 **NOT_STARTED**.
+- Muğla pilot COG’ları onaylı yerel arşivden hash doğrulamasıyla izole yerel depoya alındı. İzole API `DISPLAY_READY`, Atlas gerçek Terrarium döşemesini aldı. Atlas ölçeği ayrı backend tasarım devrine kaydedildi.
+- Sismisite ve Mekânsal Kümelendirme arayüzleri 3021, izole salt okunur API 18087 üzerinde. Laboratuvar BFF’si açık yerel araştırma ayarı ve loopback ister. Kalıcı olmayan analizler ayrı durumla gösterilir. Otomatik dış bilimsel toplama kapalıdır.
+- Sonraki faz görsel kabul ve açık başlangıç onayı gerektirir. [EQ-8B inceleme çözümü](reports/EQ_8B_CLOSURE_REPORT.md) · [EQ-8C teslim](reports/EQ_8C_REPORT.md) · [Kabul matrisi](reports/EQ_8C_ACCEPTANCE_MATRIX.md) · [EQ-8D fizibilitesi](earthquake/EQ_8D_FEASIBILITY.md)

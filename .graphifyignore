@@ -257,3 +257,16 @@
 !/apps/web/lib/earthquake-atlas.ts
 !/apps/web/lib/earthquake-atlas.test.ts
 !/apps/web/e2e/earthquake-atlas.spec.ts
+!/apps/web/app/earthquake/labs/
+!/apps/web/app/earthquake/labs/*.tsx
+!/apps/web/app/earthquake/labs/labs.css
+!/apps/web/app/earthquake/seismicity/
+!/apps/web/app/earthquake/seismicity/*.tsx
+!/apps/web/app/earthquake/clustering/
+!/apps/web/app/earthquake/clustering/*.tsx
+!/apps/web/app/api/earthquake/labs/
+!/apps/web/app/api/earthquake/labs/**/
+!/apps/web/app/api/earthquake/labs/**/route.ts
+!/apps/web/lib/earthquake-labs.ts
+!/apps/web/lib/earthquake-labs.test.ts
+!/apps/web/e2e/earthquake-labs.spec.ts

@@ -7,13 +7,15 @@ import { defaults, preferenceStorageKey, readPreferences, type Preferences } fro
 import { translator } from "../workspace/strings";
 import { BrandMark } from "../workspace/ui";
 
-export function researchHref(view: "atlas" | "overview", snapshot?: string | null, hash = "") {
-  const path = view === "atlas" ? "/earthquake/atlas" : "/earthquake";
+type ResearchPage = "atlas" | "overview" | "seismicity" | "clustering";
+
+export function researchHref(view: ResearchPage, snapshot?: string | null, hash = "") {
+  const path = view === "overview" ? "/earthquake" : `/earthquake/${view}`;
   return path + (snapshot ? `?snapshot=${encodeURIComponent(snapshot)}` : "") + hash;
 }
 
 export function useResearchView() {
-  const [view, setView] = useState({ preferences: defaults, systemDark: true, requested: null as string | null });
+  const [view, setView] = useState({ preferences: defaults, systemDark: true, requested: null as string | null, ready: false });
   const [anchor, setAnchor] = useState("");
   const { preferences, requested, systemDark } = view;
   const { locale } = preferences;
@@ -22,7 +24,7 @@ export function useResearchView() {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const syncLocation = () => {
       setAnchor(window.location.hash);
-      setView((previous) => ({ ...previous, requested: new URLSearchParams(window.location.search).get("snapshot") }));
+      setView((previous) => ({ ...previous, ready: true, requested: new URLSearchParams(window.location.search).get("snapshot") }));
     };
     const syncTheme = () => setView((previous) => ({ ...previous, systemDark: media.matches }));
     const frame = window.requestAnimationFrame(() => {
@@ -51,11 +53,12 @@ export function useResearchView() {
   }
   function pickSnapshot(label: string) {
     const url = new URL(window.location.href);
-    url.searchParams.set("snapshot", label);
+    if (label) url.searchParams.set("snapshot", label);
+    else url.searchParams.delete("snapshot");
     window.history.replaceState(null, "", url);
-    setView((previous) => ({ ...previous, requested: label }));
+    setView((previous) => ({ ...previous, requested: label || null }));
   }
-  return { preferences, dark, locale, requested, anchor, setPreferences, pickSnapshot, t: translator(locale) };
+  return { preferences, dark, locale, requested, anchor, ready: view.ready, setPreferences, pickSnapshot, t: translator(locale) };
 }
 type View = ReturnType<typeof useResearchView>;
 
@@ -78,7 +81,7 @@ export function ResearchHeader({ model, target, snapshot }: { model: View; targe
   </>;
 }
 
-export function ResearchRail({ model, page, snapshot }: { model: View; page: "atlas" | "overview"; snapshot?: string }) {
+export function ResearchRail({ model, page, snapshot }: { model: View; page: ResearchPage; snapshot?: string }) {
   const { t, anchor } = model;
   const planned = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -89,8 +92,6 @@ export function ResearchRail({ model, page, snapshot }: { model: View; page: "at
     return () => media.removeEventListener("change", compact);
   }, []);
   const future = [
-    [Activity, t("Sismisite Laboratuvarı", "Seismicity Laboratory")],
-    [Boxes, t("Mekânsal Kümelendirme", "Spatial Clustering")],
     [Waves, t("Artçı Deprem Laboratuvarı", "Aftershock Laboratory")],
     [Gauge, t("Yer Hareketi Araştırmaları", "Ground Motion Research")],
   ] as const;
@@ -99,6 +100,8 @@ export function ResearchRail({ model, page, snapshot }: { model: View; page: "at
     <span className="eq-nav-title">{t("Araştırma alanları", "Research workspaces")}</span>
     <a href={toOverview("#overview")} aria-current={page === "overview" && !["#sources", "#capabilities"].includes(anchor) ? "location" : undefined}><Activity size={17} aria-hidden="true"/>{t("Genel Bakış", "Overview")}</a>
     <Link href={researchHref("atlas", snapshot)} aria-current={page === "atlas" ? "page" : undefined}><Globe size={17} aria-hidden="true"/>{t("Deprem Atlası", "Earthquake Atlas")}</Link>
+    <Link href={researchHref("seismicity", snapshot)} aria-current={page === "seismicity" ? "page" : undefined}><Activity size={17} aria-hidden="true"/>{t("Sismisite Laboratuvarı", "Seismicity Laboratory")}</Link>
+    <Link href={researchHref("clustering", snapshot)} aria-current={page === "clustering" ? "page" : undefined}><Boxes size={17} aria-hidden="true"/>{t("Mekânsal Kümelendirme", "Spatial Clustering")}</Link>
     <a href={toOverview("#capabilities")} aria-current={page === "overview" && anchor === "#capabilities" ? "location" : undefined}><FlaskConical size={17} aria-hidden="true"/>{t("Bilimsel Yetenekler", "Scientific Capabilities")}</a>
     <a href={toOverview("#sources")} aria-current={page === "overview" && anchor === "#sources" ? "location" : undefined}><Database size={17} aria-hidden="true"/>{t("Bilimsel Kaynak Merkezi", "Scientific Source Centre")}</a>
     <details className="eq-rail-future" ref={planned} open>
