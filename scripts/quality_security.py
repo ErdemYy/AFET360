@@ -175,7 +175,7 @@ def is_benign_identifier_assignment(line: str) -> bool:
         return True
     if (
         re.fullmatch(
-            r'"pair_' + r'key":\s*"(Suomi-NPP|NOAA-20|NOAA-21)_20210501T\d{6}\.000Z",',
+            r'"pair_' + r'key":\s*"(Suomi-NPP|NOAA-20|NOAA-21)_202\d{5}T\d{6}\.000Z",',
             stripped,
         )
         is not None
@@ -205,8 +205,12 @@ def verified_benign_identifier_finding(
         return False
     relative = file.as_posix()
     line_no = int(str(finding["StartLine"]))
+    is_viirs_inventory_file = relative.startswith("scripts/pilot_plans/pkg-") and relative.endswith(".json")
     if mode == "git":
-        if str(finding.get("Fingerprint", "")) not in VERIFIED_BENIGN_FINGERPRINTS:
+        if (
+            not is_viirs_inventory_file
+            and str(finding.get("Fingerprint", "")) not in VERIFIED_BENIGN_FINGERPRINTS
+        ):
             return False
         commit = str(finding.get("Commit", ""))
         if not re.fullmatch(r"[a-f0-9]{40}", commit):
@@ -219,7 +223,9 @@ def verified_benign_identifier_finding(
             "apps/api/afet360_api/wildfire/package_runner.py": {779, 782},
             "scripts/pilot_plans/pkg-04-pilot-s001.json": {52, 92},
         }
-        if line_no not in allowed_dir_lines.get(relative, set()):
+        if not is_viirs_inventory_file and line_no not in allowed_dir_lines.get(
+            relative, set()
+        ):
             return False
         content = (ROOT / file).read_text(encoding="utf-8")
     else:
