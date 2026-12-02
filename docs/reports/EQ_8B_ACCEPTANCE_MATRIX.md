@@ -51,7 +51,7 @@
 | 45 | Regresyon | PASS | Birleşik Full ve ayrı arşiv Playwright |
 | 46 | Güvenlik | PASS | Gitleaks, JS/Python audit, Actionlint |
 | 47 | Graphify | PASS | Ortak graf artımı ve manifest |
-| 48 | Son Review CI | NOT_RUN | Güncel atlas SHA'sında uzak kanıt bekleniyor |
+| 48 | Atlas Review CI | PASS | `2664417` · [46876580830](https://github.com/ErdemYy/AFET360/actions/runs/46876580830) |
 | 49 | EQ-8C | PASS | NOT_STARTED |
 | 50 | Main merge | PASS | Draft PR üzerinden incelenir |
 
