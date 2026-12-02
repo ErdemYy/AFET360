@@ -270,3 +270,12 @@
 !/apps/web/lib/earthquake-labs.ts
 !/apps/web/lib/earthquake-labs.test.ts
 !/apps/web/e2e/earthquake-labs.spec.ts
+
+# EQ-8D technical sources and hand-authored tests. Runtime data and QA remain excluded.
+!/apps/web/app/earthquake/aftershocks/
+!/apps/web/app/earthquake/aftershocks/*.ts
+!/apps/web/app/earthquake/aftershocks/*.tsx
+!/apps/web/app/earthquake/aftershocks/research.css
+!/apps/web/lib/earthquake-aftershocks.ts
+!/apps/web/lib/earthquake-aftershocks.test.ts
+!/apps/web/e2e/earthquake-aftershocks.spec.ts

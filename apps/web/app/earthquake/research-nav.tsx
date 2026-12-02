@@ -7,7 +7,7 @@ import { defaults, preferenceStorageKey, readPreferences, type Preferences } fro
 import { translator } from "../workspace/strings";
 import { BrandMark } from "../workspace/ui";
 
-type ResearchPage = "atlas" | "overview" | "seismicity" | "clustering";
+type ResearchPage = "atlas" | "overview" | "seismicity" | "clustering" | "aftershocks";
 
 export function researchHref(view: ResearchPage, snapshot?: string | null, hash = "") {
   const path = view === "overview" ? "/earthquake" : `/earthquake/${view}`;
@@ -92,7 +92,6 @@ export function ResearchRail({ model, page, snapshot }: { model: View; page: Res
     return () => media.removeEventListener("change", compact);
   }, []);
   const future = [
-    [Waves, t("Artçı Deprem Laboratuvarı", "Aftershock Laboratory")],
     [Gauge, t("Yer Hareketi Araştırmaları", "Ground Motion Research")],
   ] as const;
   const toOverview = (hash: string) => page === "overview" ? hash : researchHref("overview", snapshot, hash);
@@ -102,6 +101,7 @@ export function ResearchRail({ model, page, snapshot }: { model: View; page: Res
     <Link href={researchHref("atlas", snapshot)} aria-current={page === "atlas" ? "page" : undefined}><Globe size={17} aria-hidden="true"/>{t("Deprem Atlası", "Earthquake Atlas")}</Link>
     <Link href={researchHref("seismicity", snapshot)} aria-current={page === "seismicity" ? "page" : undefined}><Activity size={17} aria-hidden="true"/>{t("Sismisite Laboratuvarı", "Seismicity Laboratory")}</Link>
     <Link href={researchHref("clustering", snapshot)} aria-current={page === "clustering" ? "page" : undefined}><Boxes size={17} aria-hidden="true"/>{t("Mekânsal Kümelendirme", "Spatial Clustering")}</Link>
+    <Link href={researchHref("aftershocks", snapshot)} aria-current={page === "aftershocks" ? "page" : undefined}><Waves size={17} aria-hidden="true"/>{t("Artçı Deprem Laboratuvarı", "Aftershock Laboratory")}</Link>
     <a href={toOverview("#capabilities")} aria-current={page === "overview" && anchor === "#capabilities" ? "location" : undefined}><FlaskConical size={17} aria-hidden="true"/>{t("Bilimsel Yetenekler", "Scientific Capabilities")}</a>
     <a href={toOverview("#sources")} aria-current={page === "overview" && anchor === "#sources" ? "location" : undefined}><Database size={17} aria-hidden="true"/>{t("Bilimsel Kaynak Merkezi", "Scientific Source Centre")}</a>
     <details className="eq-rail-future" ref={planned} open>

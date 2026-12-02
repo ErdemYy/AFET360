@@ -1,6 +1,7 @@
 import { ZodError, type ZodType } from "zod";
 import { apiBaseUrl, request, UpstreamStatusError } from "../../../../../lib/api";
 import { labEndpoint } from "../../../../../lib/earthquake-labs";
+import { aftershockEndpoint } from "../../../../../lib/earthquake-aftershocks";
 
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 const respond = (data: unknown, status = 200) => Response.json(data, { status, headers });
@@ -14,7 +15,9 @@ export async function GET(incoming: Request, { params }: { params: Promise<{ pat
         !/^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(incoming.headers.get("x-forwarded-for") ?? "")) {
     return respond({ error: "local-research-only" }, 403);
   }
-  const target = labEndpoint((await params).path, new URL(incoming.url).searchParams);
+  const { path } = await params;
+  const query = new URL(incoming.url).searchParams;
+  const target = path[0] === "aftershocks" ? aftershockEndpoint(path.slice(1), query) : labEndpoint(path, query);
   if (!target) return respond({ error: "invalid-query" }, 422);
   const timeout = AbortSignal.timeout(6500);
   try {

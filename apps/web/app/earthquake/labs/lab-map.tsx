@@ -17,6 +17,7 @@ const fill = "eq-lab-area";
 const points = "eq-lab-points";
 const outlines = "eq-lab-outline";
 const lines = "eq-lab-lines";
+const radius = "eq-lab-search-radius";
 const selection = "eq-lab-selected";
 
 export function LabMap({ model, data, title, pick, selected, fitBounds }: {
@@ -50,9 +51,12 @@ export function LabMap({ model, data, title, pick, selected, fitBounds }: {
         map.addLayer({ id: outlines, type: "line", source, filter: ["==", ["geometry-type"], "Polygon"], paint: {
           "line-color": dark ? "#aabccd" : "#465f72", "line-width": 1.1, "line-opacity": .82,
         } });
-        map.addLayer({ id: lines, type: "line", source, filter: ["==", ["geometry-type"], "LineString"], paint: {
+        map.addLayer({ id: lines, type: "line", source, filter: ["all", ["==", ["geometry-type"], "LineString"], ["!=", ["get", "kind"], "search-radius"]], paint: {
           "line-color": ["case", ["==", ["get", "kind"], "aoi"], dark ? "#68e0d4" : "#006c67", dark ? "#e4ac78" : "#8a4921"],
           "line-width": ["case", ["==", ["get", "kind"], "aoi"], 2, 1.2], "line-opacity": .82,
+        } });
+        map.addLayer({ id: radius, type: "line", source, filter: ["==", ["get", "kind"], "search-radius"], paint: {
+          "line-color": dark ? "#dbbdf9" : "#713499", "line-width": 1.6, "line-dasharray": [3, 3],
         } });
         map.addLayer({ id: points, type: "circle", source, filter: ["==", ["geometry-type"], "Point"], paint: {
           "circle-color": ["case", ["==", ["get", "kind"], "density"],
