@@ -42,8 +42,8 @@
 | 36 | Tarayıcı QA | PASS | Production build üzerinde üç canlı ve iki fixture EQ-8D testi. |
 | 37 | Performans | PARTIAL | Yerel Edge ölçümü. Cihaz ve yayın ortamı ölçümleri kapsam dışında. |
 | 38 | Regresyon | PARTIAL | Windows Full, Atlas ve Genel Bakış doğrulaması. Önceki EQ-8C kalıcı analizleri yeniden kurulan DB’de bulunmadığından dört EQ-8C testi çalıştırılmadı. |
-| 39 | Güvenlik | PASS | Windows Full, Gitleaks 0 bulgu, bağımlılık denetimleri ve BFF negatif kontrolleri. |
+| 39 | Güvenlik | PARTIAL | Deprem HEAD ve izlenen dosyalar temiz. Tam geçmiş kapısı ayrı CloudAcquisition referansındaki 128 doğrulanmış envanter kimliğinde FAIL. Bağımlılık ve BFF kontrolleri PASS. |
 | 40 | Graphify | PASS | Yerel artımlı çıkarım ve kapsam hash’leri doğrulandı. |
-| 41 | Review CI | PASS | Uygulama commit’i `aafc64507d0fd7d2b634e99ea129c87eeef14c69` üzerinde başarılı. [Review CI](https://github.com/ErdemYy/AFET360/actions/runs/46905810827) |
+| 41 | Review CI | PARTIAL | Uygulama commit’i `aafc64507d0fd7d2b634e99ea129c87eeef14c69` başarılı. `2d899af` için denetim anında koşu kaydı yok. [Uygulama CI](https://github.com/ErdemYy/AFET360/actions/runs/46905810827) · [Güncel kontroller](https://github.com/ErdemYy/AFET360/pull/7/checks) |
 | 42 | EQ-8E | PASS | `NOT_STARTED`. Fizibilite belgesi hazır. |
 | 43 | Main merge | PASS | PR #7 açık ve taslak. |
