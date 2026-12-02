@@ -20,6 +20,9 @@ import pytest
 from afet360_api.science.common import DataOrigin
 from afet360_api.wildfire.cloud_contracts import ExecutionMode
 from afet360_api.wildfire.cloud_production import (
+    BASELINE_HISTORICAL_VIIRS_TRANSFER_BYTES,
+    CLOUD_PILOT_DIAGNOSTIC_BYTES,
+    CLOUD_PILOT_PRIOR_AUTH_FAILURE_BYTES,
     ProductionBlockedError,
     ProductionCheckpointError,
     ProductionDriveStore,
@@ -32,6 +35,7 @@ from afet360_api.wildfire.cloud_production import (
     export_production_bundle,
     reconcile_pilot_outputs,
     run_production_acquisition_session,
+    sync_bundled_inventories,
 )
 from afet360_api.wildfire.cloud_real_pilot import (
     EarthdataAuthPreflightResult,
@@ -501,12 +505,12 @@ def test_08_bundle_export_recovery_and_production_notebook_audit(
         package_id="pkg-04",
         shard_id="s001",
         output_zip=out_zip,
-        data_origin=DataOrigin.OBSERVED,
     )
     assert z1.is_file() and s1.is_file()
     assert not out_zip.with_suffix(".zip.tmp").exists()
     man, members = validate_and_inspect_bundle_zip(z1)
     assert man.item_count == 2
+    assert man.data_origin == DataOrigin.OBSERVED
     assert "scientific_quality_summary.json" in members
 
     # Duplicate export overwrites atomically and remains valid
@@ -515,10 +519,10 @@ def test_08_bundle_export_recovery_and_production_notebook_audit(
         package_id="pkg-04",
         shard_id="s001",
         output_zip=out_zip,
-        data_origin=DataOrigin.OBSERVED,
     )
     assert z2.is_file() and s2.is_file()
     assert m2.item_count == 2
+    assert m2.data_origin == DataOrigin.OBSERVED
 
     # Production notebook audit: 0 secrets, 0 outputs, no files.upload() calls, default approval False
     audit = audit_notebook_for_secret_leakage(PROD_NOTEBOOK_PATH)
@@ -540,3 +544,221 @@ def test_08_bundle_export_recovery_and_production_notebook_audit(
     assert vplan["budget"]["session_max_transfer_bytes"] == 5 * 1024**3
     assert vplan["budget"]["session_max_granule_pairs"] == 30
     assert vplan["auto_start_disabled"] is True
+
+
+# 9. Full pkg-04 inventory materialization, 5 GiB selection, and safe bundle sync
+def test_09_pkg04_inventory_materialization_and_safe_sync(tmp_path: Path) -> None:
+    pkg04_path = REPO_ROOT / "scripts" / "pilot_plans" / "pkg-04_inventory.json"
+    assert pkg04_path.is_file()
+    inv = ProductionPackageInventory.model_validate(
+        json.loads(pkg04_path.read_text(encoding="utf-8"))
+    )
+    assert inv.package_id == "pkg-04"
+    assert len(inv.pairs) == 292
+    total_gib = sum(p.fire_size_mb + p.geo_size_mb for p in inv.pairs) / 1024.0
+    assert total_gib <= 50.0
+
+    pilot_plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    pilot_keys = {p.pair_key for p in pilot_plan.pairs}
+    inv_keys = {p.pair_key for p in inv.pairs}
+    assert pilot_keys.issubset(inv_keys)
+    new_eligible = [p for p in inv.pairs if p.pair_key not in pilot_keys]
+    assert len(new_eligible) == 287
+
+    # Safe inventory sync: installs once, idempotent second time, never overwrites mismatch
+    prod_root = tmp_path / "prod_sync"
+    r1 = sync_bundled_inventories(
+        bundled_inventory_dir=REPO_ROOT / "scripts" / "pilot_plans",
+        production_root=prod_root,
+    )
+    assert "pkg-04_inventory.json" in r1["installed"]
+    assert r1["conflicts"] == []
+
+    r2 = sync_bundled_inventories(
+        bundled_inventory_dir=REPO_ROOT / "scripts" / "pilot_plans",
+        production_root=prod_root,
+    )
+    assert "pkg-04_inventory.json" in r2["unchanged"]
+    assert r2["conflicts"] == []
+
+    # Modify Drive copy -> conflict reported, Drive copy NOT overwritten
+    drive_copy = prod_root / "inventory" / "pkg-04_inventory.json"
+    drive_copy.write_text('{"custom": true}', encoding="utf-8")
+    r3 = sync_bundled_inventories(
+        bundled_inventory_dir=REPO_ROOT / "scripts" / "pilot_plans",
+        production_root=prod_root,
+    )
+    assert len(r3["conflicts"]) == 1
+    assert r3["conflicts"][0]["action"] == "NOT_OVERWRITTEN"
+    assert drive_copy.read_text(encoding="utf-8") == '{"custom": true}'
+
+
+# 10. Exact unique pair progress, seasonal/control separation, and baseline global budget
+def test_10_unique_progress_seasonal_control_and_baseline_budget(
+    tmp_path: Path,
+) -> None:
+    # 10a. Initial baseline: 19 unique pairs (14 local + 5 pilot)
+    inv0 = compute_remaining_inventory()
+    assert inv0["viirs_completed_total"] == 19
+    assert inv0["viirs_remaining_seasonal_pairs"] == 7_594
+    assert inv0["viirs_remaining_control_pairs"] == 580
+
+    # 10b. 5 pilot pairs reused in production ledger -> unique total STILL 19!
+    inv_reused = compute_remaining_inventory(production_reused_from_pilot=5)
+    assert inv_reused["viirs_completed_total"] == 19
+    assert inv_reused["viirs_remaining_seasonal_pairs"] == 7_594
+
+    # 10c. 10 new unique seasonal pairs -> total 29, seasonal remaining 7,584, control still 580
+    inv_s10 = compute_remaining_inventory(
+        production_reused_from_pilot=5,
+        production_newly_acquired_seasonal=10,
+    )
+    assert inv_s10["viirs_completed_total"] == 29
+    assert inv_s10["viirs_remaining_seasonal_pairs"] == 7_584
+    assert inv_s10["viirs_remaining_control_pairs"] == 580
+
+    # 10d. 1 new control pair (pkg-30) -> control remaining 579, seasonal remaining STILL 7,584!
+    inv_c1 = compute_remaining_inventory(
+        production_reused_from_pilot=5,
+        production_newly_acquired_seasonal=10,
+        production_newly_acquired_control=1,
+    )
+    assert inv_c1["viirs_completed_total"] == 30
+    assert inv_c1["viirs_remaining_seasonal_pairs"] == 7_584
+    assert inv_c1["viirs_remaining_control_pairs"] == 579
+
+    # 10e. Store progress summary separates reused pilot, new seasonal, new control, and preserves baseline budget
+    store = ProductionDriveStore(tmp_path / "prod_prog")
+    ledger = store.load_or_init_ledger()
+    ledger["diagnostic_transfer_bytes"] = 512
+    ledger["failed_or_retry_transfer_bytes"] = 4096
+    ledger["packages"]["pkg-04"] = {
+        "package_id": "pkg-04",
+        "status": "IN_PROGRESS",
+        "cumulative_transfer_bytes": 1000,
+        "pair_records": {
+            f"pilot_{i}": {"status": "COMPLETED", "reused_from_pilot": True}
+            for i in range(5)
+        },
+    }
+    ledger["packages"]["pkg-30"] = {
+        "package_id": "pkg-30",
+        "status": "IN_PROGRESS",
+        "cumulative_transfer_bytes": 500,
+        "pair_records": {
+            "ctrl_1": {"status": "COMPLETED", "reused_from_pilot": False}
+        },
+    }
+    prog = store.write_progress_summary(
+        ledger, session_status="PARTIAL", resume_eligible=True
+    )
+    assert prog["completed_granule_count_reused_pilot"] == 5
+    assert prog["completed_granule_count_newly_acquired_seasonal"] == 0
+    assert prog["completed_granule_count_newly_acquired_control"] == 1
+    assert prog["completed_granule_count_total_viirs"] == 20  # 19 baseline + 1 control
+    assert prog["remaining_granule_count_seasonal"] == 7_594
+    assert prog["remaining_granule_count_control"] == 579
+    assert (
+        prog["baseline_historical_viirs_transfer_bytes"]
+        == BASELINE_HISTORICAL_VIIRS_TRANSFER_BYTES
+    )
+    assert (
+        prog["baseline_prior_auth_failure_bytes"]
+        == CLOUD_PILOT_PRIOR_AUTH_FAILURE_BYTES
+    )
+    assert prog["baseline_pilot_diagnostic_bytes"] == CLOUD_PILOT_DIAGNOSTIC_BYTES
+
+
+# 11. Long-session lease heartbeat, ownership fencing, pilot path & fallback rejection
+def test_11_long_session_lease_fencing_and_notebook_guards(tmp_path: Path) -> None:
+    store = ProductionDriveStore(tmp_path / "prod_lease_fence")
+    lease = store.acquire_session_lease(
+        session_id="sess-long-1", package_ids=("pkg-04",)
+    )
+    assert lease["active"] is True
+    assert store.has_active_lease() is True
+    renewed = store.renew_session_lease("sess-long-1")
+    assert renewed["session_id"] == "sess-long-1"
+
+    # Simulate another process stealing/releasing lease -> ownership fencing blocks save_ledger!
+    store.release_session_lease("sess-long-1")
+    with pytest.raises(ProductionSessionConflictError):
+        store.save_ledger({"packages": {}}, session_id="sess-long-1")
+
+    # Missing pilot dir reports explicit diagnostic reason (not silent 0)
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    inv = _make_inventory("pkg-04", plan.pairs[:2])
+    rec_missing = reconcile_pilot_outputs(
+        store=store, inventory=inv, pilot_storage_dir=tmp_path / "nonexistent_pilot"
+    )
+    assert rec_missing.pilot_dir_found is False
+    assert rec_missing.diagnostic_reason == "PILOT_DIR_MISSING"
+
+    # Verify hardened notebook checks: all 8 ZIP limits, no pilot fallback, DRY_RUN skips Cell 5 export
+    nb_src = PROD_NOTEBOOK_PATH.read_text(encoding="utf-8")
+    assert "archive_bytes > MAX_ARCHIVE_BYTES" in nb_src
+    assert "MAX_COMPRESSION_RATIO" in nb_src
+    assert "PILOT_DIR = DRIVE_BASE / 'real_pilot'" in nb_src
+    assert "pilot-only envanter üretim paketi olarak reddedildi" in nb_src
+    assert "SESSION_CONFIG.mode == ExecutionMode.DRY_RUN" in nb_src
+
+
+# 12. Export provenance origin derivation, mixed OBSERVED/SYNTHETIC rejection, and SESSION_ONLY scope
+def test_12_export_provenance_origin_and_mixed_rejection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    inv = _make_inventory("pkg-04", plan.pairs[:2])
+    prod_root = tmp_path / "prod_origin"
+
+    # Run 1 pair in OBSERVED mode
+    run_production_acquisition_session(
+        config=ProductionSessionConfig(
+            session_id="sess-obs-1",
+            mode=ExecutionMode.APPROVED_REAL_PRODUCTION,
+            user_approved_production=True,
+            budget=ProductionSessionBudget(session_max_granule_pairs=1),
+        ),
+        inventories=(inv,),
+        production_root=prod_root,
+        temp_dir=tmp_path / "tmp_o1",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        auth_preflight=_ok_preflight(),
+        downloader=_make_mock_downloader(),
+    )
+    store = ProductionDriveStore(prod_root)
+    z_sess, _, m_sess = export_production_bundle(
+        store=store,
+        package_id="pkg-04",
+        shard_id="sess-obs-1",
+        output_zip=prod_root / "exported_bundles" / "sess1.zip",
+        export_scope="SESSION_ONLY",
+        session_id_filter="sess-obs-1",
+    )
+    assert m_sess.data_origin == DataOrigin.OBSERVED
+    assert m_sess.item_count == 1
+
+    # Now add 2nd pair in SYNTHETIC mode -> mixed OBSERVED + SYNTHETIC export MUST FAIL CLOSED!
+    run_production_acquisition_session(
+        config=ProductionSessionConfig(
+            session_id="sess-syn-2",
+            mode=ExecutionMode.SYNTHETIC,
+            budget=ProductionSessionBudget(session_max_granule_pairs=2),
+        ),
+        inventories=(inv,),
+        production_root=prod_root,
+        temp_dir=tmp_path / "tmp_o2",
+        aoi_path=aoi,
+        downloader=_make_mock_downloader(),
+    )
+    with pytest.raises(ValueError, match="mixed OBSERVED and SYNTHETIC"):
+        export_production_bundle(
+            store=store,
+            package_id="pkg-04",
+            shard_id="mixed",
+            output_zip=prod_root / "exported_bundles" / "mixed.zip",
+            export_scope="PACKAGE_CUMULATIVE",
+        )
+

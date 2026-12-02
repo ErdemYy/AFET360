@@ -554,9 +554,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "production-status":
         prod_store = ProductionDriveStore(args.production_root)
-        ledger = prod_store.load_or_init_ledger()
+        can_write = not prod_store.has_active_lease()
+        ledger = prod_store.load_or_init_ledger(allow_write=can_write)
         summary = prod_store.write_progress_summary(
-            ledger, session_status="INSPECTED", resume_eligible=True
+            ledger,
+            session_status="INSPECTED",
+            resume_eligible=True,
+            allow_write=can_write,
         )
         print(json.dumps(summary, indent=2, ensure_ascii=False))
         return 0

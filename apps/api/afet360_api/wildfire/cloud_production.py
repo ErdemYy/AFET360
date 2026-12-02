@@ -88,8 +88,16 @@ VIIRS_TOTAL_PAIRS: Final = VIIRS_SEASONAL_TOTAL_PAIRS + VIIRS_CONTROL_TOTAL_PAIR
 VIIRS_ESTIMATED_TOTAL_GIB: Final = 1_397.69
 LOCAL_JUL2021_COMPLETED_PAIRS: Final = 14
 LOCAL_JUL2021_TRANSFER_GIB: Final = 2.396
+LOCAL_JUL2021_TRANSFER_BYTES: Final = int(2.396 * 1024 * 1024 * 1024)
 CLOUD_PILOT_MAY2021_COMPLETED_PAIRS: Final = 5
 CLOUD_PILOT_MAY2021_TRANSFER_GIB: Final = 0.848  # 867.867 MiB
+CLOUD_PILOT_MAY2021_TRANSFER_BYTES: Final = 910_024_787  # exact verified pilot transfer
+CLOUD_PILOT_PRIOR_AUTH_FAILURE_BYTES: Final = 50
+CLOUD_PILOT_DIAGNOSTIC_BYTES: Final = 128
+BASELINE_HISTORICAL_VIIRS_TRANSFER_BYTES: Final = (
+    LOCAL_JUL2021_TRANSFER_BYTES + CLOUD_PILOT_MAY2021_TRANSFER_BYTES
+)
+VIIRS_CONTROL_PACKAGE_IDS: Final[frozenset[str]] = frozenset({"pkg-30", "pkg-31"})
 
 SESSION_TRANSFER_PRESETS_GIB: Final[dict[str, float]] = {
     "1_GIB_DIAGNOSTIC": 1.0,
@@ -256,6 +264,9 @@ class PilotReconciliationResult:
     conflict_pair_keys: tuple[str, ...]
     skipped_unmatched_keys: tuple[str, ...]
     pilot_artifacts_modified: bool = False
+    pilot_dir_found: bool = True
+    checkpoint_found: bool = True
+    diagnostic_reason: str = "OK"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -263,31 +274,95 @@ class PilotReconciliationResult:
             "conflict_pair_keys": list(self.conflict_pair_keys),
             "skipped_unmatched_keys": list(self.skipped_unmatched_keys),
             "pilot_artifacts_modified": self.pilot_artifacts_modified,
+            "pilot_dir_found": self.pilot_dir_found,
+            "checkpoint_found": self.checkpoint_found,
+            "diagnostic_reason": self.diagnostic_reason,
         }
+
+
+def sync_bundled_inventories(
+    *,
+    bundled_inventory_dir: Path,
+    production_root: Path,
+) -> dict[str, Any]:
+    """Copy verified bundled `*_inventory.json` files into `production/inventory/` without overwriting mismatches."""
+    dest_dir = production_root / "inventory"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    installed: list[str] = []
+    unchanged: list[str] = []
+    conflicts: list[dict[str, str]] = []
+
+    if not bundled_inventory_dir.is_dir():
+        return {
+            "installed": installed,
+            "unchanged": unchanged,
+            "conflicts": conflicts,
+        }
+
+    for src_file in sorted(bundled_inventory_dir.glob("*_inventory.json")):
+        raw = src_file.read_bytes()
+        # Validate schema before installing
+        ProductionPackageInventory.model_validate(json.loads(raw.decode("utf-8")))
+        src_sha = sha256(raw).hexdigest()
+        dest_file = dest_dir / src_file.name
+        if dest_file.is_file():
+            dest_sha = file_sha256(dest_file)
+            if dest_sha == src_sha:
+                unchanged.append(src_file.name)
+            else:
+                conflicts.append(
+                    {
+                        "file": src_file.name,
+                        "bundled_sha256": src_sha,
+                        "existing_drive_sha256": dest_sha,
+                        "action": "NOT_OVERWRITTEN",
+                    }
+                )
+        else:
+            dest_file.write_bytes(raw)
+            installed.append(src_file.name)
+
+    return {
+        "installed": installed,
+        "unchanged": unchanged,
+        "conflicts": conflicts,
+    }
 
 
 def compute_remaining_inventory(
     *,
     local_viirs_completed: int = LOCAL_JUL2021_COMPLETED_PAIRS,
     cloud_pilot_completed: int = CLOUD_PILOT_MAY2021_COMPLETED_PAIRS,
-    production_completed: int = 0,
+    production_newly_acquired_seasonal: int = 0,
+    production_newly_acquired_control: int = 0,
+    production_reused_from_pilot: int = 0,
     local_viirs_gib: float = LOCAL_JUL2021_TRANSFER_GIB,
     cloud_pilot_gib: float = CLOUD_PILOT_MAY2021_TRANSFER_GIB,
-    production_gib: float = 0.0,
+    production_new_gib: float = 0.0,
 ) -> dict[str, Any]:
-    """Compute exact remaining Phase 4A inventory without double-counting local or pilot pairs."""
-    completed_viirs = (
-        local_viirs_completed + cloud_pilot_completed + production_completed
+    """Compute exact remaining Phase 4A inventory using unique pair identities (zero double-counting).
+
+    - Reused pilot pairs in production ledger do NOT double-count against baseline cloud pilot pairs.
+    - Control packages (`pkg-30..pkg-31`) decrement ONLY control remaining count, never seasonal.
+    - Retry/diagnostic transfer bytes never inflate scientific completion counts.
+    """
+    unique_seasonal_completed = (
+        local_viirs_completed
+        + cloud_pilot_completed
+        + production_newly_acquired_seasonal
     )
-    remaining_viirs = max(0, VIIRS_TOTAL_PAIRS - completed_viirs)
-    remaining_seasonal = max(0, VIIRS_SEASONAL_TOTAL_PAIRS - completed_viirs)
+    unique_control_completed = production_newly_acquired_control
+    completed_viirs = unique_seasonal_completed + unique_control_completed
+    remaining_seasonal = max(0, VIIRS_SEASONAL_TOTAL_PAIRS - unique_seasonal_completed)
+    remaining_control = max(0, VIIRS_CONTROL_TOTAL_PAIRS - unique_control_completed)
+    remaining_viirs = remaining_seasonal + remaining_control
     remaining_viirs_gib = round(
         max(
             0.0,
             VIIRS_ESTIMATED_TOTAL_GIB
             - local_viirs_gib
             - cloud_pilot_gib
-            - production_gib,
+            - production_new_gib,
         ),
         3,
     )
@@ -297,10 +372,14 @@ def compute_remaining_inventory(
         "viirs_control_total_pairs": VIIRS_CONTROL_TOTAL_PAIRS,
         "viirs_completed_local_jul2021": local_viirs_completed,
         "viirs_completed_cloud_pilot_may2021": cloud_pilot_completed,
-        "viirs_completed_cloud_production": production_completed,
+        "viirs_reused_from_pilot_in_production": production_reused_from_pilot,
+        "viirs_newly_acquired_seasonal_production": production_newly_acquired_seasonal,
+        "viirs_newly_acquired_control_production": production_newly_acquired_control,
+        "viirs_completed_unique_seasonal": unique_seasonal_completed,
+        "viirs_completed_unique_control": unique_control_completed,
         "viirs_completed_total": completed_viirs,
         "viirs_remaining_seasonal_pairs": remaining_seasonal,
-        "viirs_remaining_control_pairs": VIIRS_CONTROL_TOTAL_PAIRS,
+        "viirs_remaining_control_pairs": remaining_control,
         "viirs_remaining_total_pairs": remaining_viirs,
         "viirs_estimated_remaining_gib": remaining_viirs_gib,
         "non_viirs_packages": {
@@ -371,9 +450,14 @@ class ProductionDriveStore:
         *,
         session_id: str,
         package_ids: tuple[str, ...],
-        lease_ttl_seconds: int = 3600,
+        lease_ttl_seconds: int = 15_000,
     ) -> dict[str, Any]:
-        """Enforce single-active-writer policy to prevent concurrent session corruption."""
+        """Enforce single-active-writer policy to prevent concurrent session corruption.
+
+        NOTE: Google Drive mount does not provide distributed POSIX atomic locking.
+        Only ONE production notebook session may run at a time; this lease + ownership
+        fencing fails closed if a concurrent session is detected.
+        """
         now = datetime.now(UTC)
         if self.lease_path.is_file():
             try:
@@ -397,7 +481,7 @@ class ProductionDriveStore:
                 if still_valid:
                     raise ProductionSessionConflictError(
                         f"Active production session lease already held by {existing.get('session_id')} "
-                        f"(packages={existing.get('package_ids')}). Concurrent writes are blocked."
+                        f"(packages={existing.get('package_ids')}). Single-writer policy blocks concurrent notebooks."
                     )
 
         lease = {
@@ -410,6 +494,61 @@ class ProductionDriveStore:
         }
         write_atomic_json(self.lease_path, lease)
         return lease
+
+    def assert_session_lease_held(self, session_id: str) -> dict[str, Any]:
+        """Ownership fencing: verify `session_id` still owns the active lease before mutating state."""
+        if not self.lease_path.is_file():
+            raise ProductionSessionConflictError(
+                f"Session lease missing for {session_id}; aborting write (ownership fencing)."
+            )
+        try:
+            existing = json.loads(self.lease_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise ProductionCheckpointError(f"Corrupted lease file: {exc}") from exc
+        if (
+            not isinstance(existing, dict)
+            or existing.get("active") is not True
+            or existing.get("session_id") != session_id
+        ):
+            raise ProductionSessionConflictError(
+                f"Lease ownership lost for {session_id} (current owner={existing.get('session_id') if isinstance(existing, dict) else 'unknown'})."
+            )
+        return existing
+
+    def renew_session_lease(
+        self,
+        session_id: str,
+        *,
+        lease_ttl_seconds: int = 15_000,
+    ) -> dict[str, Any]:
+        """Heartbeat renewal for long-running sessions (up to 14,400s)."""
+        existing = self.assert_session_lease_held(session_id)
+        now = datetime.now(UTC)
+        existing["heartbeat_at_utc"] = now.isoformat()
+        existing["expires_at_utc"] = (
+            now + timedelta(seconds=lease_ttl_seconds)
+        ).isoformat()
+        write_atomic_json(self.lease_path, existing)
+        return existing
+
+    def has_active_lease(self, *, excluding_session_id: str | None = None) -> bool:
+        if not self.lease_path.is_file():
+            return False
+        try:
+            existing = json.loads(self.lease_path.read_text(encoding="utf-8"))
+        except Exception:
+            return False
+        if not isinstance(existing, dict) or existing.get("active") is not True:
+            return False
+        if excluding_session_id and existing.get("session_id") == excluding_session_id:
+            return False
+        expires_raw = existing.get("expires_at_utc")
+        if isinstance(expires_raw, str):
+            try:
+                return datetime.fromisoformat(expires_raw) > datetime.now(UTC)
+            except ValueError:
+                return True
+        return True
 
     def release_session_lease(self, session_id: str) -> None:
         if not self.lease_path.is_file():
@@ -429,10 +568,13 @@ class ProductionDriveStore:
         with self.journal_path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
-    def load_or_init_ledger(self) -> dict[str, Any]:
+    def load_or_init_ledger(self, *, allow_write: bool = True) -> dict[str, Any]:
         if not self.ledger_path.is_file():
             state: dict[str, Any] = {
                 "schema_version": "afet360.wildfire.production_ledger.v1",
+                "baseline_historical_viirs_transfer_bytes": BASELINE_HISTORICAL_VIIRS_TRANSFER_BYTES,
+                "baseline_prior_auth_failure_bytes": CLOUD_PILOT_PRIOR_AUTH_FAILURE_BYTES,
+                "baseline_pilot_diagnostic_bytes": CLOUD_PILOT_DIAGNOSTIC_BYTES,
                 "global_viirs_transfer_bytes": 0,
                 "global_all_transfer_bytes": 0,
                 "diagnostic_transfer_bytes": 0,
@@ -443,7 +585,8 @@ class ProductionDriveStore:
                 "last_error": None,
                 "updated_at_utc": datetime.now(UTC).isoformat(),
             }
-            self.save_ledger(state)
+            if allow_write and not self.has_active_lease():
+                self.save_ledger(state)
             return state
 
         try:
@@ -455,10 +598,19 @@ class ProductionDriveStore:
         if not isinstance(raw, dict) or not isinstance(raw.get("packages"), dict):
             raise ProductionCheckpointError("Malformed production ledger structure")
 
+        raw.setdefault(
+            "baseline_historical_viirs_transfer_bytes",
+            BASELINE_HISTORICAL_VIIRS_TRANSFER_BYTES,
+        )
+        raw.setdefault(
+            "baseline_prior_auth_failure_bytes", CLOUD_PILOT_PRIOR_AUTH_FAILURE_BYTES
+        )
+        raw.setdefault("baseline_pilot_diagnostic_bytes", CLOUD_PILOT_DIAGNOSTIC_BYTES)
+
         # Recover any committed journal entries that crashed before ledger flush
         recovered = self._recover_from_journal(raw)
         self._verify_completed_outputs(raw)
-        if recovered > 0:
+        if recovered > 0 and allow_write:
             self.save_ledger(raw)
         return raw
 
@@ -555,7 +707,11 @@ class ProductionDriveStore:
                         f"COMPLETED pair {pkg_id}/{pkey} output SHA-256 mismatch (corrupted)"
                     )
 
-    def save_ledger(self, state: dict[str, Any]) -> None:
+    def save_ledger(
+        self, state: dict[str, Any], *, session_id: str | None = None
+    ) -> None:
+        if session_id is not None:
+            self.assert_session_lease_held(session_id)
         state["updated_at_utc"] = datetime.now(UTC).isoformat()
         write_atomic_json(self.ledger_path, state)
 
@@ -565,46 +721,99 @@ class ProductionDriveStore:
         *,
         session_status: str,
         resume_eligible: bool,
+        allow_write: bool = True,
     ) -> dict[str, Any]:
-        completed_prod = 0
+        unique_reused_pilot: set[str] = set()
+        unique_new_seasonal: set[str] = set()
+        unique_new_control: set[str] = set()
         pkg_summaries: dict[str, Any] = {}
         for pid, prec in sorted(ledger.get("packages", {}).items()):
             prs = prec.get("pair_records", {})
-            c_cnt = sum(1 for r in prs.values() if r.get("status") == "COMPLETED")
-            conflict_cnt = sum(1 for r in prs.values() if r.get("status") == "CONFLICT")
-            completed_prod += c_cnt
+            c_cnt = 0
+            reused_cnt = 0
+            new_cnt = 0
+            conflict_cnt = 0
+            for pkey, r in prs.items():
+                st = r.get("status")
+                if st == "CONFLICT":
+                    conflict_cnt += 1
+                    continue
+                if st != "COMPLETED":
+                    continue
+                c_cnt += 1
+                if r.get("reused_from_pilot"):
+                    reused_cnt += 1
+                    unique_reused_pilot.add(pkey)
+                else:
+                    new_cnt += 1
+                    if pid in VIIRS_CONTROL_PACKAGE_IDS:
+                        unique_new_control.add(pkey)
+                    else:
+                        unique_new_seasonal.add(pkey)
             pkg_summaries[pid] = {
                 "status": prec.get("status", "IN_PROGRESS"),
                 "completed_pairs": c_cnt,
+                "reused_from_pilot_pairs": reused_cnt,
+                "newly_acquired_pairs": new_cnt,
                 "conflict_pairs": conflict_cnt,
                 "cumulative_transfer_bytes": int(
                     prec.get("cumulative_transfer_bytes", 0)
                 ),
             }
+
+        prod_new_viirs_bytes = int(ledger.get("global_viirs_transfer_bytes", 0))
+        baseline_hist_bytes = int(
+            ledger.get(
+                "baseline_historical_viirs_transfer_bytes",
+                BASELINE_HISTORICAL_VIIRS_TRANSFER_BYTES,
+            )
+        )
+        effective_global_viirs_bytes = baseline_hist_bytes + prod_new_viirs_bytes
+
         inv = compute_remaining_inventory(
-            production_completed=completed_prod,
-            production_gib=round(
-                int(ledger.get("global_viirs_transfer_bytes", 0)) / (1024.0**3), 4
-            ),
+            production_newly_acquired_seasonal=len(unique_new_seasonal),
+            production_newly_acquired_control=len(unique_new_control),
+            production_reused_from_pilot=len(unique_reused_pilot),
+            production_new_gib=round(prod_new_viirs_bytes / (1024.0**3), 4),
         )
         summary = {
             "schema_version": "afet360.wildfire.production_progress_summary.v1",
             "updated_at_utc": datetime.now(UTC).isoformat(),
             "last_session_status": session_status,
             "last_completed_package": ledger.get("last_completed_package"),
-            "completed_granule_count_production": completed_prod,
+            "completed_granule_count_reused_pilot": len(unique_reused_pilot),
+            "completed_granule_count_newly_acquired_seasonal": len(unique_new_seasonal),
+            "completed_granule_count_newly_acquired_control": len(unique_new_control),
             "completed_granule_count_total_viirs": inv["viirs_completed_total"],
+            "remaining_granule_count_seasonal": inv["viirs_remaining_seasonal_pairs"],
+            "remaining_granule_count_control": inv["viirs_remaining_control_pairs"],
             "remaining_granule_count_viirs": inv["viirs_remaining_total_pairs"],
             "estimated_remaining_gib_viirs": inv["viirs_estimated_remaining_gib"],
-            "global_viirs_transfer_bytes": int(
-                ledger.get("global_viirs_transfer_bytes", 0)
+            "baseline_historical_viirs_transfer_bytes": baseline_hist_bytes,
+            "baseline_prior_auth_failure_bytes": int(
+                ledger.get(
+                    "baseline_prior_auth_failure_bytes",
+                    CLOUD_PILOT_PRIOR_AUTH_FAILURE_BYTES,
+                )
+            ),
+            "baseline_pilot_diagnostic_bytes": int(
+                ledger.get(
+                    "baseline_pilot_diagnostic_bytes", CLOUD_PILOT_DIAGNOSTIC_BYTES
+                )
+            ),
+            "production_new_viirs_transfer_bytes": prod_new_viirs_bytes,
+            "global_viirs_effective_transfer_bytes": effective_global_viirs_bytes,
+            "diagnostic_transfer_bytes": int(ledger.get("diagnostic_transfer_bytes", 0)),
+            "failed_or_retry_transfer_bytes": int(
+                ledger.get("failed_or_retry_transfer_bytes", 0)
             ),
             "last_error": ledger.get("last_error"),
             "last_checkpoint_utc": ledger.get("updated_at_utc"),
             "resume_eligible": resume_eligible,
             "packages": pkg_summaries,
         }
-        write_atomic_json(self.progress_summary_path, summary)
+        if allow_write:
+            write_atomic_json(self.progress_summary_path, summary)
         return summary
 
 
@@ -613,6 +822,7 @@ def reconcile_pilot_outputs(
     store: ProductionDriveStore,
     inventory: ProductionPackageInventory,
     pilot_storage_dir: Path,
+    session_id: str | None = None,
 ) -> PilotReconciliationResult:
     """Safely reuse completed real pilot outputs into production without mutating pilot files.
 
@@ -620,6 +830,28 @@ def reconcile_pilot_outputs(
     aoi_reference_sha256, and output_sha256. Any mismatch is recorded as an explicit
     CONFLICT state rather than silently overwriting pilot or production artifacts.
     """
+    if not pilot_storage_dir.is_dir():
+        return PilotReconciliationResult(
+            (),
+            (),
+            (),
+            pilot_dir_found=False,
+            checkpoint_found=False,
+            diagnostic_reason="PILOT_DIR_MISSING",
+        )
+    ck_path = pilot_storage_dir / "real_pilot_checkpoint.json"
+    if not ck_path.is_file():
+        ck_path = pilot_storage_dir / "checkpoint_delta.json"
+    if not ck_path.is_file():
+        return PilotReconciliationResult(
+            (),
+            (),
+            (),
+            pilot_dir_found=True,
+            checkpoint_found=False,
+            diagnostic_reason="CHECKPOINT_MISSING",
+        )
+
     ledger = store.load_or_init_ledger()
     pkg_rec = ledger["packages"].setdefault(
         inventory.package_id,
@@ -632,11 +864,6 @@ def reconcile_pilot_outputs(
             "pair_records": {},
         },
     )
-    ck_path = pilot_storage_dir / "real_pilot_checkpoint.json"
-    if not ck_path.is_file():
-        ck_path = pilot_storage_dir / "checkpoint_delta.json"
-    if not ck_path.is_file():
-        return PilotReconciliationResult((), (), ())
 
     pilot_state = json.loads(ck_path.read_text(encoding="utf-8"))
     pilot_records = pilot_state.get("pair_records", {})
@@ -735,12 +962,20 @@ def reconcile_pilot_outputs(
         }
         reused.append(pkey)
 
-    store.save_ledger(ledger)
+    store.save_ledger(ledger, session_id=session_id)
+    reason = (
+        "REUSED_OK"
+        if reused
+        else ("CONFLICT_DETECTED" if conflicts else "NO_OVERLAPPING_PAIRS")
+    )
     return PilotReconciliationResult(
         reused_pair_keys=tuple(reused),
         conflict_pair_keys=tuple(conflicts),
         skipped_unmatched_keys=tuple(unmatched),
         pilot_artifacts_modified=False,
+        pilot_dir_found=True,
+        checkpoint_found=True,
+        diagnostic_reason=reason,
     )
 
 
@@ -817,20 +1052,23 @@ def run_production_acquisition_session(
 
     ctx = load_mugla_context(aoi_path=aoi_path, verify_hash=True)
     store = ProductionDriveStore(production_root)
+    lease_ttl = max(3600, int(config.budget.session_max_wall_seconds) + 600)
     store.acquire_session_lease(
         session_id=config.session_id,
         package_ids=config.selected_package_ids,
+        lease_ttl_seconds=lease_ttl,
     )
 
     try:
         ledger = store.load_or_init_ledger()
         reconciliation_reports: dict[str, Any] = {}
-        if pilot_storage_dir is not None and pilot_storage_dir.is_dir():
+        if pilot_storage_dir is not None:
             for inv in ordered_inventories:
                 rec = reconcile_pilot_outputs(
                     store=store,
                     inventory=inv,
                     pilot_storage_dir=pilot_storage_dir,
+                    session_id=config.session_id,
                 )
                 reconciliation_reports[inv.package_id] = rec.to_dict()
             ledger = store.load_or_init_ledger()
@@ -964,11 +1202,24 @@ def run_production_acquisition_session(
                     store.save_ledger(ledger)
                     break
 
-                glob_viirs_rem = config.budget.global_viirs_max_transfer_bytes - int(
+                baseline_hist = int(
+                    ledger.get(
+                        "baseline_historical_viirs_transfer_bytes",
+                        BASELINE_HISTORICAL_VIIRS_TRANSFER_BYTES,
+                    )
+                )
+                effective_global_viirs = baseline_hist + int(
                     ledger["global_viirs_transfer_bytes"]
                 )
-                glob_all_rem = config.budget.global_all_max_transfer_bytes - int(
+                effective_global_all = baseline_hist + int(
                     ledger["global_all_transfer_bytes"]
+                )
+                glob_viirs_rem = (
+                    config.budget.global_viirs_max_transfer_bytes
+                    - effective_global_viirs
+                )
+                glob_all_rem = (
+                    config.budget.global_all_max_transfer_bytes - effective_global_all
                 )
                 if glob_viirs_rem <= 0 or glob_all_rem <= 0:
                     stop_reason = "GLOBAL_BUDGET_REACHED"
@@ -1131,15 +1382,26 @@ def run_production_acquisition_session(
                 proc_t0 = time.monotonic()
                 try:
                     sci_output = proc_fn(pair, fire_tmp, geo_tmp, ctx)
+                    sci_output["data_origin"] = (
+                        DataOrigin.OBSERVED.value
+                        if config.mode == ExecutionMode.APPROVED_REAL_PRODUCTION
+                        else DataOrigin.SYNTHETIC.value
+                    )
                     sci_output["execution_mode"] = config.mode.value
                     sci_output["package_id"] = inv.package_id
                     sci_output["shard_id"] = inv.shard_id
+                    sci_output["session_id"] = config.session_id
                     sci_output["negative_label_generation_blocked"] = True
                     out_rel = f"processed/{inv.package_id}/{pair.pair_key}.coverage.json"
                     out_path = store.root / out_rel
                     write_atomic_json(out_path, sci_output)
                     out_sha = file_sha256(out_path)
                     proc_elapsed = round(time.monotonic() - proc_t0, 3)
+
+                    # Ownership fencing + lease heartbeat renewal before committing
+                    store.renew_session_lease(
+                        config.session_id, lease_ttl_seconds=lease_ttl
+                    )
 
                     # Write-ahead journal entry BEFORE ledger flush (crash-resilient)
                     store.append_journal(
@@ -1166,6 +1428,8 @@ def run_production_acquisition_session(
                     pkg_rec["pair_records"][pair.pair_key] = {
                         "pair_key": pair.pair_key,
                         "status": "COMPLETED",
+                        "session_id": config.session_id,
+                        "reused_from_pilot": False,
                         "platform": pair.platform,
                         "fire_granule_id": pair.fire_granule_id,
                         "geo_granule_id": pair.geo_granule_id,
@@ -1182,7 +1446,7 @@ def run_production_acquisition_session(
                         "processing_seconds": proc_elapsed,
                         "recorded_at_utc": datetime.now(UTC).isoformat(),
                     }
-                    store.save_ledger(ledger)
+                    store.save_ledger(ledger, session_id=config.session_id)
                     session_processed += 1
 
                     # Delete raw HDF5 ONLY AFTER verified output + journal + ledger commit
@@ -1218,18 +1482,17 @@ def run_production_acquisition_session(
                     if r.get("status") == "COMPLETED"
                 )
                 pkg_rem_cnt = max(0, len(inv.pairs) - pkg_done)
-                total_prod_done = sum(
-                    sum(
-                        1
-                        for r in p["pair_records"].values()
-                        if r.get("status") == "COMPLETED"
-                    )
+                unique_new_prod_keys = {
+                    pkey
                     for p in ledger["packages"].values()
-                )
+                    for pkey, r in p["pair_records"].items()
+                    if r.get("status") == "COMPLETED"
+                    and not r.get("reused_from_pilot")
+                }
                 overall_done = (
                     LOCAL_JUL2021_COMPLETED_PAIRS
                     + CLOUD_PILOT_MAY2021_COMPLETED_PAIRS
-                    + total_prod_done
+                    + len(unique_new_prod_keys)
                 )
                 ev = {
                     "package_id": inv.package_id,
@@ -1368,12 +1631,17 @@ def export_production_bundle(
     package_id: str,
     shard_id: str,
     output_zip: Path,
-    data_origin: DataOrigin = DataOrigin.OBSERVED,
+    export_scope: Literal["PACKAGE_CUMULATIVE", "SESSION_ONLY"] = "PACKAGE_CUMULATIVE",
+    session_id_filter: str | None = None,
     platform_runtime: CloudPlatform = CloudPlatform.COLAB_FREE,
     benchmark_report: dict[str, Any] | None = None,
 ) -> tuple[Path, Path, CloudBundleManifest]:
-    """Export completed package outputs into an atomically written, security-verified ZIP + .sha256."""
-    ledger = store.load_or_init_ledger()
+    """Export completed package/session outputs into a security-verified ZIP + .sha256.
+
+    Derives `data_origin` strictly from persisted output provenance (NEVER from caller mode)
+    and fails closed if OBSERVED and SYNTHETIC outputs are mixed in the same bundle.
+    """
+    ledger = store.load_or_init_ledger(allow_write=False)
     pkg_rec = ledger.get("packages", {}).get(package_id)
     if not isinstance(pkg_rec, dict):
         raise ValueError(f"Package {package_id} not found in production ledger")
@@ -1382,9 +1650,18 @@ def export_production_bundle(
         rec
         for rec in pkg_rec.get("pair_records", {}).values()
         if rec.get("status") == "COMPLETED"
+        and (
+            export_scope == "PACKAGE_CUMULATIVE"
+            or (
+                session_id_filter is not None
+                and rec.get("session_id") == session_id_filter
+            )
+        )
     ]
     if not completed:
-        raise ValueError(f"No COMPLETED pairs available for {package_id} to export")
+        raise ValueError(
+            f"No COMPLETED pairs available for {package_id} (scope={export_scope}) to export"
+        )
 
     output_zip.parent.mkdir(parents=True, exist_ok=True)
     # Clean up any leftover .tmp from a previously interrupted export
@@ -1397,6 +1674,7 @@ def export_production_bundle(
     file_entries: dict[str, bytes] = {}
     granule_manifest_items: list[dict[str, Any]] = []
     provenance_items: list[dict[str, Any]] = []
+    observed_origins: set[str] = set()
 
     for rec in sorted(completed, key=lambda r: str(r["pair_key"])):
         rel = str(rec["output_relative_path"])
@@ -1405,6 +1683,12 @@ def export_production_bundle(
             raise FileNotFoundError(f"Missing processed output file: {rel}")
         raw_bytes = fpath.read_bytes()
         parsed = json.loads(raw_bytes.decode("utf-8"))
+        origin_val = str(parsed.get("data_origin", "")).strip().upper()
+        if origin_val not in {DataOrigin.OBSERVED.value, DataOrigin.SYNTHETIC.value}:
+            raise ValueError(
+                f"Persisted output {rel} has missing or invalid data_origin={origin_val!r}"
+            )
+        observed_origins.add(origin_val)
         file_entries[rel] = raw_bytes
         granule_manifest_items.append(
             {
@@ -1415,6 +1699,7 @@ def export_production_bundle(
                 "fire_sha256": rec.get("fire_sha256"),
                 "geo_sha256": rec.get("geo_sha256"),
                 "source_revision": rec.get("source_revision"),
+                "data_origin": origin_val,
                 "reused_from_pilot": bool(rec.get("reused_from_pilot", False)),
                 "output_relative_path": rel,
                 "output_sha256": rec.get("output_sha256"),
@@ -1423,6 +1708,7 @@ def export_production_bundle(
         provenance_items.append(
             {
                 "pair_key": rec["pair_key"],
+                "data_origin": origin_val,
                 "revision_id": parsed.get("revision_id"),
                 "provenance_id": parsed.get("provenance_id"),
                 "processing_algorithm_version": parsed.get(
@@ -1433,9 +1719,17 @@ def export_production_bundle(
             }
         )
 
+    if len(observed_origins) != 1:
+        raise ValueError(
+            f"Refusing mixed OBSERVED and SYNTHETIC records in one production bundle: {sorted(observed_origins)}"
+        )
+    derived_origin = DataOrigin(next(iter(observed_origins)))
+
     quality_summary = {
         "package_id": package_id,
         "shard_id": shard_id,
+        "export_scope": export_scope,
+        "data_origin": derived_origin.value,
         "completed_pairs": len(completed),
         "reused_from_pilot_count": sum(
             1 for r in completed if r.get("reused_from_pilot")
@@ -1513,7 +1807,7 @@ def export_production_bundle(
         package_id=package_id,
         shard_id=shard_id,
         domain="viirs_coverage",
-        data_origin=data_origin,
+        data_origin=derived_origin,
         source_commit=f"cloud-production-{platform_runtime.value.lower()}",
         processing_version=COVERAGE_ALGORITHM_VERSION,
         created_at_utc=datetime.now(UTC),

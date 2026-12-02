@@ -71,6 +71,7 @@ REQUIRED_PYTHON_FILES: tuple[str, ...] = (
     "scripts/wildfire_cloud_acquire.py",
     "scripts/pilot_plans/pkg-04-pilot-s001.json",
     "scripts/pilot_plans/pkg-04-validation-5gib.json",
+    "scripts/pilot_plans/pkg-04_inventory.json",
 )
 
 
