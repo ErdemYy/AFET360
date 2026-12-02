@@ -110,6 +110,13 @@ export const overviewSchema = z.object({
 export type Overview = z.infer<typeof overviewSchema>;
 export type Area = z.infer<typeof aoi>;
 
+// These frozen EQ-7R catalogue scopes are independent of the persisted analysis runs.
+const catalogueAreas = new Map([
+  ["eq2-aegean-v1", "eq-aoi-aegean-v1"],
+  ["eq4-mugla-offshore-lowmag-v1", "eq-aoi-mugla-offshore-v1"],
+  ["eq4-mugla-offshore-lowmag-v2", "eq-aoi-mugla-offshore-v1"],
+]);
+
 export function selectSnapshot(overview: Overview, requested: string | null) {
   const catalogue = overview.capabilities.capabilities.earthquake_catalogue;
   const labels = catalogue.snapshots;
@@ -117,7 +124,8 @@ export function selectSnapshot(overview: Overview, requested: string | null) {
     : labels.includes(catalogue.default_frontend_snapshot) ? catalogue.default_frontend_snapshot : labels[0];
   const run = overview.runs.find((entry) => entry.snapshot_label === label);
   const analysis = overview.analyses.find((entry) => entry.snapshot_label === label);
-  const area = overview.aois.items.find((entry) => entry.key === analysis?.aoi_code);
+  const areaKey = analysis?.aoi_code ?? (run && catalogueAreas.get(run.snapshot_label));
+  const area = overview.aois.items.find((entry) => entry.key === areaKey);
   const acquisitions = overview.acquisitions.items.filter((entry) => entry.aoi_key === area?.key);
   // The acquisition endpoint omits snapshot labels. Only expose an unambiguous AOI-wide cutoff.
   const cutoffs = new Set(acquisitions.map((entry) => Date.parse(entry.cutoff_at)));

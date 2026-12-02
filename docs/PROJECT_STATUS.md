@@ -1,6 +1,6 @@
 # Proje durumu
 
-Güncelleme 25 Kasım 2026.
+Güncelleme 2 Aralık 2026.
 
 | Faz | Durum | Açıklama |
 | --- | --- | --- |
@@ -40,7 +40,9 @@ Güncelleme 25 Kasım 2026.
 | Earthquake EQ-8A | ACCEPTED / CLOSED | Kullanıcı görsel kabulü, Full 19/19 ve Review CI doğrulandı. [Kapanış raporu](reports/EQ_8A_CLOSURE_REPORT.md) |
 | Earthquake EQ-8B | ACCEPTED / CLOSED — DOCUMENTED_LIMITATIONS | 2 Aralık 2026 kullanıcı kabulü. Muğla pilotu ve geniş katalog sınırı belgelendi. [Kapanış](reports/EQ_8B_CLOSURE_REPORT.md) |
 | Earthquake EQ-8C | ACCEPTED / CLOSED — DOCUMENTED_LIMITATIONS | 2 Aralık 2026 kullanıcı kabulü. [Kapanış](reports/EQ_8C_CLOSURE_REPORT.md) · [Kabul matrisi](reports/EQ_8C_ACCEPTANCE_MATRIX.md) |
-| Earthquake EQ-8D–EQ-8F | NOT_STARTED | [EQ-8D fizibilitesi](earthquake/EQ_8D_FEASIBILITY.md) |
+| Earthquake EQ-8D | REVIEW_REQUIRED | Artçı Deprem Laboratuvarı yerel araştırma API’sine bağlı. Kullanıcı görsel değerlendirmesi bekleniyor. [Teslim](reports/EQ_8D_REPORT.md) · [Kabul matrisi](reports/EQ_8D_ACCEPTANCE_MATRIX.md) |
+| Earthquake EQ-8E | NOT_STARTED | [Yer Hareketi Araştırmaları fizibilitesi](earthquake/EQ_8E_FEASIBILITY.md) |
+| Earthquake EQ-8F | NOT_STARTED | Kullanıcı başlangıç onayı beklenir. |
 | Earthquake EQ-9 | NOT_STARTED | Başlatılmadı. |
 | Phase 5–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |
 

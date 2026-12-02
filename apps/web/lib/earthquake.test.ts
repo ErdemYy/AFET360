@@ -54,5 +54,17 @@ describe("EQ-8A contract", () => {
     });
     expect(selectSnapshot(overview, "sample-v1")).toMatchObject({ label: "sample-v1", run: undefined, cutoff: null });
     expect(selectSnapshot(overview, "unknown").label).toBe("sample-v2");
+
+    const label = "eq2-aegean-v1";
+    const area = { key: "eq-aoi-aegean-v1", version: "test", name: "Aegean", crs: "EPSG:4326" as const,
+      parent_aoi_key: null, provenance_ref: "test", valid_from: "2026-01-01T00:00:00Z",
+      valid_to: null, west: 25, east: 31.5, north: 41.5, south: 34 };
+    overview.capabilities.capabilities.earthquake_catalogue.snapshots = [label];
+    overview.aois.items = [area];
+    expect(selectSnapshot(overview, label).area).toBeUndefined();
+    overview.runs = [{ id: "a6fb645c-5f52-42eb-8b3c-520a73ac7710", snapshot_label: label, canonical_event_count: 10,
+      multi_source_canonical_count: 1, ambiguous_pair_count: 0, algorithm_version: "test",
+      source_preference_version: "test", output_checksum: "f".repeat(64), provenance_ref: "test", created_at: overview.checkedAt }];
+    expect(selectSnapshot(overview, label)).toMatchObject({ area, analysis: undefined, completeness: undefined });
   });
 });

@@ -108,3 +108,9 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 
 - 2 Aralık 2026 · Codex. Kullanıcı görsel teslimi ve belgelenen kapsamı kabul etti. EQ-8B ve EQ-8C **ACCEPTED / CLOSED — DOCUMENTED_LIMITATIONS**. EQ-8D başlangıcı onaylandı.
 - PR #7 taslak ve açık. İnceleme referansı `e00a3e96` üzerinde Review CI 46886256530 başarılı. [Atlas kapanışı](reports/EQ_8B_CLOSURE_REPORT.md) · [Laboratuvar kapanışı](reports/EQ_8C_CLOSURE_REPORT.md) · [Birleşik backend devri](earthquake/EARTHQUAKE_BACKEND_ENHANCEMENT_BACKLOG.md)
+
+## EQ-8D Artçı Deprem Laboratuvarı inceleme devri
+
+- 2 Aralık 2026 · Codex. EQ-8D **REVIEW_REQUIRED**. EQ-8E, EQ-8F ve EQ-9 **NOT_STARTED**. Otomatik harici bilimsel toplama kapalı.
+- Yerel API’de dört kayıtlı kohort, üç ayrı fiziksel dizi, Omori–Utsu, zamansal ETAS, Poisson ve Båth kayıtları ile Ege ayrıştırması doğrulandı. Sisam örneklem farkı, güncel holdout kaydı ve olay üyeliği backend takip kapsamında.
+- Görsel inceleme `http://127.0.0.1:3021/earthquake/aftershocks`. EQ-8E için kullanıcı görsel kabulü ve ayrı başlangıç onayı gerekir. [Teslim ve testler](reports/EQ_8D_REPORT.md) · [Kabul matrisi](reports/EQ_8D_ACCEPTANCE_MATRIX.md) · [Backend devri](earthquake/EARTHQUAKE_BACKEND_ENHANCEMENT_BACKLOG.md)
