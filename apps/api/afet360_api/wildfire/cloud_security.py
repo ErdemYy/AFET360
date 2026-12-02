@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from hashlib import sha256
 import json
 import os
 from pathlib import Path, PurePosixPath
 import re
 import stat
+import time
 from typing import Any
 import zipfile
 
@@ -48,6 +51,8 @@ VALID_PACKAGE_IDS = frozenset(f"pkg-{i:02d}" for i in range(1, 32))
 
 SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"Bearer\s+[A-Za-z0-9._\-]{16,}", re.IGNORECASE),
+    re.compile(r"Authorization\s*[:=]\s*Bearer\s+[A-Za-z0-9._\-]{16,}", re.IGNORECASE),
+    re.compile(r"eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"),
     re.compile(r"ghp_[A-Za-z0-9]{20,}"),
     re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
     re.compile(r"AKIA[0-9A-Z]{16}"),
@@ -56,6 +61,80 @@ SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
         r"(EARTHDATA_TOKEN|CDSAPI_KEY|FIRMS_MAP_KEY|GITHUB_TOKEN)\s*[:=]\s*['\"]?([A-Za-z0-9._\-:]{8,})['\"]?"
     ),
 )
+
+
+def normalize_earthdata_token(raw_token: str | None) -> str:
+    """Safely normalize an Earthdata Bearer token without logging or mutating valid characters.
+
+    Strips leading/trailing whitespace, CR/LF, matching surrounding quotes, and an
+    accidental leading `Bearer ` prefix (e.g., pasted from curl/HTTP examples).
+    """
+    if not raw_token:
+        return ""
+    val = raw_token.strip()
+    while len(val) >= 2 and val[0] == val[-1] and val[0] in {'"', "'"}:
+        val = val[1:-1].strip()
+    if val.lower().startswith("bearer "):
+        val = val[7:].strip()
+        while len(val) >= 2 and val[0] == val[-1] and val[0] in {'"', "'"}:
+            val = val[1:-1].strip()
+    return val
+
+
+def inspect_earthdata_token_metadata(raw_token: str | None) -> dict[str, Any]:
+    """Return strictly non-secret, non-PII structural metadata for an Earthdata token.
+
+    NEVER includes raw token characters, signature, `uid`, or `sub` fields.
+    """
+    token = normalize_earthdata_token(raw_token)
+    if not token:
+        return {
+            "present": False,
+            "format": "missing",
+            "has_internal_whitespace": False,
+            "is_expired": None,
+            "expires_at_utc": None,
+            "issuer": None,
+        }
+    has_internal_ws = any(ch.isspace() for ch in token)
+    parts = token.split(".")
+    if len(parts) != 3 or has_internal_ws:
+        return {
+            "present": True,
+            "format": "malformed" if has_internal_ws else "opaque",
+            "has_internal_whitespace": has_internal_ws,
+            "is_expired": None,
+            "expires_at_utc": None,
+            "issuer": None,
+        }
+    try:
+        pad = "=" * (-len(parts[1]) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(parts[1] + pad))
+        exp = payload.get("exp")
+        iss = payload.get("iss")
+        is_expired: bool | None = None
+        expires_at_utc: str | None = None
+        if isinstance(exp, (int, float)):
+            exp_int = int(exp)
+            is_expired = int(time.time()) >= exp_int
+            expires_at_utc = datetime.fromtimestamp(exp_int, tz=UTC).isoformat()
+        return {
+            "present": True,
+            "format": "jwt",
+            "has_internal_whitespace": False,
+            "is_expired": is_expired,
+            "expires_at_utc": expires_at_utc,
+            "issuer": str(iss) if isinstance(iss, str) else None,
+        }
+    except Exception:
+        return {
+            "present": True,
+            "format": "opaque",
+            "has_internal_whitespace": False,
+            "is_expired": None,
+            "expires_at_utc": None,
+            "issuer": None,
+        }
 
 
 class BundleSecurityError(ValueError):
@@ -126,29 +205,53 @@ def resolve_cloud_secrets(
     for name in secret_names:
         env_val = os.environ.get(name, "").strip()
         if env_val:
-            resolved[name] = env_val
-            sources[name] = "ENV_VAR"
-            continue
+            cleaned = (
+                normalize_earthdata_token(env_val)
+                if name == "EARTHDATA_TOKEN"
+                else env_val
+            )
+            if cleaned:
+                resolved[name] = cleaned
+                sources[name] = "ENV_VAR"
+                continue
         if name in file_values and file_values[name]:
-            resolved[name] = file_values[name]
-            sources[name] = "USER_SECRET_FILE"
-            continue
+            cleaned = (
+                normalize_earthdata_token(file_values[name])
+                if name == "EARTHDATA_TOKEN"
+                else file_values[name]
+            )
+            if cleaned:
+                resolved[name] = cleaned
+                sources[name] = "USER_SECRET_FILE"
+                continue
         if colab_userdata is not None:
             try:
                 cv = colab_userdata.get(name)
                 if cv:
-                    resolved[name] = str(cv).strip()
-                    sources[name] = "COLAB_SECRETS"
-                    continue
+                    cleaned = (
+                        normalize_earthdata_token(str(cv))
+                        if name == "EARTHDATA_TOKEN"
+                        else str(cv).strip()
+                    )
+                    if cleaned:
+                        resolved[name] = cleaned
+                        sources[name] = "COLAB_SECRETS"
+                        continue
             except Exception:
                 pass
         if kaggle_client is not None:
             try:
                 kv = kaggle_client.get_secret(name)
                 if kv:
-                    resolved[name] = str(kv).strip()
-                    sources[name] = "KAGGLE_SECRETS"
-                    continue
+                    cleaned = (
+                        normalize_earthdata_token(str(kv))
+                        if name == "EARTHDATA_TOKEN"
+                        else str(kv).strip()
+                    )
+                    if cleaned:
+                        resolved[name] = cleaned
+                        sources[name] = "KAGGLE_SECRETS"
+                        continue
             except Exception:
                 pass
         sources[name] = "MISSING"

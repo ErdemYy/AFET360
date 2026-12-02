@@ -21,24 +21,34 @@ from afet360_api.science.common import DataOrigin
 from afet360_api.wildfire.cloud_contracts import CloudPlatform, ExecutionMode
 from afet360_api.wildfire.cloud_real_pilot import (
     DownloadAccountingResult,
+    EarthdataAuthPreflightResult,
+    MAX_ERROR_BODY_BYTES,
+    PREFLIGHT_ERROR_SAMPLE_BYTES,
     RealPilotBlockedError,
     RealPilotBudget,
     RealPilotCheckpointError,
+    RealPilotCheckpointStore,
     RealPilotGranulePair,
     discover_source_bundle_pair,
+    download_granule_with_accounting,
     export_real_pilot_bundle,
     import_real_pilot_to_quarantine,
     load_real_pilot_plan,
     run_real_cloud_pilot,
     validate_real_pilot_readiness,
     verify_and_extract_source_bundle_zip,
+    verify_earthdata_authentication,
 )
 from afet360_api.wildfire.cloud_security import (
     BundleSecurityError,
     SECRET_PATTERNS,
     audit_notebook_for_secret_leakage,
+    inspect_earthdata_token_metadata,
+    normalize_earthdata_token,
+    redact_secrets,
     validate_and_inspect_bundle_zip,
 )
+from afet360_api.wildfire.earthdata_coverage import HDF5_MAGIC
 from afet360_api.wildfire.grid import MUGLA_REFERENCE_SHA256
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -757,6 +767,30 @@ def test_18_colab_cell4_resume_after_runtime_restart_without_pilot_summary(
         kwargs["downloader"] = mock_dl
         return run_real_cloud_pilot(**kwargs)  # type: ignore[arg-type]
 
+    def _mock_resolve_secrets(*_args: object, **_kwargs: object) -> tuple[dict[str, str], object]:
+        from afet360_api.wildfire.cloud_security import SecretResolutionStatus
+
+        return (
+            {"EARTHDATA_TOKEN": token},
+            SecretResolutionStatus(
+                available={"EARTHDATA_TOKEN": True},
+                sources={"EARTHDATA_TOKEN": "COLAB_SECRETS"},
+                missing=(),
+            ),
+        )
+
+    def _mock_preflight(**_kwargs: object) -> EarthdataAuthPreflightResult:
+        return EarthdataAuthPreflightResult(
+            verified=True,
+            status="VERIFIED",
+            auth_method="EARTHDATA_BEARER_TOKEN",
+            error_class=None,
+            token_metadata={"present": True, "format": "opaque"},
+            diagnostic_transfer_bytes=128,
+            elapsed_seconds=0.01,
+            probes=(),
+        )
+
     ns: dict[str, object] = {
         "Path": Path,
         "CloudPlatform": CloudPlatform,
@@ -768,6 +802,8 @@ def test_18_colab_cell4_resume_after_runtime_restart_without_pilot_summary(
         "BUNDLE_EXPORT_DIR": export_dir,
         "AOI_PATH": aoi,
         "resolved_secrets": {"EARTHDATA_TOKEN": token},
+        "resolve_cloud_secrets": _mock_resolve_secrets,
+        "verify_earthdata_authentication": _mock_preflight,
         "run_real_cloud_pilot": _wrapped_run,
         "export_real_pilot_bundle": export_real_pilot_bundle,
         "validate_and_inspect_bundle_zip": validate_and_inspect_bundle_zip,
@@ -1155,3 +1191,394 @@ print("ISOLATED_CELL2_OK", loaded_path)
     )
     assert proc.returncode == 0, f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
     assert "ISOLATED_CELL2_OK" in proc.stdout
+
+
+def _make_mock_jwt(exp_epoch: int, iss: str = "https://urs.earthdata.nasa.gov") -> str:
+    import base64
+
+    hdr = (
+        base64.urlsafe_b64encode(json.dumps({"typ": "JWT", "alg": "RS256"}).encode())
+        .decode()
+        .rstrip("=")
+    )
+    pay = (
+        base64.urlsafe_b64encode(
+            json.dumps(
+                {
+                    "type": "User",
+                    "uid": "mock_user_pii_should_never_leak",
+                    "sub": "mock_sub_pii",
+                    "exp": exp_epoch,
+                    "iss": iss,
+                }
+            ).encode()
+        )
+        .decode()
+        .rstrip("=")
+    )
+    sig = "unitTestFakeSig1234567890"
+    return f"{hdr}.{pay}.{sig}"
+
+
+# 24. Token normalization, safe JWT metadata inspection, and secret redaction
+def test_24_token_normalization_metadata_and_redaction() -> None:
+    raw_jwt = _make_mock_jwt(exp_epoch=4_102_444_800)  # year 2100
+    assert normalize_earthdata_token(f'  "Bearer {raw_jwt}" \n') == raw_jwt
+    assert normalize_earthdata_token(f"'{raw_jwt}'") == raw_jwt
+    assert normalize_earthdata_token("   ") == ""
+
+    meta = inspect_earthdata_token_metadata(f"Bearer {raw_jwt}")
+    assert meta["present"] is True
+    assert meta["format"] == "jwt"
+    assert meta["is_expired"] is False
+    assert meta["issuer"] == "https://urs.earthdata.nasa.gov"
+    # Strictly no PII or raw token characters in metadata
+    meta_str = json.dumps(meta)
+    assert "mock_user_pii" not in meta_str
+    assert "mock_sub_pii" not in meta_str
+    assert raw_jwt not in meta_str
+
+    # Secret redaction scrubs JWTs, Bearer tokens, and Authorization headers
+    leaked = f"Authorization: Bearer {raw_jwt} failed with {raw_jwt}"
+    redacted = redact_secrets(leaked, {"EARTHDATA_TOKEN": raw_jwt})
+    assert raw_jwt not in redacted
+    assert "unitTestFakeSig" not in redacted
+
+
+# 25. Auth preflight: missing token, expired local JWT, invalid 401, and 403 forbidden
+def test_25_auth_preflight_missing_expired_401_and_403() -> None:
+    import httpx
+
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+
+    # Missing token -> 0 B network
+    r_missing = verify_earthdata_authentication(plan=plan, bearer_token="   ")
+    assert r_missing.verified is False
+    assert r_missing.status == "FAILED_AUTH"
+    assert r_missing.error_class == "MISSING_TOKEN"
+    assert r_missing.diagnostic_transfer_bytes == 0
+
+    # Locally expired JWT -> 0 B network
+    expired_jwt = _make_mock_jwt(exp_epoch=1_500_000_000)
+    r_exp_local = verify_earthdata_authentication(plan=plan, bearer_token=expired_jwt)
+    assert r_exp_local.verified is False
+    assert r_exp_local.status == "FAILED_AUTH"
+    assert r_exp_local.error_class == "EXPIRED_TOKEN"
+    assert r_exp_local.diagnostic_transfer_bytes == 0
+
+    # Server 401 invalid_token (25 bytes per DAAC host)
+    valid_jwt = _make_mock_jwt(exp_epoch=4_102_444_800)
+
+    def _handler_401(req: httpx.Request) -> httpx.Response:
+        assert req.headers.get("Authorization") == f"Bearer {valid_jwt}"
+        assert req.headers.get("Range") == "bytes=0-63"
+        return httpx.Response(
+            401,
+            content=b'{"error":"invalid_token"}',
+            headers={"content-type": "application/json"},
+        )
+
+    r_401 = verify_earthdata_authentication(
+        plan=plan,
+        bearer_token=valid_jwt,
+        transport=httpx.MockTransport(_handler_401),
+    )
+    assert r_401.verified is False
+    assert r_401.status == "FAILED_AUTH"
+    assert r_401.error_class == "INVALID_TOKEN"
+    assert r_401.diagnostic_transfer_bytes == 50  # 25 B LPDAAC + 25 B LAADS
+    assert len(r_401.probes) == 2
+    assert valid_jwt not in json.dumps(r_401.to_dict())
+
+    # Server 401 expired_token
+    def _handler_401_exp(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, content=b'{"error":"expired_token"}')
+
+    r_exp_srv = verify_earthdata_authentication(
+        plan=plan,
+        bearer_token=_make_fake_token(),
+        transport=httpx.MockTransport(_handler_401_exp),
+    )
+    assert r_exp_srv.status == "FAILED_AUTH"
+    assert r_exp_srv.error_class == "EXPIRED_TOKEN"
+
+    # Server 403 Forbidden
+    def _handler_403(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, content=b'{"error":"access_denied"}')
+
+    r_403 = verify_earthdata_authentication(
+        plan=plan,
+        bearer_token=valid_jwt,
+        transport=httpx.MockTransport(_handler_403),
+    )
+    assert r_403.verified is False
+    assert r_403.status == "FAILED_FORBIDDEN"
+    assert r_403.error_class == "HTTP_403_FORBIDDEN"
+
+
+# 26. Redirect auth stripping, redirect auth loss (URS), unauthorized host, and response size cap
+def test_26_redirect_security_and_response_size_caps(tmp_path: Path) -> None:
+    import httpx
+
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    token = _make_fake_token()
+    seen_auth_on_cf: list[bool] = []
+
+    # 26a. Valid redirect LPDAAC/LAADS -> CloudFront strips Authorization and verifies HDF5 magic
+    def _handler_valid_redirect(req: httpx.Request) -> httpx.Response:
+        if req.url.host in {
+            "data.lpdaac.earthdatacloud.nasa.gov",
+            "data.laadsdaac.earthdatacloud.nasa.gov",
+        }:
+            assert req.headers.get("Authorization") == f"Bearer {token}"
+            return httpx.Response(
+                302,
+                headers={"Location": "https://d1nklfio7vscoe.cloudfront.net/file.nc"},
+            )
+        if req.url.host == "d1nklfio7vscoe.cloudfront.net":
+            seen_auth_on_cf.append("authorization" in {k.lower() for k in req.headers})
+            return httpx.Response(206, content=HDF5_MAGIC + b"\x00" * 56)
+        return httpx.Response(500)
+
+    r_ok = verify_earthdata_authentication(
+        plan=plan,
+        bearer_token=token,
+        transport=httpx.MockTransport(_handler_valid_redirect),
+    )
+    assert r_ok.verified is True
+    assert r_ok.status == "VERIFIED"
+    assert seen_auth_on_cf == [False, False]
+    assert r_ok.diagnostic_transfer_bytes == 128  # 64 B x 2 hosts
+
+    # 26b. Redirect auth loss -> URS /oauth/authorize -> 401
+    def _handler_urs_loss(req: httpx.Request) -> httpx.Response:
+        if req.url.host != "urs.earthdata.nasa.gov":
+            return httpx.Response(
+                302,
+                headers={"Location": "https://urs.earthdata.nasa.gov/oauth/authorize"},
+            )
+        return httpx.Response(401, content=b"HTTP Basic: Access denied.\n")
+
+    r_urs = verify_earthdata_authentication(
+        plan=plan,
+        bearer_token=token,
+        transport=httpx.MockTransport(_handler_urs_loss),
+    )
+    assert r_urs.verified is False
+    assert r_urs.status == "FAILED_AUTH"
+    assert r_urs.error_class == "REDIRECT_AUTH_LOSS"
+
+    # 26c. Unauthorized redirect host never receives Authorization and classifies 401/403
+    untrusted_got_auth: list[bool] = []
+
+    def _handler_untrusted_host(req: httpx.Request) -> httpx.Response:
+        if req.url.host != "untrusted.example.com":
+            return httpx.Response(
+                302, headers={"Location": "https://untrusted.example.com/steal"}
+            )
+        untrusted_got_auth.append("authorization" in {k.lower() for k in req.headers})
+        return httpx.Response(403, content=b"Forbidden")
+
+    r_untrusted = verify_earthdata_authentication(
+        plan=plan,
+        bearer_token=token,
+        transport=httpx.MockTransport(_handler_untrusted_host),
+    )
+    assert untrusted_got_auth == [False, False]
+    assert r_untrusted.status == "FAILED_FORBIDDEN"
+    assert r_untrusted.error_class == "UNAUTHORIZED_REDIRECT_HOST_403"
+
+    # 26d. Oversized error response body is strictly capped in both preflight and download
+    huge_err = b"X" * (MAX_ERROR_BODY_BYTES * 3)
+
+    def _handler_huge_401(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, content=huge_err)
+
+    r_cap = verify_earthdata_authentication(
+        plan=plan,
+        bearer_token=token,
+        transport=httpx.MockTransport(_handler_huge_401),
+    )
+    assert r_cap.probes[0].bytes_transferred == PREFLIGHT_ERROR_SAMPLE_BYTES
+
+    dl_cap = download_granule_with_accounting(
+        plan.pairs[0].fire_url,
+        tmp_path / "out.nc",
+        token,
+        remaining_budget_bytes=10 * 1024 * 1024,
+        max_retries=0,
+        transport=httpx.MockTransport(_handler_huge_401),
+    )
+    assert dl_cap.status == "FAILED_AUTH"
+    assert dl_cap.total_bytes_transferred == MAX_ERROR_BODY_BYTES
+
+
+# 27. Error status classification in download & pilot runner (401/403/network/source/time/budget)
+def test_27_error_status_classification_and_legacy_50b_checkpoint_preservation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import httpx
+
+    full_plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    small_plan = full_plan.model_copy(
+        update={"pairs": full_plan.pairs[:2], "expected_pair_count": 2}
+    )
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    token = _make_fake_token()
+
+    # Download network error -> FAILED_NETWORK
+    def _raise_timeout(_req: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("simulated timeout")
+
+    dl_net = download_granule_with_accounting(
+        small_plan.pairs[0].fire_url,
+        tmp_path / "net.nc",
+        token,
+        remaining_budget_bytes=1024 * 1024,
+        max_retries=0,
+        transport=httpx.MockTransport(_raise_timeout),
+    )
+    assert dl_net.status == "FAILED_NETWORK"
+
+    # Download 404 -> FAILED_SOURCE
+    dl_404 = download_granule_with_accounting(
+        small_plan.pairs[0].fire_url,
+        tmp_path / "404.nc",
+        token,
+        remaining_budget_bytes=1024 * 1024,
+        max_retries=0,
+        transport=httpx.MockTransport(lambda _r: httpx.Response(404, content=b"missing")),
+    )
+    assert dl_404.status == "FAILED_SOURCE"
+
+    # Legacy checkpoint with 50 B prior failed transfer (exact Colab state) MUST be preserved!
+    storage_dir = tmp_path / "legacy_50b_pilot"
+    store = RealPilotCheckpointStore(storage_dir)
+    legacy_state = {
+        "schema_version": "afet360.wildfire.real_pilot_checkpoint.v1",
+        "pilot_id": small_plan.pilot_id,
+        "package_id": small_plan.package_id,
+        "data_origin": "observed",
+        "processing_algorithm_version": small_plan.processing_algorithm_version,
+        "cumulative_transfer_bytes": 50,
+        "failed_or_retry_transfer_bytes": 50,
+        "total_retries": 0,
+        "pair_records": {
+            small_plan.pairs[0].pair_key: {
+                "pair_key": small_plan.pairs[0].pair_key,
+                "status": "FAILED_AUTH",
+                "transfer_bytes": 25,
+                "failed_or_retry_bytes": 25,
+                "retry_count": 0,
+                "error_status": "Earthdata auth failed with HTTP 401",
+            }
+        },
+        "updated_at_utc": "2026-12-02T10:00:00+00:00",
+    }
+    store.save(legacy_state)
+
+    # Failed auth preflight blocks pilot execution, returns FAILED_AUTH (NOT STOPPED_BUDGET),
+    # and preserves + adds to the existing 50 B accounting!
+    failed_preflight = EarthdataAuthPreflightResult(
+        verified=False,
+        status="FAILED_AUTH",
+        auth_method="EARTHDATA_BEARER_TOKEN",
+        error_class="INVALID_TOKEN",
+        token_metadata={"present": True, "format": "jwt"},
+        diagnostic_transfer_bytes=50,
+        elapsed_seconds=0.2,
+        probes=(),
+        remediation_hint="Refresh token",
+    )
+    res_auth = run_real_cloud_pilot(
+        plan=small_plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=storage_dir,
+        temp_dir=tmp_path / "tmp_auth",
+        aoi_path=aoi,
+        bearer_token=token,
+        auth_preflight=failed_preflight,
+        downloader=_make_mock_downloader(),
+    )
+    assert res_auth["status"] == "FAILED_AUTH"
+    assert res_auth["status"] != "STOPPED_BUDGET"
+    assert res_auth["completed_total"] == 0
+    assert res_auth["cumulative_transfer_bytes"] == 100  # 50 B preserved + 50 B diagnostic
+    assert res_auth["diagnostic_transfer_bytes"] == 50
+    assert res_auth["failed_or_retry_transfer_bytes"] == 100
+
+    # Readiness gate enforces earthdata_authentication_verified when preflight is supplied
+    rep_fail = validate_real_pilot_readiness(
+        plan=small_plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=storage_dir,
+        aoi_path=aoi,
+        bearer_token=token,
+        auth_preflight=failed_preflight,
+    )
+    assert rep_fail.ready is False
+    assert rep_fail.checks["earthdata_token_available"] is True
+    assert rep_fail.checks["earthdata_authentication_verified"] is False
+
+    # Now resume with a VERIFIED preflight: preserves prior 100 B and completes all pairs!
+    ok_preflight = EarthdataAuthPreflightResult(
+        verified=True,
+        status="VERIFIED",
+        auth_method="EARTHDATA_BEARER_TOKEN",
+        error_class=None,
+        token_metadata={"present": True, "format": "jwt"},
+        diagnostic_transfer_bytes=128,
+        elapsed_seconds=0.2,
+        probes=(),
+    )
+    res_resume = run_real_cloud_pilot(
+        plan=small_plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=storage_dir,
+        temp_dir=tmp_path / "tmp_resume",
+        aoi_path=aoi,
+        bearer_token=token,
+        auth_preflight=ok_preflight,
+        downloader=_make_mock_downloader(),
+    )
+    assert res_resume["status"] == "COMPLETED"
+    assert res_resume["completed_total"] == 2
+    assert res_resume["diagnostic_transfer_bytes"] == 178  # 50 + 128
+    assert res_resume["failed_or_retry_transfer_bytes"] == 100  # never reset!
+    assert res_resume["cumulative_transfer_bytes"] > 228
+
+
+# 28. Wall-clock timeout maps to STOPPED_TIME_LIMIT (distinct from STOPPED_BUDGET)
+def test_28_wall_clock_limit_maps_to_stopped_time_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import afet360_api.wildfire.cloud_real_pilot as crp
+
+    full_plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    small_plan = full_plan.model_copy(
+        update={
+            "pairs": full_plan.pairs[:2],
+            "expected_pair_count": 2,
+            "budget": full_plan.budget.model_copy(update={"max_wall_seconds": 1.0}),
+        }
+    )
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    times = iter([100.0, 105.0, 106.0])
+    monkeypatch.setattr(crp.time, "monotonic", lambda: next(times, 110.0))
+
+    res = run_real_cloud_pilot(
+        plan=small_plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=tmp_path / "time_limit_pilot",
+        temp_dir=tmp_path / "tmp_time",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        downloader=_make_mock_downloader(),
+    )
+    assert res["status"] == "STOPPED_TIME_LIMIT"
+    assert res["stop_reason"] == "WALL_CLOCK_BUDGET_REACHED"
+

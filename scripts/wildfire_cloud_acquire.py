@@ -32,6 +32,7 @@ from afet360_api.wildfire.cloud_real_pilot import (  # noqa: E402
     import_real_pilot_to_quarantine,
     load_real_pilot_plan,
     run_real_cloud_pilot,
+    verify_earthdata_authentication,
 )
 from afet360_api.wildfire.cloud_runner import (  # noqa: E402
     CloudCheckpointStore,
@@ -45,6 +46,7 @@ from afet360_api.wildfire.cloud_runner import (  # noqa: E402
 )
 from afet360_api.wildfire.cloud_security import (  # noqa: E402
     BundleSecurityError,
+    resolve_cloud_secrets,
     validate_and_inspect_bundle_zip,
 )
 from afet360_api.wildfire.package_runner import build_package_plan  # noqa: E402
@@ -186,6 +188,17 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Commit to isolated target/quarantine directory (never real archive)",
     )
+
+    p_auth = sub.add_parser(
+        "auth-preflight",
+        help="Explicit live NASA Earthdata authentication preflight (<= 1 MiB diagnostic Range GET)",
+    )
+    p_auth.add_argument(
+        "--pilot-plan",
+        type=Path,
+        default=REPO_ROOT / "scripts" / "pilot_plans" / "pkg-04-pilot-s001.json",
+    )
+    p_auth.add_argument("--secret-file", type=Path, default=None)
 
     args = parser.parse_args(argv)
 
@@ -492,6 +505,20 @@ def main(argv: list[str] | None = None) -> int:
             if report.status in {"DRY_RUN_VALID", "IMPORTED", "IDEMPOTENT_NOOP"}
             else 2
         )
+
+    if args.command == "auth-preflight":
+        plan_obj = load_real_pilot_plan(args.pilot_plan)
+        resolved, sec_status = resolve_cloud_secrets(
+            ("EARTHDATA_TOKEN",), secret_file=args.secret_file
+        )
+        preflight = verify_earthdata_authentication(
+            plan=plan_obj,
+            bearer_token=resolved.get("EARTHDATA_TOKEN"),
+        )
+        payload = preflight.to_dict()
+        payload["secret_source"] = sec_status.sources.get("EARTHDATA_TOKEN", "MISSING")
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0 if preflight.verified else 2
 
     return 1
 

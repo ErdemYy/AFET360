@@ -23,7 +23,7 @@ from pathlib import Path, PurePosixPath
 import stat
 import time
 from typing import Annotated, Any, Final, Literal
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 import zipfile
 
 import h5py
@@ -48,6 +48,8 @@ from .cloud_contracts import (
 from .cloud_security import (
     VALID_PACKAGE_IDS,
     BundleSecurityError,
+    inspect_earthdata_token_metadata,
+    normalize_earthdata_token,
     redact_secrets,
     resolve_cloud_secrets,
     validate_and_inspect_bundle_zip,
@@ -79,6 +81,11 @@ REAL_PILOT_HARD_MAX_CPU_THREADS: Final = 2
 REAL_PILOT_HARD_MAX_RAM_MIB: Final = 2048.0
 REAL_PILOT_HARD_MAX_TEMP_DISK_BYTES: Final = 2 * 1024 * 1024 * 1024  # 2 GiB
 REAL_PILOT_HARD_MAX_RETRIES: Final = 3
+MAX_PREFLIGHT_PROBE_BYTES: Final = 1024 * 1024  # 1 MiB hard cap for auth diagnostics
+MAX_ERROR_BODY_BYTES: Final = 65_536  # 64 KiB cap for non-200 error response bodies
+PREFLIGHT_RANGE_HEADER: Final = "bytes=0-63"
+PREFLIGHT_SUCCESS_SAMPLE_BYTES: Final = 64
+PREFLIGHT_ERROR_SAMPLE_BYTES: Final = 4_096
 
 _FORBIDDEN_SYNTHETIC_TOKENS = ("syn-", "synthetic", "dummy", "mock-granule", "fake-")
 _VALID_PLATFORM_PRODUCTS: dict[str, tuple[str, str]] = {
@@ -218,6 +225,68 @@ class RealPilotPlan(Contract):
 
 
 @dataclass(frozen=True)
+class EarthdataHostProbeResult:
+    """Safe, secret-free HTTP diagnostic result for one NASA Earthdata DAAC host."""
+
+    provider_host: str
+    verified: bool
+    status: str
+    http_status: int | None
+    final_hostname: str | None
+    redirect_statuses: tuple[int, ...]
+    redirect_hosts: tuple[str, ...]
+    auth_header_sent_to_final_host: bool
+    error_class: str | None
+    bytes_transferred: int
+    elapsed_seconds: float
+    detail: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "provider_host": self.provider_host,
+            "verified": self.verified,
+            "status": self.status,
+            "http_status": self.http_status,
+            "final_hostname": self.final_hostname,
+            "redirect_statuses": list(self.redirect_statuses),
+            "redirect_hosts": list(self.redirect_hosts),
+            "auth_header_sent_to_final_host": self.auth_header_sent_to_final_host,
+            "error_class": self.error_class,
+            "bytes_transferred": self.bytes_transferred,
+            "elapsed_seconds": self.elapsed_seconds,
+            "detail": self.detail,
+        }
+
+
+@dataclass(frozen=True)
+class EarthdataAuthPreflightResult:
+    """Live NASA Earthdata authentication preflight summary (strictly <= 1 MiB diagnostic cap)."""
+
+    verified: bool
+    status: str
+    auth_method: str
+    error_class: str | None
+    token_metadata: dict[str, Any]
+    diagnostic_transfer_bytes: int
+    elapsed_seconds: float
+    probes: tuple[EarthdataHostProbeResult, ...]
+    remediation_hint: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "verified": self.verified,
+            "status": self.status,
+            "auth_method": self.auth_method,
+            "error_class": self.error_class,
+            "token_metadata": dict(self.token_metadata),
+            "diagnostic_transfer_bytes": self.diagnostic_transfer_bytes,
+            "elapsed_seconds": self.elapsed_seconds,
+            "probes": [p.to_dict() for p in self.probes],
+            "remediation_hint": self.remediation_hint,
+        }
+
+
+@dataclass(frozen=True)
 class RealPilotReadinessReport:
     """Structured pre-flight gate result for controlled real pilot execution."""
 
@@ -225,6 +294,8 @@ class RealPilotReadinessReport:
     checks: dict[str, bool]
     blocking_reasons: tuple[str, ...]
     secret_source: str | None = None
+    earthdata_authentication_verified: bool = False
+    auth_preflight_status: str = "NOT_RUN_OFFLINE"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -232,6 +303,8 @@ class RealPilotReadinessReport:
             "checks": dict(self.checks),
             "blocking_reasons": list(self.blocking_reasons),
             "secret_source": self.secret_source,
+            "earthdata_authentication_verified": self.earthdata_authentication_verified,
+            "auth_preflight_status": self.auth_preflight_status,
         }
 
 
@@ -248,6 +321,10 @@ class DownloadAccountingResult:
     sha256: str | None
     elapsed_seconds: float
     error_message: str | None = None
+    http_status: int | None = None
+    final_hostname: str | None = None
+    redirect_statuses: tuple[int, ...] = ()
+    error_class: str | None = None
 
 
 DownloaderFn = Callable[[str, Path, str, int, int], DownloadAccountingResult]
@@ -272,6 +349,457 @@ def _is_inside_real_local_archive(target_path: Path) -> bool:
     )
 
 
+def _read_capped_error_body(
+    resp: httpx.Response,
+    *,
+    max_bytes: int = MAX_ERROR_BODY_BYTES,
+) -> tuple[bytes, int, bool]:
+    """Stream-read a bounded error body so huge error pages never blow RAM or transfer budget."""
+    chunks: list[bytes] = []
+    total = 0
+    truncated = False
+    for chunk in resp.iter_bytes(chunk_size=4096):
+        if not chunk:
+            continue
+        remaining = max_bytes - total
+        if remaining <= 0:
+            truncated = True
+            break
+        if len(chunk) > remaining:
+            chunks.append(chunk[:remaining])
+            total += remaining
+            truncated = True
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+    return b"".join(chunks), total, truncated
+
+
+def _classify_http_auth_error(
+    *,
+    status_code: int,
+    body_bytes: bytes,
+    final_hostname: str | None,
+    redirect_hosts: tuple[str, ...],
+    auth_sent_to_final: bool,
+    token: str,
+) -> tuple[str, str, str]:
+    """Classify HTTP 401/403 responses into (status, error_class, redacted_detail)."""
+    raw_text = body_bytes.decode("utf-8", errors="replace").strip()
+    safe_text = redact_secrets(raw_text, {"EARTHDATA_TOKEN": token})[:200]
+    json_error: str | None = None
+    json_desc: str | None = None
+    try:
+        parsed = json.loads(raw_text)
+        if isinstance(parsed, dict):
+            if isinstance(parsed.get("error"), str):
+                json_error = parsed["error"].strip().lower()
+            if isinstance(parsed.get("error_description"), str):
+                json_desc = redact_secrets(
+                    parsed["error_description"].strip(), {"EARTHDATA_TOKEN": token}
+                )[:140]
+    except Exception:
+        pass
+
+    if status_code == 403:
+        if not auth_sent_to_final and redirect_hosts:
+            return (
+                "FAILED_FORBIDDEN",
+                "UNAUTHORIZED_REDIRECT_HOST_403",
+                f"HTTP 403 from untrusted redirect host {final_hostname}",
+            )
+        detail = (
+            f"HTTP 403 Forbidden from {final_hostname}"
+            + (f" ({json_error})" if json_error else "")
+        )
+        return ("FAILED_FORBIDDEN", "HTTP_403_FORBIDDEN", detail)
+
+    # HTTP 401 classification
+    if final_hostname == "urs.earthdata.nasa.gov":
+        return (
+            "FAILED_AUTH",
+            "REDIRECT_AUTH_LOSS",
+            "DAAC redirected to urs.earthdata.nasa.gov/oauth/authorize and rejected Bearer token (HTTP 401)",
+        )
+    if not auth_sent_to_final and redirect_hosts:
+        return (
+            "FAILED_AUTH",
+            "UNAUTHORIZED_REDIRECT_HOST_401",
+            f"HTTP 401 from untrusted redirect host {final_hostname} (Authorization stripped)",
+        )
+    if json_error and "expired" in json_error:
+        return (
+            "FAILED_AUTH",
+            "EXPIRED_TOKEN",
+            f"Earthdata token expired (HTTP 401: {json_error})",
+        )
+    if json_desc and "expired" in json_desc.lower():
+        return (
+            "FAILED_AUTH",
+            "EXPIRED_TOKEN",
+            f"Earthdata token expired (HTTP 401: {json_desc})",
+        )
+    if json_error == "invalid_token" or "invalid_token" in safe_text.lower():
+        return (
+            "FAILED_AUTH",
+            "INVALID_TOKEN",
+            f"NASA {final_hostname} rejected EARTHDATA_TOKEN with HTTP 401 invalid_token (revoked, expired, or wrong token)",
+        )
+    return (
+        "FAILED_AUTH",
+        "HTTP_401_UNAUTHORIZED",
+        f"Earthdata auth failed with HTTP 401 on {final_hostname}",
+    )
+
+
+def _probe_single_earthdata_url(
+    *,
+    url: str,
+    token: str,
+    remaining_probe_bytes: int,
+    timeout_seconds: float,
+    transport: httpx.BaseTransport | None = None,
+) -> EarthdataHostProbeResult:
+    """Execute one strictly capped streaming Range GET probe against a NASA Earthdata DAAC URL.
+
+    NOTE: Never uses HEAD (NASA Thin Egress App permits unauthenticated HEAD -> 303 CloudFront)
+    and never uses CMR public search (which does not enforce EDL JWT revocation).
+    """
+    t0 = time.monotonic()
+    initial_host = urlparse(url).hostname or "unknown"
+    current_url = url
+    redirect_statuses: list[int] = []
+    redirect_hosts: list[str] = []
+    bytes_transferred = 0
+    max_redirects = 6
+
+    try:
+        client_kwargs: dict[str, Any] = {
+            "timeout": httpx.Timeout(
+                connect=min(15.0, timeout_seconds),
+                read=timeout_seconds,
+                write=10.0,
+                pool=10.0,
+            ),
+            "follow_redirects": False,
+            "verify": True,
+        }
+        if transport is not None:
+            client_kwargs["transport"] = transport
+
+        with httpx.Client(**client_kwargs) as client:
+            for _hop in range(max_redirects + 1):
+                parsed = urlparse(current_url)
+                if parsed.scheme != "https" or not parsed.hostname:
+                    return EarthdataHostProbeResult(
+                        provider_host=initial_host,
+                        verified=False,
+                        status="FAILED_SOURCE",
+                        http_status=None,
+                        final_hostname=parsed.hostname,
+                        redirect_statuses=tuple(redirect_statuses),
+                        redirect_hosts=tuple(redirect_hosts),
+                        auth_header_sent_to_final_host=False,
+                        error_class="UNSAFE_NON_HTTPS_REDIRECT",
+                        bytes_transferred=bytes_transferred,
+                        elapsed_seconds=round(time.monotonic() - t0, 3),
+                        detail=f"Refused non-HTTPS URL scheme: {parsed.scheme}",
+                    )
+                headers: dict[str, str] = {
+                    "User-Agent": "AFET360-CloudPilot/1.1",
+                    "Range": PREFLIGHT_RANGE_HEADER,
+                }
+                sent_auth = parsed.hostname in TRUSTED_EARTHDATA_AUTH_HOSTS
+                if sent_auth:
+                    headers["Authorization"] = f"Bearer {token}"
+
+                with client.stream("GET", current_url, headers=headers) as resp:
+                    if resp.status_code in {301, 302, 303, 307, 308}:
+                        loc = resp.headers.get("location")
+                        redirect_statuses.append(resp.status_code)
+                        if not loc:
+                            return EarthdataHostProbeResult(
+                                provider_host=initial_host,
+                                verified=False,
+                                status="FAILED_SOURCE",
+                                http_status=resp.status_code,
+                                final_hostname=parsed.hostname,
+                                redirect_statuses=tuple(redirect_statuses),
+                                redirect_hosts=tuple(redirect_hosts),
+                                auth_header_sent_to_final_host=sent_auth,
+                                error_class="REDIRECT_MISSING_LOCATION",
+                                bytes_transferred=bytes_transferred,
+                                elapsed_seconds=round(time.monotonic() - t0, 3),
+                                detail=f"HTTP {resp.status_code} redirect missing Location header",
+                            )
+                        next_url = urljoin(current_url, loc)
+                        next_host = urlparse(next_url).hostname or "unknown"
+                        redirect_hosts.append(next_host)
+                        current_url = next_url
+                        continue
+
+                    if resp.status_code in {401, 403}:
+                        cap = max(
+                            0, min(PREFLIGHT_ERROR_SAMPLE_BYTES, remaining_probe_bytes - bytes_transferred)
+                        )
+                        err_body, err_len, _ = _read_capped_error_body(resp, max_bytes=cap)
+                        bytes_transferred += err_len
+                        st, err_cls, detail = _classify_http_auth_error(
+                            status_code=resp.status_code,
+                            body_bytes=err_body,
+                            final_hostname=parsed.hostname,
+                            redirect_hosts=tuple(redirect_hosts),
+                            auth_sent_to_final=sent_auth,
+                            token=token,
+                        )
+                        return EarthdataHostProbeResult(
+                            provider_host=initial_host,
+                            verified=False,
+                            status=st,
+                            http_status=resp.status_code,
+                            final_hostname=parsed.hostname,
+                            redirect_statuses=tuple(redirect_statuses),
+                            redirect_hosts=tuple(redirect_hosts),
+                            auth_header_sent_to_final_host=sent_auth,
+                            error_class=err_cls,
+                            bytes_transferred=bytes_transferred,
+                            elapsed_seconds=round(time.monotonic() - t0, 3),
+                            detail=detail,
+                        )
+
+                    if resp.status_code in {200, 206}:
+                        sample_cap = max(
+                            0,
+                            min(
+                                PREFLIGHT_SUCCESS_SAMPLE_BYTES,
+                                remaining_probe_bytes - bytes_transferred,
+                            ),
+                        )
+                        sample, sample_len, _ = _read_capped_error_body(
+                            resp, max_bytes=sample_cap
+                        )
+                        bytes_transferred += sample_len
+                        if len(sample) >= 8 and sample[:8] != HDF5_MAGIC:
+                            return EarthdataHostProbeResult(
+                                provider_host=initial_host,
+                                verified=False,
+                                status="FAILED_SOURCE",
+                                http_status=resp.status_code,
+                                final_hostname=parsed.hostname,
+                                redirect_statuses=tuple(redirect_statuses),
+                                redirect_hosts=tuple(redirect_hosts),
+                                auth_header_sent_to_final_host=sent_auth,
+                                error_class="NON_HDF5_PAYLOAD",
+                                bytes_transferred=bytes_transferred,
+                                elapsed_seconds=round(time.monotonic() - t0, 3),
+                                detail="Authenticated response did not start with HDF5/NetCDF-4 magic bytes",
+                            )
+                        return EarthdataHostProbeResult(
+                            provider_host=initial_host,
+                            verified=True,
+                            status="VERIFIED",
+                            http_status=resp.status_code,
+                            final_hostname=parsed.hostname,
+                            redirect_statuses=tuple(redirect_statuses),
+                            redirect_hosts=tuple(redirect_hosts),
+                            auth_header_sent_to_final_host=sent_auth,
+                            error_class=None,
+                            bytes_transferred=bytes_transferred,
+                            elapsed_seconds=round(time.monotonic() - t0, 3),
+                            detail="Bearer token accepted and HDF5/NetCDF-4 stream verified",
+                        )
+
+                    cap = max(
+                        0, min(PREFLIGHT_ERROR_SAMPLE_BYTES, remaining_probe_bytes - bytes_transferred)
+                    )
+                    _, err_len, _ = _read_capped_error_body(resp, max_bytes=cap)
+                    bytes_transferred += err_len
+                    return EarthdataHostProbeResult(
+                        provider_host=initial_host,
+                        verified=False,
+                        status="FAILED_SOURCE",
+                        http_status=resp.status_code,
+                        final_hostname=parsed.hostname,
+                        redirect_statuses=tuple(redirect_statuses),
+                        redirect_hosts=tuple(redirect_hosts),
+                        auth_header_sent_to_final_host=sent_auth,
+                        error_class=f"HTTP_{resp.status_code}_SOURCE_ERROR",
+                        bytes_transferred=bytes_transferred,
+                        elapsed_seconds=round(time.monotonic() - t0, 3),
+                        detail=f"Unexpected HTTP {resp.status_code} from {parsed.hostname}",
+                    )
+
+            return EarthdataHostProbeResult(
+                provider_host=initial_host,
+                verified=False,
+                status="FAILED_SOURCE",
+                http_status=redirect_statuses[-1] if redirect_statuses else None,
+                final_hostname=urlparse(current_url).hostname,
+                redirect_statuses=tuple(redirect_statuses),
+                redirect_hosts=tuple(redirect_hosts),
+                auth_header_sent_to_final_host=False,
+                error_class="TOO_MANY_REDIRECTS",
+                bytes_transferred=bytes_transferred,
+                elapsed_seconds=round(time.monotonic() - t0, 3),
+                detail="Exceeded maximum redirect hops during auth preflight",
+            )
+    except httpx.HTTPError as exc:
+        safe_err = redact_secrets(
+            f"{type(exc).__name__}: {str(exc)[:140]}", {"EARTHDATA_TOKEN": token}
+        )
+        return EarthdataHostProbeResult(
+            provider_host=initial_host,
+            verified=False,
+            status="FAILED_NETWORK",
+            http_status=None,
+            final_hostname=urlparse(current_url).hostname,
+            redirect_statuses=tuple(redirect_statuses),
+            redirect_hosts=tuple(redirect_hosts),
+            auth_header_sent_to_final_host=False,
+            error_class=type(exc).__name__,
+            bytes_transferred=bytes_transferred,
+            elapsed_seconds=round(time.monotonic() - t0, 3),
+            detail=safe_err,
+        )
+
+
+def verify_earthdata_authentication(
+    *,
+    plan: RealPilotPlan,
+    bearer_token: str | None,
+    max_probe_bytes: int = MAX_PREFLIGHT_PROBE_BYTES,
+    timeout_seconds: float = 20.0,
+    transport: httpx.BaseTransport | None = None,
+) -> EarthdataAuthPreflightResult:
+    """Explicit live NASA Earthdata authentication preflight across all DAAC hosts in the pilot plan.
+
+    Uses bounded streaming Range GET (`bytes=0-63`, total diagnostic cap <= 1 MiB).
+    NEVER logs or returns the token. Verifies both LP DAAC (`fire_url`) and LAADS DAAC (`geo_url`).
+    """
+    t0 = time.monotonic()
+    capped_budget = max(64, min(max_probe_bytes, MAX_PREFLIGHT_PROBE_BYTES))
+    token = normalize_earthdata_token(bearer_token)
+    meta = inspect_earthdata_token_metadata(token)
+
+    if not token:
+        return EarthdataAuthPreflightResult(
+            verified=False,
+            status="FAILED_AUTH",
+            auth_method="EARTHDATA_BEARER_TOKEN",
+            error_class="MISSING_TOKEN",
+            token_metadata=meta,
+            diagnostic_transfer_bytes=0,
+            elapsed_seconds=round(time.monotonic() - t0, 3),
+            probes=(),
+            remediation_hint=(
+                "EARTHDATA_TOKEN eksik. Colab Secrets'a geçerli bir NASA Earthdata Login "
+                "User Token ekleyin ve Notebook access'i açın."
+            ),
+        )
+
+    if meta.get("has_internal_whitespace"):
+        return EarthdataAuthPreflightResult(
+            verified=False,
+            status="FAILED_AUTH",
+            auth_method="EARTHDATA_BEARER_TOKEN",
+            error_class="MALFORMED_TOKEN",
+            token_metadata=meta,
+            diagnostic_transfer_bytes=0,
+            elapsed_seconds=round(time.monotonic() - t0, 3),
+            probes=(),
+            remediation_hint=(
+                "EARTHDATA_TOKEN içinde beklenmeyen boşluk/satır sonu var. "
+                "urs.earthdata.nasa.gov -> Profile -> Generate Token sayfasından tek satır olarak yeniden kopyalayın."
+            ),
+        )
+
+    if meta.get("is_expired") is True:
+        return EarthdataAuthPreflightResult(
+            verified=False,
+            status="FAILED_AUTH",
+            auth_method="EARTHDATA_BEARER_TOKEN",
+            error_class="EXPIRED_TOKEN",
+            token_metadata=meta,
+            diagnostic_transfer_bytes=0,
+            elapsed_seconds=round(time.monotonic() - t0, 3),
+            probes=(),
+            remediation_hint=(
+                "EARTHDATA_TOKEN süresi dolmuş. urs.earthdata.nasa.gov -> Profile -> Generate Token "
+                "sayfasından yeni token üretip Colab Secrets içinde güncelleyin."
+            ),
+        )
+
+    # Deduplicate by DAAC hostname so we verify both LP DAAC and LAADS DAAC with minimal traffic
+    target_urls: list[str] = []
+    seen_hosts: set[str] = set()
+    for pair in plan.pairs:
+        for url in (pair.fire_url, pair.geo_url):
+            host = urlparse(url).hostname or ""
+            if host and host not in seen_hosts:
+                seen_hosts.add(host)
+                target_urls.append(url)
+
+    probes: list[EarthdataHostProbeResult] = []
+    total_diag_bytes = 0
+    for url in target_urls:
+        rem = max(0, capped_budget - total_diag_bytes)
+        res = _probe_single_earthdata_url(
+            url=url,
+            token=token,
+            remaining_probe_bytes=rem,
+            timeout_seconds=timeout_seconds,
+            transport=transport,
+        )
+        probes.append(res)
+        total_diag_bytes += res.bytes_transferred
+
+    all_ok = bool(probes) and all(p.verified for p in probes)
+    if all_ok:
+        return EarthdataAuthPreflightResult(
+            verified=True,
+            status="VERIFIED",
+            auth_method="EARTHDATA_BEARER_TOKEN",
+            error_class=None,
+            token_metadata=meta,
+            diagnostic_transfer_bytes=total_diag_bytes,
+            elapsed_seconds=round(time.monotonic() - t0, 3),
+            probes=tuple(probes),
+            remediation_hint=None,
+        )
+
+    first_fail = next(p for p in probes if not p.verified)
+    hint_map = {
+        "FAILED_AUTH": (
+            "NASA Earthdata sunucusu token'ı HTTP 401 ile reddetti. "
+            "urs.earthdata.nasa.gov -> Profile -> Generate Token sayfasında aktif token sayısını (maks 2) "
+            "kontrol edin, taze bir User Token üretin, Colab Secrets'taki EARTHDATA_TOKEN değerini güncelleyin "
+            "ve Hücre 4'ü yeniden çalıştırın."
+        ),
+        "FAILED_FORBIDDEN": (
+            "NASA Earthdata sunucusu HTTP 403 Forbidden döndürdü. "
+            "urs.earthdata.nasa.gov -> Applications -> Authorized Apps bölümünden "
+            "'LP DAAC Data Pool' / 'NASA Earthdata Cloud' ve 'LAADS' uygulamalarının onaylı olduğunu doğrulayın."
+        ),
+        "FAILED_NETWORK": (
+            "NASA Earthdata sunucusuna ağ bağlantısı başarısız oldu. İnternet/Colab ağını kontrol edip tekrar deneyin."
+        ),
+        "FAILED_SOURCE": (
+            "NASA veri uç noktası beklenmeyen yanıt döndürdü. Pilot planındaki URL ve sunucu durumunu kontrol edin."
+        ),
+    }
+    return EarthdataAuthPreflightResult(
+        verified=False,
+        status=first_fail.status,
+        auth_method="EARTHDATA_BEARER_TOKEN",
+        error_class=first_fail.error_class,
+        token_metadata=meta,
+        diagnostic_transfer_bytes=total_diag_bytes,
+        elapsed_seconds=round(time.monotonic() - t0, 3),
+        probes=tuple(probes),
+        remediation_hint=hint_map.get(first_fail.status),
+    )
+
+
 def validate_real_pilot_readiness(
     *,
     plan: RealPilotPlan | None,
@@ -282,8 +810,14 @@ def validate_real_pilot_readiness(
     bearer_token: str | None = None,
     secret_file: Path | None = None,
     active_assignments: list[dict[str, Any]] | None = None,
+    auth_preflight: EarthdataAuthPreflightResult | None = None,
+    require_auth_verified: bool = False,
 ) -> RealPilotReadinessReport:
-    """Enforce all 8 mandatory safety and readiness gates before real pilot execution."""
+    """Enforce mandatory safety and readiness gates before real pilot execution.
+
+    Distinguishes offline token presence (`earthdata_token_available`, 0 B network transfer)
+    from live NASA acceptance (`earthdata_authentication_verified`, explicit network preflight).
+    """
     checks: dict[str, bool] = {}
     reasons: list[str] = []
 
@@ -317,14 +851,14 @@ def validate_real_pilot_readiness(
 
     # 4. EARTHDATA_TOKEN present (never logged)
     secret_source: str | None = None
-    token_val = (bearer_token or "").strip()
+    token_val = normalize_earthdata_token(bearer_token)
     if token_val:
         secret_source = "explicit_parameter"
     else:
         resolved, status = resolve_cloud_secrets(
             ("EARTHDATA_TOKEN",), secret_file=secret_file
         )
-        token_val = resolved.get("EARTHDATA_TOKEN", "").strip()
+        token_val = normalize_earthdata_token(resolved.get("EARTHDATA_TOKEN"))
         secret_source = status.sources.get("EARTHDATA_TOKEN")
     token_ok = bool(token_val)
     checks["earthdata_token_available"] = token_ok
@@ -395,11 +929,31 @@ def validate_real_pilot_readiness(
             "Active assignment conflict detected for this pilot shard/granules."
         )
 
+    # 9. Explicit live NASA Earthdata authentication verification (optional in offline mode)
+    auth_verified = False
+    auth_preflight_status = "NOT_RUN_OFFLINE"
+    if auth_preflight is not None:
+        auth_verified = bool(auth_preflight.verified)
+        auth_preflight_status = auth_preflight.status
+        checks["earthdata_authentication_verified"] = auth_verified
+        if not auth_verified:
+            reasons.append(
+                f"NASA Earthdata authentication preflight failed ({auth_preflight.status}: {auth_preflight.error_class})."
+            )
+    elif require_auth_verified:
+        checks["earthdata_authentication_verified"] = False
+        auth_preflight_status = "REQUIRED_NOT_RUN"
+        reasons.append(
+            "Live NASA Earthdata authentication preflight has not been verified yet."
+        )
+
     return RealPilotReadinessReport(
         ready=all(checks.values()),
         checks=checks,
         blocking_reasons=tuple(reasons),
         secret_source=secret_source,
+        earthdata_authentication_verified=auth_verified,
+        auth_preflight_status=auth_preflight_status,
     )
 
 
@@ -409,15 +963,20 @@ def download_granule_with_accounting(
     bearer_token: str,
     remaining_budget_bytes: int,
     max_retries: int = 2,
+    *,
+    transport: httpx.BaseTransport | None = None,
 ) -> DownloadAccountingResult:
     """Securely download one NASA Earthdata granule while accounting for EVERY byte transferred.
 
-    Counts successful bytes, partial bytes before failure, non-200 error response bodies,
-    and retry bytes against `remaining_budget_bytes`. Never logs `bearer_token` and strips
-    `Authorization` when redirecting to pre-signed CloudFront/S3 hosts.
+    Counts successful bytes, partial bytes before failure, capped non-200 error response bodies,
+    and retry bytes against `remaining_budget_bytes`. Never logs `bearer_token`, strips
+    `Authorization` when redirecting to pre-signed CloudFront/S3/untrusted hosts, and
+    distinguishes FAILED_AUTH (401), FAILED_FORBIDDEN (403), FAILED_NETWORK, FAILED_SOURCE,
+    and BUDGET_EXCEEDED.
     """
     t0 = time.monotonic()
-    if not bearer_token:
+    token = normalize_earthdata_token(bearer_token)
+    if not token:
         return DownloadAccountingResult(
             status="FAILED_AUTH",
             local_path=None,
@@ -428,6 +987,7 @@ def download_granule_with_accounting(
             sha256=None,
             elapsed_seconds=0.0,
             error_message="EARTHDATA_TOKEN is required",
+            error_class="MISSING_TOKEN",
         )
 
     dest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -435,6 +995,11 @@ def download_granule_with_accounting(
     failed_or_retry_bytes = 0
     retry_count = 0
     last_error = "Unknown download error"
+    last_status_kind = "FAILED_SOURCE"
+    last_http_status: int | None = None
+    last_hostname: str | None = urlparse(url).hostname
+    last_redirect_statuses: tuple[int, ...] = ()
+    last_error_class: str | None = None
     tmp_path = dest_path.with_suffix(dest_path.suffix + ".part")
 
     for attempt in range(max_retries + 1):
@@ -452,45 +1017,82 @@ def download_granule_with_accounting(
                 sha256=None,
                 elapsed_seconds=round(time.monotonic() - t0, 3),
                 error_message="Cumulative real pilot transfer budget exhausted",
+                http_status=last_http_status,
+                final_hostname=last_hostname,
+                redirect_statuses=last_redirect_statuses,
+                error_class="TRANSFER_BUDGET_EXHAUSTED",
             )
 
         current_url = url
         redirects = 0
         max_redirects = 6
         attempt_bytes = 0
+        redirect_statuses: list[int] = []
+        redirect_hosts: list[str] = []
         try:
-            with httpx.Client(
-                timeout=httpx.Timeout(connect=15.0, read=120.0, write=10.0, pool=10.0),
-                follow_redirects=False,
-                verify=True,
-            ) as client:
+            client_kwargs: dict[str, Any] = {
+                "timeout": httpx.Timeout(connect=15.0, read=120.0, write=10.0, pool=10.0),
+                "follow_redirects": False,
+                "verify": True,
+            }
+            if transport is not None:
+                client_kwargs["transport"] = transport
+
+            with httpx.Client(**client_kwargs) as client:
                 while redirects <= max_redirects:
                     parsed = urlparse(current_url)
-                    if parsed.scheme != "https":
+                    last_hostname = parsed.hostname
+                    if parsed.scheme != "https" or not parsed.hostname:
+                        last_status_kind = "FAILED_SOURCE"
+                        last_error_class = "UNSAFE_NON_HTTPS_REDIRECT"
                         raise RuntimeError(
                             f"Refusing non-HTTPS URL scheme: {parsed.scheme}"
                         )
-                    headers: dict[str, str] = {"User-Agent": "AFET360-CloudPilot/1.0"}
-                    if parsed.hostname in TRUSTED_EARTHDATA_AUTH_HOSTS:
-                        headers["Authorization"] = f"Bearer {bearer_token}"
+                    headers: dict[str, str] = {"User-Agent": "AFET360-CloudPilot/1.1"}
+                    sent_auth = parsed.hostname in TRUSTED_EARTHDATA_AUTH_HOSTS
+                    if sent_auth:
+                        headers["Authorization"] = f"Bearer {token}"
 
                     with client.stream("GET", current_url, headers=headers) as resp:
+                        last_http_status = resp.status_code
                         if resp.status_code in {301, 302, 303, 307, 308}:
+                            redirect_statuses.append(resp.status_code)
+                            last_redirect_statuses = tuple(redirect_statuses)
                             loc = resp.headers.get("location")
                             if not loc:
+                                last_status_kind = "FAILED_SOURCE"
+                                last_error_class = "REDIRECT_MISSING_LOCATION"
                                 raise RuntimeError(
                                     f"HTTP {resp.status_code} redirect missing Location header"
                                 )
-                            current_url = loc
+                            next_url = urljoin(current_url, loc)
+                            redirect_hosts.append(urlparse(next_url).hostname or "unknown")
+                            current_url = next_url
                             redirects += 1
                             continue
                         if resp.status_code in {401, 403}:
-                            err_body = resp.read()
-                            err_len = len(err_body)
+                            err_cap = max(
+                                0,
+                                min(
+                                    MAX_ERROR_BODY_BYTES,
+                                    remaining_budget_bytes - total_transferred,
+                                ),
+                            )
+                            err_body, err_len, _ = _read_capped_error_body(
+                                resp, max_bytes=err_cap
+                            )
                             total_transferred += err_len
                             failed_or_retry_bytes += err_len
+                            auth_status, err_cls, detail = _classify_http_auth_error(
+                                status_code=resp.status_code,
+                                body_bytes=err_body,
+                                final_hostname=parsed.hostname,
+                                redirect_hosts=tuple(redirect_hosts),
+                                auth_sent_to_final=sent_auth,
+                                token=token,
+                            )
                             return DownloadAccountingResult(
-                                status="FAILED_AUTH",
+                                status=auth_status,
                                 local_path=None,
                                 file_size_bytes=0,
                                 total_bytes_transferred=total_transferred,
@@ -498,13 +1100,57 @@ def download_granule_with_accounting(
                                 retry_count=retry_count,
                                 sha256=None,
                                 elapsed_seconds=round(time.monotonic() - t0, 3),
-                                error_message=f"Earthdata auth failed with HTTP {resp.status_code}",
+                                error_message=redact_secrets(
+                                    detail, {"EARTHDATA_TOKEN": token}
+                                ),
+                                http_status=resp.status_code,
+                                final_hostname=parsed.hostname,
+                                redirect_statuses=tuple(redirect_statuses),
+                                error_class=err_cls,
                             )
-                        if resp.status_code != 200:
-                            err_body = resp.read()
-                            err_len = len(err_body)
+                        if resp.status_code in {404, 410}:
+                            err_cap = max(
+                                0,
+                                min(
+                                    MAX_ERROR_BODY_BYTES,
+                                    remaining_budget_bytes - total_transferred,
+                                ),
+                            )
+                            _, err_len, _ = _read_capped_error_body(
+                                resp, max_bytes=err_cap
+                            )
                             total_transferred += err_len
                             failed_or_retry_bytes += err_len
+                            return DownloadAccountingResult(
+                                status="FAILED_SOURCE",
+                                local_path=None,
+                                file_size_bytes=0,
+                                total_bytes_transferred=total_transferred,
+                                failed_or_retry_bytes=failed_or_retry_bytes,
+                                retry_count=retry_count,
+                                sha256=None,
+                                elapsed_seconds=round(time.monotonic() - t0, 3),
+                                error_message=f"Earthdata source returned HTTP {resp.status_code} on {parsed.hostname}",
+                                http_status=resp.status_code,
+                                final_hostname=parsed.hostname,
+                                redirect_statuses=tuple(redirect_statuses),
+                                error_class=f"HTTP_{resp.status_code}_NOT_FOUND",
+                            )
+                        if resp.status_code != 200:
+                            err_cap = max(
+                                0,
+                                min(
+                                    MAX_ERROR_BODY_BYTES,
+                                    remaining_budget_bytes - total_transferred,
+                                ),
+                            )
+                            _, err_len, _ = _read_capped_error_body(
+                                resp, max_bytes=err_cap
+                            )
+                            total_transferred += err_len
+                            failed_or_retry_bytes += err_len
+                            last_status_kind = "FAILED_SOURCE"
+                            last_error_class = f"HTTP_{resp.status_code}_SOURCE_ERROR"
                             raise RuntimeError(
                                 f"Earthdata HTTP {resp.status_code} (retryable)"
                             )
@@ -520,6 +1166,8 @@ def download_granule_with_accounting(
                                 if len(magic) < 8:
                                     magic += chunk[: 8 - len(magic)]
                                     if len(magic) == 8 and magic != HDF5_MAGIC:
+                                        last_status_kind = "FAILED_SOURCE"
+                                        last_error_class = "NON_HDF5_PAYLOAD"
                                         raise RuntimeError(
                                             f"Payload is not valid HDF5/NetCDF-4 (magic={magic!r})"
                                         )
@@ -530,6 +1178,8 @@ def download_granule_with_accounting(
                                 hasher.update(chunk)
                                 fh.write(chunk)
                         if attempt_bytes < 16 or magic != HDF5_MAGIC:
+                            last_status_kind = "FAILED_SOURCE"
+                            last_error_class = "TRUNCATED_HDF5_PAYLOAD"
                             raise RuntimeError(
                                 "Truncated or invalid HDF5/NetCDF-4 file"
                             )
@@ -543,7 +1193,13 @@ def download_granule_with_accounting(
                             retry_count=retry_count,
                             sha256=hasher.hexdigest(),
                             elapsed_seconds=round(time.monotonic() - t0, 3),
+                            http_status=resp.status_code,
+                            final_hostname=parsed.hostname,
+                            redirect_statuses=tuple(redirect_statuses),
+                            error_class=None,
                         )
+                last_status_kind = "FAILED_SOURCE"
+                last_error_class = "TOO_MANY_REDIRECTS"
                 raise RuntimeError("Too many redirects during Earthdata download")
         except RealPilotBudgetExceededError as exc:
             tmp_path.unlink(missing_ok=True)
@@ -557,17 +1213,35 @@ def download_granule_with_accounting(
                 retry_count=retry_count,
                 sha256=None,
                 elapsed_seconds=round(time.monotonic() - t0, 3),
-                error_message=redact_secrets(str(exc)),
+                error_message=redact_secrets(str(exc), {"EARTHDATA_TOKEN": token}),
+                http_status=last_http_status,
+                final_hostname=last_hostname,
+                redirect_statuses=last_redirect_statuses,
+                error_class="TRANSFER_BUDGET_EXHAUSTED",
             )
+        except httpx.HTTPError as exc:
+            tmp_path.unlink(missing_ok=True)
+            failed_or_retry_bytes += attempt_bytes
+            last_status_kind = "FAILED_NETWORK"
+            last_error_class = type(exc).__name__
+            last_error = redact_secrets(
+                f"{type(exc).__name__}: {str(exc)[:180]}",
+                {"EARTHDATA_TOKEN": token},
+            )
+            if attempt < max_retries:
+                time.sleep(min(2.0, 0.25 * (attempt + 1)))
         except Exception as exc:
             tmp_path.unlink(missing_ok=True)
             failed_or_retry_bytes += attempt_bytes
-            last_error = redact_secrets(f"{type(exc).__name__}: {str(exc)[:180]}")
+            last_error = redact_secrets(
+                f"{type(exc).__name__}: {str(exc)[:180]}",
+                {"EARTHDATA_TOKEN": token},
+            )
             if attempt < max_retries:
                 time.sleep(min(2.0, 0.25 * (attempt + 1)))
 
     return DownloadAccountingResult(
-        status="FAILED_DOWNLOAD",
+        status=last_status_kind,
         local_path=None,
         file_size_bytes=0,
         total_bytes_transferred=total_transferred,
@@ -576,6 +1250,10 @@ def download_granule_with_accounting(
         sha256=None,
         elapsed_seconds=round(time.monotonic() - t0, 3),
         error_message=last_error,
+        http_status=last_http_status,
+        final_hostname=last_hostname,
+        redirect_statuses=last_redirect_statuses,
+        error_class=last_error_class,
     )
 
 
@@ -732,6 +1410,7 @@ class RealPilotCheckpointStore:
                 "data_origin": DataOrigin.OBSERVED.value,
                 "processing_algorithm_version": plan.processing_algorithm_version,
                 "cumulative_transfer_bytes": 0,
+                "diagnostic_transfer_bytes": 0,
                 "failed_or_retry_transfer_bytes": 0,
                 "total_retries": 0,
                 "pair_records": {},
@@ -797,6 +1476,7 @@ class RealPilotCheckpointStore:
                 f"Contradictory checkpoint transfer accounting: cumulative={cum_bytes} < pair_sum={recorded_sum}"
             )
         result: dict[str, Any] = dict(raw)
+        result.setdefault("diagnostic_transfer_bytes", 0)
         return result
 
     def save(self, state: dict[str, Any]) -> None:
@@ -808,6 +1488,45 @@ def _dir_size_bytes(path: Path) -> int:
     if not path.exists():
         return 0
     return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
+
+
+def _classify_pilot_run_status(
+    *,
+    completed_total: int,
+    target_pairs: int,
+    stop_reason: str | None,
+    pair_records: dict[str, Any],
+) -> str:
+    """Map real pilot outcome to an honest, unambiguous top-level status."""
+    if completed_total == target_pairs and stop_reason is None:
+        return "COMPLETED"
+    if stop_reason in {
+        "FAILED_AUTH",
+        "FAILED_FORBIDDEN",
+        "FAILED_NETWORK",
+        "FAILED_SOURCE",
+    }:
+        return stop_reason
+    if stop_reason == "WALL_CLOCK_BUDGET_REACHED":
+        return "STOPPED_TIME_LIMIT"
+    if stop_reason in {
+        "BUDGET_EXCEEDED",
+        "TRANSFER_BUDGET_EXHAUSTED",
+        "RAM_BUDGET_EXCEEDED",
+        "TEMP_DISK_BUDGET_EXCEEDED",
+    }:
+        return "STOPPED_BUDGET"
+    if completed_total == 0 and pair_records:
+        statuses = {str(rec.get("status", "")) for rec in pair_records.values()}
+        for failure_status in (
+            "FAILED_AUTH",
+            "FAILED_FORBIDDEN",
+            "FAILED_NETWORK",
+            "FAILED_SOURCE",
+        ):
+            if failure_status in statuses:
+                return failure_status
+    return "PARTIAL"
 
 
 def run_real_cloud_pilot(
@@ -825,6 +1544,8 @@ def run_real_cloud_pilot(
     processor: ProcessorFn | None = None,
     progress_callback: ProgressCallback | None = None,
     platform_runtime: CloudPlatform = CloudPlatform.COLAB_FREE,
+    auth_preflight: EarthdataAuthPreflightResult | None = None,
+    run_live_auth_preflight: bool = True,
 ) -> dict[str, Any]:
     """Execute or resume a strictly guarded real NASA VIIRS cloud pilot."""
     readiness = validate_real_pilot_readiness(
@@ -842,12 +1563,12 @@ def run_real_cloud_pilot(
             "Controlled real pilot blocked: " + "; ".join(readiness.blocking_reasons)
         )
 
-    token = (bearer_token or "").strip()
+    token = normalize_earthdata_token(bearer_token)
     if not token:
         resolved, _ = resolve_cloud_secrets(
             ("EARTHDATA_TOKEN",), secret_file=secret_file
         )
-        token = resolved["EARTHDATA_TOKEN"].strip()
+        token = normalize_earthdata_token(resolved.get("EARTHDATA_TOKEN"))
 
     # Enforce single-worker / bounded thread env limits
     thread_str = str(plan.budget.max_cpu_threads)
@@ -857,9 +1578,7 @@ def run_real_cloud_pilot(
     ctx = load_mugla_context(aoi_path=aoi_path, verify_hash=True)
     store = RealPilotCheckpointStore(storage_dir)
     state = store.load_or_init(plan)
-
-    dl_fn: DownloaderFn = downloader or download_granule_with_accounting
-    proc_fn: ProcessorFn = processor or process_real_viirs_pair
+    state.setdefault("diagnostic_transfer_bytes", 0)
 
     temp_dir.mkdir(parents=True, exist_ok=True)
     run_t0 = time.monotonic()
@@ -873,6 +1592,82 @@ def run_real_cloud_pilot(
     )
     processed_this_run = 0
     skipped_resumed = 0
+
+    # Live NASA Earthdata auth preflight BEFORE starting real network downloads.
+    # Skipped only when an offline mock downloader is injected and no auth_preflight is passed.
+    effective_preflight = auth_preflight
+    if effective_preflight is None and downloader is None and run_live_auth_preflight:
+        remaining_for_probe = max(
+            0, plan.budget.max_transfer_bytes - int(state["cumulative_transfer_bytes"])
+        )
+        effective_preflight = verify_earthdata_authentication(
+            plan=plan,
+            bearer_token=token,
+            max_probe_bytes=min(MAX_PREFLIGHT_PROBE_BYTES, remaining_for_probe),
+        )
+
+    preflight_bytes = 0
+    if effective_preflight is not None:
+        preflight_bytes = int(effective_preflight.diagnostic_transfer_bytes)
+        if preflight_bytes > 0:
+            state["diagnostic_transfer_bytes"] = (
+                int(state.get("diagnostic_transfer_bytes", 0)) + preflight_bytes
+            )
+            state["cumulative_transfer_bytes"] = (
+                int(state["cumulative_transfer_bytes"]) + preflight_bytes
+            )
+            if not effective_preflight.verified:
+                state["failed_or_retry_transfer_bytes"] = (
+                    int(state["failed_or_retry_transfer_bytes"]) + preflight_bytes
+                )
+            store.save(state)
+
+        if not effective_preflight.verified:
+            wall_total = round(time.monotonic() - run_t0, 3)
+            cum_final = int(state["cumulative_transfer_bytes"])
+            summary: dict[str, Any] = {
+                "status": effective_preflight.status,
+                "stop_reason": effective_preflight.error_class
+                or effective_preflight.status,
+                "pilot_id": plan.pilot_id,
+                "package_id": plan.package_id,
+                "data_origin": DataOrigin.OBSERVED.value,
+                "execution_mode": ExecutionMode.APPROVED_REAL_PILOT.value,
+                "platform_runtime": platform_runtime.value,
+                "target_pairs": len(plan.pairs),
+                "completed_before_run": completed_before,
+                "skipped_resumed": 0,
+                "processed_this_run": 0,
+                "completed_total": completed_before,
+                "cumulative_transfer_bytes": cum_final,
+                "cumulative_transfer_mib": round(cum_final / (1024.0 * 1024.0), 3),
+                "diagnostic_transfer_bytes": int(
+                    state.get("diagnostic_transfer_bytes", 0)
+                ),
+                "failed_or_retry_transfer_bytes": int(
+                    state["failed_or_retry_transfer_bytes"]
+                ),
+                "total_retries": int(state["total_retries"]),
+                "remaining_budget_bytes": max(
+                    0, plan.budget.max_transfer_bytes - cum_final
+                ),
+                "wall_seconds": wall_total,
+                "peak_ram_mib": peak_ram_mib,
+                "peak_temp_disk_mib": round(peak_temp_disk_bytes / (1024.0 * 1024.0), 3),
+                "temp_raw_files_remaining": sum(
+                    1 for p in temp_dir.rglob("*") if p.is_file()
+                ),
+                "checkpoint_path": str(store.checkpoint_path).replace("\\", "/"),
+                "auth_preflight": effective_preflight.to_dict(),
+                "progress_events": [],
+                "full_archive_eta_claimed": False,
+                "auto_started_next_shard": False,
+            }
+            write_atomic_json(storage_dir / "real_pilot_benchmark_report.json", summary)
+            return summary
+
+    dl_fn: DownloaderFn = downloader or download_granule_with_accounting
+    proc_fn: ProcessorFn = processor or process_real_viirs_pair
 
     for idx, pair in enumerate(plan.pairs, start=1):
         existing = state["pair_records"].get(pair.pair_key)
@@ -939,7 +1734,7 @@ def run_real_cloud_pilot(
             }
             store.save(state)
             fire_tmp.unlink(missing_ok=True)
-            if fire_res.status in {"BUDGET_EXCEEDED", "FAILED_AUTH"}:
+            if fire_res.status in {"BUDGET_EXCEEDED", "FAILED_AUTH", "FAILED_FORBIDDEN"}:
                 stop_reason = fire_res.status
                 break
             continue
@@ -983,7 +1778,7 @@ def run_real_cloud_pilot(
             store.save(state)
             fire_tmp.unlink(missing_ok=True)
             geo_tmp.unlink(missing_ok=True)
-            if geo_res.status in {"BUDGET_EXCEEDED", "FAILED_AUTH"}:
+            if geo_res.status in {"BUDGET_EXCEEDED", "FAILED_AUTH", "FAILED_FORBIDDEN"}:
                 stop_reason = geo_res.status
                 break
             continue
@@ -1084,10 +1879,11 @@ def run_real_cloud_pilot(
     )
     wall_total = round(time.monotonic() - run_t0, 3)
     cum_final = int(state["cumulative_transfer_bytes"])
-    status_str = (
-        "COMPLETED"
-        if completed_total == len(plan.pairs) and stop_reason is None
-        else ("STOPPED_BUDGET" if stop_reason else "PARTIAL")
+    status_str = _classify_pilot_run_status(
+        completed_total=completed_total,
+        target_pairs=len(plan.pairs),
+        stop_reason=stop_reason,
+        pair_records=state["pair_records"],
     )
     summary = {
         "status": status_str,
@@ -1104,6 +1900,7 @@ def run_real_cloud_pilot(
         "completed_total": completed_total,
         "cumulative_transfer_bytes": cum_final,
         "cumulative_transfer_mib": round(cum_final / (1024.0 * 1024.0), 3),
+        "diagnostic_transfer_bytes": int(state.get("diagnostic_transfer_bytes", 0)),
         "failed_or_retry_transfer_bytes": int(state["failed_or_retry_transfer_bytes"]),
         "total_retries": int(state["total_retries"]),
         "remaining_budget_bytes": max(0, plan.budget.max_transfer_bytes - cum_final),
@@ -1112,6 +1909,9 @@ def run_real_cloud_pilot(
         "peak_temp_disk_mib": round(peak_temp_disk_bytes / (1024.0 * 1024.0), 3),
         "temp_raw_files_remaining": sum(1 for p in temp_dir.rglob("*") if p.is_file()),
         "checkpoint_path": str(store.checkpoint_path).replace("\\", "/"),
+        "auth_preflight": effective_preflight.to_dict()
+        if effective_preflight is not None
+        else None,
         "progress_events": progress_events,
         "full_archive_eta_claimed": False,
         "auto_started_next_shard": False,
@@ -1185,6 +1985,7 @@ def export_real_pilot_bundle(
         "pilot_id": plan.pilot_id,
         "package_id": plan.package_id,
         "cumulative_transfer_bytes": int(state["cumulative_transfer_bytes"]),
+        "diagnostic_transfer_bytes": int(state.get("diagnostic_transfer_bytes", 0)),
         "failed_or_retry_transfer_bytes": int(state["failed_or_retry_transfer_bytes"]),
         "total_retries": int(state["total_retries"]),
         "budget_max_transfer_bytes": plan.budget.max_transfer_bytes,

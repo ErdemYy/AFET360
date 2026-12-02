@@ -141,3 +141,17 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - 16 hücreli sıfır-kodlama Google Colab notebook: `notebooks/AFET360_Wildfire_Cloud_Acquisition_Colab.ipynb` (`Run All` güvenli, `ENABLE_REAL_CLOUD_PILOT = False`, `ENABLE_REAL_CLOUD_ACQUISITION = False`, `0` çıktı, `0` sır).
   - Testler ve dokümantasyon: `tests/wildfire/test_wf_4a_cloud_real_pilot.py` (17 senaryo / 16 test fonksiyonu, `scripts/quality.py` kayıtlı), `docs/wildfire/WILDFIRE_CLOUD_COLAB_KAGGLE_USER_GUIDE.md`, `docs/reports/WF_4A_CLOUD_PILOT_ENABLEMENT_REPORT.md`, `docs/reports/WF_4A_CLOUD_PREP_ACCEPTANCE_MATRIX.md`.
 - **Korunan sınırlar:** `0` frontend (`apps/web/`) değişikliği, `.local/research/wildfire/` arşivine `0` yazım, yerel otomatik toplu indirme `DISABLED`, `0` gerçek eğitim/negatif etiket/tahmin.
+
+## WF_4A_CLOUD_EARTHDATA_AUTH_FIX_HANDOFF
+
+- **Tarih ve ajan:** 2 Aralık 2026 · Google Antigravity · İzole `AFET360-CloudAcquisition` worktree · Branch `antigravity/wf-4a-cloud-acquisition` · Draft PR #9 (Codex `AFET360-Earthquake` worktree ile eş zamanlı tam izolasyon).
+- **Kök neden (gerçek HTTP teşhisiyle doğrulandı):**
+  - `data.lpdaac.earthdatacloud.nasa.gov` ve `data.laadsdaac.earthdatacloud.nasa.gov` Thin Egress App (TEA) uç noktaları geçersiz/iptal edilmiş EDL JWT token'a tam `25 B` `HTTP 401 {"error":"invalid_token"}` döndürmektedir (Colab'daki `50 B` = 2 koşu × `25 B`).
+  - Colab notebook'ta Hücre 4 `resolved_secrets` belleğini yenilemeden kullandığı için kullanıcı Colab Secrets'ı güncelledikten sonra Hücre 4'ü tekrar çalıştırdığında eski/reddedilmiş token'ı tekrar göndermiş; canlı auth preflight olmadığı için pilot doğrudan indirmeye başlamış ve `FAILED_AUTH` hatasını yanlışlıkla `STOPPED_BUDGET` altında raporlamıştır.
+  - Yerel `.env` token'ı (26 Kasım 2026 üretimli, `exp=2027-01-25`) artık hem LP DAAC hem LAADS DAAC tarafından `HTTP 401 {"error":"invalid_token"}` ile reddedilmektedir (iptal/yenileme kaynaklı); pilot planındaki `10/10` URL canlıdır (`HTTP 303` → CloudFront).
+- **Yapılan güvenli düzeltmeler:**
+  - `cloud_security.py`: `normalize_earthdata_token` (tırnak, boşluk, yanlışlıkla yapıştırılan `Bearer ` öneki temizliği), PII/sır içermeyen `inspect_earthdata_token_metadata` ve JWT/Authorization `redact_secrets` genişletmesi.
+  - `cloud_real_pilot.py`: `verify_earthdata_authentication` (streaming `GET Range: bytes=0-63`, `<= 1 MiB` teşhis sınırı, LP DAAC + LAADS DAAC host doğrulaması, `urljoin` redirect çözümü, host-kısıtlı `Authorization`, `64 KiB` hata gövdesi üst sınırı), `earthdata_authentication_verified` readiness kapısı, dürüst durum sınıflandırması (`FAILED_AUTH`, `FAILED_FORBIDDEN`, `FAILED_NETWORK`, `FAILED_SOURCE`, `STOPPED_BUDGET`, `STOPPED_TIME_LIMIT`, `COMPLETED`), mevcut `50 B` checkpoint/bütçe koruması ve ayrı `diagnostic_transfer_bytes` muhasebesi.
+  - `scripts/wildfire_cloud_acquire.py`: açık `auth-preflight` CLI komutu.
+  - `notebooks/AFET360_Wildfire_Cloud_Acquisition_Colab.ipynb`: 5 hücreli Drive-first akış korundu; Hücre 2 `0 B` offline kalır; Hücre 4 Colab Secrets'tan taze `EARTHDATA_TOKEN` okur, önce canlı auth preflight çalıştırır ve doğrulama başarısızsa gerçek pilotu başlatmadan fail-closed durur.
+- **Doğrulama:** `35/35` hedefli pytest PASS, Ruff `0`, Mypy `0`, izole Linux Python 3.13 ZIP + notebook smoke testi doğrulandı, `graphify-out/scope-manifest.json` yalnızca CloudAcquisition worktree içinde güncellendi. Gerçek toplu edinim kapalıdır; `apps/web/`, diğer worktree'ler ve PR #6/#7/#8 değiştirilmemiştir.
