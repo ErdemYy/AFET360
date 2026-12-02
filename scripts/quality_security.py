@@ -205,7 +205,9 @@ def verified_benign_identifier_finding(
         return False
     relative = file.as_posix()
     line_no = int(str(finding["StartLine"]))
-    is_viirs_inventory_file = relative.startswith("scripts/pilot_plans/pkg-") and relative.endswith(".json")
+    is_viirs_inventory_file = relative.startswith(
+        "scripts/pilot_plans/pkg-"
+    ) and relative.endswith(".json")
     if mode == "git":
         if (
             not is_viirs_inventory_file
