@@ -45,6 +45,6 @@
 | 39 | Önceki ekran regresyonu | PARTIAL | Genel Bakış, Atlas ve Artçı Deprem. Kalıcı EQ-8C veri önkoşulu açık. |
 | 40 | Güvenlik | PASS | Yerel GET izin listesi, origin, loopback, no-store ve kaynak hakları. |
 | 41 | Graphify | PASS | İzinli dosya hash’i ve artımlı kaynak ilişkileri. |
-| 42 | Güncel HEAD Review CI | NOT_RUN | Aktif SHA sonucu, teslimde GitHub kontrollerinden ayrıca doğrulanır. [Draft kontrolleri](https://github.com/ErdemYy/AFET360/pull/7/checks) |
+| 42 | Güncel HEAD Review CI | NOT_RUN | Uygulama SHA’sında PR koşusu gözlenmedi. Manuel istek HTTP 422 verdi. Sınırlı deprem dalı push tetikleyicisinin sonucu exact SHA üzerinden izlenir. [Draft kontrolleri](https://github.com/ErdemYy/AFET360/pull/7/checks) |
 | 43 | EQ-8F | PASS | NOT_STARTED ve fizibilite ayrı kayıtlandı. |
 | 44 | Main merge | PASS | PR #7 taslak ve açık. |

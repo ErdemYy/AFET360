@@ -2,7 +2,7 @@ name: AFET360 quality
 
 on:
   push:
-    branches: [main]
+    branches: [main, antigravity/earthquake-eq0-foundation]
   pull_request:
 
 permissions:

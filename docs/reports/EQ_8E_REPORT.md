@@ -41,4 +41,6 @@ Ham ölçümler `.local/eq8e-review/performance.json`, altı viewport ve TR/EN a
 
 ## GitHub ve Graphify
 
-EQ-8D kapanış incelemesi `2775b1c` ayrı commit’tir. Uzak güncel CI sonucu PR kontrollerinde izlenir. Graphify izinli kaynak uzantılarını artımlı çıkardı. Manifest ve graf JSON SHA-256 değerleri `graphify-out/scope-manifest.json` dosyasındadır. [Draft PR #7](https://github.com/ErdemYy/AFET360/pull/7) · [PR kontrolleri](https://github.com/ErdemYy/AFET360/pull/7/checks)
+EQ-8D kapanış incelemesi `2775b1c` ve EQ-8E uygulaması `02709b4` ayrı commit’lerdir. Uygulama SHA’sı PR başında doğrulandı ve otomatik koşu kaydı oluşmadı. Manuel tetikleme, mevcut workflow’da `workflow_dispatch` tanımlı olmadığı için HTTP 422 verdi. Kalite workflow’una yalnız PR #7’nin deprem dalını kapsayan normal push tetikleyicisi eklendi. Güncel koşu sonucu commit SHA’sıyla birlikte kontrol edilir.
+
+Graphify izinli kaynakları artımlı çıkardı. Manifest ve graf JSON SHA-256 değerleri `graphify-out/scope-manifest.json` dosyasındadır. [Draft PR #7](https://github.com/ErdemYy/AFET360/pull/7) · [PR kontrolleri](https://github.com/ErdemYy/AFET360/pull/7/checks)
