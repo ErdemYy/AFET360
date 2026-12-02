@@ -103,3 +103,8 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - Muğla pilot COG’ları onaylı yerel arşivden hash doğrulamasıyla izole yerel depoya alındı. İzole API `DISPLAY_READY`, Atlas gerçek Terrarium döşemesini aldı. Atlas ölçeği ayrı backend tasarım devrine kaydedildi.
 - Sismisite ve Mekânsal Kümelendirme arayüzleri 3021, izole salt okunur API 18087 üzerinde. Laboratuvar BFF’si açık yerel araştırma ayarı ve loopback ister. Kalıcı olmayan analizler ayrı durumla gösterilir. Otomatik dış bilimsel toplama kapalıdır.
 - Sonraki faz görsel kabul ve açık başlangıç onayı gerektirir. [EQ-8B inceleme çözümü](reports/EQ_8B_CLOSURE_REPORT.md) · [EQ-8C teslim](reports/EQ_8C_REPORT.md) · [Kabul matrisi](reports/EQ_8C_ACCEPTANCE_MATRIX.md) · [EQ-8D fizibilitesi](earthquake/EQ_8D_FEASIBILITY.md)
+
+## EQ-8B ve EQ-8C nihai kapanışı
+
+- 2 Aralık 2026 · Codex. Kullanıcı görsel teslimi ve belgelenen kapsamı kabul etti. EQ-8B ve EQ-8C **ACCEPTED / CLOSED — DOCUMENTED_LIMITATIONS**. EQ-8D başlangıcı onaylandı.
+- PR #7 taslak ve açık. İnceleme referansı `e00a3e96` üzerinde Review CI 46886256530 başarılı. [Atlas kapanışı](reports/EQ_8B_CLOSURE_REPORT.md) · [Laboratuvar kapanışı](reports/EQ_8C_CLOSURE_REPORT.md) · [Birleşik backend devri](earthquake/EARTHQUAKE_BACKEND_ENHANCEMENT_BACKLOG.md)

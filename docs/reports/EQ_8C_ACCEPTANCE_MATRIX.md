@@ -1,10 +1,10 @@
 # EQ-8C kabul matrisi
 
-Faz **REVIEW_REQUIRED**. PASS, PARTIAL, BLOCKED, FAIL ve NOT_RUN yazılım ve kapsam kanıtını değerlendirir. Kullanıcı görsel kabulü ve bağımsız bilimsel doğrulama ayrı kalır.
+Faz **ACCEPTED / CLOSED — DOCUMENTED_LIMITATIONS**. 2 Aralık 2026 tarihinde görsel ve mevcut kapsam kabul edildi. PASS, PARTIAL, BLOCKED, FAIL ve NOT_RUN yazılım ve kapsam kanıtını değerlendirir. Kullanıcı görsel kabulü ve bağımsız bilimsel doğrulama ayrı kalır.
 
 | # | Ölçüt | Sonuç | Kanıt veya açık kapsam |
 | --- | --- | --- | --- |
-| 1 | EQ-8B inceleme çözümü | PASS | Pilot 3B, katalog kapsamı ve backend devri. Görsel kabul bekleniyor. |
+| 1 | EQ-8B inceleme çözümü | PASS | Pilot 3B, katalog kapsamı ve backend devri. Kullanıcı görsel onayı kaydedildi. |
 | 2 | EQ-8B referans CI | PASS | `bf90d8c`, Review CI `46877829351`. |
 | 3 | Arazi hazırlığı | PASS | Dört doğrulanmış COG, `DISPLAY_READY`, gerçek Terrarium PNG ve Edge 3B görüntüsü. |
 | 4 | Atlas katalog ölçeği | PASS | Bbox, filtre, toplam ve agregasyon devri teslim edildi. Tam katalog ölçek uygulaması backend kapsamına kaldı. |
@@ -47,5 +47,5 @@ Faz **REVIEW_REQUIRED**. PASS, PARTIAL, BLOCKED, FAIL ve NOT_RUN yazılım ve ka
 | 41 | Güvenlik | PASS | Yerel servis sınırı testi, Actionlint, Gitleaks ve bağımlılık denetimleri. |
 | 42 | Graphify | PASS | Yerel artımlı kapsam, kaynak hash’leri ve graf kanıtı. |
 | 43 | Güncel Review CI | PASS | Draft PR #7 yürürlükteki HEAD kontrolü. Kanıt bağlantıları teslim raporunda. |
-| 44 | EQ-8D durumu | PASS | Fizibilite belgesi, uygulama `NOT_STARTED`. |
+| 44 | EQ-8D durumu | PASS | EQ-8C inceleme referansında `NOT_STARTED`. Kapanışta kullanıcı EQ-8D başlangıcını ayrıca onayladı. |
 | 45 | Main merge | PASS | Draft PR açık, main merge ve force push yapılmadı. |

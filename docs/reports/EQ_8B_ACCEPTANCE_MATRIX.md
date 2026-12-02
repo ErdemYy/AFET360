@@ -1,6 +1,6 @@
 # EQ-8B kabul matrisi
 
-2 Aralık 2026 · **REVIEW_REQUIRED**. Kullanıcı görsel kabulü bekleniyor.
+2 Aralık 2026 · **ACCEPTED / CLOSED — DOCUMENTED_LIMITATIONS**. Kullanıcı görsel teslimi ve belgelenen pilot/katalog sınırlarını kabul etti.
 
 | # | Ölçüt | Sonuç | Kanıt |
 | --- | --- | --- | --- |
