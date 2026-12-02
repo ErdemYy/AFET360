@@ -1,6 +1,6 @@
 # EQ-8D kabul matrisi
 
-2 Aralık 2026 · **REVIEW_REQUIRED**. Kullanıcı görsel kabulü ve bağımsız bilimsel doğrulama ayrı değerlendirilir.
+**REVIEW_REQUIRED**. Kullanıcı görsel teslimi kabul etti. Teknik kapanış ve bağımsız bilimsel doğrulama ayrı değerlendirilir. [Kapanış incelemesi](EQ_8D_CLOSURE_REPORT.md)
 
 | # | Ölçüt | Sonuç | Kanıt veya açık kapsam |
 | --- | --- | --- | --- |

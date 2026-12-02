@@ -1,5 +1,6 @@
 """Pinned local security and workflow checks. Findings never include source values."""
 
+from datetime import datetime
 from functools import lru_cache
 from hashlib import sha256
 from io import BytesIO
@@ -171,6 +172,49 @@ VERIFIED_BENIGN_LINE_DIGESTS = {
     "41f7f6f6c79edce2c2f696aa2adf5f1d0bc2da64:scripts/pilot_plans/pkg-04-pilot-s001.json:generic-api-key:92": "01d22976435ad20bfe5bd67ee8e659d3b86896102ac5e0e85bbcc1d3bb585dc3",
 }
 
+_CLOUD_INVENTORY_COMMIT = "f99a7799a7f584833f7c6a0abb9e574e42de90df"
+_CLOUD_INVENTORY_FILE = "scripts/pilot_plans/pkg-04_inventory.json"
+_CLOUD_INVENTORY_SHA256 = (
+    "3c37a0821e3c5360b71e57f21c7b583aeed4ffd9023da588a293d8f0148dfff2"
+)
+
+
+@lru_cache(maxsize=1)
+def verified_cloud_pair_lines() -> frozenset[int]:
+    blob = subprocess.check_output(
+        ["git", "show", f"{_CLOUD_INVENTORY_COMMIT}:{_CLOUD_INVENTORY_FILE}"], cwd=ROOT
+    )
+    if sha256(blob).hexdigest() != _CLOUD_INVENTORY_SHA256:
+        return frozenset()
+    text = blob.decode("utf-8")
+    records = json.loads(text)["pairs"]
+    expected = set()
+    for row in records:
+        stamp = datetime.fromisoformat(row["acquisition_timestamp_utc"])
+        derived = (
+            f"{row['platform']}_{stamp:%Y%m%dT%H%M%S}.{stamp.microsecond // 1000:03}Z"
+        )
+        if (
+            stamp.utcoffset() is None
+            or stamp.utcoffset().total_seconds() != 0
+            or row["pair_key"] != derived
+        ):
+            return frozenset()
+        expected.add(derived)
+    pairs_by_line = {
+        index: match[1]
+        for index, line in enumerate(text.splitlines(), 1)
+        if (
+            match := re.fullmatch(
+                r'\s*"pair_key": "([A-Za-z0-9]+(?:-[A-Za-z0-9]+)+_\d{8}T\d{6}\.\d{3}Z)",?',
+                line,
+            )
+        )
+    }
+    if len(pairs_by_line) != len(records) or set(pairs_by_line.values()) != expected:
+        return frozenset()
+    return frozenset(pairs_by_line)
+
 
 def is_benign_identifier_assignment(line: str) -> bool:
     """Confirm the flagged line is a verified benign non-secret identifier or scenario name."""
@@ -210,6 +254,11 @@ def verified_benign_identifier_finding(
     ):
         return False
     fingerprint = f"{commit}:{relative}:generic-api-key:{line_number}"
+    if commit == _CLOUD_INVENTORY_COMMIT and relative == _CLOUD_INVENTORY_FILE:
+        return (
+            fingerprint == finding.get("Fingerprint")
+            and int(line_number) in verified_cloud_pair_lines()
+        )
     expected_digest = VERIFIED_BENIGN_LINE_DIGESTS.get(fingerprint)
     if fingerprint != finding.get("Fingerprint") or (
         expected_digest is None and fingerprint not in VERIFIED_BENIGN_FINGERPRINTS

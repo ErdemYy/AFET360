@@ -2,8 +2,35 @@
 
 from pathlib import Path
 from hashlib import sha256
+from pytest import MonkeyPatch
 
 from scripts import quality_security as qs
+
+
+def test_cloud_pair_exception_requires_exact_historical_fingerprint(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    commit = "f99a7799a7f584833f7c6a0abb9e574e42de90df"
+    path = Path("scripts/pilot_plans/pkg-04_inventory.json")
+    finding = {
+        "Commit": commit,
+        "RuleID": "generic-api-key",
+        "StartLine": 32,
+        "Fingerprint": f"{commit}:{path.as_posix()}:generic-api-key:32",
+    }
+    monkeypatch.setattr(qs, "verified_cloud_pair_lines", lambda: frozenset({32}))
+    assert qs.verified_benign_identifier_finding(finding, path, "git")
+    assert not qs.verified_benign_identifier_finding(finding, path, "dir")
+    assert not qs.verified_benign_identifier_finding(
+        finding, Path("inventory.json"), "git"
+    )
+    assert not qs.verified_benign_identifier_finding(
+        {**finding, "StartLine": 33}, path, "git"
+    )
+    assert not qs.verified_benign_identifier_finding(
+        {**finding, "Fingerprint": "unknown"}, path, "git"
+    )
+
 
 KEY_NAME = "bearer" + "_token"
 VAR_NAME = "earthdata" + "_token"
@@ -71,7 +98,11 @@ def test_history_digest_requires_exact_finding_and_source(monkeypatch) -> None:
     monkeypatch.setattr(qs.subprocess, "check_output", lambda *_args, **_kwargs: source)
     assert qs.verified_benign_identifier_finding(report, target, "git")
     assert not qs.verified_benign_identifier_finding(report, target, "dir")
-    assert not qs.verified_benign_identifier_finding(report, Path("tests/other.py"), "git")
-    assert not qs.verified_benign_identifier_finding({**report, "StartLine": 1}, target, "git")
+    assert not qs.verified_benign_identifier_finding(
+        report, Path("tests/other.py"), "git"
+    )
+    assert not qs.verified_benign_identifier_finding(
+        {**report, "StartLine": 1}, target, "git"
+    )
     source = b"# Import policy\nblocked = ('another_module',)\n"
     assert not qs.verified_benign_identifier_finding(report, target, "git")

@@ -115,3 +115,8 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - Yerel API’de dört kayıtlı kohort, üç ayrı fiziksel dizi, Omori–Utsu, zamansal ETAS, Poisson ve Båth kayıtları ile Ege ayrıştırması doğrulandı. Sisam örneklem farkı, güncel holdout kaydı ve olay üyeliği backend takip kapsamında.
 - Görsel inceleme `http://127.0.0.1:3021/earthquake/aftershocks`. EQ-8E için kullanıcı görsel kabulü ve ayrı başlangıç onayı gerekir. [Teslim ve testler](reports/EQ_8D_REPORT.md) · [Kabul matrisi](reports/EQ_8D_ACCEPTANCE_MATRIX.md) · [Backend devri](earthquake/EARTHQUAKE_BACKEND_ENHANCEMENT_BACKLOG.md)
 - Son tarayıcı paketi 14/14 PASS. `2d899af` Windows Full 18/19. Tüm Git referanslarını tarayan Gitleaks adımı, ayrı CloudAcquisition dalındaki `f99a7799` envanter kimliklerini işaretledi. Deprem dalı geçmişi ve izlenen dosyalar sıfır sınıflandırılmamış bulgu. EQ-8D uygulama SHA’sının Review CI’ı başarılı, son kontroller PR #7 üzerinden izlenir.
+
+## EQ-8D görsel kabulü ve teknik kapanış incelemesi
+
+- Kullanıcı EQ-8D görsel teslimini kabul etti ve EQ-8E başlangıcını onayladı. EQ-8D teknik durum **REVIEW_REQUIRED**. EQ-8C kalıcı çalışma geri yüklemesi ve güncel holdout kaydı açık. [Kapanış incelemesi](reports/EQ_8D_CLOSURE_REPORT.md)
+- Tüm Git referansları taramasındaki envanter eşleşmeleri kesin fingerprint, immutable blob hash’i ve platform/UTC anahtar doğrulamasıyla deprem dalında çözüldü. Başka dal veya worktree kapsamı değiştirilmedi.
