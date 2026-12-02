@@ -23,6 +23,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from hashlib import sha256
 import json
+import math
 import os
 from pathlib import Path
 import time
@@ -105,6 +106,27 @@ SESSION_TRANSFER_PRESETS_GIB: Final[dict[str, float]] = {
     "10_GIB_PRODUCTION": 10.0,
     "25_GIB_PRODUCTION": 25.0,
 }
+
+# Recommended max granule pairs aligned with each transfer preset (~175 MiB/pair)
+SESSION_PRESET_DEFAULT_PAIRS: Final[dict[str, int]] = {
+    "1_GIB_DIAGNOSTIC": 6,
+    "5_GIB_VALIDATION": 30,
+    "10_GIB_PRODUCTION": 65,
+    "25_GIB_PRODUCTION": 160,
+}
+
+PAIR_ADMISSION_SAFETY_MARGIN: Final = 0.05  # 5% headroom for real vs CMR size variance
+
+
+def estimate_pair_admission_bytes(
+    pair: RealPilotGranulePair,
+    *,
+    safety_margin: float = PAIR_ADMISSION_SAFETY_MARGIN,
+) -> int:
+    """Compute conservative pre-admission byte requirement for one VIIRS pair."""
+    raw_est = (float(pair.fire_size_mb) + float(pair.geo_size_mb)) * 1024.0 * 1024.0
+    return max(1, int(math.ceil(raw_est * (1.0 + max(0.0, safety_margin)))))
+
 
 # Modular cloud compatibility profiles (keeps VIIRS source bundle dependency-minimal)
 SOURCE_EXECUTION_PROFILES: Final[dict[str, dict[str, Any]]] = {
@@ -226,7 +248,9 @@ class ProductionSessionConfig(Contract):
         PRODUCTION_SCHEMA_VERSION
     )
     session_id: Text = Field(
-        default_factory=lambda: f"prod-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
+        default_factory=lambda: (
+            f"prod-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
+        )
     )
     source_type: Literal["viirs_coverage", "meteorology", "gfs", "vegetation"] = (
         "viirs_coverage"
@@ -803,7 +827,9 @@ class ProductionDriveStore:
             ),
             "production_new_viirs_transfer_bytes": prod_new_viirs_bytes,
             "global_viirs_effective_transfer_bytes": effective_global_viirs_bytes,
-            "diagnostic_transfer_bytes": int(ledger.get("diagnostic_transfer_bytes", 0)),
+            "diagnostic_transfer_bytes": int(
+                ledger.get("diagnostic_transfer_bytes", 0)
+            ),
             "failed_or_retry_transfer_bytes": int(
                 ledger.get("failed_or_retry_transfer_bytes", 0)
             ),
@@ -884,10 +910,11 @@ def reconcile_pilot_outputs(
         existing_prod = pkg_rec["pair_records"].get(pkey)
         if existing_prod and existing_prod.get("status") == "COMPLETED":
             # Idempotent reconciliation: verify revision & checksum match
-            if (
-                existing_prod.get("source_revision") == pair_spec.source_revision
-                and existing_prod.get("output_sha256") == prec.get("output_sha256")
-            ):
+            if existing_prod.get(
+                "source_revision"
+            ) == pair_spec.source_revision and existing_prod.get(
+                "output_sha256"
+            ) == prec.get("output_sha256"):
                 reused.append(pkey)
                 continue
             pkg_rec["pair_records"][pkey] = {
@@ -917,7 +944,9 @@ def reconcile_pilot_outputs(
             prec.get("source_revision") == pair_spec.source_revision
             and payload.get("source_revision") == pair_spec.source_revision
         )
-        alg_ok = payload.get("processing_algorithm_version") == COVERAGE_ALGORITHM_VERSION
+        alg_ok = (
+            payload.get("processing_algorithm_version") == COVERAGE_ALGORITHM_VERSION
+        )
         grid_ok = (
             payload.get("grid_crs") == "EPSG:32635"
             and payload.get("aoi_reference_sha256") == MUGLA_REFERENCE_SHA256
@@ -995,6 +1024,7 @@ def run_production_acquisition_session(
     stop_requested_fn: Callable[[], bool] | None = None,
     auth_preflight: EarthdataAuthPreflightResult | None = None,
     run_live_auth_preflight: bool = True,
+    enforce_pair_admission_control: bool = True,
 ) -> dict[str, Any]:
     """Execute or resume a bounded, user-approved cloud production acquisition session."""
     if config.mode == ExecutionMode.DRY_RUN:
@@ -1184,11 +1214,15 @@ def run_production_acquisition_session(
                 if session_processed >= config.budget.session_max_granule_pairs:
                     stop_reason = "SESSION_PAIR_LIMIT_REACHED"
                     break
-                if (time.monotonic() - run_t0) >= config.budget.session_max_wall_seconds:
+                if (
+                    time.monotonic() - run_t0
+                ) >= config.budget.session_max_wall_seconds:
                     stop_reason = "SESSION_TIME_LIMIT_REACHED"
                     break
 
-                sess_rem = config.budget.session_max_transfer_bytes - session_transfer_bytes
+                sess_rem = (
+                    config.budget.session_max_transfer_bytes - session_transfer_bytes
+                )
                 if sess_rem <= 0:
                     stop_reason = "SESSION_TRANSFER_BUDGET_REACHED"
                     break
@@ -1238,6 +1272,29 @@ def run_production_acquisition_session(
                     break
 
                 effective_budget = min(sess_rem, pkg_rem, glob_viirs_rem, glob_all_rem)
+
+                # Pair-level pre-admission control: do NOT start a pair whose conservative
+                # estimated size exceeds remaining session/package/global budget.
+                if (
+                    enforce_pair_admission_control
+                    and config.mode == ExecutionMode.APPROVED_REAL_PRODUCTION
+                ):
+                    est_pair_bytes = estimate_pair_admission_bytes(pair)
+                    if est_pair_bytes > effective_budget:
+                        if pkg_rem == effective_budget and pkg_rem < est_pair_bytes:
+                            pkg_overflow = True
+                            pkg_rec["status"] = "OVERFLOW_REQUIRES_APPROVAL"
+                            store.save_ledger(ledger, session_id=config.session_id)
+                            break
+                        if (
+                            min(glob_viirs_rem, glob_all_rem) == effective_budget
+                            and min(glob_viirs_rem, glob_all_rem) < est_pair_bytes
+                        ):
+                            stop_reason = "GLOBAL_BUDGET_REACHED"
+                            break
+                        stop_reason = "STOPPED_BUDGET_BEFORE_NEXT_PAIR"
+                        break
+
                 pair_tmp = temp_dir / inv.package_id / pair.pair_key
                 pair_tmp.mkdir(parents=True, exist_ok=True)
                 fire_tmp = pair_tmp / f"{pair.fire_granule_id}.nc"
@@ -1282,7 +1339,9 @@ def run_production_acquisition_session(
 
                 if fire_res.status != "DOWNLOADED":
                     session_failed += 1
-                    err_clean = redact_secrets(fire_res.error_message or fire_res.status)
+                    err_clean = redact_secrets(
+                        fire_res.error_message or fire_res.status
+                    )
                     ledger["last_error"] = err_clean
                     pkg_rec["pair_records"][pair.pair_key] = {
                         "pair_key": pair.pair_key,
@@ -1392,7 +1451,9 @@ def run_production_acquisition_session(
                     sci_output["shard_id"] = inv.shard_id
                     sci_output["session_id"] = config.session_id
                     sci_output["negative_label_generation_blocked"] = True
-                    out_rel = f"processed/{inv.package_id}/{pair.pair_key}.coverage.json"
+                    out_rel = (
+                        f"processed/{inv.package_id}/{pair.pair_key}.coverage.json"
+                    )
                     out_path = store.root / out_rel
                     write_atomic_json(out_path, sci_output)
                     out_sha = file_sha256(out_path)
@@ -1458,7 +1519,9 @@ def run_production_acquisition_session(
                         pass
                 except Exception as exc:
                     session_failed += 1
-                    err_clean = redact_secrets(f"{type(exc).__name__}: {str(exc)[:180]}")
+                    err_clean = redact_secrets(
+                        f"{type(exc).__name__}: {str(exc)[:180]}"
+                    )
                     ledger["last_error"] = err_clean
                     pkg_rec["pair_records"][pair.pair_key] = {
                         "pair_key": pair.pair_key,
@@ -1486,8 +1549,7 @@ def run_production_acquisition_session(
                     pkey
                     for p in ledger["packages"].values()
                     for pkey, r in p["pair_records"].items()
-                    if r.get("status") == "COMPLETED"
-                    and not r.get("reused_from_pilot")
+                    if r.get("status") == "COMPLETED" and not r.get("reused_from_pilot")
                 }
                 overall_done = (
                     LOCAL_JUL2021_COMPLETED_PAIRS
@@ -1571,6 +1633,7 @@ def run_production_acquisition_session(
             session_status = "STOPPED_TIME_LIMIT"
         elif stop_reason in {
             "SESSION_TRANSFER_BUDGET_REACHED",
+            "STOPPED_BUDGET_BEFORE_NEXT_PAIR",
             "SESSION_PAIR_LIMIT_REACHED",
             "GLOBAL_BUDGET_REACHED",
             "BUDGET_EXCEEDED",
@@ -1582,7 +1645,9 @@ def run_production_acquisition_session(
             session_status = "STOPPED_USER_REQUEST"
         elif all_pkgs_done:
             session_status = "COMPLETED"
-        elif any(st == "OVERFLOW_REQUIRES_APPROVAL" for st in package_statuses.values()):
+        elif any(
+            st == "OVERFLOW_REQUIRES_APPROVAL" for st in package_statuses.values()
+        ):
             session_status = "STOPPED_PACKAGE_OVERFLOW"
         else:
             session_status = "PARTIAL"

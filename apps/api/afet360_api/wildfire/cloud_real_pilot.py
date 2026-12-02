@@ -408,9 +408,8 @@ def _classify_http_auth_error(
                 "UNAUTHORIZED_REDIRECT_HOST_403",
                 f"HTTP 403 from untrusted redirect host {final_hostname}",
             )
-        detail = (
-            f"HTTP 403 Forbidden from {final_hostname}"
-            + (f" ({json_error})" if json_error else "")
+        detail = f"HTTP 403 Forbidden from {final_hostname}" + (
+            f" ({json_error})" if json_error else ""
         )
         return ("FAILED_FORBIDDEN", "HTTP_403_FORBIDDEN", detail)
 
@@ -540,9 +539,15 @@ def _probe_single_earthdata_url(
 
                     if resp.status_code in {401, 403}:
                         cap = max(
-                            0, min(PREFLIGHT_ERROR_SAMPLE_BYTES, remaining_probe_bytes - bytes_transferred)
+                            0,
+                            min(
+                                PREFLIGHT_ERROR_SAMPLE_BYTES,
+                                remaining_probe_bytes - bytes_transferred,
+                            ),
                         )
-                        err_body, err_len, _ = _read_capped_error_body(resp, max_bytes=cap)
+                        err_body, err_len, _ = _read_capped_error_body(
+                            resp, max_bytes=cap
+                        )
                         bytes_transferred += err_len
                         st, err_cls, detail = _classify_http_auth_error(
                             status_code=resp.status_code,
@@ -610,7 +615,11 @@ def _probe_single_earthdata_url(
                         )
 
                     cap = max(
-                        0, min(PREFLIGHT_ERROR_SAMPLE_BYTES, remaining_probe_bytes - bytes_transferred)
+                        0,
+                        min(
+                            PREFLIGHT_ERROR_SAMPLE_BYTES,
+                            remaining_probe_bytes - bytes_transferred,
+                        ),
                     )
                     _, err_len, _ = _read_capped_error_body(resp, max_bytes=cap)
                     bytes_transferred += err_len
@@ -1031,7 +1040,9 @@ def download_granule_with_accounting(
         redirect_hosts: list[str] = []
         try:
             client_kwargs: dict[str, Any] = {
-                "timeout": httpx.Timeout(connect=15.0, read=120.0, write=10.0, pool=10.0),
+                "timeout": httpx.Timeout(
+                    connect=15.0, read=120.0, write=10.0, pool=10.0
+                ),
                 "follow_redirects": False,
                 "verify": True,
             }
@@ -1066,7 +1077,9 @@ def download_granule_with_accounting(
                                     f"HTTP {resp.status_code} redirect missing Location header"
                                 )
                             next_url = urljoin(current_url, loc)
-                            redirect_hosts.append(urlparse(next_url).hostname or "unknown")
+                            redirect_hosts.append(
+                                urlparse(next_url).hostname or "unknown"
+                            )
                             current_url = next_url
                             redirects += 1
                             continue
@@ -1155,12 +1168,56 @@ def download_granule_with_accounting(
                                 f"Earthdata HTTP {resp.status_code} (retryable)"
                             )
 
+                        # Pre-check Content-Length against remaining budget before reading body
+                        cl_header = resp.headers.get("content-length")
+                        if cl_header is not None:
+                            try:
+                                cl_bytes = int(cl_header.strip())
+                            except ValueError:
+                                cl_bytes = -1
+                            if cl_bytes > (remaining_budget_bytes - total_transferred):
+                                return DownloadAccountingResult(
+                                    status="BUDGET_EXCEEDED",
+                                    local_path=None,
+                                    file_size_bytes=0,
+                                    total_bytes_transferred=total_transferred,
+                                    failed_or_retry_bytes=failed_or_retry_bytes,
+                                    retry_count=retry_count,
+                                    sha256=None,
+                                    elapsed_seconds=round(time.monotonic() - t0, 3),
+                                    error_message=(
+                                        f"Response Content-Length ({cl_bytes} B) exceeds remaining "
+                                        f"transfer budget ({remaining_budget_bytes - total_transferred} B)"
+                                    ),
+                                    http_status=resp.status_code,
+                                    final_hostname=parsed.hostname,
+                                    redirect_statuses=tuple(redirect_statuses),
+                                    error_class="CONTENT_LENGTH_EXCEEDS_BUDGET",
+                                )
+
+                        # Application-level streaming hard cap: accounted/persisted response-body
+                        # bytes never exceed `remaining_budget_bytes`. (OS/TCP transport read-ahead
+                        # buffers cannot be capped to the exact wire byte from user-space.)
                         hasher = sha256()
                         magic = b""
+                        stream_chunk = min(
+                            262_144, max(1, remaining_budget_bytes - total_transferred)
+                        )
                         with tmp_path.open("wb") as fh:
-                            for chunk in resp.iter_bytes(chunk_size=262_144):
+                            for chunk in resp.iter_bytes(chunk_size=stream_chunk):
                                 if not chunk:
                                     continue
+                                allowance = remaining_budget_bytes - total_transferred
+                                if allowance <= 0:
+                                    raise RealPilotBudgetExceededError(
+                                        f"Transfer budget cap reached ({total_transferred} == {remaining_budget_bytes} B)"
+                                    )
+                                if len(chunk) > allowance:
+                                    attempt_bytes += allowance
+                                    total_transferred += allowance
+                                    raise RealPilotBudgetExceededError(
+                                        f"Transfer budget cap reached during streaming ({total_transferred} == {remaining_budget_bytes} B)"
+                                    )
                                 attempt_bytes += len(chunk)
                                 total_transferred += len(chunk)
                                 if len(magic) < 8:
@@ -1171,10 +1228,6 @@ def download_granule_with_accounting(
                                         raise RuntimeError(
                                             f"Payload is not valid HDF5/NetCDF-4 (magic={magic!r})"
                                         )
-                                if total_transferred > remaining_budget_bytes:
-                                    raise RealPilotBudgetExceededError(
-                                        f"Transfer budget exceeded ({total_transferred} > {remaining_budget_bytes} B)"
-                                    )
                                 hasher.update(chunk)
                                 fh.write(chunk)
                         if attempt_bytes < 16 or magic != HDF5_MAGIC:
@@ -1653,7 +1706,9 @@ def run_real_cloud_pilot(
                 ),
                 "wall_seconds": wall_total,
                 "peak_ram_mib": peak_ram_mib,
-                "peak_temp_disk_mib": round(peak_temp_disk_bytes / (1024.0 * 1024.0), 3),
+                "peak_temp_disk_mib": round(
+                    peak_temp_disk_bytes / (1024.0 * 1024.0), 3
+                ),
                 "temp_raw_files_remaining": sum(
                     1 for p in temp_dir.rglob("*") if p.is_file()
                 ),
@@ -1734,7 +1789,11 @@ def run_real_cloud_pilot(
             }
             store.save(state)
             fire_tmp.unlink(missing_ok=True)
-            if fire_res.status in {"BUDGET_EXCEEDED", "FAILED_AUTH", "FAILED_FORBIDDEN"}:
+            if fire_res.status in {
+                "BUDGET_EXCEEDED",
+                "FAILED_AUTH",
+                "FAILED_FORBIDDEN",
+            }:
                 stop_reason = fire_res.status
                 break
             continue

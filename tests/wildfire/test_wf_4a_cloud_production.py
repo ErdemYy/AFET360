@@ -31,7 +31,9 @@ from afet360_api.wildfire.cloud_production import (
     ProductionSessionConfig,
     ProductionSessionConflictError,
     ProgressionScope,
+    SESSION_PRESET_DEFAULT_PAIRS,
     compute_remaining_inventory,
+    estimate_pair_admission_bytes,
     export_production_bundle,
     reconcile_pilot_outputs,
     run_production_acquisition_session,
@@ -39,9 +41,11 @@ from afet360_api.wildfire.cloud_production import (
 )
 from afet360_api.wildfire.cloud_real_pilot import (
     EarthdataAuthPreflightResult,
+    download_granule_with_accounting,
     load_real_pilot_plan,
     run_real_cloud_pilot,
 )
+from afet360_api.wildfire.earthdata_coverage import HDF5_MAGIC
 from afet360_api.wildfire.cloud_security import (
     audit_notebook_for_secret_leakage,
     validate_and_inspect_bundle_zip,
@@ -645,9 +649,7 @@ def test_10_unique_progress_seasonal_control_and_baseline_budget(
         "package_id": "pkg-30",
         "status": "IN_PROGRESS",
         "cumulative_transfer_bytes": 500,
-        "pair_records": {
-            "ctrl_1": {"status": "COMPLETED", "reused_from_pilot": False}
-        },
+        "pair_records": {"ctrl_1": {"status": "COMPLETED", "reused_from_pilot": False}},
     }
     prog = store.write_progress_summary(
         ledger, session_status="PARTIAL", resume_eligible=True
@@ -762,3 +764,174 @@ def test_12_export_provenance_origin_and_mixed_rejection(
             export_scope="PACKAGE_CUMULATIVE",
         )
 
+
+# 13. Pair-level pre-admission control: stops BEFORE starting pair that won't fit (0 failed pairs!)
+def test_13_pair_pre_admission_stops_before_next_pair(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    inv = _make_inventory("pkg-04", plan.pairs[:2])
+    dl_calls = {"n": 0}
+
+    def _counting_dl(*args: Any, **kwargs: Any) -> Any:
+        dl_calls["n"] += 1
+        return _make_mock_downloader()(*args, **kwargs)
+
+    # Budget is smaller than pair 0's conservative estimated size (~179 MiB)
+    est0 = estimate_pair_admission_bytes(plan.pairs[0])
+    cfg = ProductionSessionConfig(
+        mode=ExecutionMode.APPROVED_REAL_PRODUCTION,
+        user_approved_production=True,
+        budget=ProductionSessionBudget(session_max_transfer_bytes=est0 - 1024),
+    )
+    res = run_production_acquisition_session(
+        config=cfg,
+        inventories=(inv,),
+        production_root=tmp_path / "prod_preadmit",
+        temp_dir=tmp_path / "tmp_preadmit",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        auth_preflight=_ok_preflight(),
+        downloader=_counting_dl,
+    )
+    assert res["status"] == "STOPPED_BUDGET"
+    assert res["stop_reason"] == "STOPPED_BUDGET_BEFORE_NEXT_PAIR"
+    assert res["session_failed_pairs"] == 0
+    assert dl_calls["n"] == 0  # Pair download was NEVER started!
+
+
+# 14. Streaming hard cap: Content-Length pre-check, unknown Content-Length, oversized chunk, exact boundary, 0 retries
+def test_14_streaming_hard_cap_and_content_length_enforcement(tmp_path: Path) -> None:
+    import httpx
+
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    url = plan.pairs[0].fire_url
+    token = _make_fake_token()
+
+    # 14a. Content-Length exceeds remaining budget -> immediate BUDGET_EXCEEDED, 0 B read, 0 retries
+    def _cl_too_big(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"content-length": "500000"},
+            content=HDF5_MAGIC + b"\x00" * 499_992,
+        )
+
+    r_cl = download_granule_with_accounting(
+        url,
+        tmp_path / "cl_big.nc",
+        token,
+        remaining_budget_bytes=10_000,
+        max_retries=2,
+        transport=httpx.MockTransport(_cl_too_big),
+    )
+    assert r_cl.status == "BUDGET_EXCEEDED"
+    assert r_cl.error_class == "CONTENT_LENGTH_EXCEEDS_BUDGET"
+    assert r_cl.total_bytes_transferred == 0
+    assert r_cl.retry_count == 0
+
+    # 14b. Unknown Content-Length + oversized chunk -> strictly capped at <= remaining_budget_bytes, 0 retries
+    big_payload = HDF5_MAGIC + b"\x00" * 50_000
+
+    class _ChunkedStream(httpx.SyncByteStream):
+        def __iter__(self):
+            yield big_payload
+
+    def _unknown_cl(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, stream=_ChunkedStream())
+
+    r_stream = download_granule_with_accounting(
+        url,
+        tmp_path / "stream_cap.nc",
+        token,
+        remaining_budget_bytes=1_024,
+        max_retries=2,
+        transport=httpx.MockTransport(_unknown_cl),
+    )
+    assert r_stream.status == "BUDGET_EXCEEDED"
+    assert r_stream.total_bytes_transferred == 1_024  # NEVER exceeds 1,024 B!
+    assert r_stream.failed_or_retry_bytes == 1_024
+    assert r_stream.retry_count == 0
+
+    # 14c. Exact budget boundary succeeds cleanly
+    exact_payload = HDF5_MAGIC + b"\x00" * 1016  # exactly 1,024 bytes
+
+    def _exact_ok(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, headers={"content-length": "1024"}, content=exact_payload
+        )
+
+    r_exact = download_granule_with_accounting(
+        url,
+        tmp_path / "exact.nc",
+        token,
+        remaining_budget_bytes=1_024,
+        max_retries=0,
+        transport=httpx.MockTransport(_exact_ok),
+    )
+    assert r_exact.status == "DOWNLOADED"
+    assert r_exact.total_bytes_transferred == 1_024
+
+
+# 15. Historical overshoot preservation, failed pair resume, and 10/25 GiB preset alignment
+def test_15_historical_overshoot_preservation_and_preset_alignment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    inv = _make_inventory("pkg-04", plan.pairs[:2])
+    prod_root = tmp_path / "prod_hist_overshoot"
+
+    # First run completes pair 0, then simulate historical 193,689 B overshoot + failed pair 1
+    run_production_acquisition_session(
+        config=ProductionSessionConfig(
+            session_id="hist-s1",
+            mode=ExecutionMode.APPROVED_REAL_PRODUCTION,
+            user_approved_production=True,
+            budget=ProductionSessionBudget(session_max_granule_pairs=1),
+        ),
+        inventories=(inv,),
+        production_root=prod_root,
+        temp_dir=tmp_path / "tmp_h1",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        auth_preflight=_ok_preflight(),
+        downloader=_make_mock_downloader(),
+    )
+    store = ProductionDriveStore(prod_root)
+    ledger = store.load_or_init_ledger()
+    ledger["global_viirs_transfer_bytes"] = (
+        5_368_902_809  # 5 GiB + 193,689 B historical
+    )
+    ledger["failed_or_retry_transfer_bytes"] = 39_059_492
+    ledger["packages"]["pkg-04"]["pair_records"][plan.pairs[1].pair_key] = {
+        "pair_key": plan.pairs[1].pair_key,
+        "status": "BUDGET_EXCEEDED",
+        "transfer_bytes": 39_059_456,
+        "failed_or_retry_bytes": 39_059_456,
+        "retry_count": 1,
+    }
+    store.save_ledger(ledger)
+
+    # Resume: pair 0 is skipped, pair 1 is cleanly retried & completed, historical overshoot preserved!
+    res = run_production_acquisition_session(
+        config=ProductionSessionConfig(
+            session_id="hist-s2",
+            mode=ExecutionMode.APPROVED_REAL_PRODUCTION,
+            user_approved_production=True,
+            budget=ProductionSessionBudget(session_max_transfer_bytes=10 * 1024**3),
+        ),
+        inventories=(inv,),
+        production_root=prod_root,
+        temp_dir=tmp_path / "tmp_h2",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        auth_preflight=_ok_preflight(),
+        downloader=_make_mock_downloader(),
+    )
+    assert res["status"] == "COMPLETED"
+    assert res["session_skipped_resumed"] == 1
+    assert res["session_processed_pairs"] == 1
+    assert res["global_viirs_transfer_bytes"] > 5_368_902_809  # never reset!
+    assert SESSION_PRESET_DEFAULT_PAIRS["10_GIB_PRODUCTION"] == 65
+    assert SESSION_PRESET_DEFAULT_PAIRS["25_GIB_PRODUCTION"] == 160

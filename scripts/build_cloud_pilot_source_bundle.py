@@ -121,6 +121,19 @@ def build_source_bundle(
                 )
         members[rel] = data
 
+    # Include all materialized VIIRS package inventories (pkg-04..pkg-31) if present locally
+    mat_inv_dir = repo_root / ".local" / "cloud_prep" / "materialized_inventories"
+    if mat_inv_dir.is_dir():
+        for inv_file in sorted(mat_inv_dir.glob("pkg-*_inventory.json")):
+            rel_inv = f"scripts/pilot_plans/{inv_file.name}"
+            if rel_inv not in members:
+                members[rel_inv] = inv_file.read_bytes()
+        rec_rep = mat_inv_dir / "inventory_reconciliation_report.json"
+        if rec_rep.is_file():
+            members["scripts/pilot_plans/inventory_reconciliation_report.json"] = (
+                rec_rep.read_bytes()
+            )
+
     members[".local/phase-2-def/mugla-reference.geojson"] = aoi_bytes
     members["requirements_colab_pilot.txt"] = REQUIREMENTS_COLAB_PILOT.encode("utf-8")
     members["COLAB_SETUP.txt"] = COLAB_SETUP_TXT.encode("utf-8")
