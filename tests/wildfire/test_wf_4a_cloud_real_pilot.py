@@ -98,6 +98,7 @@ def _find_mugla_aoi(
     }
     ci_aoi.write_text(json.dumps(geojson), encoding="utf-8")
     if monkeypatch is not None:
+        import afet360_api.wildfire.cloud_production as cp
         import afet360_api.wildfire.cloud_real_pilot as crp
         import afet360_api.wildfire.grid as grid_mod
 
@@ -111,6 +112,7 @@ def _find_mugla_aoi(
             grid_mod, "EXPECTED_SENSITIVITY_CELLS", len(ci_ctx.sensitivity_cells)
         )
         monkeypatch.setattr(crp, "MUGLA_REFERENCE_SHA256", ci_sha)
+        monkeypatch.setattr(cp, "MUGLA_REFERENCE_SHA256", ci_sha)
     return ci_aoi
 
 

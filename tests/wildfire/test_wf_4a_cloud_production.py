@@ -61,10 +61,13 @@ VALIDATION_PLAN_PATH = (
 def _make_inventory(
     package_id: str, pairs_slice: tuple[Any, ...], shard_id: str = "s001"
 ) -> ProductionPackageInventory:
+    import afet360_api.wildfire.cloud_production as cp
+
     return ProductionPackageInventory(
         package_id=package_id,
         shard_id=f"{package_id}-{shard_id}",
         package_title=f"Production {package_id}",
+        aoi_reference_sha256=cp.MUGLA_REFERENCE_SHA256,
         pairs=pairs_slice,
     )
 
@@ -97,8 +100,8 @@ def test_01_remaining_inventory_no_double_counting() -> None:
 def test_02_approval_gate_and_dry_run_safety(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
     plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
     inv = _make_inventory("pkg-04", plan.pairs[:2])
 
     # Default DRY_RUN returns 0 B transfer
@@ -134,8 +137,8 @@ def test_02_approval_gate_and_dry_run_safety(
 def test_03_multi_package_progression_and_partial_window_protection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
     plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
     inv4 = _make_inventory("pkg-04", plan.pairs[:2])
     inv5 = _make_inventory("pkg-05", plan.pairs[2:4])
     events: list[dict[str, Any]] = []
@@ -173,8 +176,8 @@ def test_03_multi_package_progression_and_partial_window_protection(
 def test_04_pilot_reuse_idempotency_and_revision_conflict(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
     plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
     pilot_plan = plan.model_copy(
         update={"pairs": plan.pairs[:2], "expected_pair_count": 2}
     )
@@ -245,8 +248,8 @@ def test_04_pilot_reuse_idempotency_and_revision_conflict(
 def test_05_interrupted_download_processing_retry_and_resume(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
     plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
     inv = _make_inventory("pkg-04", plan.pairs[:2])
     prod_root = tmp_path / "prod_resume"
     cfg = ProductionSessionConfig(
@@ -309,8 +312,8 @@ def test_05_interrupted_download_processing_retry_and_resume(
 def test_06_journal_crash_recovery_and_corrupted_output_detection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
     plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
     inv = _make_inventory("pkg-04", plan.pairs[:1])
     prod_root = tmp_path / "prod_crash"
     cfg = ProductionSessionConfig(
@@ -352,8 +355,8 @@ def test_06_journal_crash_recovery_and_corrupted_output_detection(
 def test_07_budgets_token_expiration_and_concurrent_session_conflict(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
     plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
     inv = _make_inventory("pkg-04", plan.pairs[:3])
 
     # 7a. Session pair limit stops cleanly
@@ -470,8 +473,8 @@ def test_07_budgets_token_expiration_and_concurrent_session_conflict(
 def test_08_bundle_export_recovery_and_production_notebook_audit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
     plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
     inv = _make_inventory("pkg-04", plan.pairs[:2])
     prod_root = tmp_path / "prod_export"
 
