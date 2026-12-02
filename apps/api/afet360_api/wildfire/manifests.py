@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import ctypes
 from datetime import UTC, datetime
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
+import sys
 from typing import Any, Literal, Self
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -33,7 +35,16 @@ _FIRMS_KEY_PATH_RE = re.compile(
     r"(/api/(?:area|data_availability)/csv/)([A-Za-z0-9_-]{8,128})(/)"
 )
 _SENSITIVE_PARAM_KEYS = frozenset(
-    {"map_key", "api_key", "apikey", "token", "access_token", "password", "secret", "key"}
+    {
+        "map_key",
+        "api_key",
+        "apikey",
+        "token",
+        "access_token",
+        "password",
+        "secret",
+        "key",
+    }
 )
 _BEARER_RE = re.compile(r"(Bearer\s+)[A-Za-z0-9._-]+", re.IGNORECASE)
 
@@ -55,6 +66,42 @@ def file_sha256(path: Path) -> str:
         for chunk in iter(lambda: fh.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def get_process_rss_bytes() -> int:
+    """Return real OS process Resident Set Size (WorkingSetSize on Windows, ru_maxrss on POSIX)."""
+    if sys.platform == "win32":
+
+        class _ProcessMemoryCounters(ctypes.Structure):
+            _fields_ = [
+                ("cb", ctypes.c_ulong),
+                ("PageFaultCount", ctypes.c_ulong),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        counters = _ProcessMemoryCounters()
+        counters.cb = ctypes.sizeof(counters)
+        get_proc = ctypes.windll.kernel32.GetCurrentProcess
+        get_proc.restype = ctypes.c_void_p
+        get_mem = ctypes.windll.psapi.GetProcessMemoryInfo
+        get_mem.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong]
+        get_mem.restype = ctypes.c_int
+        handle = get_proc()
+        if get_mem(handle, ctypes.byref(counters), counters.cb):
+            return int(counters.WorkingSetSize)
+        return 0
+    import resource  # pragma: no cover
+
+    return (
+        int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) * 1024
+    )  # pragma: no cover
 
 
 def redact_url_and_params(
@@ -109,7 +156,9 @@ def write_atomic_bytes(path: Path, data: bytes) -> Path:
 
 def write_atomic_json(path: Path, payload: Any) -> Path:
     raw = (
-        json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False)
+        json.dumps(
+            payload, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False
+        )
         + "\n"
     ).encode("utf-8")
     return write_atomic_bytes(path, raw)
@@ -125,7 +174,9 @@ class AcquisitionManifest(BaseModel):
     provider: str
     product: str
     product_version: str
-    data_origin: Literal["OBSERVED", "REANALYSIS", "FORECAST", "STATIC_ASSET", "METADATA"]
+    data_origin: Literal[
+        "OBSERVED", "REANALYSIS", "FORECAST", "STATIC_ASSET", "METADATA"
+    ]
     source_url_redacted: str
     query_params_redacted: dict[str, Any] = Field(default_factory=dict)
     aoi_version: str = "mugla-research:v1"
@@ -158,19 +209,26 @@ class AcquisitionManifest(BaseModel):
             raise ValueError("retrieved_at must be timezone-aware UTC")
         if self.published_at is not None and self.published_at.tzinfo is None:
             raise ValueError("published_at must be timezone-aware UTC")
-        if self.forecast_initialized_at is not None and self.forecast_initialized_at.tzinfo is None:
+        if (
+            self.forecast_initialized_at is not None
+            and self.forecast_initialized_at.tzinfo is None
+        ):
             raise ValueError("forecast_initialized_at must be timezone-aware UTC")
         if self.as_of_eligible and self.publication_evidence not in {
             "VERIFIED_SOURCE_METADATA",
             "VERIFIED_ARCHIVE_METADATA",
         }:
-            raise ValueError("as_of_eligible=True requires verified publication evidence")
+            raise ValueError(
+                "as_of_eligible=True requires verified publication evidence"
+            )
         if self.data_origin == "REANALYSIS" and self.as_of_eligible:
             raise ValueError("REANALYSIS data can never be marked as_of_eligible=True")
         if self.acquisition_status == "EMPTY_VALID" and self.accepted_count != 0:
             raise ValueError("EMPTY_VALID manifest must have accepted_count == 0")
         if self.acquisition_status == "FAILED" and self.accepted_count > 0:
-            raise ValueError("FAILED manifest cannot report accepted records; use PARTIAL")
+            raise ValueError(
+                "FAILED manifest cannot report accepted records; use PARTIAL"
+            )
         # Ensure no raw MAP_KEY leaked into source_url_redacted
         if _FIRMS_KEY_PATH_RE.search(self.source_url_redacted):
             raise ValueError("Unredacted FIRMS MAP_KEY detected in source_url_redacted")

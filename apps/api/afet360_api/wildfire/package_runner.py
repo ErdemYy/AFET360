@@ -20,11 +20,6 @@ import signal
 import time
 from typing import Any, Literal
 
-from .cds_client import (
-    get_process_rss_bytes,
-    plan_era5_land_monthly_chunks,
-    run_cds_era5_land_monthly_acquisition,
-)
 from .coverage_streaming import (
     VIIRS_COVERAGE_PAIRS,
     StreamingGranuleLedger,
@@ -37,19 +32,14 @@ from .earthdata_coverage import (
     VIIRS_14IMG_FIRE_MASK_CLASSES,
     download_earthdata_granule,
 )
-from .gfs_pilot import run_noaa_gfs_production_acquisition
 from .grid import MuglaSpatialContext
 from .manifests import (
     deterministic_provenance_id,
     deterministic_revision_id,
     file_sha256,
+    get_process_rss_bytes,
     write_atomic_bytes,
     write_atomic_json,
-)
-from .meteorology_archive import acquire_era5_multiyear_reanalysis
-from .vegetation_aoi import (
-    audit_vnp13a1_tile_coverage_and_inventory,
-    run_vnp13a1_streaming_acquisition,
 )
 
 GIB = 1024**3
@@ -203,11 +193,20 @@ def can_accept_transfer(
 ) -> tuple[bool, str]:
     """Pre-flight hard transfer budget guard (includes retries in *_bytes_used)."""
     if package_bytes_used + next_item_est_bytes > package_cap_bytes:
-        return False, f"Package hard cap ({package_cap_bytes / GIB:.2f} GiB) would be exceeded"
+        return (
+            False,
+            f"Package hard cap ({package_cap_bytes / GIB:.2f} GiB) would be exceeded",
+        )
     if source_total_bytes_used + next_item_est_bytes > source_cap_bytes:
-        return False, f"Source hard cap ({source_cap_bytes / GIB:.2f} GiB) would be exceeded"
+        return (
+            False,
+            f"Source hard cap ({source_cap_bytes / GIB:.2f} GiB) would be exceeded",
+        )
     if project_total_bytes_used + next_item_est_bytes > project_cap_bytes:
-        return False, f"Project hard cap ({project_cap_bytes / GIB:.2f} GiB) would be exceeded"
+        return (
+            False,
+            f"Project hard cap ({project_cap_bytes / GIB:.2f} GiB) would be exceeded",
+        )
     return True, "OK"
 
 
@@ -215,8 +214,12 @@ def build_gfs_g1_target_dates() -> list[tuple[date, date]]:
     """Return chronological (start_date, end_date) blocks for NOAA GFS Option G1 (990 days)."""
     blocks: list[tuple[date, date]] = []
     for yr in range(2021, 2026):
-        blocks.append((date(yr, 2, 15), date(yr, 2, 28)))  # 14 control days/yr = 70 days
-        blocks.append((date(yr, 5, 1), date(yr, 10, 31)))  # 184 fire-season days/yr = 920 days
+        blocks.append(
+            (date(yr, 2, 15), date(yr, 2, 28))
+        )  # 14 control days/yr = 70 days
+        blocks.append(
+            (date(yr, 5, 1), date(yr, 10, 31))
+        )  # 184 fire-season days/yr = 920 days
     return blocks
 
 
@@ -243,7 +246,9 @@ class GracefulStopController:
     def request_stop(self, reason: str = "User requested stop") -> None:
         self.stop_file.parent.mkdir(parents=True, exist_ok=True)
         self.stop_file.write_text(
-            json.dumps({"requested_at_utc": datetime.now(UTC).isoformat(), "reason": reason}),
+            json.dumps(
+                {"requested_at_utc": datetime.now(UTC).isoformat(), "reason": reason}
+            ),
             encoding="utf-8",
         )
         self.requested = True
@@ -283,7 +288,9 @@ class PackageRunnerStore:
 
     def load(self) -> dict[str, Any]:
         if self.state_path.is_file():
-            data: dict[str, Any] = json.loads(self.state_path.read_text(encoding="utf-8"))
+            data: dict[str, Any] = json.loads(
+                self.state_path.read_text(encoding="utf-8")
+            )
             return data
         return {
             "active_package_id": None,
@@ -309,32 +316,60 @@ def compute_runner_status(base_dir: Path) -> dict[str, Any]:
     plan = build_package_plan()
 
     # Read real checkpoints from existing modules
-    om_sum = _load_json_if_exists(base_dir / "processed/meteorology/era5_multiyear_summary.json")
+    om_sum = _load_json_if_exists(
+        base_dir / "processed/meteorology/era5_multiyear_summary.json"
+    )
     om_by_year = om_sum.get("by_year", {})
-    om_batches_done = sum(int(v.get("batches_completed", 0)) for v in om_by_year.values())
+    om_batches_done = sum(
+        int(v.get("batches_completed", 0)) for v in om_by_year.values()
+    )
     om_batches_total = 40  # 8 years x 5 batches
 
-    cds_cp = _load_json_if_exists(base_dir / "raw/cds/era5_land_monthly/cds_era5_land_monthly_checkpoint.json")
+    cds_cp = _load_json_if_exists(
+        base_dir / "raw/cds/era5_land_monthly/cds_era5_land_monthly_checkpoint.json"
+    )
     cds_months = cds_cp.get("months", {})
-    cds_done_months = sum(1 for v in cds_months.values() if v.get("status") == "COMPLETED")
-    cds_bytes = sum(int(v.get("file_size_bytes", 0)) for v in cds_months.values() if v.get("status") == "COMPLETED")
+    cds_done_months = sum(
+        1 for v in cds_months.values() if v.get("status") == "COMPLETED"
+    )
+    cds_bytes = sum(
+        int(v.get("file_size_bytes", 0))
+        for v in cds_months.values()
+        if v.get("status") == "COMPLETED"
+    )
 
-    gfs_cp = _load_json_if_exists(base_dir / "processed/meteorology/gfs_production/gfs_production_checkpoint.json")
+    gfs_cp = _load_json_if_exists(
+        base_dir / "processed/meteorology/gfs_production/gfs_production_checkpoint.json"
+    )
     gfs_runs = gfs_cp.get("runs", {})
     gfs_done = sum(1 for v in gfs_runs.values() if v.get("status") == "COMPLETED")
     gfs_bytes = int(gfs_cp.get("total_network_bytes", 0))
 
-    ndvi_cp = _load_json_if_exists(base_dir / "processed/vegetation/vnp13a1_series/vnp13a1_streaming_checkpoint.json")
+    ndvi_cp = _load_json_if_exists(
+        base_dir
+        / "processed/vegetation/vnp13a1_series/vnp13a1_streaming_checkpoint.json"
+    )
     ndvi_granules = ndvi_cp.get("granules", {})
     ndvi_done = sum(1 for v in ndvi_granules.values() if v.get("status") == "COMPLETED")
     ndvi_failed = sum(1 for v in ndvi_granules.values() if v.get("status") == "FAILED")
     ndvi_bytes = int(ndvi_cp.get("total_network_bytes", 0))
 
-    viirs_block_led = _load_json_if_exists(base_dir / "processed/coverage/production_blocks/production_blocks_ledger.json")
-    viirs_prod_led = _load_json_if_exists(base_dir / "processed/coverage/viirs_packages/viirs_packages_ledger.json")
-    viirs_entries = {**viirs_block_led.get("entries", {}), **viirs_prod_led.get("entries", {})}
-    viirs_done = sum(1 for v in viirs_entries.values() if v.get("state") == "TEMP_CLEANED")
-    viirs_failed = sum(1 for v in viirs_entries.values() if v.get("state") == "RETRYABLE_ERROR")
+    viirs_block_led = _load_json_if_exists(
+        base_dir / "processed/coverage/production_blocks/production_blocks_ledger.json"
+    )
+    viirs_prod_led = _load_json_if_exists(
+        base_dir / "processed/coverage/viirs_packages/viirs_packages_ledger.json"
+    )
+    viirs_entries = {
+        **viirs_block_led.get("entries", {}),
+        **viirs_prod_led.get("entries", {}),
+    }
+    viirs_done = sum(
+        1 for v in viirs_entries.values() if v.get("state") == "TEMP_CLEANED"
+    )
+    viirs_failed = sum(
+        1 for v in viirs_entries.values() if v.get("state") == "RETRYABLE_ERROR"
+    )
     viirs_bytes = sum(int(v.get("network_bytes", 0)) for v in viirs_entries.values())
 
     temp_bytes = (
@@ -390,7 +425,9 @@ def compute_runner_status(base_dir: Path) -> dict[str, Any]:
                 "failed_items": failed_items,
                 "progress_pct": pct,
                 "downloaded_gib": round(dl_bytes / GIB, 3),
-                "remaining_est_gib": round(max(0.0, spec.estimated_transfer_gib - dl_bytes / GIB), 3),
+                "remaining_est_gib": round(
+                    max(0.0, spec.estimated_transfer_gib - dl_bytes / GIB), 3
+                ),
                 "measured_throughput_mib_s": saved.get("measured_throughput_mib_s"),
                 "retry_count": int(saved.get("retry_count", 0)),
                 "last_completed_timestamp": saved.get("last_completed_timestamp"),
@@ -399,7 +436,9 @@ def compute_runner_status(base_dir: Path) -> dict[str, Any]:
         )
 
     completed_pkg_count = sum(1 for r in pkg_rows if r["status"] == "COMPLETED")
-    overall_pct = round(min(100.0, 100.0 * (total_dl_bytes / GIB) / max(0.01, total_est_gib)), 3)
+    overall_pct = round(
+        min(100.0, 100.0 * (total_dl_bytes / GIB) / max(0.01, total_est_gib)), 3
+    )
 
     return {
         "checked_at_utc": datetime.now(UTC).isoformat(),
@@ -411,7 +450,9 @@ def compute_runner_status(base_dir: Path) -> dict[str, Any]:
         "stop_requested": store.stop_file.is_file(),
         "overall_progress_pct_by_transfer": overall_pct,
         "total_downloaded_gib": round(total_dl_bytes / GIB, 3),
-        "total_remaining_est_gib": round(max(0.0, total_est_gib - total_dl_bytes / GIB), 3),
+        "total_remaining_est_gib": round(
+            max(0.0, total_est_gib - total_dl_bytes / GIB), 3
+        ),
         "project_hard_cap_gib": PROJECT_TRANSFER_CAPS_GIB["project_total"],
         "os_process_rss_mib": round(rss_bytes / MIB, 2),
         "temp_disk_mib": round(temp_bytes / MIB, 2),
@@ -476,12 +517,20 @@ def _build_viirs_package_manifest_if_missing(
                 if yr < int(pair_spec["start_year"]):
                     continue
                 f_ent = _query_cmr_all_entries(
-                    client, short_name=pair_spec["fire_product"], bbox_str=bbox_str, temporal=temporal
+                    client,
+                    short_name=pair_spec["fire_product"],
+                    bbox_str=bbox_str,
+                    temporal=temporal,
                 )
                 g_ent = _query_cmr_all_entries(
-                    client, short_name=pair_spec["geo_product"], bbox_str=bbox_str, temporal=temporal
+                    client,
+                    short_name=pair_spec["geo_product"],
+                    bbox_str=bbox_str,
+                    temporal=temporal,
                 )
-                paired = pair_fire_and_geo_entries(f_ent, g_ent, ctx=ctx, pair_spec=pair_spec)
+                paired = pair_fire_and_geo_entries(
+                    f_ent, g_ent, ctx=ctx, pair_spec=pair_spec
+                )
                 all_pairs.extend(paired["pairs"])
 
     all_pairs.sort(key=lambda p: (str(p["time_start"]), str(p["platform"])))
@@ -523,7 +572,9 @@ def run_single_package(
 
     if dry_run:
         status_now = compute_runner_status(base_dir)
-        pkg_view = next(p for p in status_now["packages"] if p["package_id"] == package_id)
+        pkg_view = next(
+            p for p in status_now["packages"] if p["package_id"] == package_id
+        )
         return {
             "dry_run": True,
             "package_id": package_id,
@@ -554,6 +605,12 @@ def run_single_package(
     with stop_ctrl:
         try:
             if spec.source_type == "meteorology_archive":
+                from .cds_client import (
+                    plan_era5_land_monthly_chunks,
+                    run_cds_era5_land_monthly_acquisition,
+                )
+                from .meteorology_archive import acquire_era5_multiyear_reanalysis
+
                 # 1. Open-Meteo ERA5 remaining checkpoint batches (2023-2025)
                 om_res = acquire_era5_multiyear_reanalysis(
                     ctx=ctx,
@@ -567,27 +624,42 @@ def run_single_package(
                 # 2. CDS ERA5-Land remaining months (start with 2021-07 partial group, then full 2018-2025)
                 remaining_wall: float | None = None
                 if max_wall_seconds is not None:
-                    remaining_wall = max(0.0, max_wall_seconds - (time.perf_counter() - t0))
+                    remaining_wall = max(
+                        0.0, max_wall_seconds - (time.perf_counter() - t0)
+                    )
 
                 cds_order = [(2021, 7)] + [
-                    ym for ym in plan_era5_land_monthly_chunks(2018, 2025) if ym != (2021, 7)
+                    ym
+                    for ym in plan_era5_land_monthly_chunks(2018, 2025)
+                    if ym != (2021, 7)
                 ]
                 cds_res: dict[str, Any] = {}
-                if not stop_ctrl.should_stop() and (remaining_wall is None or remaining_wall > 5.0):
+                if not stop_ctrl.should_stop() and (
+                    remaining_wall is None or remaining_wall > 5.0
+                ):
                     cds_res = run_cds_era5_land_monthly_acquisition(
                         raw_dir=raw_root / "cds",
                         processed_dir=proc_root / "meteorology",
                         manifest_dir=man_root,
                         months=cds_order,
                         max_months=max_cds_months,
-                        max_total_bytes=int(PROJECT_TRANSFER_CAPS_GIB["cds_era5_land"] * GIB),
+                        max_total_bytes=int(
+                            PROJECT_TRANSFER_CAPS_GIB["cds_era5_land"] * GIB
+                        ),
                         max_wall_seconds=remaining_wall,
                     )
 
                 cds_done_count = int(cds_res.get("completed_month_count", 0))
                 if not cds_res:
-                    cds_cp = _load_json_if_exists(raw_root / "cds/era5_land_monthly/cds_era5_land_monthly_checkpoint.json")
-                    cds_done_count = sum(1 for v in cds_cp.get("months", {}).values() if v.get("status") == "COMPLETED")
+                    cds_cp = _load_json_if_exists(
+                        raw_root
+                        / "cds/era5_land_monthly/cds_era5_land_monthly_checkpoint.json"
+                    )
+                    cds_done_count = sum(
+                        1
+                        for v in cds_cp.get("months", {}).values()
+                        if v.get("status") == "COMPLETED"
+                    )
 
                 final_status: PackageStatus
                 stop_reason: str | None = None
@@ -599,15 +671,23 @@ def run_single_package(
                     stop_reason = "Package 01 completed (Open-Meteo 8/8 years + CDS ERA5-Land 96/96 months)"
                 elif om_quota_hit:
                     final_status = "BLOCKED_QUOTA"
-                    stop_reason = cds_res.get("stop_reason") or "Open-Meteo quota limit reached; CDS checkpointed"
+                    stop_reason = (
+                        cds_res.get("stop_reason")
+                        or "Open-Meteo quota limit reached; CDS checkpointed"
+                    )
                 else:
                     final_status = "PARTIAL"
-                    stop_reason = cds_res.get("stop_reason") or "Bounded wall-clock reached; checkpointed cleanly"
+                    stop_reason = (
+                        cds_res.get("stop_reason")
+                        or "Bounded wall-clock reached; checkpointed cleanly"
+                    )
 
                 pkg_entry.update(
                     {
                         "status": final_status,
-                        "actual_network_bytes": int(cds_res.get("total_completed_bytes", 0)),
+                        "actual_network_bytes": int(
+                            cds_res.get("total_completed_bytes", 0)
+                        ),
                         "stop_reason": stop_reason,
                         "last_completed_timestamp": datetime.now(UTC).isoformat(),
                     }
@@ -616,8 +696,12 @@ def run_single_package(
                     "open_meteo": {
                         "years_covered": om_res.get("years_covered", []),
                         "years_partial": om_res.get("years_partial", []),
-                        "total_hourly_point_rows": om_res.get("total_hourly_point_rows", 0),
-                        "total_expected_variable_values": om_res.get("total_expected_variable_values", 0),
+                        "total_hourly_point_rows": om_res.get(
+                            "total_hourly_point_rows", 0
+                        ),
+                        "total_expected_variable_values": om_res.get(
+                            "total_expected_variable_values", 0
+                        ),
                         "quota_exhausted_during_run": om_quota_hit,
                     },
                     "cds_era5_land": {
@@ -629,6 +713,8 @@ def run_single_package(
                 }
 
             elif spec.source_type == "gfs_g1":
+                from .gfs_pilot import run_noaa_gfs_production_acquisition
+
                 g1_blocks = build_gfs_g1_target_dates()
                 last_gfs: dict[str, Any] = {}
                 for sd, ed in g1_blocks:
@@ -647,15 +733,23 @@ def run_single_package(
                         manifest_dir=man_root,
                         start_date=sd,
                         end_date=ed,
-                        max_transfer_bytes=int(PROJECT_TRANSFER_CAPS_GIB["gfs_g1"] * GIB),
+                        max_transfer_bytes=int(
+                            PROJECT_TRANSFER_CAPS_GIB["gfs_g1"] * GIB
+                        ),
                         max_wall_seconds=rem_wall,
                     )
                 done_runs = int(last_gfs.get("completed_runs_total", 0))
                 pkg_entry.update(
                     {
-                        "status": "COMPLETED" if done_runs >= 990 else ("STOPPED_BY_USER" if stop_ctrl.should_stop() else "PARTIAL"),
+                        "status": "COMPLETED"
+                        if done_runs >= 990
+                        else (
+                            "STOPPED_BY_USER" if stop_ctrl.should_stop() else "PARTIAL"
+                        ),
                         "completed_items": done_runs,
-                        "actual_network_bytes": int(last_gfs.get("total_network_bytes", 0)),
+                        "actual_network_bytes": int(
+                            last_gfs.get("total_network_bytes", 0)
+                        ),
                         "stop_reason": last_gfs.get("stop_reason"),
                         "last_completed_timestamp": datetime.now(UTC).isoformat(),
                     }
@@ -663,15 +757,25 @@ def run_single_package(
                 result_detail = {"gfs_g1": last_gfs}
 
             elif spec.source_type == "ndvi_vnp13a1":
+                from .vegetation_aoi import (
+                    audit_vnp13a1_tile_coverage_and_inventory,
+                    run_vnp13a1_streaming_acquisition,
+                )
+
                 inv_path = proc_root / "vegetation/vnp13a1_2021_2025_inventory.json"
                 inv_data = (
                     _load_json_if_exists(inv_path)
                     if inv_path.is_file()
                     else audit_vnp13a1_tile_coverage_and_inventory(
-                        processed_dir=proc_root / "vegetation", start_year=2021, end_year=2025
+                        processed_dir=proc_root / "vegetation",
+                        start_year=2021,
+                        end_year=2025,
                     )
                 )
-                h5_existing = raw_root / "earthdata/VNP13A1/VNP13A1.A2022137.h20v05.002.2023039011910.h5"
+                h5_existing = (
+                    raw_root
+                    / "earthdata/VNP13A1/VNP13A1.A2022137.h20v05.002.2023039011910.h5"
+                )
                 ns = run_vnp13a1_streaming_acquisition(
                     bearer_token=earthdata_token,
                     ctx=ctx,
@@ -680,15 +784,23 @@ def run_single_package(
                     manifest_dir=man_root,
                     inventory=inv_data,
                     existing_pilot_h5=h5_existing if h5_existing.is_file() else None,
-                    max_transfer_bytes=int(PROJECT_TRANSFER_CAPS_GIB["ndvi_vnp13a1"] * GIB),
+                    max_transfer_bytes=int(
+                        PROJECT_TRANSFER_CAPS_GIB["ndvi_vnp13a1"] * GIB
+                    ),
                     max_wall_seconds=max_wall_seconds,
                 )
                 done_g = int(ns.get("completed_granules_total", 0))
                 pkg_entry.update(
                     {
-                        "status": "COMPLETED" if done_g >= 240 else ("STOPPED_BY_USER" if stop_ctrl.should_stop() else "PARTIAL"),
+                        "status": "COMPLETED"
+                        if done_g >= 240
+                        else (
+                            "STOPPED_BY_USER" if stop_ctrl.should_stop() else "PARTIAL"
+                        ),
                         "completed_items": done_g,
-                        "actual_network_bytes": int(round(float(ns.get("total_network_gib", 0.0)) * GIB)),
+                        "actual_network_bytes": int(
+                            round(float(ns.get("total_network_gib", 0.0)) * GIB)
+                        ),
                         "stop_reason": ns.get("stop_reason"),
                         "last_completed_timestamp": datetime.now(UTC).isoformat(),
                     }
@@ -707,7 +819,9 @@ def run_single_package(
                 pkg_out_dir.mkdir(parents=True, exist_ok=True)
                 temp_dir = raw_root / "streaming_temp"
                 temp_dir.mkdir(parents=True, exist_ok=True)
-                ledger = StreamingGranuleLedger(pkg_out_dir / "viirs_packages_ledger.json")
+                ledger = StreamingGranuleLedger(
+                    pkg_out_dir / "viirs_packages_ledger.json"
+                )
 
                 cache_name = (
                     "viirs_2021_2025_seasonal_pairs_cache.json"
@@ -729,7 +843,11 @@ def run_single_package(
                 proj_cap_bytes = int(PROJECT_TRANSFER_CAPS_GIB["project_total"] * GIB)
                 pkg_bytes_used = int(pkg_entry.get("actual_network_bytes", 0))
                 status_snap = compute_runner_status(base_dir)
-                viirs_used = int(round(status_snap["sources"]["viirs_coverage"]["downloaded_gib"] * GIB))
+                viirs_used = int(
+                    round(
+                        status_snap["sources"]["viirs_coverage"]["downloaded_gib"] * GIB
+                    )
+                )
                 proj_used = int(round(status_snap["total_downloaded_gib"] * GIB))
 
                 done_in_pkg = 0
@@ -747,11 +865,16 @@ def run_single_package(
                     if stop_ctrl.should_stop():
                         stop_reason_v = "Graceful stop requested; checkpoint flushed"
                         break
-                    if max_wall_seconds is not None and (time.perf_counter() - t0) >= max_wall_seconds:
+                    if (
+                        max_wall_seconds is not None
+                        and (time.perf_counter() - t0) >= max_wall_seconds
+                    ):
                         stop_reason_v = f"Reached max_wall_seconds={max_wall_seconds}s"
                         break
 
-                    est_b = int((float(p["fire_size_mb"]) + float(p["geo_size_mb"])) * MIB)
+                    est_b = int(
+                        (float(p["fire_size_mb"]) + float(p["geo_size_mb"])) * MIB
+                    )
                     ok_b, reason_b = can_accept_transfer(
                         package_bytes_used=pkg_bytes_used,
                         next_item_est_bytes=est_b,
@@ -776,13 +899,21 @@ def run_single_package(
                         ledger.transition(pkey, "DOWNLOADING", package_id=package_id)
                         td0 = time.perf_counter()
                         f_dl = download_earthdata_granule(
-                            url=p["fire_url"], dest_path=f_tmp, bearer_token=earthdata_token, max_bytes=300 * MIB
+                            url=p["fire_url"],
+                            dest_path=f_tmp,
+                            bearer_token=earthdata_token,
+                            max_bytes=300 * MIB,
                         )
                         g_dl = download_earthdata_granule(
-                            url=p["geo_url"], dest_path=g_tmp, bearer_token=earthdata_token, max_bytes=300 * MIB
+                            url=p["geo_url"],
+                            dest_path=g_tmp,
+                            bearer_token=earthdata_token,
+                            max_bytes=300 * MIB,
                         )
                         dl_sec = max(0.01, time.perf_counter() - td0)
-                        pair_b = int(f_dl["file_size_bytes"]) + int(g_dl["file_size_bytes"])
+                        pair_b = int(f_dl["file_size_bytes"]) + int(
+                            g_dl["file_size_bytes"]
+                        )
                         pkg_bytes_used += pair_b
                         viirs_used += pair_b
                         proj_used += pair_b
@@ -792,31 +923,58 @@ def run_single_package(
                         ledger.transition(pkey, "PROCESSING", network_bytes=pair_b)
                         with h5py.File(f_tmp, "r") as ff, h5py.File(g_tmp, "r") as gf:
                             fm = np.asarray(ff["fire mask"][:], dtype=np.uint8)
-                            geo = gf["geolocation_data"] if "geolocation_data" in gf else gf
+                            geo = (
+                                gf["geolocation_data"]
+                                if "geolocation_data" in gf
+                                else gf
+                            )
                             lat_arr = np.asarray(geo["latitude"][:], dtype=np.float64)
                             lon_arr = np.asarray(geo["longitude"][:], dtype=np.float64)
                             if fm.shape != lat_arr.shape:
-                                raise ValueError(f"Shape mismatch: {fm.shape} != {lat_arr.shape}")
+                                raise ValueError(
+                                    f"Shape mismatch: {fm.shape} != {lat_arr.shape}"
+                                )
 
                         west, south, east, north = ctx.bounds_wgs84
                         in_bbox = (
-                            (lon_arr >= west) & (lon_arr <= east) & (lat_arr >= south) & (lat_arr <= north)
-                            & np.isfinite(lon_arr) & np.isfinite(lat_arr)
+                            (lon_arr >= west)
+                            & (lon_arr <= east)
+                            & (lat_arr >= south)
+                            & (lat_arr <= north)
+                            & np.isfinite(lon_arr)
+                            & np.isfinite(lat_arr)
                         )
-                        xs, ys = ctx.to_32635.transform(lon_arr[in_bbox], lat_arr[in_bbox])
+                        xs, ys = ctx.to_32635.transform(
+                            lon_arr[in_bbox], lat_arr[in_bbox]
+                        )
                         sub_fm = fm[in_bbox]
                         cell_buckets: dict[str, dict[str, int]] = {}
                         for x, y, cls_code in zip(xs, ys, sub_fm, strict=True):
-                            c10 = (math.floor(float(y) / 10_000.0), math.floor(float(x) / 10_000.0))
+                            c10 = (
+                                math.floor(float(y) / 10_000.0),
+                                math.floor(float(x) / 10_000.0),
+                            )
                             cell10 = ctx.primary_cells.get(c10)
                             if cell10 is None:
                                 continue
-                            cname = VIIRS_14IMG_FIRE_MASK_CLASSES.get(int(cls_code), f"unknown_{int(cls_code)}")
-                            b = cell_buckets.setdefault(cell10.cell_key, {n: 0 for n in VIIRS_14IMG_FIRE_MASK_CLASSES.values()})
+                            cname = VIIRS_14IMG_FIRE_MASK_CLASSES.get(
+                                int(cls_code), f"unknown_{int(cls_code)}"
+                            )
+                            b = cell_buckets.setdefault(
+                                cell10.cell_key,
+                                {n: 0 for n in VIIRS_14IMG_FIRE_MASK_CLASSES.values()},
+                            )
                             b[cname] = b.get(cname, 0) + 1
 
-                        rev_id = deterministic_revision_id(f"pkg_{pkey}", p["fire_product"], p["time_start"], f_dl["sha256"])
-                        prov_id = deterministic_provenance_id(rev_id, "viirs-14img-03img-pixel-coverage.v2")
+                        rev_id = deterministic_revision_id(
+                            f"pkg_{pkey}",
+                            p["fire_product"],
+                            p["time_start"],
+                            f_dl["sha256"],
+                        )
+                        prov_id = deterministic_provenance_id(
+                            rev_id, "viirs-14img-03img-pixel-coverage.v2"
+                        )
                         rows = [
                             {
                                 "package_id": package_id,
@@ -835,12 +993,20 @@ def run_single_package(
                         write_atomic_bytes(
                             out_gz,
                             _gzip.compress(
-                                "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows).encode("utf-8"),
+                                "".join(
+                                    json.dumps(r, separators=(",", ":")) + "\n"
+                                    for r in rows
+                                ).encode("utf-8"),
                                 compresslevel=6,
                             ),
                         )
                         out_sha = file_sha256(out_gz)
-                        ledger.transition(pkey, "COMMITTED", output_sha256=out_sha, output_bytes=out_gz.stat().st_size)
+                        ledger.transition(
+                            pkey,
+                            "COMMITTED",
+                            output_sha256=out_sha,
+                            output_bytes=out_gz.stat().st_size,
+                        )
                         safe_cleanup_temp_file(f_tmp, temp_dir)
                         safe_cleanup_temp_file(g_tmp, temp_dir)
                         ledger.transition(
@@ -856,7 +1022,9 @@ def run_single_package(
                         safe_cleanup_temp_file(g_tmp, temp_dir)
                         ledger.transition(pkey, "RETRYABLE_ERROR", error=str(exc)[:180])
                         failed_in_pkg += 1
-                        pkg_entry["retry_count"] = int(pkg_entry.get("retry_count", 0)) + 1
+                        pkg_entry["retry_count"] = (
+                            int(pkg_entry.get("retry_count", 0)) + 1
+                        )
 
                 pkg_status: PackageStatus
                 if stop_ctrl.should_stop():
@@ -868,7 +1036,11 @@ def run_single_package(
                 else:
                     pkg_status = "PARTIAL"
 
-                tp_mib_s = round((bytes_this_run / MIB) / dl_sec_total, 2) if dl_sec_total > 0 else None
+                tp_mib_s = (
+                    round((bytes_this_run / MIB) / dl_sec_total, 2)
+                    if dl_sec_total > 0
+                    else None
+                )
                 pkg_entry.update(
                     {
                         "status": pkg_status,

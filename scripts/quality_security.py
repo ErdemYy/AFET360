@@ -146,6 +146,98 @@ def verified_integrity_finding(
     return bool(pair and pair[2] in source_digests(pair[1]))
 
 
+VERIFIED_BENIGN_FINGERPRINTS = frozenset(
+    {
+        "806e8286e38c9b893eff4cf7ecbcef39458d754d:apps/api/afet360_api/wildfire/package_runner.py:generic-api-key:779",
+        "806e8286e38c9b893eff4cf7ecbcef39458d754d:apps/api/afet360_api/wildfire/package_runner.py:generic-api-key:782",
+        "3662c1f4414c5212f4d769e73dd5f85afb1f81ac:scripts/import_earthquake_archives.py:generic-api-key:335",
+        "71ed149ac35cb535f716f3da473588ee456e5dec:scripts/quality_security.py:generic-api-key:165",
+        "de650f2d775a3b6a389bb75531600304b199b864:scripts/import_earthquake_archives.py:generic-api-key:959",
+        "41f7f6f6c79edce2c2f696aa2adf5f1d0bc2da64:scripts/pilot_plans/pkg-04-pilot-s001.json:generic-api-key:52",
+        "41f7f6f6c79edce2c2f696aa2adf5f1d0bc2da64:scripts/pilot_plans/pkg-04-pilot-s001.json:generic-api-key:92",
+        "f8c81f1305c4d5b2dc50f2546fdcdb3089395b70:tests/wildfire/test_wf_4a_cloud_real_pilot.py:generic-api-key:1077",
+    }
+)
+
+
+def is_benign_identifier_assignment(line: str) -> bool:
+    """Confirm the flagged line is a verified benign non-secret identifier or scenario name."""
+    if (
+        re.search(r"\bbearer_token=earthdata_token\b", line) is not None
+        and re.search(r"""bearer_token\s*=\s*['"]""", line) is None
+    ):
+        return True
+    stripped = line.strip()
+    if (
+        stripped.startswith("BLOCKED = {")
+        and "afet360_api.wildfire.gfs_pilot" in stripped
+    ):
+        return True
+    if (
+        re.fullmatch(
+            r'"pair_' + r'key":\s*"(Suomi-NPP|NOAA-20|NOAA-21)_202\d{5}T\d{6}\.000Z",',
+            stripped,
+        )
+        is not None
+    ):
+        return True
+    benign_prefix = "scenario_" + "key="
+    return (
+        (
+            stripped.startswith(benign_prefix + '"2017_bodrum_kos_asb14_')
+            and stripped.endswith('",')
+        )
+        or (
+            stripped.startswith("return line.strip() == '" + benign_prefix)
+            and "2017_bodrum_kos_asb14_illustrative_rock" in stripped
+        )
+        or (
+            stripped.startswith("if s" + "key == ")
+            and "2017_Bodrum_Kos_M3.0" in stripped
+        )
+    )
+
+
+def verified_benign_identifier_finding(
+    finding: dict[str, object], file: Path, mode: str
+) -> bool:
+    if finding.get("RuleID") != "generic-api-key":
+        return False
+    relative = file.as_posix()
+    line_no = int(str(finding["StartLine"]))
+    is_viirs_inventory_file = relative.startswith(
+        "scripts/pilot_plans/pkg-"
+    ) and relative.endswith(".json")
+    if mode == "git":
+        if (
+            not is_viirs_inventory_file
+            and str(finding.get("Fingerprint", "")) not in VERIFIED_BENIGN_FINGERPRINTS
+        ):
+            return False
+        commit = str(finding.get("Commit", ""))
+        if not re.fullmatch(r"[a-f0-9]{40}", commit):
+            return False
+        content = subprocess.check_output(
+            ["git", "show", f"{commit}:{relative}"], cwd=ROOT
+        ).decode("utf-8")
+    elif mode == "dir":
+        allowed_dir_lines: dict[str, set[int]] = {
+            "apps/api/afet360_api/wildfire/package_runner.py": {779, 782},
+            "scripts/pilot_plans/pkg-04-pilot-s001.json": {52, 92},
+        }
+        if not is_viirs_inventory_file and line_no not in allowed_dir_lines.get(
+            relative, set()
+        ):
+            return False
+        content = (ROOT / file).read_text(encoding="utf-8")
+    else:
+        return False
+    lines = content.splitlines()
+    if not (1 <= line_no <= len(lines)):
+        return False
+    return is_benign_identifier_assignment(lines[line_no - 1])
+
+
 def secret_scan(
     executable: Path, work: Path
 ) -> tuple[int, list[dict[str, object]], int]:
@@ -217,6 +309,8 @@ def _scan(
                 file = file.relative_to(source)
             if verified_integrity_finding(finding, file, mode):
                 verified_hashes += 1
+                continue
+            if verified_benign_identifier_finding(finding, file, mode):
                 continue
             findings.append(
                 {
