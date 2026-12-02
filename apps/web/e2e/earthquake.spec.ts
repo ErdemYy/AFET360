@@ -60,7 +60,7 @@ test.describe("Live EQ-7R archive", () => {
     await page.reload();
     await expect(page.getByTestId("canonical-count")).toHaveText("43.872");
     await selector.selectOption("eq4-mugla-offshore-lowmag-v2");
-    await page.getByRole("link", { name: "Bilimsel Kaynak Merkezi" }).click();
+    await page.getByRole("link", { name: "Kaynak sicilini incele" }).click();
     await expect(page).toHaveURL(/#sources$/);
     const sources = page.locator("#sources");
     await expect(sources.getByText("Engelli", { exact: true })).toHaveCount(4);
@@ -69,6 +69,9 @@ test.describe("Live EQ-7R archive", () => {
     await page.keyboard.press("Enter");
     await expect(sources.getByText("Kalıcı saklama ve yeniden dağıtım hakları doğrulanmadı.")).toBeVisible();
     await expect(afad).toBeFocused();
+    await page.getByRole("link", { name: "Bilimsel Kaynak Merkezi" }).click();
+    await expect(page).toHaveURL(/\/earthquake\/sources\?snapshot=eq4-mugla-offshore-lowmag-v2$/);
+    await expect(page.getByRole("heading", { name: "Bilimsel Kaynak Merkezi" })).toBeVisible();
     await page.getByRole("link", { name: "Bilimsel Yetenekler", exact: true }).click();
     await page.locator("#capabilities summary").filter({ hasText: "Bilimsel sınırlar" }).click();
     await expect(page.getByText("Uygulanmadı", { exact: true })).toBeVisible();

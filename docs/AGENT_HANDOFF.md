@@ -120,3 +120,9 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 
 - Kullanıcı EQ-8D görsel teslimini kabul etti ve EQ-8E başlangıcını onayladı. EQ-8D teknik durum **REVIEW_REQUIRED**. EQ-8C kalıcı çalışma geri yüklemesi ve güncel holdout kaydı açık. [Kapanış incelemesi](reports/EQ_8D_CLOSURE_REPORT.md)
 - Tüm Git referansları taramasındaki envanter eşleşmeleri kesin fingerprint, immutable blob hash’i ve platform/UTC anahtar doğrulamasıyla deprem dalında çözüldü. Başka dal veya worktree kapsamı değiştirilmedi.
+
+## EQ-8E inceleme devri
+
+- EQ-8E **REVIEW_REQUIRED**. Yer Hareketi Araştırmaları ve Bilimsel Kaynak Merkezi yerel üretim frontend’inde. EQ-8F ve EQ-9 **NOT_STARTED**.
+- ESHM20 metadata ve iki PGA aşılma tanımı canlı. Güncel GMM senaryosu ve sayısal tehlike eğrisi eksik. Kayıt kimliği ve kaynak hakları için backend devri açık. Dış bilimsel toplama kapalı.
+- Windows Full 19/19. EQ-8E Edge 7/7 ve önceki 14 kontrol PASS. Dört EQ-8C veri önkoşulu açık. [Teslim](reports/EQ_8E_REPORT.md) · [Kabul matrisi](reports/EQ_8E_ACCEPTANCE_MATRIX.md) · [API kullanılabilirliği](earthquake/EARTHQUAKE_HAZARD_API_AVAILABILITY.md)

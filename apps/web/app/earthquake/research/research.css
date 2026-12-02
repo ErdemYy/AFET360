@@ -1,0 +1,28 @@
+.eq-research-workspace .eq-main { padding-top: clamp(20px, 2.2vw, 35px); }
+.eq-research-workspace .lab-hero h1 { font-size: clamp(1.95rem, 3.6vw, 3.8rem); }
+.eq-research-workspace .lab-hero p { max-width: 76ch; }
+.research-stack { display: grid; gap: 18px; min-width: 0; }
+.research-split { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(250px, 1fr); gap: 14px; }
+.research-split > * { min-width: 0; }
+.research-controls { display: flex; flex-wrap: wrap; gap: 9px; align-items: end; margin-bottom: 12px; }
+.research-controls > label { flex: 1 1 155px; min-width: 0; }
+.research-state { border: 1px solid var(--edge); border-left: 3px solid var(--limited); border-radius: 6px; padding: 11px; background: var(--raised); }
+.research-state p, .research-notes p { margin-top: 6px; font-size: 12px; }
+.research-notes { border: 1px solid var(--edge); border-top: 0; background: var(--panel); padding: 12px; }
+.research-notes ul { padding-inline-start: 18px; }
+.research-notes li + li { margin-top: 5px; }
+.research-methods { display: grid; gap: 3px; }
+.research-methods .lab-disclosure { margin-top: 2px; }
+.research-methods dd { font-weight: 500; }
+.research-methods a { overflow-wrap: anywhere; }
+.eq-research-workspace .lab-table :is(th, td) { white-space: normal; }
+.eq-research-workspace .lab-table td { min-width: 64px; }
+.eq-research-workspace .eq-folds summary span { min-width: 0; overflow-wrap: anywhere; }
+.eq-research-workspace code { overflow-wrap: anywhere; }
+.eq-research-workspace :is(button, select, a, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 930px) { .research-split { grid-template-columns: minmax(0, 1fr); } }
+@media print {
+  .eq-research-workspace .eq-header, .eq-research-workspace .eq-rail, .eq-research-workspace .research-controls { display: none; }
+  .eq-research-workspace .eq-shell { display: block; }
+  .eq-research-workspace .lab-panel { break-inside: avoid; }
+}

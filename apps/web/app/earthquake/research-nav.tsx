@@ -2,12 +2,12 @@
 
 import { Activity, ArrowLeft, Boxes, Database, FlaskConical, Gauge, Globe, Layers3, Moon, Sun, Waves } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { defaults, preferenceStorageKey, readPreferences, type Preferences } from "../workspace/catalog";
 import { translator } from "../workspace/strings";
 import { BrandMark } from "../workspace/ui";
 
-type ResearchPage = "atlas" | "overview" | "seismicity" | "clustering" | "aftershocks";
+type ResearchPage = "atlas" | "overview" | "seismicity" | "clustering" | "aftershocks" | "ground-motion" | "sources";
 
 export function researchHref(view: ResearchPage, snapshot?: string | null, hash = "") {
   const path = view === "overview" ? "/earthquake" : `/earthquake/${view}`;
@@ -83,17 +83,6 @@ export function ResearchHeader({ model, target, snapshot }: { model: View; targe
 
 export function ResearchRail({ model, page, snapshot }: { model: View; page: ResearchPage; snapshot?: string }) {
   const { t, anchor } = model;
-  const planned = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    const media = window.matchMedia("(max-width: 860px)");
-    const compact = () => { if (planned.current && media.matches) planned.current.open = false; };
-    compact();
-    media.addEventListener("change", compact);
-    return () => media.removeEventListener("change", compact);
-  }, []);
-  const future = [
-    [Gauge, t("Yer Hareketi Araştırmaları", "Ground Motion Research")],
-  ] as const;
   const toOverview = (hash: string) => page === "overview" ? hash : researchHref("overview", snapshot, hash);
   return <nav className="eq-rail" aria-label={t("Deprem araştırma menüsü", "Earthquake research navigation")}>
     <span className="eq-nav-title">{t("Araştırma alanları", "Research workspaces")}</span>
@@ -102,12 +91,9 @@ export function ResearchRail({ model, page, snapshot }: { model: View; page: Res
     <Link href={researchHref("seismicity", snapshot)} aria-current={page === "seismicity" ? "page" : undefined}><Activity size={17} aria-hidden="true"/>{t("Sismisite Laboratuvarı", "Seismicity Laboratory")}</Link>
     <Link href={researchHref("clustering", snapshot)} aria-current={page === "clustering" ? "page" : undefined}><Boxes size={17} aria-hidden="true"/>{t("Mekânsal Kümelendirme", "Spatial Clustering")}</Link>
     <Link href={researchHref("aftershocks", snapshot)} aria-current={page === "aftershocks" ? "page" : undefined}><Waves size={17} aria-hidden="true"/>{t("Artçı Deprem Laboratuvarı", "Aftershock Laboratory")}</Link>
+    <Link href={researchHref("ground-motion", snapshot)} aria-current={page === "ground-motion" ? "page" : undefined}><Gauge size={17} aria-hidden="true"/>{t("Yer Hareketi Araştırmaları", "Ground Motion Research")}</Link>
     <a href={toOverview("#capabilities")} aria-current={page === "overview" && anchor === "#capabilities" ? "location" : undefined}><FlaskConical size={17} aria-hidden="true"/>{t("Bilimsel Yetenekler", "Scientific Capabilities")}</a>
-    <a href={toOverview("#sources")} aria-current={page === "overview" && anchor === "#sources" ? "location" : undefined}><Database size={17} aria-hidden="true"/>{t("Bilimsel Kaynak Merkezi", "Scientific Source Centre")}</a>
-    <details className="eq-rail-future" ref={planned} open>
-      <summary className="eq-nav-title">{t("Planlanan alanlar", "Planned workspaces")}</summary>
-      <ul>{future.map(([Icon, label]) => <li key={label}><Icon size={17} aria-hidden="true"/><span>{label}<small>{t("Başlatılmadı", "Not started")}</small></span></li>)}</ul>
-    </details>
+    <Link href={researchHref("sources", snapshot)} aria-current={page === "sources" ? "page" : undefined}><Database size={17} aria-hidden="true"/>{t("Bilimsel Kaynak Merkezi", "Scientific Source Center")}</Link>
     <Link className="eq-back" href="/?mode=earthquake"><ArrowLeft size={15} aria-hidden="true"/>{t("Platform deprem katmanı", "Platform earthquake layer")}</Link>
   </nav>;
 }

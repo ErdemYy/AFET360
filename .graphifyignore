@@ -279,3 +279,17 @@
 !/apps/web/lib/earthquake-aftershocks.ts
 !/apps/web/lib/earthquake-aftershocks.test.ts
 !/apps/web/e2e/earthquake-aftershocks.spec.ts
+
+# EQ-8E local research UI and hand-authored verification.
+!/apps/web/app/earthquake/ground-motion/
+!/apps/web/app/earthquake/ground-motion/*.tsx
+!/apps/web/app/earthquake/research/
+!/apps/web/app/earthquake/research/*.tsx
+!/apps/web/app/earthquake/research/research.css
+!/apps/web/app/earthquake/sources/
+!/apps/web/app/earthquake/sources/*.ts
+!/apps/web/app/earthquake/sources/*.tsx
+!/apps/web/app/earthquake/labs/use-research-read.ts
+!/apps/web/lib/earthquake-research.ts
+!/apps/web/lib/earthquake-research.test.ts
+!/apps/web/e2e/earthquake-research.spec.ts
