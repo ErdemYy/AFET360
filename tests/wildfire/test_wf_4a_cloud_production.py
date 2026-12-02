@@ -18,11 +18,17 @@ from typing import Any
 import pytest
 
 from afet360_api.science.common import DataOrigin
-from afet360_api.wildfire.cloud_contracts import ExecutionMode
+from afet360_api.wildfire.cloud_contracts import (
+    DEFAULT_MAX_BUNDLE_BYTES,
+    ExecutionMode,
+)
 from afet360_api.wildfire.cloud_production import (
     BASELINE_HISTORICAL_VIIRS_TRANSFER_BYTES,
     CLOUD_PILOT_DIAGNOSTIC_BYTES,
     CLOUD_PILOT_PRIOR_AUTH_FAILURE_BYTES,
+    DEFAULT_EXPORT_SHARD_MAX_UNCOMPRESSED_BYTES,
+    HARD_MAX_EXPORT_SHARD_UNCOMPRESSED_BYTES,
+    PRODUCTION_EXPORT_INDEX_SCHEMA_VERSION,
     ProductionBlockedError,
     ProductionCheckpointError,
     ProductionDriveStore,
@@ -35,9 +41,11 @@ from afet360_api.wildfire.cloud_production import (
     compute_remaining_inventory,
     estimate_pair_admission_bytes,
     export_production_bundle,
+    export_production_sharded_bundles,
     reconcile_pilot_outputs,
     run_production_acquisition_session,
     sync_bundled_inventories,
+    validate_and_import_sharded_export,
 )
 from afet360_api.wildfire.cloud_real_pilot import (
     EarthdataAuthPreflightResult,
@@ -47,6 +55,7 @@ from afet360_api.wildfire.cloud_real_pilot import (
 )
 from afet360_api.wildfire.earthdata_coverage import HDF5_MAGIC
 from afet360_api.wildfire.cloud_security import (
+    BundleSecurityError,
     audit_notebook_for_secret_leakage,
     validate_and_inspect_bundle_zip,
 )
@@ -935,3 +944,349 @@ def test_15_historical_overshoot_preservation_and_preset_alignment(
     assert res["global_viirs_transfer_bytes"] > 5_368_902_809  # never reset!
     assert SESSION_PRESET_DEFAULT_PAIRS["10_GIB_PRODUCTION"] == 65
     assert SESSION_PRESET_DEFAULT_PAIRS["25_GIB_PRODUCTION"] == 160
+
+
+def _seed_completed_store(
+    root: Path,
+    *,
+    package_id: str = "pkg-04",
+    count: int = 10,
+    payload_padding_bytes: int = 12_000,
+    data_origin: DataOrigin = DataOrigin.OBSERVED,
+    session_ids: list[str] | None = None,
+) -> ProductionDriveStore:
+    """Seed a ProductionDriveStore with deterministic synthetic/observed completed coverage outputs."""
+    store = ProductionDriveStore(root)
+    ledger = store.load_or_init_ledger()
+    pkg_rec = ledger["packages"].setdefault(
+        package_id,
+        {
+            "package_id": package_id,
+            "status": "IN_PROGRESS",
+            "cumulative_transfer_bytes": 1_000_000 * count,
+            "failed_or_retry_transfer_bytes": 0,
+            "total_retries": 0,
+            "pair_records": {},
+        },
+    )
+    # Build moderately compressible pseudo-random ASCII payload so compression ratio stays well under 100x
+    pad_chunk = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_" * 16
+    for i in range(count):
+        pk = f"Suomi-NPP_202105{(i // 24) + 1:02d}T{i % 24:02d}3000.000Z"
+        rel = f"processed/{package_id}/{pk}.coverage.json"
+        out_path = root / rel
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        # Make each pair unique and non-trivial to compress (avoid >100x zip bomb ratio)
+        reps = max(1, payload_padding_bytes // 64)
+        rows = [
+            f"{i:04d}-{r:05d}-{(i * 31 + r * 17) % 9973:04d}-{pad_chunk[(r * 7) % 64 : (r * 7) % 64 + 32]}"
+            for r in range(reps)
+        ]
+        doc = {
+            "pair_key": pk,
+            "package_id": package_id,
+            "data_origin": data_origin.value,
+            "revision_id": "C2",
+            "provenance_id": f"prov-{i:04d}",
+            "processing_algorithm_version": "viirs_coverage_v1",
+            "aoi_reference_sha256": "a" * 64,
+            "grid_crs": "EPSG:32635",
+            "negative_label_generation_blocked": True,
+            "cells_blob": rows,
+        }
+        raw = (json.dumps(doc) + "\n").encode("utf-8")
+        out_path.write_bytes(raw)
+        sid = session_ids[i] if session_ids is not None else "sess-a"
+        pkg_rec["pair_records"][pk] = {
+            "pair_key": pk,
+            "status": "COMPLETED",
+            "session_id": sid,
+            "reused_from_pilot": i < 5,
+            "platform": "Suomi-NPP",
+            "fire_granule_id": f"VNP14IMG.A2021121.{i:04d}.002.nc",
+            "geo_granule_id": f"VNP03IMG.A2021121.{i:04d}.002.nc",
+            "fire_sha256": sha256(f"fire-{i}".encode()).hexdigest(),
+            "geo_sha256": sha256(f"geo-{i}".encode()).hexdigest(),
+            "source_revision": "C2",
+            "output_relative_path": rel,
+            "output_sha256": sha256(raw).hexdigest(),
+        }
+    store.save_ledger(ledger)
+    return store
+
+
+# 16. Validate-before-publish blocks oversized monolithic ZIP (leaves no corrupt file)
+def test_16_validate_before_publish_blocks_oversized_monolithic_zip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _seed_completed_store(
+        tmp_path / "store_over", count=6, payload_padding_bytes=20_000
+    )
+    out_zip = tmp_path / "exports" / "oversized_monolithic.zip"
+
+    # Tighten validate_and_inspect_bundle_zip limit inside cloud_production to 50 KiB
+    # to test fail-closed validate-before-publish without writing 105 MiB to disk
+    from afet360_api.wildfire import cloud_production as cp
+
+    orig_validate = cp.validate_and_inspect_bundle_zip
+
+    def _tight_validate(zp: Path, expected_package_id: str | None = None) -> Any:
+        return orig_validate(
+            zp,
+            max_bundle_bytes=50 * 1024,
+            expected_package_id=expected_package_id,
+        )
+
+    monkeypatch.setattr(cp, "validate_and_inspect_bundle_zip", _tight_validate)
+
+    with pytest.raises(BundleSecurityError, match="Zip bomb guard"):
+        export_production_bundle(
+            store=store,
+            package_id="pkg-04",
+            shard_id="s-over",
+            output_zip=out_zip,
+        )
+
+    assert not out_zip.exists()
+    assert not out_zip.with_suffix(".zip.tmp").exists()
+    assert not out_zip.with_suffix(".zip.sha256").exists()
+
+
+# 17. Sharded export scale tests: 121, 160, and 292 pairs under canonical 100 MiB guard
+@pytest.mark.parametrize(
+    ("pair_count", "payload_bytes", "shard_cap_bytes", "min_expected_shards"),
+    [
+        (121, 20_000, 1_200_000, 2),
+        (160, 20_000, 1_200_000, 3),
+        (292, 20_000, 1_500_000, 4),
+    ],
+)
+def test_17_sharded_export_scalability_121_160_292_pairs(
+    tmp_path: Path,
+    pair_count: int,
+    payload_bytes: int,
+    shard_cap_bytes: int,
+    min_expected_shards: int,
+) -> None:
+    store = _seed_completed_store(
+        tmp_path / f"store_{pair_count}",
+        count=pair_count,
+        payload_padding_bytes=payload_bytes,
+        data_origin=DataOrigin.OBSERVED,
+    )
+    out_dir = tmp_path / f"exports_{pair_count}"
+    res = export_production_sharded_bundles(
+        store=store,
+        package_id="pkg-04",
+        shard_id=f"scale-{pair_count}",
+        output_dir=out_dir,
+        export_scope="PACKAGE_CUMULATIVE",
+        max_shard_uncompressed_bytes=shard_cap_bytes,
+    )
+
+    assert res.total_pairs == pair_count
+    assert res.shard_count >= min_expected_shards
+    assert res.data_origin == DataOrigin.OBSERVED
+    assert res.index_path.is_file()
+    assert res.index_sha256_path.is_file()
+    assert len(res.shard_zip_paths) == res.shard_count
+    assert len(res.shard_sha256_paths) == res.shard_count
+
+    for zp, sp, man in zip(
+        res.shard_zip_paths, res.shard_sha256_paths, res.shard_manifests, strict=True
+    ):
+        assert zp.is_file()
+        assert sp.is_file()
+        assert man.total_uncompressed_bytes <= DEFAULT_MAX_BUNDLE_BYTES
+        # Independent canonical validation of every single shard
+        v_man, _ = validate_and_inspect_bundle_zip(zp, expected_package_id="pkg-04")
+        assert v_man.data_origin == DataOrigin.OBSERVED
+
+    idx_doc = json.loads(res.index_path.read_text(encoding="utf-8"))
+    assert idx_doc["schema_version"] == PRODUCTION_EXPORT_INDEX_SCHEMA_VERSION
+    assert idx_doc["security_limit_bytes"] == DEFAULT_MAX_BUNDLE_BYTES
+    assert idx_doc["total_pairs"] == pair_count
+
+    # Full quarantine verification & idempotent re-run
+    qdir = tmp_path / f"quarantine_{pair_count}"
+    q1 = validate_and_import_sharded_export(res.index_path, qdir, commit=False)
+    q2 = validate_and_import_sharded_export(res.index_path, qdir, commit=False)
+    assert q1["status"] == "QUARANTINE_VERIFIED"
+    assert q1["total_pairs"] == pair_count
+    assert q1["shard_count"] == res.shard_count
+    assert q2["total_pairs"] == pair_count
+
+
+# 18. Sharded export rejects missing, corrupt, duplicate, mixed-origin, and unsafe limits
+def test_18_sharded_export_fail_closed_security_checks(tmp_path: Path) -> None:
+    store = _seed_completed_store(
+        tmp_path / "store_sec", count=12, payload_padding_bytes=20_000
+    )
+    # Refuse shard cap above HARD_MAX_EXPORT_SHARD_UNCOMPRESSED_BYTES (95 MiB)
+    with pytest.raises(ValueError, match="max_shard_uncompressed_bytes"):
+        export_production_sharded_bundles(
+            store=store,
+            package_id="pkg-04",
+            shard_id="bad-cap",
+            output_dir=tmp_path / "out_bad_cap",
+            max_shard_uncompressed_bytes=HARD_MAX_EXPORT_SHARD_UNCOMPRESSED_BYTES + 1,
+        )
+
+    out_dir = tmp_path / "out_sec"
+    res = export_production_sharded_bundles(
+        store=store,
+        package_id="pkg-04",
+        shard_id="sec-s1",
+        output_dir=out_dir,
+        max_shard_uncompressed_bytes=220_000,
+    )
+    assert res.shard_count >= 2
+
+    # Reject commit=True
+    with pytest.raises(ValueError, match="commit=False"):
+        validate_and_import_sharded_export(
+            res.index_path, tmp_path / "q_commit", commit=True
+        )
+
+    # Reject corrupted shard SHA-256
+    corrupt_zip = res.shard_zip_paths[0]
+    orig_bytes = corrupt_zip.read_bytes()
+    corrupt_zip.write_bytes(orig_bytes + b"tamper")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        validate_and_import_sharded_export(
+            res.index_path, tmp_path / "q_corrupt", commit=False
+        )
+    corrupt_zip.write_bytes(orig_bytes)
+
+    # Reject missing shard ZIP
+    corrupt_zip.unlink()
+    with pytest.raises(FileNotFoundError, match="Missing shard ZIP"):
+        validate_and_import_sharded_export(
+            res.index_path, tmp_path / "q_missing", commit=False
+        )
+    corrupt_zip.write_bytes(orig_bytes)
+
+    # Reject duplicate pair_key across shards (tamper index + update index sha)
+    idx_doc = json.loads(res.index_path.read_text(encoding="utf-8"))
+    dup_key = idx_doc["shards"][0]["pair_keys"][0]
+    idx_doc["shards"][1]["pair_keys"].append(dup_key)
+    res.index_path.write_text(json.dumps(idx_doc, indent=2), encoding="utf-8")
+    res.index_sha256_path.write_text(
+        f"{sha256(res.index_path.read_bytes()).hexdigest()}  {res.index_path.name}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="pair_keys mismatch|Duplicate pair_key"):
+        validate_and_import_sharded_export(
+            res.index_path, tmp_path / "q_dup", commit=False
+        )
+
+    # Reject mixed OBSERVED + SYNTHETIC records in sharded export
+    mixed_store = _seed_completed_store(
+        tmp_path / "store_mixed", count=4, payload_padding_bytes=4_000
+    )
+    first_cov = next((tmp_path / "store_mixed" / "processed" / "pkg-04").glob("*.json"))
+    parsed = json.loads(first_cov.read_text(encoding="utf-8"))
+    parsed["data_origin"] = DataOrigin.SYNTHETIC.value
+    new_raw = json.dumps(parsed).encode("utf-8")
+    first_cov.write_bytes(new_raw)
+    m_ledger = json.loads(mixed_store.ledger_path.read_text(encoding="utf-8"))
+    # Re-sync output_sha256 so the store integrity check passes and mixed-origin guard triggers
+    m_ledger["packages"]["pkg-04"]["pair_records"][parsed["pair_key"]][
+        "output_sha256"
+    ] = sha256(new_raw).hexdigest()
+    mixed_store.save_ledger(m_ledger)
+    with pytest.raises(ValueError, match="mixed OBSERVED and SYNTHETIC"):
+        export_production_sharded_bundles(
+            store=mixed_store,
+            package_id="pkg-04",
+            shard_id="mixed-s1",
+            output_dir=tmp_path / "out_mixed",
+        )
+
+
+# 19. SESSION_ONLY delta export vs PACKAGE_CUMULATIVE & interrupted .tmp cleanup
+def test_19_session_only_delta_export_and_tmp_cleanup(tmp_path: Path) -> None:
+    sids = ["sess-1", "sess-1", "sess-1", "sess-2", "sess-2", "sess-2"]
+    store = _seed_completed_store(
+        tmp_path / "store_delta",
+        count=6,
+        payload_padding_bytes=5_000,
+        session_ids=sids,
+    )
+    out_dir = tmp_path / "out_delta"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # Simulate leftover .tmp from an interrupted previous export
+    stale_tmp = out_dir / "delta_s2_part001of001.zip.tmp"
+    stale_tmp.write_bytes(b"partial-corrupt-zip")
+
+    res = export_production_sharded_bundles(
+        store=store,
+        package_id="pkg-04",
+        shard_id="sess-2",
+        output_dir=out_dir,
+        export_prefix="delta_s2",
+        export_scope="SESSION_ONLY",
+        session_id_filter="sess-2",
+        max_shard_uncompressed_bytes=DEFAULT_EXPORT_SHARD_MAX_UNCOMPRESSED_BYTES,
+    )
+    assert res.total_pairs == 3
+    assert res.shard_count == 1
+    assert not stale_tmp.exists()
+    q = validate_and_import_sharded_export(
+        res.index_path, tmp_path / "q_delta", commit=False
+    )
+    assert q["total_pairs"] == 3
+
+
+# 20. Clean resume clears last_session_error while preserving last_historical_error
+def test_20_last_session_error_cleared_while_historical_preserved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    inv = _make_inventory("pkg-04", plan.pairs[:2])
+    prod_root = tmp_path / "prod_err_sep"
+
+    # Seed a historical error in ledger from an earlier session
+    store = ProductionDriveStore(prod_root)
+    ledger = store.load_or_init_ledger()
+    ledger["last_error"] = "Transfer budget exceeded (historical)"
+    ledger["last_session_error"] = "Transfer budget exceeded (historical)"
+    ledger["last_historical_error"] = "Transfer budget exceeded (historical)"
+    store.save_ledger(ledger)
+
+    # Run a clean session with 0 errors
+    res = run_production_acquisition_session(
+        config=ProductionSessionConfig(
+            session_id="clean-s2",
+            mode=ExecutionMode.APPROVED_REAL_PRODUCTION,
+            user_approved_production=True,
+            budget=ProductionSessionBudget(session_max_granule_pairs=2),
+        ),
+        inventories=(inv,),
+        production_root=prod_root,
+        temp_dir=tmp_path / "tmp_clean",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        auth_preflight=_ok_preflight(),
+        downloader=_make_mock_downloader(),
+    )
+    assert res["status"] == "COMPLETED"
+    assert res["session_failed_pairs"] == 0
+    ps = res["progress_summary"]
+    assert ps["last_session_error"] is None
+    assert ps["last_error"] is None
+    assert ps["last_historical_error"] == "Transfer budget exceeded (historical)"
+
+
+# 21. Production notebook includes sharded export, EXPORT_ONLY_RECOVER, and accurate ledger counts
+def test_21_production_notebook_sharded_export_and_recovery_mode() -> None:
+    nb_text = PROD_NOTEBOOK_PATH.read_text(encoding="utf-8")
+    assert "EXPORT_ONLY_RECOVER = False" in nb_text
+    assert "MAX_SHARD_UNCOMPRESSED_MIB = 80" in nb_text
+    assert "export_production_sharded_bundles" in nb_text
+    assert "already_completed_in_ledger" in nb_text
+    assert "APPROVE_REAL_PRODUCTION_SESSION = False" in nb_text
+    assert "ENABLE_REAL_CLOUD_ACQUISITION = False" in nb_text
+    audit = audit_notebook_for_secret_leakage(PROD_NOTEBOOK_PATH)
+    assert audit["passed"] is True, audit

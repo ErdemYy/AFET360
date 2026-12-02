@@ -42,6 +42,7 @@ from afet360_api.science.common import (
 
 from .cloud_contracts import (
     CLOUD_BUNDLE_SCHEMA_VERSION,
+    DEFAULT_MAX_BUNDLE_BYTES,
     CloudBundleManifest,
     CloudPlatform,
     ExecutionMode,
@@ -81,6 +82,13 @@ PRODUCTION_HARD_MAX_CPU_THREADS: Final = 2
 PRODUCTION_HARD_MAX_RAM_MIB: Final = 2048.0
 PRODUCTION_HARD_MAX_TEMP_DISK_BYTES: Final = 2 * 1024 * 1024 * 1024  # 2 GiB
 PRODUCTION_HARD_MAX_RETRIES: Final = 3
+DEFAULT_EXPORT_SHARD_MAX_UNCOMPRESSED_BYTES: Final = (
+    80 * 1024 * 1024
+)  # 80 MiB payload ceiling (leaves >=20 MiB below 100 MiB ZIP guard for metadata)
+HARD_MAX_EXPORT_SHARD_UNCOMPRESSED_BYTES: Final = 95 * 1024 * 1024
+PRODUCTION_EXPORT_INDEX_SCHEMA_VERSION: Final = (
+    "afet360.wildfire.production_export_index.v1"
+)
 
 # Exact baseline VIIRS 2021-2025 inventory from Phase 4A-R3
 VIIRS_SEASONAL_TOTAL_PAIRS: Final = 7_613
@@ -607,6 +615,8 @@ class ProductionDriveStore:
                 "packages": {},
                 "last_completed_package": None,
                 "last_error": None,
+                "last_session_error": None,
+                "last_historical_error": None,
                 "updated_at_utc": datetime.now(UTC).isoformat(),
             }
             if allow_write and not self.has_active_lease():
@@ -630,6 +640,8 @@ class ProductionDriveStore:
             "baseline_prior_auth_failure_bytes", CLOUD_PILOT_PRIOR_AUTH_FAILURE_BYTES
         )
         raw.setdefault("baseline_pilot_diagnostic_bytes", CLOUD_PILOT_DIAGNOSTIC_BYTES)
+        raw.setdefault("last_session_error", None)
+        raw.setdefault("last_historical_error", raw.get("last_error"))
 
         # Recover any committed journal entries that crashed before ledger flush
         recovered = self._recover_from_journal(raw)
@@ -833,7 +845,9 @@ class ProductionDriveStore:
             "failed_or_retry_transfer_bytes": int(
                 ledger.get("failed_or_retry_transfer_bytes", 0)
             ),
-            "last_error": ledger.get("last_error"),
+            "last_error": ledger.get("last_session_error"),
+            "last_session_error": ledger.get("last_session_error"),
+            "last_historical_error": ledger.get("last_historical_error"),
             "last_checkpoint_utc": ledger.get("updated_at_utc"),
             "resume_eligible": resume_eligible,
             "packages": pkg_summaries,
@@ -1147,7 +1161,9 @@ def run_production_acquisition_session(
                         int(ledger.get("failed_or_retry_transfer_bytes", 0)) + diag_b
                     )
                     ledger["last_error"] = effective_preflight.error_class
-                store.save_ledger(ledger)
+                    ledger["last_session_error"] = effective_preflight.error_class
+                    ledger["last_historical_error"] = effective_preflight.error_class
+                store.save_ledger(ledger, session_id=config.session_id)
 
             if not effective_preflight.verified:
                 prog = store.write_progress_summary(
@@ -1182,6 +1198,7 @@ def run_production_acquisition_session(
         peak_ram_mib = round(get_process_rss_bytes() / (1024.0 * 1024.0), 2)
         peak_temp_disk_bytes = _dir_size_bytes(temp_dir)
         stop_reason: str | None = None
+        session_last_error: str | None = None
         progress_events: list[dict[str, Any]] = []
         package_statuses: dict[str, str] = {}
 
@@ -1342,7 +1359,10 @@ def run_production_acquisition_session(
                     err_clean = redact_secrets(
                         fire_res.error_message or fire_res.status
                     )
+                    session_last_error = err_clean
                     ledger["last_error"] = err_clean
+                    ledger["last_session_error"] = err_clean
+                    ledger["last_historical_error"] = err_clean
                     pkg_rec["pair_records"][pair.pair_key] = {
                         "pair_key": pair.pair_key,
                         "status": fire_res.status,
@@ -1411,7 +1431,10 @@ def run_production_acquisition_session(
                 if geo_res.status != "DOWNLOADED":
                     session_failed += 1
                     err_clean = redact_secrets(geo_res.error_message or geo_res.status)
+                    session_last_error = err_clean
                     ledger["last_error"] = err_clean
+                    ledger["last_session_error"] = err_clean
+                    ledger["last_historical_error"] = err_clean
                     pkg_rec["pair_records"][pair.pair_key] = {
                         "pair_key": pair.pair_key,
                         "status": geo_res.status,
@@ -1522,7 +1545,10 @@ def run_production_acquisition_session(
                     err_clean = redact_secrets(
                         f"{type(exc).__name__}: {str(exc)[:180]}"
                     )
+                    session_last_error = err_clean
                     ledger["last_error"] = err_clean
+                    ledger["last_session_error"] = err_clean
+                    ledger["last_historical_error"] = err_clean
                     pkg_rec["pair_records"][pair.pair_key] = {
                         "pair_key": pair.pair_key,
                         "status": "FAILED_PROCESSING",
@@ -1652,6 +1678,11 @@ def run_production_acquisition_session(
         else:
             session_status = "PARTIAL"
 
+        # Clear current-session error if this session succeeded cleanly (while keeping last_historical_error intact!)
+        ledger["last_session_error"] = session_last_error
+        ledger["last_error"] = session_last_error
+        store.save_ledger(ledger, session_id=config.session_id)
+
         prog_summary = store.write_progress_summary(
             ledger,
             session_status=session_status,
@@ -1690,71 +1721,92 @@ def run_production_acquisition_session(
         store.release_session_lease(config.session_id)
 
 
-def export_production_bundle(
+def _sanitize_benchmark_report_for_export(
+    benchmark_report: dict[str, Any] | None,
+    *,
+    package_id: str,
+    completed_pairs: int,
+    shard_info: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Produce a bounded, secret-redacted benchmark report without bloated event arrays."""
+    raw = (
+        dict(benchmark_report)
+        if isinstance(benchmark_report, dict)
+        else {"package_id": package_id, "completed_pairs": completed_pairs}
+    )
+    events = raw.pop("progress_events", None)
+    if isinstance(events, list):
+        raw["progress_events_count"] = len(events)
+    if shard_info is not None:
+        raw["export_shard"] = shard_info
+    result: dict[str, Any] = json.loads(
+        redact_secrets(json.dumps(raw, ensure_ascii=False))
+    )
+    return result
+
+
+def _build_and_validate_single_bundle_zip(
     *,
     store: ProductionDriveStore,
+    ledger: dict[str, Any],
+    pkg_rec: dict[str, Any],
+    completed_records: list[dict[str, Any]],
     package_id: str,
     shard_id: str,
     output_zip: Path,
-    export_scope: Literal["PACKAGE_CUMULATIVE", "SESSION_ONLY"] = "PACKAGE_CUMULATIVE",
-    session_id_filter: str | None = None,
-    platform_runtime: CloudPlatform = CloudPlatform.COLAB_FREE,
-    benchmark_report: dict[str, Any] | None = None,
-) -> tuple[Path, Path, CloudBundleManifest]:
-    """Export completed package/session outputs into a security-verified ZIP + .sha256.
+    export_scope: Literal["PACKAGE_CUMULATIVE", "SESSION_ONLY"],
+    platform_runtime: CloudPlatform,
+    benchmark_report: dict[str, Any] | None,
+    shard_info: dict[str, Any] | None = None,
+    preloaded_raw: dict[str, tuple[bytes, dict[str, Any], str]] | None = None,
+) -> tuple[Path, Path, CloudBundleManifest, int]:
+    """Build one validated ZIP + .sha256 with validate-before-publish atomicity.
 
-    Derives `data_origin` strictly from persisted output provenance (NEVER from caller mode)
-    and fails closed if OBSERVED and SYNTHETIC outputs are mixed in the same bundle.
+    Returns `(output_zip, sha_path, manifest, total_zip_uncompressed_bytes)`.
     """
-    ledger = store.load_or_init_ledger(allow_write=False)
-    pkg_rec = ledger.get("packages", {}).get(package_id)
-    if not isinstance(pkg_rec, dict):
-        raise ValueError(f"Package {package_id} not found in production ledger")
-
-    completed = [
-        rec
-        for rec in pkg_rec.get("pair_records", {}).values()
-        if rec.get("status") == "COMPLETED"
-        and (
-            export_scope == "PACKAGE_CUMULATIVE"
-            or (
-                session_id_filter is not None
-                and rec.get("session_id") == session_id_filter
-            )
-        )
-    ]
-    if not completed:
+    if not completed_records:
         raise ValueError(
             f"No COMPLETED pairs available for {package_id} (scope={export_scope}) to export"
         )
 
     output_zip.parent.mkdir(parents=True, exist_ok=True)
-    # Clean up any leftover .tmp from a previously interrupted export
     tmp_zip = output_zip.with_suffix(output_zip.suffix + ".tmp")
     tmp_zip.unlink(missing_ok=True)
 
-    bundle_id = (
-        f"prod-{package_id}-{shard_id}-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
+    ts_tag = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    shard_suffix = (
+        f"-p{shard_info['shard_index']:03d}of{shard_info['shard_total']:03d}"
+        if shard_info is not None
+        else ""
     )
+    bundle_id = f"prod-{package_id}-{shard_id}{shard_suffix}-{ts_tag}"
     file_entries: dict[str, bytes] = {}
     granule_manifest_items: list[dict[str, Any]] = []
     provenance_items: list[dict[str, Any]] = []
     observed_origins: set[str] = set()
+    shard_pair_records: dict[str, Any] = {}
 
-    for rec in sorted(completed, key=lambda r: str(r["pair_key"])):
+    for rec in sorted(completed_records, key=lambda r: str(r["pair_key"])):
         rel = str(rec["output_relative_path"])
-        fpath = store.root / rel
-        if not fpath.is_file():
-            raise FileNotFoundError(f"Missing processed output file: {rel}")
-        raw_bytes = fpath.read_bytes()
-        parsed = json.loads(raw_bytes.decode("utf-8"))
-        origin_val = str(parsed.get("data_origin", "")).strip().upper()
-        if origin_val not in {DataOrigin.OBSERVED.value, DataOrigin.SYNTHETIC.value}:
-            raise ValueError(
-                f"Persisted output {rel} has missing or invalid data_origin={origin_val!r}"
-            )
+        if preloaded_raw is not None and rel in preloaded_raw:
+            raw_bytes, parsed, origin_val = preloaded_raw[rel]
+        else:
+            fpath = store.root / rel
+            if not fpath.is_file():
+                raise FileNotFoundError(f"Missing processed output file: {rel}")
+            raw_bytes = fpath.read_bytes()
+            parsed = json.loads(raw_bytes.decode("utf-8"))
+            origin_val = str(parsed.get("data_origin", "")).strip().upper()
+            if origin_val not in {
+                DataOrigin.OBSERVED.value,
+                DataOrigin.SYNTHETIC.value,
+            }:
+                raise ValueError(
+                    f"Persisted output {rel} has missing or invalid data_origin={origin_val!r}"
+                )
         observed_origins.add(origin_val)
         file_entries[rel] = raw_bytes
+        shard_pair_records[str(rec["pair_key"])] = rec
         granule_manifest_items.append(
             {
                 "pair_key": rec["pair_key"],
@@ -1790,14 +1842,14 @@ def export_production_bundle(
         )
     derived_origin = DataOrigin(next(iter(observed_origins)))
 
-    quality_summary = {
+    quality_summary: dict[str, Any] = {
         "package_id": package_id,
         "shard_id": shard_id,
         "export_scope": export_scope,
         "data_origin": derived_origin.value,
-        "completed_pairs": len(completed),
+        "completed_pairs": len(completed_records),
         "reused_from_pilot_count": sum(
-            1 for r in completed if r.get("reused_from_pilot")
+            1 for r in completed_records if r.get("reused_from_pilot")
         ),
         "grid_crs": "EPSG:32635",
         "primary_cells": 229,
@@ -1805,6 +1857,9 @@ def export_production_bundle(
         "negative_label_generation_blocked": True,
         "outcome_window_completeness": "INCOMPLETE_PARTIAL_BLOCK",
     }
+    if shard_info is not None:
+        quality_summary["export_shard"] = shard_info
+
     transfer_accounting = {
         "package_id": package_id,
         "shard_id": shard_id,
@@ -1822,14 +1877,20 @@ def export_production_bundle(
         "within_package_50gib_cap": int(pkg_rec.get("cumulative_transfer_bytes", 0))
         <= PRODUCTION_VIIRS_PACKAGE_MAX_BYTES,
     }
-    bm_clean = json.loads(
-        redact_secrets(
-            json.dumps(
-                benchmark_report
-                or {"package_id": package_id, "completed_pairs": len(completed)},
-                ensure_ascii=False,
-            )
-        )
+    bm_clean = _sanitize_benchmark_report_for_export(
+        benchmark_report,
+        package_id=package_id,
+        completed_pairs=len(completed_records),
+        shard_info=shard_info,
+    )
+
+    # For sharded exports, scope checkpoint_delta to this shard's pairs + package scalars
+    # so metadata does not grow quadratically across shards.
+    checkpoint_delta_payload: dict[str, Any] = (
+        {k: v for k, v in pkg_rec.items() if k != "pair_records"}
+        | {"pair_records": shard_pair_records}
+        if shard_info is not None
+        else pkg_rec
     )
 
     file_entries["granule_manifest.json"] = (
@@ -1845,7 +1906,7 @@ def export_production_bundle(
         json.dumps(transfer_accounting, indent=2, ensure_ascii=False) + "\n"
     ).encode("utf-8")
     file_entries["checkpoint_delta.json"] = (
-        json.dumps(pkg_rec, indent=2, ensure_ascii=False) + "\n"
+        json.dumps(checkpoint_delta_payload, indent=2, ensure_ascii=False) + "\n"
     ).encode("utf-8")
     file_entries["benchmark_report.json"] = (
         json.dumps(bm_clean, indent=2, ensure_ascii=False) + "\n"
@@ -1864,7 +1925,7 @@ def export_production_bundle(
     ).hexdigest()
 
     revisions = tuple(
-        sorted({str(r.get("source_revision") or "unknown") for r in completed})
+        sorted({str(r.get("source_revision") or "unknown") for r in completed_records})
     )
     manifest = CloudBundleManifest(
         bundle_id=bundle_id,
@@ -1876,23 +1937,505 @@ def export_production_bundle(
         source_commit=f"cloud-production-{platform_runtime.value.lower()}",
         processing_version=COVERAGE_ALGORITHM_VERSION,
         created_at_utc=datetime.now(UTC),
-        item_count=len(completed),
+        item_count=len(completed_records),
         total_uncompressed_bytes=sum(len(b) for b in file_entries.values()),
         source_revisions=revisions,
         files=file_checksums,
     )
+    manifest_bytes = (
+        json.dumps(manifest.model_dump(mode="json"), indent=2) + "\n"
+    ).encode("utf-8")
 
-    with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr(
-            "bundle_manifest.json",
-            json.dumps(manifest.model_dump(mode="json"), indent=2) + "\n",
-        )
-        for rel, data in sorted(file_entries.items()):
-            zf.writestr(rel, data)
-    tmp_zip.replace(output_zip)
+    try:
+        with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("bundle_manifest.json", manifest_bytes)
+            for rel, data in sorted(file_entries.items()):
+                zf.writestr(rel, data)
+        # Validate BEFORE atomic publish so an oversized or invalid ZIP NEVER
+        # replaces or appears at the final output_zip path.
+        validate_and_inspect_bundle_zip(tmp_zip)
+        tmp_zip.replace(output_zip)
+    except Exception:
+        tmp_zip.unlink(missing_ok=True)
+        raise
 
-    validate_and_inspect_bundle_zip(output_zip)
+    total_zip_uncompressed = len(manifest_bytes) + sum(
+        len(b) for b in file_entries.values()
+    )
     zip_sha = sha256(output_zip.read_bytes()).hexdigest()
     sha_path = output_zip.with_suffix(output_zip.suffix + ".sha256")
-    sha_path.write_text(f"{zip_sha}  {output_zip.name}\n", encoding="utf-8")
-    return output_zip, sha_path, manifest
+    tmp_sha = sha_path.with_suffix(sha_path.suffix + ".tmp")
+    tmp_sha.write_text(f"{zip_sha}  {output_zip.name}\n", encoding="utf-8")
+    tmp_sha.replace(sha_path)
+    return output_zip, sha_path, manifest, total_zip_uncompressed
+
+
+def export_production_bundle(
+    *,
+    store: ProductionDriveStore,
+    package_id: str,
+    shard_id: str,
+    output_zip: Path,
+    export_scope: Literal["PACKAGE_CUMULATIVE", "SESSION_ONLY"] = "PACKAGE_CUMULATIVE",
+    session_id_filter: str | None = None,
+    platform_runtime: CloudPlatform = CloudPlatform.COLAB_FREE,
+    benchmark_report: dict[str, Any] | None = None,
+) -> tuple[Path, Path, CloudBundleManifest]:
+    """Export completed package/session outputs into a security-verified ZIP + .sha256.
+
+    Derives `data_origin` strictly from persisted output provenance (NEVER from caller mode),
+    validates BEFORE atomic publish, and fails closed if OBSERVED and SYNTHETIC outputs are
+    mixed or if total uncompressed size exceeds `DEFAULT_MAX_BUNDLE_BYTES` (100 MiB).
+    For large packages (> ~80 MiB uncompressed), use `export_production_sharded_bundles`.
+    """
+    ledger = store.load_or_init_ledger(allow_write=False)
+    pkg_rec = ledger.get("packages", {}).get(package_id)
+    if not isinstance(pkg_rec, dict):
+        raise ValueError(f"Package {package_id} not found in production ledger")
+
+    completed = [
+        rec
+        for rec in pkg_rec.get("pair_records", {}).values()
+        if rec.get("status") == "COMPLETED"
+        and (
+            export_scope == "PACKAGE_CUMULATIVE"
+            or (
+                session_id_filter is not None
+                and rec.get("session_id") == session_id_filter
+            )
+        )
+    ]
+    zpath, spath, manifest, _ = _build_and_validate_single_bundle_zip(
+        store=store,
+        ledger=ledger,
+        pkg_rec=pkg_rec,
+        completed_records=completed,
+        package_id=package_id,
+        shard_id=shard_id,
+        output_zip=output_zip,
+        export_scope=export_scope,
+        platform_runtime=platform_runtime,
+        benchmark_report=benchmark_report,
+    )
+    return zpath, spath, manifest
+
+
+@dataclass(frozen=True)
+class ShardedExportResult:
+    """Result of a sharded production export with a versioned export index."""
+
+    export_id: str
+    package_id: str
+    shard_id: str
+    export_scope: Literal["PACKAGE_CUMULATIVE", "SESSION_ONLY"]
+    data_origin: DataOrigin
+    index_path: Path
+    index_sha256_path: Path
+    shard_zip_paths: tuple[Path, ...]
+    shard_sha256_paths: tuple[Path, ...]
+    shard_manifests: tuple[CloudBundleManifest, ...]
+    total_pairs: int
+    shard_count: int
+    total_compressed_bytes: int
+    total_uncompressed_bytes: int
+
+
+def export_production_sharded_bundles(
+    *,
+    store: ProductionDriveStore,
+    package_id: str,
+    shard_id: str,
+    output_dir: Path,
+    export_prefix: str | None = None,
+    export_scope: Literal["PACKAGE_CUMULATIVE", "SESSION_ONLY"] = "PACKAGE_CUMULATIVE",
+    session_id_filter: str | None = None,
+    platform_runtime: CloudPlatform = CloudPlatform.COLAB_FREE,
+    benchmark_report: dict[str, Any] | None = None,
+    max_shard_uncompressed_bytes: int = DEFAULT_EXPORT_SHARD_MAX_UNCOMPRESSED_BYTES,
+    max_shard_members: int = 400,
+) -> ShardedExportResult:
+    """Automatically partition large production exports into security-verified <=100 MiB shards.
+
+    Each shard is an independent, self-contained bundle with its own `bundle_manifest.json`,
+    `granule_manifest.json`, `provenance.json`, `checksums.sha256`, and outer `.sha256`,
+    validated against canonical `validate_and_inspect_bundle_zip` (100 MiB uncompressed guard)
+    BEFORE atomic publication. Also writes a versioned `<prefix>_export_index.json` + `.sha256`.
+    """
+    if (
+        max_shard_uncompressed_bytes <= 0
+        or max_shard_uncompressed_bytes > HARD_MAX_EXPORT_SHARD_UNCOMPRESSED_BYTES
+    ):
+        raise ValueError(
+            f"max_shard_uncompressed_bytes={max_shard_uncompressed_bytes} must be in "
+            f"(0, {HARD_MAX_EXPORT_SHARD_UNCOMPRESSED_BYTES}] to stay safely below "
+            f"DEFAULT_MAX_BUNDLE_BYTES ({DEFAULT_MAX_BUNDLE_BYTES})."
+        )
+    if max_shard_members < 20 or max_shard_members > 490:
+        raise ValueError(
+            f"max_shard_members={max_shard_members} must be in [20, 490] to stay below MAX_ZIP_MEMBERS (500)."
+        )
+
+    ledger = store.load_or_init_ledger(allow_write=False)
+    pkg_rec = ledger.get("packages", {}).get(package_id)
+    if not isinstance(pkg_rec, dict):
+        raise ValueError(f"Package {package_id} not found in production ledger")
+
+    completed = sorted(
+        [
+            rec
+            for rec in pkg_rec.get("pair_records", {}).values()
+            if rec.get("status") == "COMPLETED"
+            and (
+                export_scope == "PACKAGE_CUMULATIVE"
+                or (
+                    session_id_filter is not None
+                    and rec.get("session_id") == session_id_filter
+                )
+            )
+        ],
+        key=lambda r: str(r["pair_key"]),
+    )
+    if not completed:
+        raise ValueError(
+            f"No COMPLETED pairs available for {package_id} (scope={export_scope}) to export"
+        )
+
+    # Pre-read and validate provenance/origin across ALL records before packing shards
+    preloaded_raw: dict[str, tuple[bytes, dict[str, Any], str]] = {}
+    observed_origins: set[str] = set()
+    pair_payload_sizes: list[tuple[dict[str, Any], int]] = []
+    for rec in completed:
+        rel = str(rec["output_relative_path"])
+        fpath = store.root / rel
+        if not fpath.is_file():
+            raise FileNotFoundError(f"Missing processed output file: {rel}")
+        raw_bytes = fpath.read_bytes()
+        parsed = json.loads(raw_bytes.decode("utf-8"))
+        origin_val = str(parsed.get("data_origin", "")).strip().upper()
+        if origin_val not in {DataOrigin.OBSERVED.value, DataOrigin.SYNTHETIC.value}:
+            raise ValueError(
+                f"Persisted output {rel} has missing or invalid data_origin={origin_val!r}"
+            )
+        observed_origins.add(origin_val)
+        preloaded_raw[rel] = (raw_bytes, parsed, origin_val)
+        pair_payload_sizes.append((rec, len(raw_bytes)))
+
+    if len(observed_origins) != 1:
+        raise ValueError(
+            f"Refusing mixed OBSERVED and SYNTHETIC records in sharded export: {sorted(observed_origins)}"
+        )
+    derived_origin = DataOrigin(next(iter(observed_origins)))
+
+    # Conservative metadata overhead accounting per shard:
+    # fixed reserve (bundle_manifest, benchmark_report, quality, transfer_accounting) + per-pair index entries
+    bm_preview = _sanitize_benchmark_report_for_export(
+        benchmark_report, package_id=package_id, completed_pairs=len(completed)
+    )
+    fixed_meta_reserve = len(json.dumps(bm_preview).encode("utf-8")) + 65_536
+    per_pair_meta_reserve = 3_072
+    max_pairs_per_shard = max(1, max_shard_members - 10)
+
+    # Greedy deterministic bin-packing by real uncompressed byte size
+    shards_records: list[list[dict[str, Any]]] = []
+    current_bucket: list[dict[str, Any]] = []
+    current_est_bytes = fixed_meta_reserve
+
+    for rec, payload_len in pair_payload_sizes:
+        item_est = payload_len + per_pair_meta_reserve
+        if fixed_meta_reserve + item_est > max_shard_uncompressed_bytes:
+            raise ValueError(
+                f"Single pair {rec['pair_key']} ({payload_len} B + metadata) exceeds "
+                f"max_shard_uncompressed_bytes={max_shard_uncompressed_bytes}"
+            )
+        if current_bucket and (
+            current_est_bytes + item_est > max_shard_uncompressed_bytes
+            or len(current_bucket) >= max_pairs_per_shard
+        ):
+            shards_records.append(current_bucket)
+            current_bucket = []
+            current_est_bytes = fixed_meta_reserve
+        current_bucket.append(rec)
+        current_est_bytes += item_est
+    if current_bucket:
+        shards_records.append(current_bucket)
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    prefix = (
+        export_prefix
+        or f"AFET360_Production_{package_id}_{export_scope.lower()}_{shard_id}"
+    )
+    shard_total = len(shards_records)
+    export_id = f"{prefix}-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
+
+    shard_zips: list[Path] = []
+    shard_shas: list[Path] = []
+    shard_manifests: list[CloudBundleManifest] = []
+    index_shards: list[dict[str, Any]] = []
+    total_comp_bytes = 0
+    total_uncomp_bytes = 0
+    all_revisions: set[str] = set()
+    all_pair_keys: list[str] = []
+
+    for idx, recs in enumerate(shards_records, start=1):
+        shard_zip_path = output_dir / f"{prefix}_part{idx:03d}of{shard_total:03d}.zip"
+        shard_info = {
+            "export_id": export_id,
+            "shard_index": idx,
+            "shard_total": shard_total,
+            "max_shard_uncompressed_bytes": max_shard_uncompressed_bytes,
+            "security_limit_bytes": DEFAULT_MAX_BUNDLE_BYTES,
+        }
+        zpath, spath, man, shard_uncomp = _build_and_validate_single_bundle_zip(
+            store=store,
+            ledger=ledger,
+            pkg_rec=pkg_rec,
+            completed_records=recs,
+            package_id=package_id,
+            shard_id=shard_id,
+            output_zip=shard_zip_path,
+            export_scope=export_scope,
+            platform_runtime=platform_runtime,
+            benchmark_report=benchmark_report,
+            shard_info=shard_info,
+            preloaded_raw=preloaded_raw,
+        )
+        z_bytes = zpath.stat().st_size
+        z_sha = spath.read_text(encoding="utf-8").strip().split()[0]
+        pkeys = [str(r["pair_key"]) for r in recs]
+        all_pair_keys.extend(pkeys)
+        all_revisions.update(man.source_revisions)
+        total_comp_bytes += z_bytes
+        total_uncomp_bytes += shard_uncomp
+        shard_zips.append(zpath)
+        shard_shas.append(spath)
+        shard_manifests.append(man)
+        index_shards.append(
+            {
+                "shard_index": idx,
+                "shard_total": shard_total,
+                "bundle_id": man.bundle_id,
+                "zip_filename": zpath.name,
+                "sha256_filename": spath.name,
+                "zip_sha256": z_sha,
+                "zip_bytes": z_bytes,
+                "uncompressed_bytes": shard_uncomp,
+                "pair_count": len(pkeys),
+                "pair_keys": pkeys,
+                "data_origin": man.data_origin.value,
+            }
+        )
+
+    all_pair_keys_sorted = sorted(all_pair_keys)
+    all_pair_keys_sha256 = sha256(
+        "\n".join(all_pair_keys_sorted).encode("utf-8")
+    ).hexdigest()
+
+    index_payload = {
+        "schema_version": PRODUCTION_EXPORT_INDEX_SCHEMA_VERSION,
+        "export_id": export_id,
+        "package_id": package_id,
+        "shard_id": shard_id,
+        "export_scope": export_scope,
+        "data_origin": derived_origin.value,
+        "created_at_utc": datetime.now(UTC).isoformat(),
+        "total_pairs": len(all_pair_keys_sorted),
+        "shard_count": shard_total,
+        "max_shard_uncompressed_bytes": max_shard_uncompressed_bytes,
+        "security_limit_bytes": DEFAULT_MAX_BUNDLE_BYTES,
+        "total_compressed_bytes": total_comp_bytes,
+        "total_uncompressed_bytes": total_uncomp_bytes,
+        "source_revisions": sorted(all_revisions),
+        "all_pair_keys_sha256": all_pair_keys_sha256,
+        "negative_label_generation_blocked": True,
+        "outcome_window_completeness": "INCOMPLETE_PARTIAL_BLOCK",
+        "shards": index_shards,
+    }
+    index_path = output_dir / f"{prefix}_export_index.json"
+    write_atomic_json(index_path, index_payload)
+    index_sha = sha256(index_path.read_bytes()).hexdigest()
+    index_sha_path = index_path.with_suffix(index_path.suffix + ".sha256")
+    tmp_idx_sha = index_sha_path.with_suffix(index_sha_path.suffix + ".tmp")
+    tmp_idx_sha.write_text(f"{index_sha}  {index_path.name}\n", encoding="utf-8")
+    tmp_idx_sha.replace(index_sha_path)
+
+    return ShardedExportResult(
+        export_id=export_id,
+        package_id=package_id,
+        shard_id=shard_id,
+        export_scope=export_scope,
+        data_origin=derived_origin,
+        index_path=index_path,
+        index_sha256_path=index_sha_path,
+        shard_zip_paths=tuple(shard_zips),
+        shard_sha256_paths=tuple(shard_shas),
+        shard_manifests=tuple(shard_manifests),
+        total_pairs=len(all_pair_keys_sorted),
+        shard_count=shard_total,
+        total_compressed_bytes=total_comp_bytes,
+        total_uncompressed_bytes=total_uncomp_bytes,
+    )
+
+
+def validate_and_import_sharded_export(
+    index_path: Path,
+    quarantine_dir: Path,
+    *,
+    commit: bool = False,
+) -> dict[str, Any]:
+    """Fail-closed verifier and idempotent quarantine importer for sharded exports.
+
+    Rejects missing shards, corrupted SHA-256 checksums, duplicate pair keys across shards,
+    mixed OBSERVED/SYNTHETIC origins, or any shard violating canonical 100 MiB ZIP security.
+    """
+    if commit:
+        raise ValueError(
+            "Direct archive commit from sharded export is blocked; use quarantine validation (commit=False)."
+        )
+    if _is_inside_real_local_archive(quarantine_dir):
+        raise ValueError(
+            f"Refusing to extract sharded export into real local archive: {quarantine_dir}"
+        )
+    if not index_path.is_file():
+        raise FileNotFoundError(f"Export index not found: {index_path}")
+
+    idx_sha_file = index_path.with_suffix(index_path.suffix + ".sha256")
+    if idx_sha_file.is_file():
+        expected_idx_sha = idx_sha_file.read_text(encoding="utf-8").strip().split()[0]
+        actual_idx_sha = sha256(index_path.read_bytes()).hexdigest()
+        if actual_idx_sha != expected_idx_sha.lower():
+            raise ValueError(
+                f"Export index SHA-256 mismatch: expected={expected_idx_sha}, actual={actual_idx_sha}"
+            )
+
+    index_data = json.loads(index_path.read_text(encoding="utf-8"))
+    if index_data.get("schema_version") != PRODUCTION_EXPORT_INDEX_SCHEMA_VERSION:
+        raise ValueError(
+            f"Unsupported export index schema_version={index_data.get('schema_version')!r}"
+        )
+
+    package_id = str(index_data["package_id"])
+    expected_origin = DataOrigin(str(index_data["data_origin"]))
+    shards = index_data.get("shards", [])
+    expected_shard_count = int(index_data.get("shard_count", 0))
+    if (
+        not isinstance(shards, list)
+        or len(shards) != expected_shard_count
+        or not shards
+    ):
+        raise ValueError(
+            f"Export index shard_count mismatch: declared={expected_shard_count}, actual={len(shards) if isinstance(shards, list) else 'invalid'}"
+        )
+
+    seen_pair_keys: set[str] = set()
+    seen_indices: set[int] = set()
+    verified_files = 0
+    verified_shards: list[dict[str, Any]] = []
+    base_dir = index_path.parent.resolve()
+
+    for shard_entry in shards:
+        s_idx = int(shard_entry["shard_index"])
+        s_tot = int(shard_entry["shard_total"])
+        if s_tot != expected_shard_count or s_idx < 1 or s_idx > expected_shard_count:
+            raise ValueError(
+                f"Invalid shard index metadata: shard_index={s_idx}, shard_total={s_tot}"
+            )
+        if s_idx in seen_indices:
+            raise ValueError(f"Duplicate shard_index={s_idx} in export index")
+        seen_indices.add(s_idx)
+
+        zip_name = str(shard_entry["zip_filename"])
+        if "/" in zip_name or "\\" in zip_name or ".." in zip_name:
+            raise ValueError(f"Unsafe shard zip_filename in export index: {zip_name!r}")
+        shard_zip = (base_dir / zip_name).resolve()
+        if not shard_zip.is_relative_to(base_dir) or not shard_zip.is_file():
+            raise FileNotFoundError(f"Missing shard ZIP file: {zip_name}")
+
+        actual_zip_sha = sha256(shard_zip.read_bytes()).hexdigest()
+        expected_zip_sha = str(shard_entry["zip_sha256"]).strip().lower()
+        if actual_zip_sha != expected_zip_sha:
+            raise ValueError(
+                f"Shard {s_idx} SHA-256 mismatch for {zip_name}: expected={expected_zip_sha}, actual={actual_zip_sha}"
+            )
+
+        sidecar_name = shard_entry.get("sha256_filename")
+        if isinstance(sidecar_name, str) and sidecar_name:
+            sidecar_path = (base_dir / sidecar_name).resolve()
+            if sidecar_path.is_file():
+                sidecar_sha = (
+                    sidecar_path.read_text(encoding="utf-8").strip().split()[0].lower()
+                )
+                if sidecar_sha != actual_zip_sha:
+                    raise ValueError(
+                        f"Shard {s_idx} sidecar .sha256 mismatch for {zip_name}"
+                    )
+
+        # Full canonical ZIP security verification (100 MiB uncompressed limit intact!)
+        manifest, members = validate_and_inspect_bundle_zip(
+            shard_zip, expected_package_id=package_id
+        )
+        if manifest.data_origin != expected_origin:
+            raise ValueError(
+                f"Shard {s_idx} data_origin mismatch: expected={expected_origin.value}, got={manifest.data_origin.value}"
+            )
+
+        declared_keys = [str(k) for k in shard_entry.get("pair_keys", [])]
+        actual_cov_keys = sorted(
+            Path(rel).name.removesuffix(".coverage.json")
+            for rel in members
+            if rel.endswith(".coverage.json")
+        )
+        if sorted(declared_keys) != actual_cov_keys:
+            raise ValueError(
+                f"Shard {s_idx} pair_keys mismatch between export index and ZIP contents"
+            )
+        for pk in actual_cov_keys:
+            if pk in seen_pair_keys:
+                raise ValueError(
+                    f"Duplicate pair_key across shards: {pk} (shard {s_idx})"
+                )
+            seen_pair_keys.add(pk)
+
+        shard_qdir = quarantine_dir / package_id / f"shard_{s_idx:03d}"
+        shard_qdir.mkdir(parents=True, exist_ok=True)
+        for rel, data in members.items():
+            dest = (shard_qdir / rel).resolve()
+            if not dest.is_relative_to(shard_qdir.resolve()):
+                raise ValueError(f"Unsafe extraction path: {rel}")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+            verified_files += 1
+
+        verified_shards.append(
+            {
+                "shard_index": s_idx,
+                "bundle_id": manifest.bundle_id,
+                "zip_filename": zip_name,
+                "pair_count": len(actual_cov_keys),
+                "data_origin": manifest.data_origin.value,
+            }
+        )
+
+    if len(seen_indices) != expected_shard_count:
+        raise ValueError("Missing shard indices in export index")
+    if len(seen_pair_keys) != int(index_data["total_pairs"]):
+        raise ValueError(
+            f"Total pair count mismatch: declared={index_data['total_pairs']}, actual={len(seen_pair_keys)}"
+        )
+    actual_keys_hash = sha256(
+        "\n".join(sorted(seen_pair_keys)).encode("utf-8")
+    ).hexdigest()
+    if actual_keys_hash != str(index_data.get("all_pair_keys_sha256", "")):
+        raise ValueError("all_pair_keys_sha256 mismatch across shards")
+
+    return {
+        "status": "QUARANTINE_VERIFIED",
+        "export_id": index_data["export_id"],
+        "package_id": package_id,
+        "data_origin": expected_origin.value,
+        "shard_count": expected_shard_count,
+        "total_pairs": len(seen_pair_keys),
+        "verified_files": verified_files,
+        "commit": False,
+        "quarantine_dir": str(quarantine_dir),
+        "shards": verified_shards,
+    }
