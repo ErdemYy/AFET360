@@ -31,7 +31,7 @@ Yöntem kütüphanesi kayıtlı literatür, yöntem sürümleri ve yetenek metad
 
 1440×900 Edge’de üçer tarayıcı bağlamı. Yer Hareketi’nde ölçülebilen FCP medyanı 96 ms (iki örnek), ilk anlamlı içerik 284 ms ve ölçüt değişimi 21 ms. Yedi yerel API isteği, medyan 8,5 MiB heap ve yaklaşık 208 kB script aktarımı görüldü. Kaynak Merkezi’nde FCP 96 ms, ilk anlamlı içerik 326 ms ve ISC filtresiyle inceleyici açılışı 48 ms. On bir API isteği, medyan 7,9 MiB heap ve 210–371 kB script aktarımı görüldü. Yer Hareketi’nde 0, Kaynak Merkezi’nde 0–1 uzun görev ölçüldü. Canlı envanter bir veri seti içerdiği için veri seti değişimi yalnız fixture kapsamındadır. Canlı sayısal grafik ve MapLibre tehlike katmanı bulunmuyor.
 
-Ham ölçümler `.local/eq8e-review/performance.json`, altı viewport ve TR/EN açık/koyu ekran görüntüleri `.local/eq8e-review/browser-final/` içindedir. Fixture senaryo grafiği dosya adında açıkça etiketlendi.
+İki veri setli fixture’da seçim medyanı 66 ms. Ham ölçümler `.local/eq8e-review/performance.json` ve `.local/eq8e-review/dataset-switch-fixture.json` içinde. Altı viewport ve TR/EN açık/koyu ekran görüntüleri `.local/eq8e-review/browser-final/` altında. Fixture senaryo grafiği dosya adında açıkça etiketlendi.
 
 ## Kullanıcı görsel incelemesi
 
@@ -41,6 +41,6 @@ Ham ölçümler `.local/eq8e-review/performance.json`, altı viewport ve TR/EN a
 
 ## GitHub ve Graphify
 
-EQ-8D kapanış incelemesi `2775b1c` ve EQ-8E uygulaması `02709b4` ayrı commit’lerdir. Uygulama SHA’sı PR başında doğrulandı ve otomatik koşu kaydı oluşmadı. Manuel tetikleme, mevcut workflow’da `workflow_dispatch` tanımlı olmadığı için HTTP 422 verdi. Kalite workflow’una yalnız PR #7’nin deprem dalını kapsayan normal push tetikleyicisi eklendi. Güncel koşu sonucu commit SHA’sıyla birlikte kontrol edilir.
+EQ-8D kapanış incelemesi `2775b1c` ve EQ-8E uygulaması `02709b4` ayrı commit’lerdir. Uygulama SHA’sında PR olayıyla otomatik koşu oluşmadı. Manuel tetikleme, mevcut workflow’da `workflow_dispatch` olmadığı için HTTP 422 verdi. Yalnız deprem dalını kapsayan push tetikleyicisi eklendi. `e07f8050cdca7e979799727de4f750d52502534c` üzerinde GitHub kalite workflow’u 19/19 PASS ve sonuç artefaktı doğrulandı. Belge güncellemesinin exact SHA kontrolü aynı workflow üzerinden izlenir. [Doğrulanan kalite koşusu](https://github.com/ErdemYy/AFET360/actions/runs/46934513150)
 
-Graphify izinli kaynakları artımlı çıkardı. Manifest ve graf JSON SHA-256 değerleri `graphify-out/scope-manifest.json` dosyasındadır. [Draft PR #7](https://github.com/ErdemYy/AFET360/pull/7) · [PR kontrolleri](https://github.com/ErdemYy/AFET360/pull/7/checks)
+Graphify 377 izinli kaynağı doğruladı. Graf 3.053 düğüm, 8.279 kenar ve 177 topluluk içerir. Manifest ve graf JSON SHA-256 değerleri `graphify-out/scope-manifest.json` dosyasındadır. [Draft PR #7](https://github.com/ErdemYy/AFET360/pull/7) · [PR kontrolleri](https://github.com/ErdemYy/AFET360/pull/7/checks)
