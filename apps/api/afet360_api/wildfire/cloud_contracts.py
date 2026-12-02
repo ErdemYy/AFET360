@@ -42,6 +42,7 @@ class ExecutionMode(StrEnum):
     DRY_RUN = "DRY_RUN"
     SYNTHETIC = "SYNTHETIC"
     APPROVED_REAL_PILOT = "APPROVED_REAL_PILOT"
+    APPROVED_REAL_PRODUCTION = "APPROVED_REAL_PRODUCTION"
 
 
 class StorageBackendKind(StrEnum):

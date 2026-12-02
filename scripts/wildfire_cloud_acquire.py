@@ -25,6 +25,11 @@ from afet360_api.wildfire.cloud_contracts import (  # noqa: E402
     ExecutionMode,
     ShardBudget,
 )
+from afet360_api.wildfire.cloud_production import (  # noqa: E402
+    ProductionDriveStore,
+    SOURCE_EXECUTION_PROFILES,
+    compute_remaining_inventory,
+)
 from afet360_api.wildfire.cloud_real_pilot import (  # noqa: E402
     RealPilotBlockedError,
     RealPilotCheckpointError,
@@ -199,6 +204,20 @@ def main(argv: list[str] | None = None) -> int:
         default=REPO_ROOT / "scripts" / "pilot_plans" / "pkg-04-pilot-s001.json",
     )
     p_auth.add_argument("--secret-file", type=Path, default=None)
+
+    sub.add_parser(
+        "production-inventory",
+        help="Show remaining Phase 4A inventory across all 31 packages without double-counting",
+    )
+    p_pstat = sub.add_parser(
+        "production-status",
+        help="Show machine-readable production progress summary from persistent store",
+    )
+    p_pstat.add_argument(
+        "--production-root",
+        type=Path,
+        default=REPO_ROOT / ".local" / "cloud_prep" / "production_workspace",
+    )
 
     args = parser.parse_args(argv)
 
@@ -519,6 +538,28 @@ def main(argv: list[str] | None = None) -> int:
         payload["secret_source"] = sec_status.sources.get("EARTHDATA_TOKEN", "MISSING")
         print(json.dumps(payload, indent=2, ensure_ascii=False))
         return 0 if preflight.verified else 2
+
+    if args.command == "production-inventory":
+        print(
+            json.dumps(
+                {
+                    "remaining_inventory": compute_remaining_inventory(),
+                    "source_profiles": SOURCE_EXECUTION_PROFILES,
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
+        return 0
+
+    if args.command == "production-status":
+        prod_store = ProductionDriveStore(args.production_root)
+        ledger = prod_store.load_or_init_ledger()
+        summary = prod_store.write_progress_summary(
+            ledger, session_status="INSPECTED", resume_eligible=True
+        )
+        print(json.dumps(summary, indent=2, ensure_ascii=False))
+        return 0
 
     return 1
 

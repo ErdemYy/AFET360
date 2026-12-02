@@ -58,6 +58,7 @@ REQUIRED_PYTHON_FILES: tuple[str, ...] = (
     "apps/api/afet360_api/wildfire/__init__.py",
     "apps/api/afet360_api/wildfire/catalog.py",
     "apps/api/afet360_api/wildfire/cloud_contracts.py",
+    "apps/api/afet360_api/wildfire/cloud_production.py",
     "apps/api/afet360_api/wildfire/cloud_real_pilot.py",
     "apps/api/afet360_api/wildfire/cloud_runner.py",
     "apps/api/afet360_api/wildfire/cloud_security.py",
@@ -69,6 +70,7 @@ REQUIRED_PYTHON_FILES: tuple[str, ...] = (
     "apps/api/afet360_api/wildfire/package_runner.py",
     "scripts/wildfire_cloud_acquire.py",
     "scripts/pilot_plans/pkg-04-pilot-s001.json",
+    "scripts/pilot_plans/pkg-04-validation-5gib.json",
 )
 
 

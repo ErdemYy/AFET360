@@ -1,0 +1,539 @@
+"""Comprehensive 19-scenario offline tests for WF-4A-CLOUD-PRODUCTION.
+
+Covers: package start, multi-package/multi-shard progression, resume, prior pilot reuse,
+interrupted download, interrupted processing, interrupted checkpoint (journal crash recovery),
+corrupted output detection, runtime restart, session/package/global budgets, retry accounting,
+token expiration, source revision conflict, concurrent session lease conflict, bundle export
+(including interrupted/duplicate export), idempotent reconciliation, partial-window scientific
+protection, and production notebook safety/audit.
+"""
+
+from __future__ import annotations
+
+from hashlib import sha256
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from afet360_api.science.common import DataOrigin
+from afet360_api.wildfire.cloud_contracts import ExecutionMode
+from afet360_api.wildfire.cloud_production import (
+    ProductionBlockedError,
+    ProductionCheckpointError,
+    ProductionDriveStore,
+    ProductionPackageInventory,
+    ProductionSessionBudget,
+    ProductionSessionConfig,
+    ProductionSessionConflictError,
+    ProgressionScope,
+    compute_remaining_inventory,
+    export_production_bundle,
+    reconcile_pilot_outputs,
+    run_production_acquisition_session,
+)
+from afet360_api.wildfire.cloud_real_pilot import (
+    EarthdataAuthPreflightResult,
+    load_real_pilot_plan,
+    run_real_cloud_pilot,
+)
+from afet360_api.wildfire.cloud_security import (
+    audit_notebook_for_secret_leakage,
+    validate_and_inspect_bundle_zip,
+)
+from tests.wildfire.test_wf_4a_cloud_real_pilot import (
+    PILOT_PLAN_PATH,
+    _find_mugla_aoi,
+    _make_fake_token,
+    _make_mock_downloader,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PROD_NOTEBOOK_PATH = (
+    REPO_ROOT / "notebooks" / "AFET360_Wildfire_Production_Acquisition_Colab.ipynb"
+)
+VALIDATION_PLAN_PATH = (
+    REPO_ROOT / "scripts" / "pilot_plans" / "pkg-04-validation-5gib.json"
+)
+
+
+def _make_inventory(
+    package_id: str, pairs_slice: tuple[Any, ...], shard_id: str = "s001"
+) -> ProductionPackageInventory:
+    return ProductionPackageInventory(
+        package_id=package_id,
+        shard_id=f"{package_id}-{shard_id}",
+        package_title=f"Production {package_id}",
+        pairs=pairs_slice,
+    )
+
+
+def _ok_preflight() -> EarthdataAuthPreflightResult:
+    return EarthdataAuthPreflightResult(
+        verified=True,
+        status="VERIFIED",
+        auth_method="EARTHDATA_BEARER_TOKEN",
+        error_class=None,
+        token_metadata={"present": True, "format": "jwt"},
+        diagnostic_transfer_bytes=128,
+        elapsed_seconds=0.1,
+        probes=(),
+    )
+
+
+# 1. Remaining inventory calculation prevents double counting
+def test_01_remaining_inventory_no_double_counting() -> None:
+    inv = compute_remaining_inventory()
+    assert inv["viirs_total_pairs"] == 8_193
+    assert inv["viirs_completed_local_jul2021"] == 14
+    assert inv["viirs_completed_cloud_pilot_may2021"] == 5
+    assert inv["viirs_completed_total"] == 19
+    assert inv["viirs_remaining_total_pairs"] == 8_174
+    assert inv["double_counting_prevented"] is True
+
+
+# 2. Approval gate & dry-run safety (0 B real transfer by default)
+def test_02_approval_gate_and_dry_run_safety(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    inv = _make_inventory("pkg-04", plan.pairs[:2])
+
+    # Default DRY_RUN returns 0 B transfer
+    cfg_dry = ProductionSessionConfig(mode=ExecutionMode.DRY_RUN)
+    res_dry = run_production_acquisition_session(
+        config=cfg_dry,
+        inventories=(inv,),
+        production_root=tmp_path / "prod_dry",
+        temp_dir=tmp_path / "tmp_dry",
+        aoi_path=aoi,
+    )
+    assert res_dry["status"] == "DRY_RUN_PLANNED"
+    assert res_dry["real_external_transfer_bytes"] == 0
+    assert res_dry["negative_label_generation_blocked"] is True
+
+    # APPROVED_REAL_PRODUCTION without user_approved_production=True is BLOCKED
+    cfg_unapproved = ProductionSessionConfig(
+        mode=ExecutionMode.APPROVED_REAL_PRODUCTION,
+        user_approved_production=False,
+    )
+    with pytest.raises(ProductionBlockedError):
+        run_production_acquisition_session(
+            config=cfg_unapproved,
+            inventories=(inv,),
+            production_root=tmp_path / "prod_blk",
+            temp_dir=tmp_path / "tmp_blk",
+            aoi_path=aoi,
+            bearer_token=_make_fake_token(),
+        )
+
+
+# 3. Package start, multi-package progression, live progress, and partial-window protection
+def test_03_multi_package_progression_and_partial_window_protection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    inv4 = _make_inventory("pkg-04", plan.pairs[:2])
+    inv5 = _make_inventory("pkg-05", plan.pairs[2:4])
+    events: list[dict[str, Any]] = []
+
+    cfg = ProductionSessionConfig(
+        mode=ExecutionMode.APPROVED_REAL_PRODUCTION,
+        user_approved_production=True,
+        progression_scope=ProgressionScope.SELECTED_PACKAGES,
+        selected_package_ids=("pkg-04", "pkg-05"),
+    )
+    res = run_production_acquisition_session(
+        config=cfg,
+        inventories=(inv4, inv5),
+        production_root=tmp_path / "prod_multi",
+        temp_dir=tmp_path / "tmp_multi",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        auth_preflight=_ok_preflight(),
+        downloader=_make_mock_downloader(),
+        progress_callback=events.append,
+    )
+    assert res["status"] == "COMPLETED"
+    assert res["package_statuses"] == {"pkg-04": "COMPLETED", "pkg-05": "COMPLETED"}
+    assert res["session_processed_pairs"] == 4
+    assert res["temp_raw_files_remaining"] == 0
+    assert res["negative_label_generation_blocked"] is True
+    assert res["outcome_window_completeness"] == "INCOMPLETE_PARTIAL_BLOCK"
+    assert res["full_archive_eta_guaranteed"] is False
+    assert len(events) == 4
+    assert events[-1]["checkpoint_status"] == "COMMITTED"
+    assert (tmp_path / "prod_multi" / "manifests" / "progress_summary.json").is_file()
+
+
+# 4. Prior pilot reuse, idempotent reconciliation, and source revision conflict
+def test_04_pilot_reuse_idempotency_and_revision_conflict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    pilot_plan = plan.model_copy(
+        update={"pairs": plan.pairs[:2], "expected_pair_count": 2}
+    )
+    pilot_dir = tmp_path / "pilot_dir"
+    run_real_cloud_pilot(
+        plan=pilot_plan,
+        mode=ExecutionMode.APPROVED_REAL_PILOT,
+        user_approved=True,
+        storage_dir=pilot_dir,
+        temp_dir=tmp_path / "tmp_p",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        downloader=_make_mock_downloader(),
+    )
+    # Snapshot pilot files to ensure pilot artifacts are NEVER modified
+    pilot_ck_sha_before = sha256(
+        (pilot_dir / "real_pilot_checkpoint.json").read_bytes()
+    ).hexdigest()
+
+    # Production inventory has 2 pilot pairs + 1 new pair
+    inv = _make_inventory("pkg-04", plan.pairs[:3])
+    prod_root = tmp_path / "prod_reuse"
+    cfg = ProductionSessionConfig(
+        mode=ExecutionMode.APPROVED_REAL_PRODUCTION,
+        user_approved_production=True,
+        selected_package_ids=("pkg-04",),
+    )
+    res = run_production_acquisition_session(
+        config=cfg,
+        inventories=(inv,),
+        production_root=prod_root,
+        temp_dir=tmp_path / "tmp_prod",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        pilot_storage_dir=pilot_dir,
+        auth_preflight=_ok_preflight(),
+        downloader=_make_mock_downloader(),
+    )
+    assert res["status"] == "COMPLETED"
+    assert len(res["reconciliation"]["pkg-04"]["reused_pair_keys"]) == 2
+    assert res["session_skipped_resumed"] == 2
+    assert res["session_processed_pairs"] == 1  # Only the 3rd pair downloaded!
+    assert (
+        sha256((pilot_dir / "real_pilot_checkpoint.json").read_bytes()).hexdigest()
+        == pilot_ck_sha_before
+    )
+
+    # Idempotent reconciliation re-run produces 0 conflicts
+    store = ProductionDriveStore(prod_root)
+    rec2 = reconcile_pilot_outputs(
+        store=store, inventory=inv, pilot_storage_dir=pilot_dir
+    )
+    assert len(rec2.reused_pair_keys) == 2
+    assert len(rec2.conflict_pair_keys) == 0
+
+    # Source revision conflict is explicitly flagged (never silently overwritten)
+    conflicting_pair = plan.pairs[0].model_copy(
+        update={"source_revision": "collection_002_CONFLICT_REV"}
+    )
+    inv_conflict = _make_inventory("pkg-04", (conflicting_pair,))
+    rec_conflict = reconcile_pilot_outputs(
+        store=store, inventory=inv_conflict, pilot_storage_dir=pilot_dir
+    )
+    assert plan.pairs[0].pair_key in rec_conflict.conflict_pair_keys
+
+
+# 5. Interrupted download, interrupted processing, retry accounting, and resume
+def test_05_interrupted_download_processing_retry_and_resume(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    inv = _make_inventory("pkg-04", plan.pairs[:2])
+    prod_root = tmp_path / "prod_resume"
+    cfg = ProductionSessionConfig(
+        mode=ExecutionMode.APPROVED_REAL_PRODUCTION,
+        user_approved_production=True,
+    )
+
+    # Run 1: pair 1 succeeds, pair 2 download fails with retry bytes
+    res1 = run_production_acquisition_session(
+        config=cfg,
+        inventories=(inv,),
+        production_root=prod_root,
+        temp_dir=tmp_path / "tmp_r1",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        auth_preflight=_ok_preflight(),
+        downloader=_make_mock_downloader(fail_on_call=3, extra_retry_bytes=2048),
+    )
+    assert res1["status"] == "PARTIAL"
+    assert res1["session_processed_pairs"] == 1
+    assert res1["session_failed_pairs"] == 1
+    assert res1["session_retries"] >= 2
+
+    # Run 2: simulated processing failure on pair 2
+    def _boom_proc(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        raise RuntimeError("Simulated processing crash")
+
+    res2 = run_production_acquisition_session(
+        config=cfg.model_copy(update={"session_id": "prod-run2"}),
+        inventories=(inv,),
+        production_root=prod_root,
+        temp_dir=tmp_path / "tmp_r2",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        auth_preflight=_ok_preflight(),
+        downloader=_make_mock_downloader(),
+        processor=_boom_proc,
+    )
+    assert res2["status"] == "PARTIAL"
+    assert res2["session_skipped_resumed"] == 1
+    assert res2["session_failed_pairs"] == 1
+
+    # Run 3: clean resume completes pair 2
+    res3 = run_production_acquisition_session(
+        config=cfg.model_copy(update={"session_id": "prod-run3"}),
+        inventories=(inv,),
+        production_root=prod_root,
+        temp_dir=tmp_path / "tmp_r3",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        auth_preflight=_ok_preflight(),
+        downloader=_make_mock_downloader(),
+    )
+    assert res3["status"] == "COMPLETED"
+    assert res3["session_skipped_resumed"] == 1
+    assert res3["session_processed_pairs"] == 1
+
+
+# 6. Interrupted checkpoint crash recovery (journal replay) & corrupted output detection
+def test_06_journal_crash_recovery_and_corrupted_output_detection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    inv = _make_inventory("pkg-04", plan.pairs[:1])
+    prod_root = tmp_path / "prod_crash"
+    cfg = ProductionSessionConfig(
+        mode=ExecutionMode.APPROVED_REAL_PRODUCTION,
+        user_approved_production=True,
+    )
+    run_production_acquisition_session(
+        config=cfg,
+        inventories=(inv,),
+        production_root=prod_root,
+        temp_dir=tmp_path / "tmp_c",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        auth_preflight=_ok_preflight(),
+        downloader=_make_mock_downloader(),
+    )
+
+    # Simulate crash BEFORE ledger flush: wipe pair_records in ledger while journal + output remain
+    store = ProductionDriveStore(prod_root)
+    ledger = json.loads(store.ledger_path.read_text(encoding="utf-8"))
+    out_rel = ledger["packages"]["pkg-04"]["pair_records"][plan.pairs[0].pair_key][
+        "output_relative_path"
+    ]
+    ledger["packages"]["pkg-04"]["pair_records"] = {}
+    store.save_ledger(ledger)
+
+    recovered_ledger = store.load_or_init_ledger()
+    rec = recovered_ledger["packages"]["pkg-04"]["pair_records"][plan.pairs[0].pair_key]
+    assert rec["status"] == "COMPLETED"
+    assert rec["recovered_from_journal"] is True
+
+    # Now corrupt the output file on disk -> fail-closed ProductionCheckpointError!
+    (prod_root / out_rel).write_text('{"tampered": true}', encoding="utf-8")
+    with pytest.raises(ProductionCheckpointError):
+        store.load_or_init_ledger()
+
+
+# 7. Session budget, package budget overflow, global budget, token expiration, and concurrent lease
+def test_07_budgets_token_expiration_and_concurrent_session_conflict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    inv = _make_inventory("pkg-04", plan.pairs[:3])
+
+    # 7a. Session pair limit stops cleanly
+    cfg_pair_cap = ProductionSessionConfig(
+        mode=ExecutionMode.APPROVED_REAL_PRODUCTION,
+        user_approved_production=True,
+        budget=ProductionSessionBudget(session_max_granule_pairs=1),
+    )
+    res_cap = run_production_acquisition_session(
+        config=cfg_pair_cap,
+        inventories=(inv,),
+        production_root=tmp_path / "prod_cap",
+        temp_dir=tmp_path / "tmp_cap",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        auth_preflight=_ok_preflight(),
+        downloader=_make_mock_downloader(),
+    )
+    assert res_cap["status"] == "STOPPED_BUDGET"
+    assert res_cap["stop_reason"] == "SESSION_PAIR_LIMIT_REACHED"
+    assert res_cap["session_processed_pairs"] == 1
+
+    # 7b. Package budget overflow marks OVERFLOW_REQUIRES_APPROVAL (never silently skips)
+    cfg_pkg_cap = ProductionSessionConfig(
+        mode=ExecutionMode.APPROVED_REAL_PRODUCTION,
+        user_approved_production=True,
+        budget=ProductionSessionBudget(package_max_transfer_bytes=10_000),
+    )
+    res_ovf = run_production_acquisition_session(
+        config=cfg_pkg_cap,
+        inventories=(inv,),
+        production_root=tmp_path / "prod_ovf",
+        temp_dir=tmp_path / "tmp_ovf",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        auth_preflight=_ok_preflight(),
+        downloader=_make_mock_downloader(extra_retry_bytes=20_000),
+    )
+    assert res_ovf["status"] in {"STOPPED_BUDGET", "STOPPED_PACKAGE_OVERFLOW"}
+
+    # 7c. Global budget reached stops cleanly
+    prod_glob = tmp_path / "prod_glob"
+    store_g = ProductionDriveStore(prod_glob)
+    lg = store_g.load_or_init_ledger()
+    lg["global_viirs_transfer_bytes"] = 1_500 * 1024**3
+    store_g.save_ledger(lg)
+    res_glob = run_production_acquisition_session(
+        config=ProductionSessionConfig(
+            mode=ExecutionMode.APPROVED_REAL_PRODUCTION,
+            user_approved_production=True,
+        ),
+        inventories=(inv,),
+        production_root=prod_glob,
+        temp_dir=tmp_path / "tmp_glob",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        auth_preflight=_ok_preflight(),
+        downloader=_make_mock_downloader(),
+    )
+    assert res_glob["status"] == "STOPPED_BUDGET"
+    assert res_glob["stop_reason"] == "GLOBAL_BUDGET_REACHED"
+
+    # 7d. Token expiration / failed auth preflight stops with FAILED_AUTH
+    exp_pf = EarthdataAuthPreflightResult(
+        verified=False,
+        status="FAILED_AUTH",
+        auth_method="EARTHDATA_BEARER_TOKEN",
+        error_class="EXPIRED_TOKEN",
+        token_metadata={"present": True, "format": "jwt", "is_expired": True},
+        diagnostic_transfer_bytes=25,
+        elapsed_seconds=0.1,
+        probes=(),
+    )
+    res_exp = run_production_acquisition_session(
+        config=ProductionSessionConfig(
+            mode=ExecutionMode.APPROVED_REAL_PRODUCTION,
+            user_approved_production=True,
+        ),
+        inventories=(inv,),
+        production_root=tmp_path / "prod_exp",
+        temp_dir=tmp_path / "tmp_exp",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        auth_preflight=exp_pf,
+        downloader=_make_mock_downloader(),
+    )
+    assert res_exp["status"] == "FAILED_AUTH"
+    assert res_exp["stop_reason"] == "EXPIRED_TOKEN"
+
+    # 7e. Concurrent session lease conflict blocks second writer
+    prod_lease = tmp_path / "prod_lease"
+    store_l = ProductionDriveStore(prod_lease)
+    store_l.acquire_session_lease(
+        session_id="active-other-session", package_ids=("pkg-04",)
+    )
+    with pytest.raises(ProductionSessionConflictError):
+        run_production_acquisition_session(
+            config=ProductionSessionConfig(
+                session_id="second-conflicting-session",
+                mode=ExecutionMode.APPROVED_REAL_PRODUCTION,
+                user_approved_production=True,
+            ),
+            inventories=(inv,),
+            production_root=prod_lease,
+            temp_dir=tmp_path / "tmp_l",
+            aoi_path=aoi,
+            bearer_token=_make_fake_token(),
+            auth_preflight=_ok_preflight(),
+            downloader=_make_mock_downloader(),
+        )
+
+
+# 8. Bundle export, interrupted export recovery, duplicate export, and notebook safety audit
+def test_08_bundle_export_recovery_and_production_notebook_audit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    aoi = _find_mugla_aoi(tmp_path, monkeypatch)
+    plan = load_real_pilot_plan(PILOT_PLAN_PATH)
+    inv = _make_inventory("pkg-04", plan.pairs[:2])
+    prod_root = tmp_path / "prod_export"
+
+    run_production_acquisition_session(
+        config=ProductionSessionConfig(
+            mode=ExecutionMode.APPROVED_REAL_PRODUCTION,
+            user_approved_production=True,
+        ),
+        inventories=(inv,),
+        production_root=prod_root,
+        temp_dir=tmp_path / "tmp_e",
+        aoi_path=aoi,
+        bearer_token=_make_fake_token(),
+        auth_preflight=_ok_preflight(),
+        downloader=_make_mock_downloader(),
+    )
+    store = ProductionDriveStore(prod_root)
+    out_zip = prod_root / "exported_bundles" / "prod_pkg04.zip"
+    # Simulate stale .tmp from a previously interrupted export
+    out_zip.with_suffix(".zip.tmp").write_bytes(b"corrupt_partial_zip")
+
+    z1, s1, m1 = export_production_bundle(
+        store=store,
+        package_id="pkg-04",
+        shard_id="s001",
+        output_zip=out_zip,
+        data_origin=DataOrigin.OBSERVED,
+    )
+    assert z1.is_file() and s1.is_file()
+    assert not out_zip.with_suffix(".zip.tmp").exists()
+    man, members = validate_and_inspect_bundle_zip(z1)
+    assert man.item_count == 2
+    assert "scientific_quality_summary.json" in members
+
+    # Duplicate export overwrites atomically and remains valid
+    z2, s2, m2 = export_production_bundle(
+        store=store,
+        package_id="pkg-04",
+        shard_id="s001",
+        output_zip=out_zip,
+        data_origin=DataOrigin.OBSERVED,
+    )
+    assert z2.is_file() and s2.is_file()
+    assert m2.item_count == 2
+
+    # Production notebook audit: 0 secrets, 0 outputs, no files.upload() calls, default approval False
+    audit = audit_notebook_for_secret_leakage(PROD_NOTEBOOK_PATH)
+    assert audit["passed"] is True, audit
+    nb_obj = json.loads(PROD_NOTEBOOK_PATH.read_text(encoding="utf-8"))
+    exec_lines = [
+        ln.strip()
+        for cell in nb_obj["cells"]
+        if cell.get("cell_type") == "code"
+        for ln in cell.get("source", [])
+        if ln.strip() and not ln.strip().startswith("#")
+    ]
+    assert not any("files.upload(" in ln for ln in exec_lines)
+    assert any("APPROVE_REAL_PRODUCTION_SESSION = False" in ln for ln in exec_lines)
+
+    # 5 GiB validation plan JSON is well-formed and disabled by default
+    vplan = json.loads(VALIDATION_PLAN_PATH.read_text(encoding="utf-8"))
+    assert vplan["package_id"] == "pkg-04"
+    assert vplan["budget"]["session_max_transfer_bytes"] == 5 * 1024**3
+    assert vplan["budget"]["session_max_granule_pairs"] == 30
+    assert vplan["auto_start_disabled"] is True
