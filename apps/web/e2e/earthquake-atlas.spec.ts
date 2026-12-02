@@ -14,7 +14,12 @@ test("real atlas loads catalogue pages, map, fault provenance and historical pla
   await expect(page.getByTestId("atlas-loaded")).toHaveText("100");
   await expect(page.locator(".maplibregl-canvas")).toBeVisible();
   await expect(page.locator(".atlas-stage")).toHaveAttribute("data-map-state", /ready|fallback/, { timeout: 18_000 });
-  await expect(page.getByRole("button", { name: "3B arazi" })).toBeDisabled();
+  const terrain = await request.get(`${base}/api/research/terrain/display/manifest`);
+  if (terrain.ok() && (await terrain.json()).status === "DISPLAY_READY") {
+    await expect(page.getByRole("button", { name: "3B arazi" })).toBeEnabled();
+  } else {
+    await expect(page.getByRole("button", { name: "3B arazi" })).toBeDisabled();
+  }
   await expect(page.getByText("48.934", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Sonraki 100 olayı yükle" }).click();
   await expect(page.getByTestId("atlas-loaded")).toHaveText("200");

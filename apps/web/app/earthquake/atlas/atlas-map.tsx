@@ -18,7 +18,7 @@ export const atlasColors = {
 };
 
 interface Props {
-  bounds?: Bounds; fitKey?: string; events: AtlasEvent[]; faults?: AtlasFaults;
+  bounds?: Bounds; cameraBounds?: Bounds; fitKey?: string; events: AtlasEvent[]; faults?: AtlasFaults;
   displayEvents: boolean; displayFaults: boolean; displayAoi: boolean; clustered: boolean;
   opacity: number; dark: boolean; vector: boolean; reduced: boolean; retry: number;
   mode: AtlasMode; selection?: AtlasSelection; actions: RefObject<MapActions | null>; terrain?: MapTerrainProps;
@@ -184,7 +184,7 @@ export function AtlasMap(props: Props) {
     return () => { current = false; map.off("click", select); map.off("mousemove", cursor); };
   }, [map]);
 
-  return <MapView overlays={overlays} selected={null} bounds={props.bounds} fitKey={props.fitKey}
+  return <MapView overlays={overlays} selected={null} bounds={props.cameraBounds ?? props.bounds} fitKey={props.fitKey}
     dark={props.dark} vector={props.vector} reduced={props.reduced} retry={props.retry}
     actions={props.actions} terrain={props.terrain} onMap={setMap} onSelect={() => {}}
     onCandidates={() => {}} onCamera={props.onCamera} onStatus={props.onStatus}/>;

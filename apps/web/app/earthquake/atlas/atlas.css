@@ -64,6 +64,7 @@
 .atlas-scope svg { margin-right: 5px; color: var(--accent); }
 .atlas-scope b { color: var(--text); margin-left: 3px; }
 .atlas-scope button { margin-left: auto; padding: 5px 8px; font-size: 11px; }
+.eq .atlas-scope-note { color: var(--limited); font-size: 12px; margin: 0 0 10px; }
 .atlas-timeline { display: grid; grid-template-columns: auto minmax(120px, 1fr) auto; gap: 12px; align-items: center; padding: 9px 10px; border: 1px solid var(--edge); border-radius: 7px; background: var(--panel); }
 .atlas-timeline-heading { display: flex; align-items: center; gap: 9px; }
 .atlas-timeline-heading svg { color: var(--accent); }

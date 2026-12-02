@@ -15,7 +15,7 @@
 | 9 | Gerçek API | PASS | Salt okunur izole runtime |
 | 10 | Snapshot | PASS | Seçim, Ege ve Muğla, eski isteğin iptali |
 | 11 | 2B harita | PASS | Gerçek AOI, olay, fay ve vektör altlık |
-| 12 | Gerçek 3B | BLOCKED | NOT_GENERATED yerel manifest |
+| 12 | Gerçek 3B | PASS | İzole manifest `DISPLAY_READY`. Tarayıcı gerçek Terrarium PNG aldı ve Muğla pilotu için 3B çizimi kaydetti. [Kapanış incelemesi](EQ_8B_CLOSURE_REPORT.md) |
 | 13 | AOI | PASS | API'den EPSG:4326 sınır kutusu |
 | 14 | Kanonik olay | PASS | GeoJSON source ve circle layer |
 | 15 | Büyüklük | PASS | Boyut ve bilinmeyen çeperi |
@@ -51,7 +51,7 @@
 | 45 | Regresyon | PASS | Birleşik Full ve ayrı arşiv Playwright |
 | 46 | Güvenlik | PASS | Gitleaks, JS/Python audit, Actionlint |
 | 47 | Graphify | PASS | Ortak graf artımı ve manifest |
-| 48 | Atlas Review CI | PASS | `2664417` · [46876580830](https://github.com/ErdemYy/AFET360/actions/runs/46876580830) |
+| 48 | Atlas Review CI | PASS | İnceleme teslimi `bf90d8c` · [46877829351](https://github.com/ErdemYy/AFET360/actions/runs/46877829351). Önceki uygulama `2664417` · [46876580830](https://github.com/ErdemYy/AFET360/actions/runs/46876580830). |
 | 49 | EQ-8C | PASS | NOT_STARTED |
 | 50 | Main merge | PASS | Draft PR üzerinden incelenir |
 

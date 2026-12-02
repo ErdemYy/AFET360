@@ -248,7 +248,8 @@ export function EarthquakeAtlas() {
         <div className="atlas-body" data-inspector={!!selectionPanel && !mobile} data-expanded={expanded}>
           {!mobile && !expanded && <aside className="atlas-filter">{filterPanel}</aside>}
           <section className="atlas-stage" data-map-state={mapStatus} aria-label={t("Deprem haritası", "Earthquake map")}>
-            <AtlasMap bounds={bounds} fitKey={snapshot?.label} events={displayed} faults={faults.data}
+            <AtlasMap bounds={bounds} cameraBounds={terrain.mode3d ? localManifest?.bounds_wgs84 : undefined}
+              fitKey={`${snapshot?.label ?? ""}:${terrain.mode3d}`} events={displayed} faults={faults.data}
               displayAoi={layers.aoi} displayEvents={layers.events} displayFaults={layers.faults} clustered={layers.clusters}
               opacity={opacity / 100} mode={mode} selection={currentSelection} dark={dark} vector={vector} reduced={reduced}
               retry={mapRevision} actions={mapActions} terrain={terrain} onCamera={onCamera} onSelection={pick} onCluster={setCluster} onStatus={setMapStatus}/>
@@ -267,7 +268,7 @@ export function EarthquakeAtlas() {
             </div>
             <div className="atlas-map-location"><MapPin size={15}/><div><strong>{selectedArea}</strong><small>{t("Araştırma AOI", "Research AOI")}{camera ? ` · z${count(locale, camera.zoom, 1)}` : ""}</small>
               <small>{terrainState.loading ? t("Arazi sorgulanıyor", "Checking terrain") : terrainReady ?
-                mode3d ? t("3B arazi", "3D terrain") : t("2B harita", "2D map") :
+                mode3d ? t("3B arazi · Muğla pilotu", "3D terrain · Muğla pilot") : t("2B harita", "2D map") :
                 terrainState.error ? t("Arazi servisi kullanılamıyor", "Terrain service unavailable") : t("2B · Yerel arazi yok", "2D · No local terrain")}</small></div></div>
             <div className="atlas-map-status" aria-live="polite">
               {remote.state === "loading" || events.loading ? t("Katalog yükleniyor…", "Loading catalogue…") : null}
@@ -281,7 +282,8 @@ export function EarthquakeAtlas() {
               {mapStatus === "fallback" && <><span>{t("Nötr altlık", "Neutral basemap")}</span>{vector && <button onClick={() => setMapRevision(mapRevision + 1)}>{t("Altlığı yeniden yükle", "Reload basemap")}</button>}</>}
               {faults.error && t("Fay geometrisi alınamadı.", "Fault geometry is unavailable.")}
               {cluster !== undefined && <span>{count(locale, cluster)} {t("olay · görsel küme", "events · display cluster")}</span>}
-              {terrainReady && mode3d && <span>{t("3B arazi · episantrlar yüzeye izdüşürülür", "3D terrain · epicentres projected to the surface")}</span>}
+              {terrainReady && mode3d && <span>{t("Muğla DSM · episantrlar yüzeye izdüşürülür · deniz tabanı verisi yok",
+                "Muğla DSM · epicentres projected to the surface · bathymetry unavailable")}</span>}
             </div>
             <MapLegend mode={mode} dark={dark} layers={layers} t={t}/>
             <div className="atlas-attribution">
@@ -302,6 +304,10 @@ export function EarthquakeAtlas() {
           {events.pageLimit && <span>{t("Tarayıcı sınırı · sorguyu daralt", "Browser limit · refine query")}</span>}
           {events.canLoadMore && <button onClick={events.more}>{t("Sonraki 100 olayı yükle", "Load next 100 events")}</button>}
         </div>
+        {events.partial && <p className="atlas-scope-note">{t(
+          "Harita, zaman çizelgesi ve yerel filtreler yalnızca yüklenen olayları kapsar.",
+          "The map, timeline and local filters cover loaded events only.",
+        )}</p>}
         <Timeline key={scope} events={localEvents} cursor={cursor} onCursor={setCursor} reduced={reduced} t={t} locale={locale}/>
         <div className="atlas-lower">
           <details className="atlas-records"><summary><Activity size={16}/>{t("Olay listesi", "Event list")} · {count(locale, displayed.length)}</summary>
