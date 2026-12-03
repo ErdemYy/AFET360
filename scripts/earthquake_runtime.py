@@ -29,6 +29,7 @@ if str(REPO_ROOT / "apps" / "api") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "apps" / "api"))
 
 DEFAULT_CONTAINER = "afet360-eq-runtime-postgis"
+DEFAULT_VOLUME = "afet360_eq_runtime_pgdata"
 DEFAULT_PG_PORT = 55439
 DEFAULT_API_PORT = 18087
 DEFAULT_DB_NAME = "afet360_eq_runtime"
@@ -45,6 +46,43 @@ def _urls(port: int, db_name: str, local_pw: str) -> tuple[str, str]:
     return owner, app
 
 
+def _wait_for_pg(container: str) -> None:
+    for _ in range(60):
+        r = _run(
+            [
+                "docker",
+                "exec",
+                container,
+                "pg_isready",
+                "-h",
+                "127.0.0.1",
+                "-U",
+                "postgres",
+            ],
+            check=False,
+        )
+        if r.returncode == 0:
+            q = _run(
+                [
+                    "docker",
+                    "exec",
+                    container,
+                    "psql",
+                    "-h",
+                    "127.0.0.1",
+                    "-U",
+                    "postgres",
+                    "-c",
+                    "SELECT 1",
+                ],
+                check=False,
+            )
+            if q.returncode == 0:
+                return
+        time.sleep(0.5)
+    raise RuntimeError("Isolated PostGIS container did not become ready on TCP")
+
+
 def cmd_start(args: argparse.Namespace) -> None:
     pw = os.environ.get("AFET360_EQ_LOCAL_DB_PASS", DEFAULT_LOCAL_PASS)
     owner_url, _ = _urls(args.pg_port, args.db_name, pw)
@@ -52,58 +90,30 @@ def cmd_start(args: argparse.Namespace) -> None:
     inspect = _run(
         ["docker", "inspect", "-f", "{{.State.Running}}", args.container], check=False
     )
-    if inspect.returncode != 0 or inspect.stdout.strip() != "true":
-        _run(["docker", "rm", "-f", args.container], check=False)
+    if inspect.returncode == 0 and inspect.stdout.strip() == "false":
+        # Existing stopped container with persistent volume: start without recreating!
+        _run(["docker", "start", args.container])
+        _wait_for_pg(args.container)
+    elif inspect.returncode != 0:
+        # Create container backed by named persistent Docker volume (NO --rm!)
+        _run(["docker", "volume", "create", args.volume])
         _run(
             [
                 "docker",
                 "run",
                 "-d",
-                "--rm",
                 "--name",
                 args.container,
                 "-e",
                 f"POSTGRES_PASSWORD={pw}",
                 "-p",
                 f"127.0.0.1:{args.pg_port}:5432",
+                "-v",
+                f"{args.volume}:/var/lib/postgresql/data",
                 "postgis/postgis:17-3.6",
             ]
         )
-        for _ in range(60):
-            r = _run(
-                [
-                    "docker",
-                    "exec",
-                    args.container,
-                    "pg_isready",
-                    "-h",
-                    "127.0.0.1",
-                    "-U",
-                    "postgres",
-                ],
-                check=False,
-            )
-            if r.returncode == 0:
-                q = _run(
-                    [
-                        "docker",
-                        "exec",
-                        args.container,
-                        "psql",
-                        "-h",
-                        "127.0.0.1",
-                        "-U",
-                        "postgres",
-                        "-c",
-                        "SELECT 1",
-                    ],
-                    check=False,
-                )
-                if q.returncode == 0:
-                    break
-            time.sleep(0.5)
-        else:
-            raise RuntimeError("Isolated PostGIS container did not become ready on TCP")
+        _wait_for_pg(args.container)
 
         for stmt in (
             f"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='afet360_owner') THEN CREATE ROLE afet360_owner LOGIN PASSWORD '{pw}' CREATEDB; END IF; END $$;",
@@ -192,6 +202,7 @@ def cmd_start(args: argparse.Namespace) -> None:
             {
                 "status": "STARTED",
                 "container": args.container,
+                "volume": args.volume,
                 "pg_port": args.pg_port,
                 "db_name": args.db_name,
             }
@@ -205,7 +216,12 @@ def cmd_import(args: argparse.Namespace) -> None:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
     from import_earthquake_archives import run_import
 
-    res = run_import(owner_url, Path(args.archive_dir))
+    res = run_import(
+        owner_url,
+        Path(args.archive_dir),
+        export_bundle_path=Path(args.export_bundle) if args.export_bundle else None,
+        from_bundle_path=Path(args.from_bundle) if args.from_bundle else None,
+    )
     print(
         json.dumps(
             {
@@ -213,6 +229,10 @@ def cmd_import(args: argparse.Namespace) -> None:
                 "elapsed_seconds": res["elapsed_seconds"],
                 "db_size_mib": res["db_size_mib"],
                 "snapshot_canonical_counts": res["snapshot_canonical_counts"],
+                "db_table_counts": res["db_table_counts"],
+                "content_checksums": res["content_checksums"],
+                "bundle_export": res.get("bundle_export"),
+                "bundle_import": res.get("bundle_import"),
             },
             indent=2,
         )
@@ -268,6 +288,7 @@ def cmd_status(args: argparse.Namespace) -> None:
     running = inspect.returncode == 0 and inspect.stdout.strip() == "true"
     out: dict[str, object] = {
         "container": args.container,
+        "volume": args.volume,
         "running": running,
         "pg_port": args.pg_port,
         "api_port": args.api_port,
@@ -299,8 +320,109 @@ def cmd_status(args: argparse.Namespace) -> None:
 
 
 def cmd_stop(args: argparse.Namespace) -> None:
-    _run(["docker", "rm", "-f", args.container], check=False)
-    print(json.dumps({"status": "STOPPED", "container": args.container}))
+    """Stop container cleanly WITHOUT deleting the persistent PostgreSQL volume."""
+    _run(["docker", "stop", args.container], check=False)
+    print(
+        json.dumps(
+            {
+                "status": "STOPPED_VOLUME_PRESERVED",
+                "container": args.container,
+                "volume": args.volume,
+            }
+        )
+    )
+
+
+def cmd_restart(args: argparse.Namespace) -> None:
+    """Restart the isolated PostGIS container and verify DB readiness."""
+    _run(["docker", "restart", args.container])
+    _wait_for_pg(args.container)
+    print(
+        json.dumps(
+            {
+                "status": "RESTARTED",
+                "container": args.container,
+                "volume": args.volume,
+                "pg_port": args.pg_port,
+            }
+        )
+    )
+
+
+def cmd_backup(args: argparse.Namespace) -> None:
+    """Create a verified pg_dump -Fc backup of the isolated earthquake database."""
+    from hashlib import sha256
+
+    out_path = Path(args.output)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_in_container = "/tmp/afet360_eq_backup.dump"
+    _run(
+        [
+            "docker",
+            "exec",
+            args.container,
+            "pg_dump",
+            "-U",
+            "postgres",
+            "-Fc",
+            args.db_name,
+            "-f",
+            tmp_in_container,
+        ]
+    )
+    _run(["docker", "cp", f"{args.container}:{tmp_in_container}", str(out_path)])
+    _run(["docker", "exec", args.container, "rm", "-f", tmp_in_container], check=False)
+    digest = sha256(out_path.read_bytes()).hexdigest()
+    print(
+        json.dumps(
+            {
+                "status": "BACKUP_CREATED",
+                "output": str(out_path),
+                "size_bytes": out_path.stat().st_size,
+                "sha256": digest,
+            },
+            indent=2,
+        )
+    )
+
+
+def cmd_verify_persistence(args: argparse.Namespace) -> None:
+    """Report all 28 earthquake table counts and 10 SHA-256 content digests."""
+    from sqlalchemy import create_engine, text
+
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    from import_earthquake_archives import (
+        ALL_EARTHQUAKE_TABLES,
+        compute_content_checksums,
+    )
+
+    pw = os.environ.get("AFET360_EQ_LOCAL_DB_PASS", DEFAULT_LOCAL_PASS)
+    _, app_url = _urls(args.pg_port, args.db_name, pw)
+    eng = create_engine(app_url)
+    try:
+        with eng.connect() as conn:
+            counts = {
+                tbl: int(
+                    conn.execute(
+                        text(f"SELECT count(*) FROM science.{tbl}")
+                    ).scalar_one()
+                )
+                for tbl in ALL_EARTHQUAKE_TABLES
+            }
+            checksums = compute_content_checksums(conn)
+    finally:
+        eng.dispose()
+    print(
+        json.dumps(
+            {
+                "container": args.container,
+                "volume": args.volume,
+                "db_table_counts": counts,
+                "content_checksums": checksums,
+            },
+            indent=2,
+        )
+    )
 
 
 def main() -> None:
@@ -308,6 +430,7 @@ def main() -> None:
         description="Isolated AFET360 Earthquake runtime manager"
     )
     parser.add_argument("--container", default=DEFAULT_CONTAINER)
+    parser.add_argument("--volume", default=DEFAULT_VOLUME)
     parser.add_argument("--pg-port", type=int, default=DEFAULT_PG_PORT)
     parser.add_argument("--api-port", type=int, default=DEFAULT_API_PORT)
     parser.add_argument("--db-name", default=DEFAULT_DB_NAME)
@@ -317,10 +440,16 @@ def main() -> None:
     p_imp.add_argument(
         "--archive-dir", default=str(REPO_ROOT / ".local" / "research" / "earthquake")
     )
+    p_imp.add_argument("--export-bundle", default=None)
+    p_imp.add_argument("--from-bundle", default=None)
     sub.add_parser("serve")
     sub.add_parser("health")
     sub.add_parser("status")
     sub.add_parser("stop")
+    sub.add_parser("restart")
+    p_bkp = sub.add_parser("backup")
+    p_bkp.add_argument("--output", required=True)
+    sub.add_parser("verify-persistence")
     args = parser.parse_args()
     {
         "start": cmd_start,
@@ -329,6 +458,9 @@ def main() -> None:
         "health": cmd_health,
         "status": cmd_status,
         "stop": cmd_stop,
+        "restart": cmd_restart,
+        "backup": cmd_backup,
+        "verify-persistence": cmd_verify_persistence,
     }[args.command](args)
 
 

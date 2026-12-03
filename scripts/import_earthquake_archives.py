@@ -24,7 +24,7 @@ import json
 from pathlib import Path
 import sys
 import time
-from typing import Any
+from typing import Any, Literal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from sqlalchemy import Connection, create_engine, text
@@ -512,6 +512,7 @@ def compute_content_checksums(conn: Connection) -> dict[str, str]:
         "clustering_runs": "SELECT id::text || ':' || output_checksum FROM science.earthquake_clustering_runs ORDER BY id",
         "sequences": "SELECT id::text || ':' || sequence_key || ':' || input_checksum FROM science.earthquake_sequences ORDER BY sequence_key, id",
         "aftershock_models": "SELECT id::text || ':' || model_type || ':' || scientific_status FROM science.earthquake_aftershock_model_runs ORDER BY id",
+        "model_evaluations": "SELECT id::text || ':' || sequence_key || ':' || input_checksum FROM science.earthquake_model_evaluations ORDER BY sequence_key, id",
         "hazard_records": "SELECT id::text || ':' || record_type || ':' || record_key FROM science.earthquake_hazard_research_records ORDER BY id",
     }
     digests: dict[str, str] = {}
@@ -529,7 +530,18 @@ def run_import(
     archive_dir: Path,
     *,
     max_aegean_proximity: int | None = None,
+    export_bundle_path: Path | None = None,
+    from_bundle_path: Path | None = None,
 ) -> dict[str, Any]:
+    from afet360_api.earthquake.recovery import (
+        RestorableArtifactEnvelope,
+        build_archive_bundle,
+        build_artifact_envelope,
+        export_archive_bundle,
+        import_archive_bundle,
+        load_archive_bundle,
+    )
+
     t0 = time.monotonic()
     engine = create_engine(database_url)
     cutoff = datetime(2026, 11, 27, 16, 0, 0, tzinfo=UTC)
@@ -537,6 +549,7 @@ def run_import(
         "started_at": datetime.now(UTC).isoformat(),
         "domains": {},
     }
+    bundle_envelopes: list[RestorableArtifactEnvelope] = []
 
     # Pre-load existing revision IDs and max revision numbers for 100% idempotent replay
     with engine.connect() as conn:
@@ -878,13 +891,13 @@ def run_import(
             1.077,
         ),
         (
-            "2020_Samos_Izmir_M3.5",
+            "2020_Samos_Izmir_M3.5_R70km_v2",
             aeg_evs,
             "eq2-aegean-v1",
             "eq-aoi-aegean-v1",
             datetime(2020, 10, 30, 11, 51, tzinfo=UTC),
-            37.90,
-            26.79,
+            37.9051,
+            26.7559,
             70.0,
             90.0,
             3.5,
@@ -1040,7 +1053,18 @@ def run_import(
             }
 
         # All 3 GMM scenarios (including fail-closed INSUFFICIENT_GROUND_MOTION_INPUTS)
-        gmm_specs = [
+        gmm_specs: list[
+            tuple[
+                str,
+                str,
+                str,
+                float,
+                Literal["NORMAL", "REVERSE", "STRIKE_SLIP"],
+                bool,
+                bool,
+                list[tuple[str, float]],
+            ]
+        ] = [
             (
                 "2017_bodrum_kos_asb14_illustrative_rock",
                 "2017-07-20 Bodrum-Kos Mw 6.6 (Illustrative Parametric R_JB, Vs30=800 m/s)",
@@ -1119,6 +1143,298 @@ def run_import(
                 payload=c.model_dump(mode="json"),
                 input_checksum=sha256(str(c.curve_id).encode()).hexdigest(),
             )
+
+    # Optional: export full restorable scientific archive bundle (EQ-BE1 protocol)
+    if export_bundle_path is not None:
+        for run_obj, cells_obj in (
+            (eq4_aeg, []),
+            (eq4_mug_v1, []),
+            (eq4_mug_v2, eq4_mug_cells),
+        ):
+            bundle_envelopes.append(
+                build_artifact_envelope(
+                    artifact_type="ANALYSIS_RUN",
+                    run_id=run_obj.run_id,
+                    method_version="eq4.seismicity.v1",
+                    snapshot_label=run_obj.cohort.snapshot_label,
+                    aoi_code=run_obj.cohort.aoi_code,
+                    exact_input_identities=(run_obj.cohort.snapshot_label,),
+                    parameters={
+                        "magnitude_type_group": run_obj.cohort.magnitude_type_group
+                    },
+                    output_checksum=run_obj.output_checksum,
+                    payload={
+                        "run": run_obj.model_dump(mode="json"),
+                        "spatial_cells": [c.model_dump(mode="json") for c in cells_obj],
+                    },
+                    provenance=f"eq_be1:reproducible_local_recomputation:{run_obj.cohort.snapshot_label}",
+                )
+            )
+        for c_run in (st_aeg, db_aeg, hd_aeg):
+            bundle_envelopes.append(
+                build_artifact_envelope(
+                    artifact_type="CLUSTERING_RUN",
+                    run_id=c_run.run_id,
+                    method_version=c_run.configuration.algorithm_version,
+                    snapshot_label=c_run.snapshot_label,
+                    aoi_code=c_run.aoi_code,
+                    exact_input_identities=(c_run.snapshot_label,),
+                    parameters=c_run.configuration.model_dump(mode="json"),
+                    output_checksum=c_run.output_checksum,
+                    payload=c_run.model_dump(mode="json"),
+                    provenance=f"eq_be1:reproducible_local_recomputation:{c_run.snapshot_label}",
+                )
+            )
+        bundle_envelopes.append(
+            build_artifact_envelope(
+                artifact_type="CLUSTER_STABILITY",
+                run_id=stab_aeg.stability_id,
+                method_version="eq5.stability.v1",
+                snapshot_label="eq2-aegean-v1",
+                aoi_code="eq-aoi-aegean-v1",
+                exact_input_identities=(str(stab_aeg.base_run_id),),
+                parameters={"perturbation_detail": stab_aeg.perturbation_detail},
+                output_checksum=str(stab_aeg.base_run_id),
+                payload=stab_aeg.model_dump(mode="json"),
+                provenance="eq_be1:reproducible_local_recomputation:eq2-aegean-v1",
+            )
+        )
+        bundle_envelopes.append(
+            build_artifact_envelope(
+                artifact_type="DENSITY_RUN",
+                run_id=kde_aeg.run_id,
+                method_version="eq5.kde.equal_area.v1",
+                snapshot_label=kde_aeg.snapshot_label,
+                aoi_code=kde_aeg.aoi_code,
+                exact_input_identities=(kde_aeg.snapshot_label,),
+                parameters={"bandwidth_km": kde_aeg.bandwidth_km},
+                output_checksum=kde_aeg.output_checksum,
+                payload=kde_aeg.model_dump(mode="json"),
+                provenance="eq_be1:reproducible_local_recomputation:eq2-aegean-v1",
+            )
+        )
+        bundle_envelopes.append(
+            build_artifact_envelope(
+                artifact_type="SPATIAL_STUDY",
+                run_id=moran_aeg.run_id,
+                method_version="eq5.morans_i.v1",
+                snapshot_label=moran_aeg.snapshot_label,
+                aoi_code=moran_aeg.aoi_code,
+                exact_input_identities=(moran_aeg.snapshot_label,),
+                parameters={"study_type": "MORANS_I"},
+                output_checksum=moran_aeg.input_checksum,
+                payload=moran_aeg.model_dump(mode="json"),
+                provenance="eq_be1:reproducible_local_recomputation:eq2-aegean-v1",
+            )
+        )
+        bundle_envelopes.append(
+            build_artifact_envelope(
+                artifact_type="SPATIAL_STUDY",
+                run_id=fault_assoc.study_id,
+                method_version="eq5.fault_association.v1",
+                snapshot_label=fault_assoc.catalogue_snapshot_label,
+                aoi_code=fault_assoc.aoi_code,
+                exact_input_identities=(
+                    fault_assoc.catalogue_snapshot_label,
+                    fault_assoc.fault_snapshot_label,
+                ),
+                parameters={
+                    "study_type": "FAULT_CLUSTER_ASSOCIATION",
+                    "clustering_run_id": str(st_aeg.run_id),
+                },
+                output_checksum=fault_assoc.input_checksum,
+                payload=fault_assoc.model_dump(mode="json"),
+                provenance="eq_be1:reproducible_local_recomputation:eq2-aegean-v1",
+            )
+        )
+        for dec_obj in (gk_aeg, zbz_aeg):
+            bundle_envelopes.append(
+                build_artifact_envelope(
+                    artifact_type="DECLUSTERING_RUN",
+                    run_id=dec_obj.run_id,
+                    method_version=dec_obj.algorithm_version,
+                    snapshot_label=dec_obj.snapshot_label,
+                    aoi_code=dec_obj.aoi_code,
+                    exact_input_identities=(dec_obj.snapshot_label,),
+                    parameters=dec_obj.parameters,
+                    output_checksum=dec_obj.output_checksum,
+                    payload=dec_obj.model_dump(mode="json"),
+                    provenance="eq_be1:reproducible_local_recomputation:eq2-aegean-v1",
+                )
+            )
+        bundle_envelopes.append(
+            build_artifact_envelope(
+                artifact_type="HAZARD_RECORD",
+                run_id=eshm20.dataset_id,
+                method_version="eq6.hazard.eshm20_metadata.v1",
+                snapshot_label=eshm20.dataset_key,
+                aoi_code="eq-aoi-aegean-v1",
+                exact_input_identities=(eshm20.doi,),
+                parameters={
+                    "record_type": "HAZARD_DATASET",
+                    "record_key": eshm20.dataset_key,
+                },
+                output_checksum=sha256(eshm20.doi.encode()).hexdigest(),
+                payload=eshm20.model_dump(mode="json"),
+                provenance="eq_be1:exact_datacite_doi_metadata",
+                recovery_mode="EXACT_ARTIFACT_RECOVERY",
+                source_rights="METADATA_VERIFIED_CC_BY_4_0",
+                public_serving_policy="OPEN_WITH_ATTRIBUTION",
+                isc_derived=False,
+            )
+        )
+        for c_meta in curves:
+            bundle_envelopes.append(
+                build_artifact_envelope(
+                    artifact_type="HAZARD_RECORD",
+                    run_id=c_meta.curve_id,
+                    method_version="eq6.hazard.eshm20_metadata.v1",
+                    snapshot_label=c_meta.dataset_key,
+                    aoi_code=c_meta.aoi_code,
+                    exact_input_identities=(c_meta.dataset_key,),
+                    parameters={
+                        "record_type": "HAZARD_CURVE_METADATA",
+                        "record_key": f"{c_meta.dataset_key}:{c_meta.return_period_years}",
+                    },
+                    output_checksum=sha256(str(c_meta.curve_id).encode()).hexdigest(),
+                    payload=c_meta.model_dump(mode="json"),
+                    provenance="eq_be1:exact_datacite_doi_metadata",
+                    recovery_mode="EXACT_ARTIFACT_RECOVERY",
+                    source_rights="METADATA_VERIFIED_CC_BY_4_0",
+                    public_serving_policy="OPEN_WITH_ATTRIBUTION",
+                    isc_derived=False,
+                )
+            )
+        # Re-read persisted sequences, aftershock models, evaluations, and GMM scenarios for exact bundle parity
+        with engine.connect() as conn:
+            for row in conn.execute(
+                text(
+                    "SELECT id, sequence_key, snapshot_label, aoi_code, spatial_radius_km, "
+                    "temporal_window_days, mc_threshold, input_checksum, sequence_payload "
+                    "FROM science.earthquake_sequences ORDER BY sequence_key"
+                )
+            ).mappings():
+                pl = dict(row["sequence_payload"])
+                bundle_envelopes.append(
+                    build_artifact_envelope(
+                        artifact_type="SEQUENCE",
+                        run_id=row["id"],
+                        method_version="eq6.sequence.v1",
+                        snapshot_label=row["snapshot_label"],
+                        aoi_code=row["aoi_code"],
+                        exact_input_identities=(
+                            row["snapshot_label"],
+                            row["sequence_key"],
+                        ),
+                        parameters={
+                            "spatial_radius_km": row["spatial_radius_km"],
+                            "temporal_window_days": row["temporal_window_days"],
+                            "mc_threshold": row["mc_threshold"],
+                        },
+                        output_checksum=row["input_checksum"],
+                        payload=pl,
+                        provenance=f"eq_be1:reproducible_local_recomputation:{row['sequence_key']}",
+                    )
+                )
+            for row in conn.execute(
+                text(
+                    "SELECT id, model_type, sequence_key, snapshot_label, algorithm_version, "
+                    "input_checksum, model_payload FROM science.earthquake_aftershock_model_runs ORDER BY id"
+                )
+            ).mappings():
+                pl = dict(row["model_payload"])
+                bundle_envelopes.append(
+                    build_artifact_envelope(
+                        artifact_type="AFTERSHOCK_MODEL",
+                        run_id=row["id"],
+                        method_version=row["algorithm_version"],
+                        snapshot_label=row["snapshot_label"],
+                        aoi_code="eq-aoi-aegean-v1",
+                        exact_input_identities=(
+                            row["snapshot_label"],
+                            row["sequence_key"],
+                        ),
+                        parameters={"model_type": row["model_type"]},
+                        output_checksum=row["input_checksum"],
+                        payload=pl,
+                        provenance=f"eq_be1:reproducible_local_recomputation:{row['sequence_key']}",
+                    )
+                )
+            for row in conn.execute(
+                text(
+                    "SELECT id, sequence_key, snapshot_label, algorithm_version, input_checksum, "
+                    "evaluation_payload FROM science.earthquake_model_evaluations ORDER BY id"
+                )
+            ).mappings():
+                pl = dict(row["evaluation_payload"])
+                bundle_envelopes.append(
+                    build_artifact_envelope(
+                        artifact_type="MODEL_EVALUATION",
+                        run_id=row["id"],
+                        method_version=row["algorithm_version"],
+                        snapshot_label=row["snapshot_label"],
+                        aoi_code="eq-aoi-aegean-v1",
+                        exact_input_identities=(
+                            row["snapshot_label"],
+                            row["sequence_key"],
+                        ),
+                        parameters={
+                            "train_window_days": pl.get("train_window_days"),
+                            "eval_window_days": pl.get("eval_window_days"),
+                        },
+                        output_checksum=row["input_checksum"],
+                        payload=pl,
+                        provenance=f"eq_be1:reproducible_local_recomputation:{row['sequence_key']}",
+                    )
+                )
+            for row in conn.execute(
+                text(
+                    "SELECT id, record_type, record_key, input_checksum, record_payload "
+                    "FROM science.earthquake_hazard_research_records "
+                    "WHERE record_type = 'GROUND_MOTION_SCENARIO' ORDER BY id"
+                )
+            ).mappings():
+                pl = dict(row["record_payload"])
+                bundle_envelopes.append(
+                    build_artifact_envelope(
+                        artifact_type="HAZARD_RECORD",
+                        run_id=row["id"],
+                        method_version=str(
+                            pl.get(
+                                "gmm_version",
+                                "eq6.gmm.akkar_sandikkaya_bommer_2014_rjb.v1",
+                            )
+                        ),
+                        snapshot_label=str(
+                            pl.get("source_provenance", "eq2-aegean-v1")
+                        ),
+                        aoi_code="eq-aoi-aegean-v1",
+                        exact_input_identities=(
+                            str(pl.get("source_provenance", "eq2-aegean-v1")),
+                        ),
+                        parameters={
+                            "record_type": row["record_type"],
+                            "record_key": row["record_key"],
+                        },
+                        output_checksum=row["input_checksum"],
+                        payload=pl,
+                        provenance=f"eq_be1:reproducible_local_recomputation:{row['record_key']}",
+                    )
+                )
+        archive_bundle = build_archive_bundle(bundle_envelopes, git_head="eq_be1")
+        bundle_file_sha = export_archive_bundle(archive_bundle, export_bundle_path)
+        report["bundle_export"] = {
+            "path": str(export_bundle_path),
+            "bundle_id": str(archive_bundle.bundle_id),
+            "bundle_sha256": archive_bundle.bundle_sha256,
+            "file_sha256": bundle_file_sha,
+            "artifact_count": len(archive_bundle.artifacts),
+        }
+
+    if from_bundle_path is not None:
+        loaded_bundle = load_archive_bundle(from_bundle_path)
+        with engine.begin() as conn:
+            report["bundle_import"] = import_archive_bundle(conn, loaded_bundle)
 
     # Full DB row counts + content-level SHA-256 verification digests + DB size
     with engine.connect() as conn:
@@ -1199,8 +1515,15 @@ def main() -> None:
         default=REPO_ROOT / ".local" / "research" / "earthquake",
     )
     parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument("--export-bundle", type=Path, default=None)
+    parser.add_argument("--from-bundle", type=Path, default=None)
     args = parser.parse_args()
-    res = run_import(args.database_url, args.archive_dir)
+    res = run_import(
+        args.database_url,
+        args.archive_dir,
+        export_bundle_path=args.export_bundle,
+        from_bundle_path=args.from_bundle,
+    )
     out = json.dumps(res, indent=2, ensure_ascii=False)
     if args.output:
         args.output.write_text(out, encoding="utf-8")
