@@ -43,8 +43,8 @@ Güncelleme 2 Aralık 2026.
 | Earthquake EQ-8D | ACCEPTED / CLOSED — TECHNICAL_RECOVERED_EQ_BE1 | Görsel kabul + EQ-BE1 ile Sisam (`2020_Samos_Izmir_M3.5_R70km_v2`) ve 5 retrospektif holdout kurtarıldı. [Kapanış](reports/EQ_8D_CLOSURE_REPORT.md) |
 | Earthquake EQ-8E | ACCEPTED / CLOSED — TECHNICAL_RECOVERED_EQ_BE1 | Görsel kabul + EQ-BE1 ile 3 EQ-7R ASB14 GMM senaryosu ve kalıcı ESHM20 metadata kurtarıldı; sayısal ESHM20 EQ-BE3 kapsamındadır. [Kapanış](reports/EQ_8E_CLOSURE_REPORT.md) |
 | Earthquake EQ-8F | ACCEPTED / CLOSED — DOCUMENTED_LIMITATIONS | Kullanıcı kabulü kaydedildi; teknik sınırlamalar korunur. [Teslim](reports/EQ_8F_REPORT.md) |
-| Earthquake EQ-BE1 | REVIEW_REQUIRED | Bilimsel backend kurtarma, kalıcı Docker volume (`afet360_eq_runtime_pgdata`), atomik/idempotent protokol, EQ-4/5/6/7R tam kurtarma, Sisam v2, 5 holdout, 3 GMM ve 28/28 Edge doğrulaması. [Rapor](reports/EQ_BE1_REPORT.md) · [Kabul matrisi](reports/EQ_BE1_ACCEPTANCE_MATRIX.md) |
-| Earthquake EQ-BE2 | NOT_STARTED | Kullanıcı onayı beklenir. [Fizibilite](earthquake/EQ_BE2_FEASIBILITY.md) |
+| Earthquake EQ-BE1 | ACCEPTED / CLOSED | Kapanış referansı `019234cc`, Review CI `47095329513` (`SUCCESS`), Push CI `47095322085` (`SUCCESS`), 36/36 matris, 276/276 CI Pytest, 28/28 Edge. [Kapanış](reports/EQ_BE1_CLOSURE_REPORT.md) · [Rapor](reports/EQ_BE1_REPORT.md) |
+| Earthquake EQ-BE2 | IN_PROGRESS | Gelişmiş Atlas sorguları, tam katalog zaman agregasyonu, sismisite/kümelendirme/artçı/lineage backend geliştirmeleri. [Fizibilite](earthquake/EQ_BE2_FEASIBILITY.md) |
 | Earthquake EQ-BE3 | NOT_STARTED | Sayısal ESHM20 tehlike eğrisi/raster kapsamı; başlatılmadı. |
 | Earthquake EQ-BE4 | NOT_STARTED | Başlatılmadı. |
 | Earthquake EQ-9 | NOT_STARTED | Başlatılmadı. |
