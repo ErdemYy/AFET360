@@ -247,11 +247,11 @@ def validate_schema(engine: Engine, head: str) -> dict[str, object]:
         details = catalog(connection)
     expected = {
         "head": head,
-        "science_tables": 52 if head == REQUIRED_HEAD else 18,
+        "science_tables": 55 if head == REQUIRED_HEAD else 18,
         "science_views": 1,
         "operational_tables": 11 if head == REQUIRED_HEAD else 0,
         "operational_views": 4 if head == REQUIRED_HEAD else 0,
-        "enabled_triggers": 131 if head == REQUIRED_HEAD else 48,
+        "enabled_triggers": 137 if head == REQUIRED_HEAD else 48,
         "unvalidated": 0,
         "app_science_insert": True,
         "science_immutable": True,
