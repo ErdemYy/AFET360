@@ -276,6 +276,18 @@ canonical_earthquake_events = Table(
     ),
     Index("ix_eq_canonical_origin_time", "origin_time"),
     Index("ix_eq_canonical_event_id", "canonical_event_id"),
+    Index(
+        "ix_eq_canonical_run_time_id",
+        "reconciliation_run_id",
+        "origin_time",
+        "canonical_event_id",
+    ),
+    Index(
+        "ix_eq_canonical_run_lat_lon",
+        "reconciliation_run_id",
+        "latitude",
+        "longitude",
+    ),
 )
 
 earthquake_match_evidence = Table(
@@ -570,7 +582,9 @@ earthquake_analysis_runs = Table(
         "AND as_of_eligible = false",
         name="eq_analysis_run_integrity",
     ),
-    Index("ix_eq_analysis_runs_snapshot_aoi", "snapshot_label", "aoi_code", "created_at"),
+    Index(
+        "ix_eq_analysis_runs_snapshot_aoi", "snapshot_label", "aoi_code", "created_at"
+    ),
 )
 
 earthquake_completeness_estimates = Table(
@@ -766,7 +780,9 @@ earthquake_clusters = Table(
     Column("stability_status", String(24), nullable=False),
     Column("cluster_payload", JSONB, nullable=False),
     Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
-    UniqueConstraint("clustering_run_id", "cluster_label", name="uq_eq5_cluster_run_label"),
+    UniqueConstraint(
+        "clustering_run_id", "cluster_label", name="uq_eq5_cluster_run_label"
+    ),
     CheckConstraint(
         "cluster_label >= 0 AND event_count >= 1 "
         "AND core_count >= 0 AND border_count >= 0 "
@@ -874,7 +890,9 @@ earthquake_density_runs = Table(
         "AND causal_attribution = 'NOT_ESTABLISHED' AND as_of_eligible = false",
         name="eq5_density_runs_integrity",
     ),
-    Index("ix_eq5_density_runs_snapshot_aoi", "snapshot_label", "aoi_code", "created_at"),
+    Index(
+        "ix_eq5_density_runs_snapshot_aoi", "snapshot_label", "aoi_code", "created_at"
+    ),
 )
 
 earthquake_spatial_statistics_studies = Table(
@@ -900,7 +918,9 @@ earthquake_spatial_statistics_studies = Table(
         "AND causal_attribution = 'NOT_ESTABLISHED' AND as_of_eligible = false",
         name="eq5_spatial_studies_integrity",
     ),
-    Index("ix_eq5_spatial_studies_type_aoi", "study_type", "snapshot_label", "aoi_code"),
+    Index(
+        "ix_eq5_spatial_studies_type_aoi", "study_type", "snapshot_label", "aoi_code"
+    ),
 )
 
 
@@ -980,7 +1000,9 @@ earthquake_declustering_runs = Table(
         "AND deterministic_earthquake_prediction = false",
         name="eq6_declustering_integrity",
     ),
-    Index("ix_eq6_declustering_snapshot_method", "snapshot_label", "method", "created_at"),
+    Index(
+        "ix_eq6_declustering_snapshot_method", "snapshot_label", "method", "created_at"
+    ),
 )
 
 earthquake_aftershock_model_runs = Table(
@@ -1038,7 +1060,12 @@ earthquake_model_evaluations = Table(
         "AND deterministic_earthquake_prediction = false",
         name="eq6_evaluations_integrity",
     ),
-    Index("ix_eq6_evaluations_seq_snapshot", "sequence_key", "snapshot_label", "created_at"),
+    Index(
+        "ix_eq6_evaluations_seq_snapshot",
+        "sequence_key",
+        "snapshot_label",
+        "created_at",
+    ),
 )
 
 earthquake_hazard_research_records = Table(
@@ -1065,4 +1092,158 @@ earthquake_hazard_research_records = Table(
         name="eq6_hazard_records_integrity",
     ),
     Index("ix_eq6_hazard_records_type_key", "record_type", "record_key"),
+)
+
+# ---------------------------------------------------------------------------
+# EQ-BE2 Advanced Scientific Persistence Tables
+# ---------------------------------------------------------------------------
+
+earthquake_temporal_completeness_windows = Table(
+    "earthquake_temporal_completeness_windows",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column(
+        "analysis_run_id",
+        Uuid,
+        ForeignKey(earthquake_analysis_runs.c.id),
+        nullable=False,
+    ),
+    Column("snapshot_label", String(96), nullable=False),
+    Column("aoi_code", String(64), nullable=False),
+    Column("magnitude_type_group", String(32), nullable=False),
+    Column("window_start", UTC_COLUMN, nullable=False),
+    Column("window_end", UTC_COLUMN, nullable=False),
+    Column("window_convention", String(48), nullable=False),
+    Column("is_overlapping", Boolean, nullable=False),
+    Column("estimator", String(32), nullable=False),
+    Column("sample_count", Integer, nullable=False),
+    Column("estimated_mc", Double),
+    Column("uncertainty_mc", Double),
+    Column("validity_status", String(48), nullable=False),
+    Column("coverage_limitation", Text, nullable=False),
+    Column("window_payload", JSONB, nullable=False),
+    Column("input_checksum", String(64), nullable=False),
+    Column("output_checksum", String(64), nullable=False),
+    Column("research_only", Boolean, nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "window_start < window_end AND sample_count >= 0 "
+        "AND estimator IN ('MAXC', 'GFT_90', 'GFT_95', 'MBS') "
+        "AND input_checksum ~ '^[0-9a-f]{64}$' AND output_checksum ~ '^[0-9a-f]{64}$' "
+        "AND research_only = true AND official_warning = false "
+        "AND official_early_warning = false AND as_of_eligible = false",
+        name="eq_be2_temporal_mc_integrity",
+    ),
+    Index(
+        "ix_eq_be2_temporal_mc_run_window",
+        "analysis_run_id",
+        "window_start",
+        "window_end",
+    ),
+    Index(
+        "ix_eq_be2_temporal_mc_snapshot",
+        "snapshot_label",
+        "estimator",
+        "window_start",
+    ),
+)
+
+earthquake_sequence_members = Table(
+    "earthquake_sequence_members",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column(
+        "sequence_id",
+        Uuid,
+        ForeignKey(earthquake_sequences.c.id),
+        nullable=False,
+    ),
+    Column("sequence_key", String(96), nullable=False),
+    Column("snapshot_label", String(96), nullable=False),
+    Column("canonical_event_id", Uuid, nullable=False),
+    Column("mainshock_event_id", String(128), nullable=False),
+    Column("origin_time", UTC_COLUMN, nullable=False),
+    Column("elapsed_days", Double, nullable=False),
+    Column("latitude", Double, nullable=False),
+    Column("longitude", Double, nullable=False),
+    Column("depth_km", Double),
+    Column("depth_fixed", Boolean),
+    Column("magnitude", Double),
+    Column("magnitude_type", String(32)),
+    Column("magnitude_family", String(32), nullable=False),
+    Column("distance_from_mainshock_km", Double, nullable=False),
+    Column("eligibility_status", String(32), nullable=False),
+    Column("exclusion_reason", String(128)),
+    Column("source_rights", String(64), nullable=False),
+    Column("research_only", Boolean, nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "elapsed_days > 0.0 AND distance_from_mainshock_km >= 0.0 "
+        "AND latitude BETWEEN -90.0 AND 90.0 AND longitude BETWEEN -180.0 AND 180.0 "
+        "AND eligibility_status IN ('ELIGIBLE', 'EXCLUDED_BELOW_MC', 'EXCLUDED_MISSING_MAGNITUDE') "
+        "AND research_only = true AND official_warning = false "
+        "AND official_early_warning = false AND as_of_eligible = false",
+        name="eq_be2_seq_members_integrity",
+    ),
+    Index(
+        "uq_eq_be2_seq_member_event",
+        "sequence_id",
+        "canonical_event_id",
+        unique=True,
+    ),
+    Index(
+        "ix_eq_be2_seq_members_lookup",
+        "sequence_id",
+        "eligibility_status",
+        "origin_time",
+    ),
+)
+
+earthquake_observed_aftershock_series = Table(
+    "earthquake_observed_aftershock_series",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column(
+        "sequence_id",
+        Uuid,
+        ForeignKey(earthquake_sequences.c.id),
+        nullable=False,
+    ),
+    Column("sequence_key", String(96), nullable=False),
+    Column("snapshot_label", String(96), nullable=False),
+    Column("mainshock_origin_time", UTC_COLUMN, nullable=False),
+    Column("magnitude_threshold", Double, nullable=False),
+    Column("bin_granularity", String(32), nullable=False),
+    Column("window_start_days", Double, nullable=False),
+    Column("window_end_days", Double, nullable=False),
+    Column("total_eligible_events", Integer, nullable=False),
+    Column("bins_payload", JSONB, nullable=False),
+    Column("input_checksum", String(64), nullable=False),
+    Column("output_checksum", String(64), nullable=False),
+    Column("research_only", Boolean, nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "window_start_days >= 0.0 AND window_end_days > window_start_days "
+        "AND total_eligible_events >= 0 "
+        "AND bin_granularity IN ('DAILY_1D', 'SIX_HOUR_6H', 'THREE_DAY_3D') "
+        "AND input_checksum ~ '^[0-9a-f]{64}$' AND output_checksum ~ '^[0-9a-f]{64}$' "
+        "AND research_only = true AND official_warning = false "
+        "AND official_early_warning = false AND as_of_eligible = false",
+        name="eq_be2_obs_series_integrity",
+    ),
+    Index(
+        "uq_eq_be2_obs_series_seq_gran",
+        "sequence_id",
+        "bin_granularity",
+        unique=True,
+    ),
 )

@@ -115,6 +115,9 @@ ALL_EARTHQUAKE_TABLES: tuple[str, ...] = (
     "earthquake_aftershock_model_runs",
     "earthquake_model_evaluations",
     "earthquake_hazard_research_records",
+    "earthquake_temporal_completeness_windows",
+    "earthquake_sequence_members",
+    "earthquake_observed_aftershock_series",
 )
 
 
@@ -514,6 +517,9 @@ def compute_content_checksums(conn: Connection) -> dict[str, str]:
         "aftershock_models": "SELECT id::text || ':' || model_type || ':' || scientific_status FROM science.earthquake_aftershock_model_runs ORDER BY id",
         "model_evaluations": "SELECT id::text || ':' || sequence_key || ':' || input_checksum FROM science.earthquake_model_evaluations ORDER BY sequence_key, id",
         "hazard_records": "SELECT id::text || ':' || record_type || ':' || record_key FROM science.earthquake_hazard_research_records ORDER BY id",
+        "temporal_mc": "SELECT id::text || ':' || estimator || ':' || output_checksum FROM science.earthquake_temporal_completeness_windows ORDER BY id",
+        "sequence_members": "SELECT sequence_id::text || ':' || canonical_event_id::text || ':' || eligibility_status FROM science.earthquake_sequence_members ORDER BY sequence_id, canonical_event_id",
+        "observed_series": "SELECT id::text || ':' || bin_granularity || ':' || output_checksum FROM science.earthquake_observed_aftershock_series ORDER BY id",
     }
     digests: dict[str, str] = {}
     for key, sql in queries.items():
