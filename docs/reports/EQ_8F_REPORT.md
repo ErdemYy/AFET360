@@ -33,3 +33,5 @@ EQ-8E görsel kabul commit’i `dd38452`. EQ-8F teslimi aynı deprem dalındaki 
 - **Performans.** Önce ve sonra 48’er örnek. Cold ilk anlamlı Yer Hareketi içeriği 275→258 ms, Kaynak Merkezi 306→313 ms, Omori grafiği 365→390 ms. Soğuk ölçümlerde iki yüzeyde artış gözlendi. Tek yerel ölçüm düzeni ve üç tekrar nedeniyle genel hız iddiası kurulmadı. [Tam metrikler](../earthquake/EARTHQUAKE_FRONTEND_PERFORMANCE_BASELINE.md)
 
 Graphify fark kapsamı frontend, el yazımı regresyon ve izinli teknik belgelerle sınırlı. Yerel kapsam ve grafın commit/SHA-256 kanıtı `graphify-out/scope-manifest.json` üzerinden doğrulanır. Bilimsel payload, QA görselleri, DB, sır ve bağımlılık klasörleri graf girdileri dışında tutulur.
+
+> **Kullanıcı Kabulü & EQ-BE1 Güncellemesi (3 Aralık 2026):** EQ-8F kullanıcı tarafından belgelenen sınırlamalarla kabul edildi (`ACCEPTED / CLOSED — DOCUMENTED_LIMITATIONS`). EQ-BE1 ile P0 kalıcılık, EQ-4/5/6/7R tam kurtarma, Sisam v2, 5 holdout, 3 GMM ve birleşik **28/28 Edge PASS** doğrulandı; `apps/web/` altında `0` dosya değiştirildi. [EQ-BE1 Raporu](EQ_BE1_REPORT.md)

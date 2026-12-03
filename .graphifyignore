@@ -296,3 +296,8 @@
 
 # EQ-8F hand-authored cross-workspace accessibility and history regression.
 !/apps/web/e2e/earthquake-final.spec.ts
+
+# EQ-BE1 scientific backend recovery, persistence protocol and regression tests.
+!/scripts/earthquake_runtime.py
+!/scripts/import_earthquake_archives.py
+!/tests/api/test_earthquake_eq_be1_recovery.py

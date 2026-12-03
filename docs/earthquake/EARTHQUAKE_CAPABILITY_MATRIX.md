@@ -15,7 +15,7 @@ Bu tablo `GET /api/v1/earthquakes/capabilities` ucunun döndürdüğü 23 bilims
 | 7 | `dbscan` | `IMPLEMENTED_AND_VALIDATED` | Jeodezik mesafe matrisi ile uzamsal kümelendirme |
 | 8 | `exact_hdbscan` | `IMPLEMENTED_AND_VALIDATED` | `N <= 2500` için `EXACT_PRIM_MST` (`ARI = 1.0000`) |
 | 9 | `approximate_hdbscan` | `RESEARCH_ONLY` | `N > 2500` için `APPROXIMATE_SPARSE_KNN_MST` |
-| 10 | `st_dbscan` | `IMPLEMENTED_AND_VALIDATED` | Mekânsal-zamansal kümelendirme (145 küme, 11.026 üyelik) |
+| 10 | `st_dbscan` | `IMPLEMENTED_AND_VALIDATED` | Mekânsal-zamansal kümelendirme (`107` küme, `6.834` gürültü, max `928`, `11.026` üyelik; EQ-BE1 kalıcı volume üzerinde doğrulandı) |
 | 11 | `kde` | `RESEARCH_ONLY` | Eşit-alanlı jeodezik KDE (`events_per_km2_per_year`) |
 | 12 | `morans_i` | `IMPLEMENTED_AND_VALIDATED` | Global mekânsal otokorelasyon (`120 km` & `KNN-8`) |
 | 13 | `gardner_knopoff` | `IMPLEMENTED_AND_VALIDATED` | Pencere tabanlı ayrıştırma (declustering) |

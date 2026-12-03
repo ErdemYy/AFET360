@@ -54,22 +54,33 @@ Sağlık doğrulaması:
 
 ### 2.4 Tek Komutlu Tekrar Üretilebilir Çalışma Zamanı (`scripts/earthquake_runtime.py`)
 
-EQ-7R ile eklenen [`scripts/earthquake_runtime.py`](../../scripts/earthquake_runtime.py) aracı Codex EQ-8 için tüm yaşam döngüsünü tek komutla yönetir (Windows `asyncio.SelectorEventLoop` dahil; Wildfire ortamına dokunmaz):
+EQ-BE1 ile güncellenen [`scripts/earthquake_runtime.py`](../../scripts/earthquake_runtime.py) aracı kalıcı adlandırılmış Docker volume (`afet360_eq_runtime_pgdata`, `AutoRemove=false`) kullanır ve konteyner durdurulduğunda veritabanını silmez:
 
 ```powershell
-$py = "C:\Users\Erdem\Documents\AFET360\.venv\Scripts\python.exe"
-$rt = "C:\Users\Erdem\Documents\AFET360-Earthquake\scripts\earthquake_runtime.py"
+$py = "<SHARED_VENV_PYTHON>"
+$rt = "scripts/earthquake_runtime.py"
 
-& $py $rt start    # İzole PostGIS (127.0.0.1:55439) + roller + Alembic upgrade head
-& $py $rt import   # 3 snapshot + 40.710 sağlayıcı revizyonu + 11.026 proximity + EQ-4/5/6 tam import
-& $py $rt serve    # Salt-okunur FastAPI (afet360_app, 127.0.0.1:18087, SelectorEventLoop)
-& $py $rt health   # /health/ready + /api/v1/earthquakes/capabilities doğrulaması
-& $py $rt status   # Konteyner durumu ve snapshot kanonik sayıları
-& $py $rt stop     # İzole konteyneri temiz kapatma
+& $py $rt start                # Kalıcı volume (afet360_eq_runtime_pgdata) + PostGIS (127.0.0.1:55439) + Alembic upgrade head
+& $py $rt import               # İdempotent tam bilimsel kurtarma (opsiyonel --export-bundle / --from-bundle)
+& $py $rt serve                # Salt-okunur FastAPI (afet360_app, 127.0.0.1:18087, SelectorEventLoop)
+& $py $rt health               # /health/ready + /api/v1/earthquakes/capabilities doğrulaması
+& $py $rt status               # Konteyner, volume ve snapshot kanonik sayıları
+& $py $rt verify-persistence   # 28 deprem tablosu satır sayısı + 11 SHA-256 içerik özeti
+& $py $rt backup --output <p>  # pg_dump -Fc + SHA-256 yedekleme
+& $py $rt restart              # Kontrollü yeniden başlatma (kalıcı volume korunur)
+& $py $rt stop                 # Konteyneri durdurur (kalıcı volume SİLİNMEZ)
 ```
 
-### 2.5 Manuel Temiz Kapatma
+## 3. EQ-BE1 Doğrulanmış Kalıcı Yetenek Envanteri (`afet360_eq_runtime`)
 
-```powershell
-docker rm -f afet360-eq-runtime-postgis afet360-eq7-postgis
-```
+| Bilimsel Yetenek | Kalıcı Sayı | Durum | Şema / Yöntem Sürümü | Kurtarma Modu | Hak / Kısıt | Bilinen Sınır |
+| --- | ---: | --- | --- | --- | --- | --- |
+| Tarihsel Kataloglar (3 snapshot) | `103.832` kanonik üyelik (`11.026` + `43.872` + `48.934`), `40.710` izinli revizyon | `AVAILABLE` | `eq2_earthquake_reconciliation` | `EXACT_ARTIFACT_RECOVERY` | EMSC `CC-BY-4.0`, USGS `Public Domain`, ISC ham hariç (`91.785`), türev `LOCAL_RESEARCH_ONLY` | Toplam benzersiz fiziksel deprem sayısı değildir |
+| Aktif Faylar & 2B Yakınlık | `215` GEM segmenti, `11.026` Ege yakınlık | `AVAILABLE` | `eq3_earthquake_active_faults` | `EXACT` + `REPRODUCIBLE_LOCAL_RECOMPUTATION` | GEM `CC-BY-SA-4.0` + ISC yerel | 2B yüzey izi, tektonik nedensellik değil |
+| Sismisite & $M_c$ / GR (EQ-4) | `3` analiz çalışması, `12` $M_c$, `3` GR, `15` mekânsal hücre | `AVAILABLE` | `eq4_earthquake_seismicity_analytics` | `REPRODUCIBLE_LOCAL_RECOMPUTATION` | `LOCAL_RESEARCH_ONLY` / `PUBLIC_SERVING_FAIL_CLOSED_REQUIRED` | Ek alt-kohortlar `ARCHIVE_SUMMARY_ONLY` (EQ-BE2) |
+| Mekânsal Kümelendirme (EQ-5) | `3` çalışma (`ST-DBSCAN`, `DBSCAN`, `Exact Prim HDBSCAN`), `162` küme, `15.026` üyelik, `1` kararlılık, `1` KDE, `2` mekânsal çalışma | `AVAILABLE` | `eq5_earthquake_spatiotemporal_clustering` | `REPRODUCIBLE_LOCAL_RECOMPUTATION` | `LOCAL_RESEARCH_ONLY` / `PUBLIC_SERVING_FAIL_CLOSED_REQUIRED` | Yaklaşık HDBSCAN ve üye geometrisi EQ-BE2 |
+| Artçı Diziler & Modeller (EQ-6) | `5` kohort (`4` fiziksel ana şok, çözülmüş `2020_Samos_Izmir_M3.5_R70km_v2` dahil), `2` declustering, `24` model kaydı | `AVAILABLE` | `eq6_earthquake_aftershock` | `EXACT` + `REPRODUCIBLE_LOCAL_RECOMPUTATION` | `LOCAL_RESEARCH_ONLY` | Gözlenen artçı zaman serisi EQ-BE2 |
+| Retrospektif Holdout (EQ-6/7R) | `5` değerlendirme (`[0.1, 30]` / `(30, 90]`) | `AVAILABLE` | `eq6.evaluation.chronological.v1` | `REPRODUCIBLE_LOCAL_RECOMPUTATION` | `LOCAL_RESEARCH_ONLY` | `as_of_eligible=false`, `fixed_origin_multistep_forecast=false` |
+| GMM Senaryoları (EQ-7R) | `3` ASB14 senaryosu (`2` örnekleyici + `1` fail-closed) | `AVAILABLE` | `eq6.gmm.akkar_sandikkaya_bommer_2014_rjb.v1` | `REPRODUCIBLE_LOCAL_RECOMPUTATION` | `LOCAL_RESEARCH_ONLY` | Referans kaya `Vs30=800 m/s`, bina riski değildir |
+| ESHM20 Metadata & Eğri Tanımları | `1` dataset (`10.12686/eshm20-main-datasets`), `2` PGA tanımı (`475`/`2475` yıl) | `METADATA_ONLY` | `eq6.hazard.eshm20_metadata.v1` | `EXACT_ARTIFACT_RECOVERY` | `METADATA_VERIFIED_CC_BY_4_0` | EFEHR `BLOCKED_TLS_CHAIN`; sayısal eğri EQ-BE3 |
+| Muğla Pilot 3B Arazi COG | `4` `raster_assets` (`DISPLAY_READY`) | `AVAILABLE` | `0010_terrain` | `EXACT_ARTIFACT_RECOVERY` | Copernicus DEM GLO-30 Public | Yalnız Muğla pilot kapsamı |
