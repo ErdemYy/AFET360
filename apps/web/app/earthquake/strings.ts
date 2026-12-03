@@ -38,7 +38,7 @@ const names: Record<string, [string, string]> = {
 const states: Record<string, [string, string]> = {
   IMPLEMENTED_AND_VALIDATED: ["Doğrulanmış yöntem", "Validated method"],
   RESEARCH_ONLY: ["Araştırma amaçlı", "Research only"],
-  FEASIBILITY_ONLY: ["Fizibilite", "Feasibility"],
+  FEASIBILITY_ONLY: ["Yalnız fizibilite", "Feasibility only"],
   NOT_IMPLEMENTED: ["Uygulanmadı", "Not implemented"],
   CENSORED_BOUND_ONLY: ["Yalnızca sınır", "Bound only"],
   VALID: ["Geçerli", "Valid"],
@@ -52,9 +52,34 @@ const states: Record<string, [string, string]> = {
   TLS_CHAIN_FAILED: ["TLS zinciri doğrulanamadı", "TLS chain validation failed"],
   UNKNOWN: ["Bilinmiyor", "Unknown"],
   METADATA_AND_FEASIBILITY_ONLY: ["Metadata ve fizibilite", "Metadata and feasibility"],
+  METADATA_ONLY: ["Yalnız metadata", "Metadata only"],
+  BLOCKED_TLS_CHAIN: ["Sertifika zinciri doğrulanamadı", "Certificate chain could not be verified"],
+  NOT_PERSISTED_IN_DB: ["Kayıtlı sonuç yok", "No persisted result"],
+  ARCHIVE_SUMMARY_ONLY: ["Yalnız arşiv özeti", "Archive summary only"],
+  PARTIALLY_SUPPORTED: ["Kısmen destekleniyor", "Partially supported"],
+  REJECTED_SUPERCRITICAL: ["Süperkritik model reddedildi", "Supercritical model rejected"],
+  VALID_SUBCRITICAL: ["Geçerli altkritik model", "Valid subcritical model"],
+  LOCAL_RESEARCH_ONLY: ["Yalnız yerel araştırma", "Local research only"],
+  "official_warning=false": ["Resmî uyarı işlevi kapalı", "Official warnings disabled"],
+  "official_early_warning=false": ["Erken uyarı işlevi kapalı", "Early warnings disabled"],
+  "as_of_eligible=false": ["Operasyonel zaman değerlendirmesine uygun değil", "Ineligible for operational as-of evaluation"],
+};
+const explanations: Record<string, [string, string]> = {
+  METADATA_ONLY: ["Veri seti ve referans koşulları belgelenmiş. Sayısal çıktı ayrıca doğrulanır.", "Dataset and reference conditions are documented. Numeric output requires separate verification."],
+  BLOCKED_TLS_CHAIN: ["Doğrulanmış HTTPS erişimi sağlanana kadar veri edinimi kapalı.", "Acquisition is disabled until verified HTTPS access is available."],
+  NOT_PERSISTED_IN_DB: ["Seçili kapsam için güncel sözleşmeyi karşılayan sonuç bulunamadı.", "No result meeting the current contract is recorded for this scope."],
+  ARCHIVE_SUMMARY_ONLY: ["Önceki araştırmanın özeti mevcut. Güncel sonuç için tam kayıt gerekir.", "An earlier research summary exists. The current result requires the full record."],
+  FEASIBILITY_ONLY: ["Yöntemin uygulanabilirliği incelenmiş. Kayıtlı yöntem çıktısı sunulmuyor.", "Method feasibility was assessed. No persisted method output is provided."],
+  PARTIALLY_SUPPORTED: ["Kanıt, incelenen hipotezin sınırlı bir bölümünü destekliyor.", "Evidence supports a limited part of the hypothesis."],
+  REJECTED_SUPERCRITICAL: ["Bu uyum geçerli ETAS sonucu olarak kullanılamaz.", "This fit cannot be used as a valid ETAS result."],
+  LOCAL_RESEARCH_ONLY: ["Bu verinin ve katkılı türevlerinin kamuya sunulması kapalıdır.", "Public serving is disabled for these data and their derived records."],
+  "official_warning=false": ["Araştırma alanı resmî uyarı yayımlamaz.", "The workspace does not issue official warnings."],
+  "official_early_warning=false": ["Araştırma alanı erken uyarı hizmeti sunmaz.", "The workspace does not provide an early warning service."],
+  "as_of_eligible=false": ["Tarihsel kayıtlar operasyonel zamanda bilinen veri olarak kullanılamaz.", "Historical records cannot be used as data known at operational decision time."],
 };
 export const capabilityName = (t: Translate, key: string) => names[key] ? t(...names[key]) : key;
 export const state = (t: Translate, key: string) => states[key] ? t(...states[key]) : key;
+export const stateExplanation = (t: Translate, key: string) => explanations[key] ? t(...explanations[key]) : undefined;
 
 export function regionName(t: Translate, areaId: string, fallback: string) {
   if (areaId === "eq-aoi-mugla-offshore-v1") return t("Muğla ve açıkları", "Muğla and offshore");

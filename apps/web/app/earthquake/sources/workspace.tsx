@@ -4,7 +4,7 @@ import { Database, ArrowUpRight } from "lucide-react";
 import { useState } from "react";
 import { researchHref, useResearchView } from "../research-nav";
 import { Metrics, numeric, Panel, Records, utc, type View } from "../labs/shared";
-import { Tag } from "../panels";
+import { ScientificStatus, Tag } from "../panels";
 import { sources, snapshotName } from "../strings";
 import { ResearchState, ResearchWorkspace, useResearch } from "../research/shared";
 import { hypotheses, methods } from "./catalogue";
@@ -113,7 +113,7 @@ function SourceInventory({ model, caps }: { model: View; caps: Capabilities }) {
             ].filter(([label, value]) => !!value && (label !== t("Edinim zamanı · UTC", "Retrieval time · UTC") || !!gem)) as [string, string][]}/>
             {provider?.blocker_reason && <p className="lab-copy" lang="en">{provider.blocker_reason}</p>}
             {href && <a className="eq-text-link" href={href} target="_blank" rel="noreferrer">{t("Kaynak veya lisans kaydı", "Source or licence record")} <ArrowUpRight size={13} aria-hidden="true"/></a>}
-            {key === "isc" && <p><code>LOCAL_RESEARCH_ONLY · PUBLIC_SERVING_FAIL_CLOSED_REQUIRED</code></p>}
+            {key === "isc" && <><ScientificStatus code="LOCAL_RESEARCH_ONLY" t={t} explain/><p><code>LOCAL_RESEARCH_ONLY · PUBLIC_SERVING_FAIL_CLOSED_REQUIRED</code></p></>}
           </div>
         </details>;
       })}</div> : <p className="lab-status">{t("Filtreyle eşleşen kaynak yok.", "No source matches the filter.")}</p>}

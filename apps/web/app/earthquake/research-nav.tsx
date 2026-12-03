@@ -1,8 +1,8 @@
 "use client";
 
-import { Activity, ArrowLeft, Boxes, Database, FlaskConical, Gauge, Globe, Layers3, Moon, Sun, Waves } from "lucide-react";
+import { Activity, ArrowLeft, Boxes, ChevronDown, Database, FlaskConical, Gauge, Globe, Layers3, Moon, Sun, Waves } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { defaults, preferenceStorageKey, readPreferences, type Preferences } from "../workspace/catalog";
 import { translator } from "../workspace/strings";
 import { BrandMark } from "../workspace/ui";
@@ -55,7 +55,7 @@ export function useResearchView() {
     const url = new URL(window.location.href);
     if (label) url.searchParams.set("snapshot", label);
     else url.searchParams.delete("snapshot");
-    window.history.replaceState(null, "", url);
+    if (url.href !== window.location.href) window.history.pushState(null, "", url);
     setView((previous) => ({ ...previous, requested: label || null }));
   }
   return { preferences, dark, locale, requested, anchor, ready: view.ready, setPreferences, pickSnapshot, t: translator(locale) };
@@ -74,7 +74,8 @@ export function ResearchHeader({ model, target, snapshot }: { model: View; targe
         <Link href={researchHref("overview", snapshot)} aria-current="page"><Activity size={16} aria-hidden="true"/>{t("Deprem", "Earthquake")}</Link>
       </nav>
       <div className="eq-actions">
-        <button aria-label={t("Dili İngilizceye değiştir", "Switch language to Turkish")} onClick={() => setPreferences({ locale: locale === "tr" ? "en" : "tr" })}>{locale.toUpperCase()}</button>
+        <button aria-label={`${locale.toUpperCase()} · ${t("Dili İngilizceye değiştir", "Switch language to Turkish")}`}
+          onClick={() => setPreferences({ locale: locale === "tr" ? "en" : "tr" })}>{locale.toUpperCase()}</button>
         <button aria-label={dark ? t("Açık tema", "Light theme") : t("Koyu tema", "Dark theme")} onClick={() => setPreferences({ theme: dark ? "light" : "dark" })}>{dark ? <Sun size={18} aria-hidden="true"/> : <Moon size={18} aria-hidden="true"/>}</button>
       </div>
     </header>
@@ -83,17 +84,48 @@ export function ResearchHeader({ model, target, snapshot }: { model: View; targe
 
 export function ResearchRail({ model, page, snapshot }: { model: View; page: ResearchPage; snapshot?: string }) {
   const { t, anchor } = model;
+  const [expanded, setExpanded] = useState(false);
+  const menuId = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
   const toOverview = (hash: string) => page === "overview" ? hash : researchHref("overview", snapshot, hash);
-  return <nav className="eq-rail" aria-label={t("Deprem araştırma menüsü", "Earthquake research navigation")}>
+  const pageLabels = {
+    overview: anchor === "#capabilities" ? t("Bilimsel Yetenekler", "Scientific Capabilities") : t("Genel Bakış", "Overview"),
+    atlas: t("Deprem Atlası", "Earthquake Atlas"),
+    seismicity: t("Sismisite Laboratuvarı", "Seismicity Laboratory"),
+    clustering: t("Mekânsal Kümelendirme", "Spatial Clustering"),
+    aftershocks: t("Artçı Deprem Laboratuvarı", "Aftershock Laboratory"),
+    "ground-motion": t("Yer Hareketi Araştırmaları", "Ground Motion Research"),
+    sources: t("Bilimsel Kaynak Merkezi", "Scientific Source Center"),
+  };
+  return <nav className="eq-rail" aria-label={t("Deprem araştırma menüsü", "Earthquake research navigation")}
+    onKeyDown={(event) => {
+      if (event.key === "Escape" && expanded && toggle.current?.getClientRects().length) {
+        event.stopPropagation();
+        setExpanded(false);
+        toggle.current.focus();
+      }
+    }}>
     <span className="eq-nav-title">{t("Araştırma alanları", "Research workspaces")}</span>
-    <a href={toOverview("#overview")} aria-current={page === "overview" && !["#sources", "#capabilities"].includes(anchor) ? "location" : undefined}><Activity size={17} aria-hidden="true"/>{t("Genel Bakış", "Overview")}</a>
-    <Link href={researchHref("atlas", snapshot)} aria-current={page === "atlas" ? "page" : undefined}><Globe size={17} aria-hidden="true"/>{t("Deprem Atlası", "Earthquake Atlas")}</Link>
-    <Link href={researchHref("seismicity", snapshot)} aria-current={page === "seismicity" ? "page" : undefined}><Activity size={17} aria-hidden="true"/>{t("Sismisite Laboratuvarı", "Seismicity Laboratory")}</Link>
-    <Link href={researchHref("clustering", snapshot)} aria-current={page === "clustering" ? "page" : undefined}><Boxes size={17} aria-hidden="true"/>{t("Mekânsal Kümelendirme", "Spatial Clustering")}</Link>
-    <Link href={researchHref("aftershocks", snapshot)} aria-current={page === "aftershocks" ? "page" : undefined}><Waves size={17} aria-hidden="true"/>{t("Artçı Deprem Laboratuvarı", "Aftershock Laboratory")}</Link>
-    <Link href={researchHref("ground-motion", snapshot)} aria-current={page === "ground-motion" ? "page" : undefined}><Gauge size={17} aria-hidden="true"/>{t("Yer Hareketi Araştırmaları", "Ground Motion Research")}</Link>
+    <button type="button" className="eq-rail-toggle" ref={toggle} aria-controls={menuId} aria-expanded={expanded}
+      onClick={() => setExpanded((current) => !current)}>
+      <span><small>{t("Araştırma alanları", "Research workspaces")}</small>{pageLabels[page]}</span>
+      <ChevronDown size={18} aria-hidden="true"/>
+    </button>
+    <div className="eq-rail-links" id={menuId} data-expanded={expanded} onClick={(event) => {
+      if (event.target instanceof Element && event.target.closest("a") && toggle.current?.getClientRects().length) {
+        setExpanded(false);
+        toggle.current.focus({ preventScroll: true });
+      }
+    }}>
+    <a href={toOverview("#overview")} aria-current={page === "overview" && anchor !== "#capabilities" ? "location" : undefined}><Activity size={17} aria-hidden="true"/>{t("Genel Bakış", "Overview")}</a>
+    <Link prefetch={false} href={researchHref("atlas", snapshot)} aria-current={page === "atlas" ? "page" : undefined}><Globe size={17} aria-hidden="true"/>{pageLabels.atlas}</Link>
+    <Link prefetch={false} href={researchHref("seismicity", snapshot)} aria-current={page === "seismicity" ? "page" : undefined}><Activity size={17} aria-hidden="true"/>{pageLabels.seismicity}</Link>
+    <Link prefetch={false} href={researchHref("clustering", snapshot)} aria-current={page === "clustering" ? "page" : undefined}><Boxes size={17} aria-hidden="true"/>{pageLabels.clustering}</Link>
+    <Link prefetch={false} href={researchHref("aftershocks", snapshot)} aria-current={page === "aftershocks" ? "page" : undefined}><Waves size={17} aria-hidden="true"/>{pageLabels.aftershocks}</Link>
+    <Link prefetch={false} href={researchHref("ground-motion", snapshot)} aria-current={page === "ground-motion" ? "page" : undefined}><Gauge size={17} aria-hidden="true"/>{pageLabels["ground-motion"]}</Link>
     <a href={toOverview("#capabilities")} aria-current={page === "overview" && anchor === "#capabilities" ? "location" : undefined}><FlaskConical size={17} aria-hidden="true"/>{t("Bilimsel Yetenekler", "Scientific Capabilities")}</a>
-    <Link href={researchHref("sources", snapshot)} aria-current={page === "sources" ? "page" : undefined}><Database size={17} aria-hidden="true"/>{t("Bilimsel Kaynak Merkezi", "Scientific Source Center")}</Link>
+    <Link prefetch={false} href={researchHref("sources", snapshot)} aria-current={page === "sources" ? "page" : undefined}><Database size={17} aria-hidden="true"/>{pageLabels.sources}</Link>
     <Link className="eq-back" href="/?mode=earthquake"><ArrowLeft size={15} aria-hidden="true"/>{t("Platform deprem katmanı", "Platform earthquake layer")}</Link>
+    </div>
   </nav>;
 }

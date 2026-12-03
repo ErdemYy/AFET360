@@ -48,6 +48,7 @@ test.describe("Live EQ-7R archive", () => {
     await expect(page.getByText("9 kaynak kapısı · 4 engelli")).toBeVisible();
     await expect(page.getByText("23 yetenek")).toBeVisible();
     await expect(page.getByText("PUBLIC_SERVING_FAIL_CLOSED_REQUIRED")).toBeVisible();
+    await page.getByText("Uyarı ve zaman kapsamı", { exact: true }).click();
     await expect(page.getByText("official_early_warning=false")).toBeVisible();
     await expect(page.getByText(/kesin deprem tahmini üretmez/)).toBeVisible();
     const selector = page.getByRole("combobox", { name: "Katalog snapshot’ı" });

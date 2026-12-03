@@ -29,7 +29,7 @@ test("live model and cohort selection shows persisted scope and research boundar
     const run = etas.runs.find((run) => run.snapshot_label === row.snapshot_label);
     if (!run) continue;
     observed.add(run.scientific_status);
-    await expect(models.getByText(run.scientific_status, { exact: true })).toBeVisible();
+    await expect(models.locator(`[data-scientific-status="${run.scientific_status}"]`)).toBeVisible();
     if (run.scientific_status === "REJECTED_SUPERCRITICAL") {
       await expect(models.getByText(/Süperkritik uyum reddedildi/)).toBeVisible();
       await expect(page.getByRole("table", { name: "Ayrıştırma çalışmaları" })).toBeVisible();

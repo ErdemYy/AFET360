@@ -2,7 +2,7 @@
 
 import { ArrowDownRight, ArrowUpRight, ChevronDown, Database, FlaskConical, Globe, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { selectSnapshot } from "../../lib/earthquake";
 import { time } from "../workspace/strings";
 import { AreaPreview, Boundaries, CapabilityExplorer, CatalogueFacts, Completeness, Provenance, ScientificNotes, SourceRegistry, Tag } from "./panels";
@@ -16,10 +16,12 @@ export function EarthquakeWorkspace() {
   const { remote, retry } = useOverview();
   const data = "data" in remote ? remote.data : undefined;
   const snapshot = data ? selectSnapshot(data, requested) : undefined;
+  const restoredSection = useRef(false);
   useEffect(() => {
-    if (data && window.location.hash && !window.scrollY) {
-      document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
-    }
+    if (!data || restoredSection.current) return;
+    restoredSection.current = true;
+    const hash = window.location.hash;
+    if (hash === "#capabilities" || hash === "#sources") document.getElementById(hash.slice(1))?.scrollIntoView();
   }, [data]);
 
   const errorLabels = {

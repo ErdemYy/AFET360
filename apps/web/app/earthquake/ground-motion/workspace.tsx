@@ -3,7 +3,7 @@
 import { Gauge } from "lucide-react";
 import { useState } from "react";
 import { payload, plottablePga, type DatasetRow, type ScenarioRow } from "../../../lib/earthquake-research";
-import { AreaPreview, Tag } from "../panels";
+import { AreaPreview, ScientificStatus, Tag } from "../panels";
 import { useResearchView } from "../research-nav";
 import { ScientificChart } from "../labs/chart";
 import { Metrics, numeric, Panel, Records, utc, type View } from "../labs/shared";
@@ -49,9 +49,11 @@ export function GroundMotionWorkspace() {
         </label>
         <ScenarioInspector key={currentScenario.id} row={currentScenario} model={model}/>
       </> : <ResearchState read={scenarios} model={model} empty={t("Kalıcı yer hareketi senaryosu bulunamadı.", "No persisted ground-motion scenario was found.")}/>}
-      {scenarios.data?.count === 0 && <div className="research-state"><Tag tone="limited">NOT_PERSISTED_IN_DB</Tag>
-        <p><code>ARCHIVE_SUMMARY_ONLY</code> · {t("İlk EQ-6 senaryo özetleri sonraki EQ-7R kayıt kimliği ve parametrik uzaklık işaretini karşılamıyor.",
-          "The original EQ-6 scenario summaries lack the later EQ-7R record identity and parametric-distance marker.")}</p></div>}
+      {scenarios.data?.count === 0 && <div className="research-state"><ScientificStatus code="NOT_PERSISTED_IN_DB" t={t}/>
+        <ScientificStatus code="ARCHIVE_SUMMARY_ONLY" t={t}/><p>{t("İlk EQ-6 senaryo özetleri sonraki EQ-7R kayıt kimliği ve parametrik uzaklık işaretini karşılamıyor.",
+          "The original EQ-6 scenario summaries lack the later EQ-7R record identity and parametric-distance marker.")}</p>
+        <details className="lab-disclosure"><summary>{t("Kayıt denetimi", "Record inspection")}</summary>
+          <code>NOT_PERSISTED_IN_DB · ARCHIVE_SUMMARY_ONLY</code></details></div>}
       {(methodology.data ?? readiness.data) && <Metrics items={[
         [t("Kayıtlı model sürümü", "Registered model version"), (methodology.data ?? readiness.data)?.gmm_version],
         [t("Hazırlık", "Readiness"), status],
@@ -86,14 +88,14 @@ function HazardDataset({ row, curves, model, portal, readiness, version }: {
       <div>
         <h3>{dataset.title}</h3>
         <Metrics items={[
-          [t("Veri kapsamı", "Data coverage"), dataset.raster_downloaded ? dataset.access_verification_status : "METADATA_ONLY"],
+          [t("Veri kapsamı", "Data coverage"), <ScientificStatus key="coverage" t={t} code={dataset.raster_downloaded ? dataset.access_verification_status : "METADATA_ONLY"}/>],
           [t("Referans zemin koşulu", "Reference site condition"), dataset.reference_site_condition],
           [t("Coğrafi kapsam", "Geographic coverage"), dataset.spatial_coverage],
           [t("Kaynak ve lisans", "Source and licence"), `${dataset.publisher} · ${dataset.license_spdx}`],
           [t("Sürüm", "Version"), version],
-          [t("Portal erişimi", "Portal access"), portal],
+          [t("Portal erişimi", "Portal access"), portal && <ScientificStatus key="portal" code={portal} t={t} explain/>],
         ]}/>
-        <div className="research-state"><Tag tone="limited">{readiness ?? dataset.access_verification_status}</Tag>
+        <div className="research-state"><ScientificStatus code={readiness ?? dataset.access_verification_status} t={t}/>
           <p>{t("Donmuş sözleşme, eşik–aşılma noktaları ve mekânsal raster yerine metadata sağlıyor. Bu nedenle tehlike eğrisi ve tehlike haritası kullanılamıyor.",
             "The frozen contract provides metadata. Hazard curves and hazard maps require recorded threshold–exceedance points or a spatial raster.")}</p></div>
         <p className="lab-copy">{t("Referans kaya bir model koşuludur. Mahalle zemini, bina temeli ve gözlenen sarsıntı için yerel ölçüm gerekir.",
@@ -104,6 +106,8 @@ function HazardDataset({ row, curves, model, portal, readiness, version }: {
             [t("Kayıt kaynağı", "Record source"), "record_payload" in row ? t("Kalıcı metadata", "Persisted metadata") : t("Donmuş API metadata sicili", "Frozen API metadata registry")],
             [t("Veri seti kimliği", "Dataset ID"), dataset.dataset_id], [t("Yayın yılı", "Release year"), dataset.release_year],
             [t("Erişim doğrulaması", "Access verification"), dataset.access_verification_status],
+            [t("Veri kapsamı kodu", "Data coverage code"), dataset.raster_downloaded ? dataset.access_verification_status : "METADATA_ONLY"],
+            [t("Portal kodu", "Portal code"), portal],
             [t("Kayıt zamanı · UTC", "Recorded time · UTC"), "record_payload" in row ? utc(locale, row.created_at, true) : null],
             ["SHA-256", "record_payload" in row ? row.input_checksum : null],
           ]}/>

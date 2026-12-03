@@ -293,3 +293,6 @@
 !/apps/web/lib/earthquake-research.ts
 !/apps/web/lib/earthquake-research.test.ts
 !/apps/web/e2e/earthquake-research.spec.ts
+
+# EQ-8F hand-authored cross-workspace accessibility and history regression.
+!/apps/web/e2e/earthquake-final.spec.ts

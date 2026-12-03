@@ -13,9 +13,10 @@ const W = 620, H = 286, L = 64, R = 16, T = 16, B = 57;
 export function ScientificChart({ title, xLabel, yLabel, labels, series, model, log, xValues, markers = [] }: ChartProps) {
   const id = useId();
   const [hover, setHover] = useState<number>();
+  const [sample, setSample] = useState(0);
   const { locale, t } = model;
   const n = (value: number | null | undefined) => numeric(locale, value, 6);
-  const transform = (value: number | null) => value === null || (log && value <= 0) ? null : log ? Math.log10(value) : value;
+  const transform = (value: number | null) => value === null || !Number.isFinite(value) || (log && value <= 0) ? null : log ? Math.log10(value) : value;
   const trans = series.flatMap((line) => line.values.map(transform)).filter((value) => value !== null);
   if (!labels.length || !trans.length) return <p className="lab-status">{t("Grafiğe uygun sayısal değer yok.", "No plottable values.")}</p>;
   const max = Math.max(...trans);
@@ -31,6 +32,11 @@ export function ScientificChart({ title, xLabel, yLabel, labels, series, model, 
   const ticks = Array.from({ length: Math.floor((upperY - lowerY) / step + 1e-7) + 1 }, (_, i) => lowerY + i * step);
   const labelStep = Math.max(1, Math.ceil(labels.length / 5));
   const baseline = y(lowerY);
+  const selected = Math.min(sample, labels.length - 1);
+  const inspection = Math.min(hover ?? selected, labels.length - 1);
+  const sampleText = (index: number) => [labels[index], ...series.map((line) =>
+    `${line.label}: ${n(line.values[index])}`)].join(" · ");
+  const tickFormat = new Intl.NumberFormat(locale, log ? { maximumSignificantDigits: 3 } : { maximumFractionDigits: 3 });
   function segments(line: Series) {
     const paths: string[] = [];
     let current = "";
@@ -54,13 +60,15 @@ export function ScientificChart({ title, xLabel, yLabel, labels, series, model, 
       <text x={16} y={H / 2 - 17} textAnchor="middle" transform={`rotate(-90 16 ${H / 2 - 17})`}>{yLabel}</text>
       <text x={(W + L - R) / 2} y={H - 5} textAnchor="middle">{xLabel}</text>
       {ticks.map((value) => <g key={value}><line x1={L} x2={W - R} y1={y(value)} y2={y(value)} className="lab-gridline"/>
-        <text x={L - 6} y={y(value) + 4} textAnchor="end">{numeric(locale, log ? 10 ** value : value, 2)}</text></g>)}
+        <text x={L - 6} y={y(value) + 4} textAnchor="end">{tickFormat.format(log ? 10 ** value : value)}</text></g>)}
       {labels.map((label, i) => i % labelStep === 0 &&
-        <text key={i} x={x(i)} y={H - B + 22} textAnchor={i === 0 ? "start" : i > labels.length - 3 ? "end" : "middle"}>{label}</text>)}
+        <text key={i} className={(i / labelStep) % 2 ? "lab-chart-alternate-tick" : undefined} x={x(i)} y={H - B + 22}
+          textAnchor={i === 0 ? "start" : i > labels.length - 3 ? "end" : "middle"}>{label}</text>)}
       {markers.filter((mark) => xValues && mark.value >= minX && mark.value <= maxX && maxX > minX).map((mark) => {
         const spot = L + (mark.value - minX) / (maxX - minX) * (W - L - R);
         return <line key={mark.label} className="lab-marker" x1={spot} x2={spot} y1={T} y2={baseline}/>;
       })}
+      <line className="lab-chart-cursor" x1={x(inspection)} x2={x(inspection)} y1={T} y2={baseline}/>
       {series.map((line) => <g key={line.label} data-series={line.color} data-style={line.style}>
         {line.style === "bar" ? line.values.map((value, i) => {
           const plot = transform(value);
@@ -70,14 +78,24 @@ export function ScientificChart({ title, xLabel, yLabel, labels, series, model, 
           {line.style !== "points" && segments(line).map((path, i) => <path key={i} d={path}/>)}
           {line.style !== "fit" && line.values.map((value, i) => {
             const plot = transform(value);
-            return plot === null ? null : <circle key={i} cx={x(i)} cy={y(plot)} r={hover === i ? 4.5 : 2.4}/>;
+            return plot === null ? null : <circle key={i} cx={x(i)} cy={y(plot)} r={inspection === i ? 4.5 : 2.4}/>;
           })}
         </>}
       </g>)}
-      {labels.map((_, i) => <rect key={i} x={x(i) - dx / 2} y={T} width={dx} height={H - B - T}
-        fill="transparent" onPointerEnter={() => setHover(i)} aria-hidden="true"/>)}
+      <rect x={L} y={T} width={W - L - R} height={H - B - T} fill="transparent" aria-hidden="true"
+        onPointerMove={(event) => {
+          const bounds = event.currentTarget.getBoundingClientRect();
+          const position = L + (event.clientX - bounds.left) / bounds.width * (W - L - R);
+          const closest = labels.reduce((nearest, _, i) => Math.abs(x(i) - position) < Math.abs(x(nearest) - position) ? i : nearest, 0);
+          setHover(closest);
+        }}/>
     </svg>
-    {hover !== undefined && <div className="lab-chart-tooltip" aria-hidden="true">{labels[hover]} {series.map((line) => <span key={line.label}>{line.label} <b>{n(line.values[hover])}</b></span>)}</div>}
+    <label className="lab-chart-inspect">
+      <span>{t("Grafik noktasını incele", "Inspect chart point")}</span>
+      <input type="range" min={0} max={labels.length - 1} value={selected} aria-valuetext={sampleText(selected)}
+        onChange={(event) => { setHover(undefined); setSample(event.target.valueAsNumber); }}/>
+    </label>
+    <div className="lab-chart-tooltip" aria-hidden="true">{labels[inspection]} {series.map((line) => <span key={line.label}>{line.label} <b>{n(line.values[inspection])}</b></span>)}</div>
     <details className="lab-disclosure"><summary>{t("Grafik değerleri", "Chart values")}</summary>
       <Records caption={title} columns={[xLabel, ...series.map((line) => line.label)]}
         rows={labels.map((label, i) => [label, ...series.map((line) => n(line.values[i]))])}/>

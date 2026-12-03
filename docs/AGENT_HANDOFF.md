@@ -127,3 +127,9 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - ESHM20 metadata ve iki PGA aşılma tanımı canlı. Güncel GMM senaryosu ve sayısal tehlike eğrisi eksik. Kayıt kimliği ve kaynak hakları için backend devri açık. Dış bilimsel toplama kapalı.
 - Windows Full 19/19. EQ-8E Edge 7/7 ve önceki 14 kontrol PASS. Dört EQ-8C veri önkoşulu açık. [Teslim](reports/EQ_8E_REPORT.md) · [Kabul matrisi](reports/EQ_8E_ACCEPTANCE_MATRIX.md) · [API kullanılabilirliği](earthquake/EARTHQUAKE_HAZARD_API_AVAILABILITY.md)
 - Uzak CI’da PR olayı koşu oluşturmadığında, yalnız deprem dalı için kalite push tetikleyicisi eklendi. Uygulama ve tetikleyici SHA’sı `e07f805` için 19/19 PASS doğrulandı. [CI koşusu](https://github.com/ErdemYy/AFET360/actions/runs/46934513150)
+
+## EQ-8F inceleme devri
+
+- 3 Aralık 2026 · Codex. EQ-8E **VISUAL_ACCEPTED**. EQ-8D ve EQ-8E teknik incelemesi açık. EQ-8F **REVIEW_REQUIRED**. EQ-9 ve Antigravity backend geliştirmeleri **NOT_STARTED**.
+- Yerel görsel inceleme port 3021, izole API port 18087 ve PostGIS 55439. İzinli yerel arşiv replay’i kullanıldı. Dört EQ-8C koşulu, Sisam, güncel holdout, GMM ve sayısal ESHM20 açık. Bağımsız bilimsel değerlendirme ayrı.
+- Son kullanıcı kontrolü mobil araştırma menüsü, kesit geçmişi, grafik klavye noktası, Atlas zaman/harita inceleyicisi ve Kaynak Merkezi lisans görünümü. [Teslim ve doğrulama](reports/EQ_8F_REPORT.md) · [Backend devri](earthquake/EARTHQUAKE_BACKEND_ENHANCEMENT_BACKLOG.md)

@@ -4,7 +4,8 @@ import { useState, type ReactNode } from "react";
 import { comparison, omoriRate, scopedEvaluations, scopedRows, type Etas, type Evaluation, type Omori, type Parameter, type Sequence } from "../../../lib/earthquake-aftershocks";
 import { ScientificChart } from "../labs/chart";
 import { Metrics, Panel, Parameters, Records, numeric, utc, type View } from "../labs/shared";
-import { Tag } from "../panels";
+import { ScientificStatus } from "../panels";
+import { state } from "../strings";
 import { useAftershock, type Remote } from "./use-aftershocks";
 import { AftershockState } from "./workspace";
 
@@ -42,7 +43,7 @@ export function ModelLaboratory({ selected, model, spatialStatus }: { selected: 
       {mode === "etas" && <>
         {e?.length ? <ModelRuns rows={e} model={model} render={(row) => <EtasRun run={row.model_payload} model={model}/>}/> :
           <AftershockState read={scopedRead(etas, e)} model={model}/>}
-        <p className="lab-copy">{t("Mekân-zaman ETAS", "Spatiotemporal ETAS")} · <code>{spatialStatus ?? "—"}</code></p>
+        <p className="lab-copy">{t("Mekân-zaman ETAS", "Spatiotemporal ETAS")} · {spatialStatus ? <ScientificStatus code={spatialStatus} t={t} explain/> : "—"}</p>
       </>}
       {mode === "poisson" && (p?.length ? <ModelRuns rows={p} model={model} render={({ model_payload: run }) => <>
         <h3>{t("Homojen Poisson tabanı", "Homogeneous Poisson baseline")}</h3>
@@ -81,16 +82,17 @@ function ModelRuns<T extends { id: string; scientific_status: string; algorithm_
   const { t, locale } = model;
   return <>
     <div className="aftershock-run-heading">
-      <Tag tone={statusTone(row.scientific_status)}>{row.scientific_status}</Tag>
+      <ScientificStatus code={row.scientific_status} t={t} tone={statusTone(row.scientific_status)}/>
       <code>{row.algorithm_version}</code>
       {rows.length > 1 && <label className="lab-field">{t("Model kaydı", "Model run")}<select value={row.id} onChange={(event) => setId(event.target.value)}>
-        {rows.map((item) => <option key={item.id} value={item.id}>{item.scientific_status} · {utc(locale, item.created_at, true)} UTC · {item.id.slice(0, 8)}</option>)}
+        {rows.map((item) => <option key={item.id} value={item.id}>{state(t, item.scientific_status)} · {utc(locale, item.created_at, true)} UTC · {item.id.slice(0, 8)}</option>)}
       </select></label>}
     </div>
     <div key={row.id}>{render(row)}</div>
     <details className="lab-disclosure"><summary>{t("Model sürümü ve kayıt kökeni", "Model version and record provenance")}</summary>
       <Metrics items={[
         [t("Kayıt kimliği", "Record ID"), <code key="id">{row.id}</code>],
+        [t("Bilimsel durum kodu", "Scientific status code"), row.scientific_status],
         [t("Kayıt zamanı · UTC", "Recorded · UTC"), utc(locale, row.created_at, true)],
         [t("Girdi SHA-256", "Input SHA-256"), <code key="hash">{row.input_checksum}</code>],
       ]}/>
@@ -193,7 +195,7 @@ export function EvaluationPanel({ selected, model }: { selected: Sequence; model
     </>}
     <p className="lab-source-text">{t("ETAS değerlendirmesi, elde tutulan dönemde ilerledikçe önceki gözlemleri kullanan ardışık koşullu tek adım olabilirliğidir. Sabit başlangıçlı çok adımlı ileriye dönük başarı ölçülmemiştir.",
       "ETAS evaluation uses sequential conditional one-step likelihood, incorporating prior observations as the holdout advances. Fixed-origin multi-step prospective skill was not measured.")}</p>
-    <p className="lab-copy"><code>EQ-H4 · PARTIALLY_SUPPORTED</code> · {t("Aynı ana şokun eşik kohortları bir fiziksel dizi sayılır.",
+    <p className="lab-copy">EQ-H4 · {state(t, "PARTIALLY_SUPPORTED")} · {t("Aynı ana şokun eşik kohortları bir fiziksel dizi sayılır.",
       "Threshold cohorts sharing one mainshock count as one physical sequence.")}</p>
   </Panel>;
 }

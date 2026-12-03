@@ -1,5 +1,4 @@
 .eq-research-workspace .eq-main { padding-top: clamp(20px, 2.2vw, 35px); }
-.eq-research-workspace .lab-hero h1 { font-size: clamp(1.95rem, 3.6vw, 3.8rem); }
 .eq-research-workspace .lab-hero p { max-width: 76ch; }
 .research-stack { display: grid; gap: 18px; min-width: 0; }
 .research-split { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(250px, 1fr); gap: 14px; }

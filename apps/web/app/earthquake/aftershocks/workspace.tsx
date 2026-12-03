@@ -3,7 +3,7 @@
 import { Activity, Database, Waves } from "lucide-react";
 import { useState } from "react";
 import { sameSequence, type Sequence } from "../../../lib/earthquake-aftershocks";
-import { Boundaries, Tag } from "../panels";
+import { Boundaries, ScientificStatus, Tag } from "../panels";
 import { ResearchHeader, ResearchRail, useResearchView } from "../research-nav";
 import { Metrics, Panel, numeric, utc, type View } from "../labs/shared";
 import { Declustering, EvaluationPanel, ModelLaboratory } from "./models";
@@ -22,7 +22,8 @@ export function AftershockState({ read, model, empty }: {
       <button type="button" onClick={read.retry}>{t("Tekrar dene", "Retry")}</button>
     </div>;
   }
-  return <p className="lab-status">{empty ?? t("Bu kohort için kayıtlı sonuç bulunamadı.", "No persisted result for this cohort.")} <code>NOT_PERSISTED_IN_DB</code></p>;
+  return <div className="lab-status"><ScientificStatus code="NOT_PERSISTED_IN_DB" t={t}/><p>{empty ?? t("Bu kohort için kayıtlı sonuç bulunamadı.", "No persisted result for this cohort.")}</p>
+    <details className="lab-disclosure"><summary>{t("Kayıt durumu", "Record status")}</summary><code>NOT_PERSISTED_IN_DB</code></details></div>;
 }
 
 function cohortName(key: string) {
@@ -84,7 +85,8 @@ export function AftershockLaboratory() {
               <AftershockState read={capabilities} model={model}/>}
             <p>{t("ISC katkılı katalog ve türevleri yerel araştırmaya tabidir. ISC bülten gecikmesi 2023–2026 için kapsamı etkiler.",
               "Catalogue data and derivatives with ISC contributions are restricted to local research. ISC bulletin lag affects 2023–2026 coverage.")}</p>
-            <p><code>LOCAL_RESEARCH_ONLY · PUBLIC_SERVING_FAIL_CLOSED_REQUIRED</code></p>
+            <ScientificStatus code="LOCAL_RESEARCH_ONLY" t={t} explain/>
+            <details className="lab-disclosure"><summary>{t("Yayın kuralı", "Serving rule")}</summary><code>LOCAL_RESEARCH_ONLY · PUBLIC_SERVING_FAIL_CLOSED_REQUIRED</code></details>
           </div>
         </section>
       </main>
@@ -135,7 +137,8 @@ function SequenceWorkspace({ selected, model, capabilities }: {
       )}>
         <p className="lab-status">{t("Dizi API’si olay üyeliği, zaman damgaları ve kayıtlı histogram sağlamıyor. Gözlenen olay oranı ve büyüklük-zaman grafiği kullanılamıyor.",
           "The sequence API provides no event membership, timestamps or persisted histogram. Observed rate and magnitude–time plots are unavailable.")}</p>
-        <code>NOT_PERSISTED_IN_DB</code>
+        <ScientificStatus code="NOT_PERSISTED_IN_DB" t={t}/>
+        <details className="lab-disclosure"><summary>{t("Gözlem kapsamı", "Observation scope")}</summary><code>NOT_PERSISTED_IN_DB</code></details>
       </Panel>
       <EvaluationPanel selected={data} model={model}/>
       <Declustering selected={data} model={model} reasenberg={capabilities?.capabilities.reasenberg?.status}/>

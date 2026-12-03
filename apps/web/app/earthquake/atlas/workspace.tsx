@@ -91,7 +91,7 @@ export function EarthquakeAtlas() {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [filterSheet, setFilterSheet] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [cursor, setCursor] = useState<number | null>(null);
+  const [timeline, setTimeline] = useState<{ scope: string; cursor: number }>();
   const [cluster, setCluster] = useState<number>();
   const [showCount, setShowCount] = useState(12);
   const [mode3d, setMode3d] = useState(false);
@@ -111,6 +111,9 @@ export function EarthquakeAtlas() {
   const invalid = params.size > 0 && !eventQuery.safeParse({ ...Object.fromEntries(params), offset: "0" }).success;
   const query = invalid ? "" : params.toString();
   const scope = `${snapshot?.label ?? ""}|${query}`;
+  const cursor = timeline?.scope === scope ? timeline.cursor : null;
+  const setCursor = useCallback((value: number | null) =>
+    setTimeline(value === null ? undefined : { scope, cursor: value }), [scope]);
   const currentSelection = selection?.scope === scope ? selection.feature : undefined;
   const events = useAtlasEvents(query, apiRevision);
   const datasets = useAtlasRead("fault-datasets", faultDatasets, apiRevision, 0);

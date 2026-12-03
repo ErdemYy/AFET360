@@ -3,10 +3,20 @@ import type { ReactNode } from "react";
 import { selectSnapshot, type Area, type Overview } from "../../lib/earthquake";
 import type { Locale } from "../workspace/catalog";
 import { count, time, type Translate } from "../workspace/strings";
-import { capabilityName, groups, regionName, sources, state } from "./strings";
+import { capabilityName, groups, regionName, sources, state, stateExplanation } from "./strings";
 
 export function Tag({ children, tone = "neutral" }: { children: ReactNode; tone?: string }) {
   return <span className="eq-tag" data-tone={tone}>{children}</span>;
+}
+
+export function ScientificStatus({ code, t, tone = "limited", explain = false }: {
+  code: string; t: Translate; tone?: string; explain?: boolean;
+}) {
+  const description = explain ? stateExplanation(t, code) : undefined;
+  return <span className="eq-scientific-status" data-scientific-status={code}>
+    <Tag tone={tone}>{state(t, code)}</Tag>
+    {description && <small>{description}</small>}
+  </span>;
 }
 
 type Snapshot = ReturnType<typeof selectSnapshot>;
@@ -66,10 +76,13 @@ export function Boundaries({ t }: { t: Translate }) {
     <h2 id="eq-boundaries">{t("Bilimsel sınırlar", "Scientific boundaries")}</h2>
     <p>{t("Bu çalışma alanı tarihsel arşivleri bilimsel araştırma için sunar.", "This workspace provides historical archives for scientific research.")}</p>
     <dl className="eq-flags">
-      <div><dt>{t("Resmî uyarı", "Official warning")}</dt><dd><code>official_warning=false</code></dd></div>
-      <div><dt>{t("Erken uyarı", "Early warning")}</dt><dd><code>official_early_warning=false</code></dd></div>
-      <div><dt>{t("Operasyonel zaman uygunluğu", "Operational time eligibility")}</dt><dd><code>as_of_eligible=false</code></dd></div>
+      <div><dt>{t("Uyarılar", "Warnings")}</dt><dd>{t("Yalnız tarihsel araştırma", "Historical research only")}</dd></div>
+      <div><dt>{t("Operasyonel kullanım", "Operational use")}</dt><dd>{t("Bu tarihsel kayıtlar uygun değil", "These historical records are ineligible")}</dd></div>
     </dl>
+    <details className="eq-provenance"><summary>{t("Uyarı ve zaman kapsamı", "Warning and time scope")}</summary>
+      <ul className="eq-notes">{["official_warning=false", "official_early_warning=false", "as_of_eligible=false"].map((code) =>
+        <li key={code}>{stateExplanation(t, code)} <code>{code}</code></li>)}</ul>
+    </details>
     <div className="eq-inspector-note">
       <CircleHelp size={17} aria-hidden="true"/>
       <div><strong>{t("ISC bülten gecikmesi", "ISC bulletin lag")}</strong>

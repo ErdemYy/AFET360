@@ -4,13 +4,13 @@
 .atlas-shell[data-expanded=true] > .eq-rail { display: none; }
 .eq .atlas-main { max-width: none; min-width: 0; width: 100%; padding: 20px clamp(12px, 2vw, 28px) 24px; }
 .atlas-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
-.atlas-heading h1 { font-size: clamp(1.65rem, 3vw, 2.8rem); letter-spacing: -.05em; line-height: 1.05; }
+.atlas-heading h1 { font-size: var(--eq-page-title); letter-spacing: -.043em; line-height: 1.08; overflow-wrap: anywhere; }
 .atlas-heading p { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; margin-top: 9px; font-size: 12px; }
 .atlas-heading-actions { display: flex; gap: 8px; align-items: flex-end; justify-content: flex-end; min-width: 0; }
 .atlas-heading-actions label, .atlas-filter-body label { display: grid; gap: 3px; color: var(--sub); font-size: 11px; font-weight: 650; min-width: 0; }
 .eq-atlas :is(input:not([type=checkbox]):not([type=range]), select) {
   font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--edge);
-  min-height: 35px; border-radius: 4px; padding: 4px 6px; min-width: 0; max-width: 100%;
+  min-height: var(--eq-control-height); border-radius: 5px; padding: 4px 6px; min-width: 0; max-width: 100%;
 }
 .eq-atlas input:is([type=checkbox],[type=range]) { accent-color: var(--accent); }
 .eq-atlas input:is([type=checkbox],[type=range]):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

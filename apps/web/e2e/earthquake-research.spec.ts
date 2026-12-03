@@ -11,6 +11,8 @@ test("live hazard metadata preserves units, site conditions, exceedance and port
   await page.goto(`${base}/earthquake/ground-motion`);
   await expect(page.getByRole("heading", { name: dataset.title })).toBeVisible();
   await expect(page.getByText(dataset.reference_site_condition, { exact: true })).toBeVisible();
+  await expect(page.locator('[data-scientific-status="BLOCKED_TLS_CHAIN"]')).toContainText("Sertifika zinciri doğrulanamadı");
+  await page.getByText("Veri kökeni ve erişim", { exact: true }).click();
   await expect(page.getByText("BLOCKED_TLS_CHAIN", { exact: true })).toBeVisible();
   const metadata = page.getByRole("table", { name: "Kayıtlı aşılma tanımları" });
   await expect(metadata.getByText("PGA · g").first()).toBeVisible();
