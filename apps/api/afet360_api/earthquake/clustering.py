@@ -61,7 +61,9 @@ class ClusteringConfiguration(Contract):
     distance_metric: Literal["WGS84_HAVERSINE_KM"] = "WGS84_HAVERSINE_KM"
     dimensionality: Literal["2D_EPICENTER"] = "2D_EPICENTER"
     neighbourhood_method: StrictStr = "SPATIAL_GRID_INDEX"
-    approximation_status: Literal["EXACT_PRIM_MST", "APPROXIMATE_SPARSE_KNN_MST"] | None = None
+    approximation_status: (
+        Literal["EXACT_PRIM_MST", "APPROXIMATE_SPARSE_KNN_MST"] | None
+    ) = None
     boundary_policy: Literal["AOI_CLIPPED_WITH_EDGE_DISCLOSURE"] = (
         "AOI_CLIPPED_WITH_EDGE_DISCLOSURE"
     )
@@ -75,9 +77,7 @@ class ClusterMembership(Contract):
     point_role: Literal["CORE", "BORDER", "NOISE"]
     membership_strength: ScientificNumber = Field(ge=0.0, le=1.0)
     core_distance_km: ScientificNumber | None = None
-    membership_note: StrictStr = (
-        "Algorithmic density membership strength only; NOT a calibrated earthquake probability."
-    )
+    membership_note: StrictStr = "Algorithmic density membership strength only; NOT a calibrated earthquake probability."
 
 
 class EarthquakeCluster(Contract):
@@ -99,9 +99,7 @@ class EarthquakeCluster(Contract):
     stability_status: Literal["STABLE", "MODERATE", "UNSTABLE", "RESEARCH_ONLY"] = (
         "RESEARCH_ONLY"
     )
-    tectonic_note: StrictStr = (
-        "Statistical event cluster ID only; NOT a tectonic fault identity or earthquake precursor."
-    )
+    tectonic_note: StrictStr = "Statistical event cluster ID only; NOT a tectonic fault identity or earthquake precursor."
 
 
 class EarthquakeClusteringRun(Contract):
@@ -126,9 +124,9 @@ class EarthquakeClusteringRun(Contract):
     output_checksum: StrictStr
     runtime_seconds: ScientificNumber = Field(ge=0.0)
     peak_ram_mib: ScientificNumber = Field(ge=0.0)
-    scientific_status: Literal["VALID", "PARTIAL", "INSUFFICIENT_SAMPLE", "RESEARCH_ONLY"] = (
-        "RESEARCH_ONLY"
-    )
+    scientific_status: Literal[
+        "VALID", "PARTIAL", "INSUFFICIENT_SAMPLE", "RESEARCH_ONLY"
+    ] = "RESEARCH_ONLY"
     created_at: UtcTime
     official_warning: Literal[False] = False
     official_early_warning: Literal[False] = False
@@ -190,9 +188,7 @@ class SeismicityDensityRun(Contract):
     input_checksum: StrictStr
     output_checksum: StrictStr
     runtime_seconds: ScientificNumber = Field(ge=0.0)
-    disclaimer: StrictStr = (
-        "Historical event density (events/km^2/yr) only; NOT event probability or future earthquake risk map."
-    )
+    disclaimer: StrictStr = "Historical event density (events/km^2/yr) only; NOT event probability or future earthquake risk map."
     official_warning: Literal[False] = False
     official_early_warning: Literal[False] = False
     causal_attribution: Literal["NOT_ESTABLISHED"] = "NOT_ESTABLISHED"
@@ -241,7 +237,9 @@ class NearestNeighborFeasibilityResult(Contract):
     clustered_fraction_tentative: ScientificNumber | None = None
     eta_threshold_log10: ScientificNumber
     feasibility_status: Literal[
-        "FEASIBLE_RESEARCH_ONLY", "LIMITED_BY_CENSORED_MC_OR_SCALE_MIX", "INSUFFICIENT_SAMPLE"
+        "FEASIBLE_RESEARCH_ONLY",
+        "LIMITED_BY_CENSORED_MC_OR_SCALE_MIX",
+        "INSUFFICIENT_SAMPLE",
     ]
     scientific_rationale: StrictStr
     official_warning: Literal[False] = False
@@ -275,7 +273,9 @@ class FaultClusterAssociationStudy(Contract):
     random_seed: StrictInt
     boundary_limited_count: StrictInt = Field(ge=0)
     missing_coverage_count: StrictInt = Field(ge=0)
-    multiple_testing_policy: StrictStr = "Bonferroni across evaluated null baselines (alpha=0.05/2=0.025)."
+    multiple_testing_policy: StrictStr = (
+        "Bonferroni across evaluated null baselines (alpha=0.05/2=0.025)."
+    )
     eq_h3_status: Literal[
         "PARTIALLY_SUPPORTED", "NOT_YET_PROVEN", "INSUFFICIENT_DATA", "NOT_SUPPORTED"
     ]
@@ -338,7 +338,9 @@ def haversine_km_vectorized(
     dlon = lon2_rad - lon1_rad
     sin_dlat = np.sin(dlat * 0.5)
     sin_dlon = np.sin(dlon * 0.5)
-    a = sin_dlat * sin_dlat + math.cos(lat1_rad) * np.cos(lat2_rad) * (sin_dlon * sin_dlon)
+    a = sin_dlat * sin_dlat + math.cos(lat1_rad) * np.cos(lat2_rad) * (
+        sin_dlon * sin_dlon
+    )
     a = np.clip(a, 0.0, 1.0)
     res: np.ndarray = 2.0 * EARTH_MEAN_RADIUS_KM * np.arcsin(np.sqrt(a))
     return res
@@ -349,7 +351,10 @@ def haversine_km_scalar(lat1: float, lon1: float, lat2: float, lon2: float) -> f
     r_lat2, r_lon2 = lat2 * DEG_TO_RAD, lon2 * DEG_TO_RAD
     dlat = r_lat2 - r_lat1
     dlon = r_lon2 - r_lon1
-    a = math.sin(dlat * 0.5) ** 2 + math.cos(r_lat1) * math.cos(r_lat2) * math.sin(dlon * 0.5) ** 2
+    a = (
+        math.sin(dlat * 0.5) ** 2
+        + math.cos(r_lat1) * math.cos(r_lat2) * math.sin(dlon * 0.5) ** 2
+    )
     return 2.0 * EARTH_MEAN_RADIUS_KM * math.asin(math.sqrt(min(1.0, max(0.0, a))))
 
 
@@ -362,7 +367,9 @@ class _GeodesicSpatialGrid:
         self.lats_rad = lats * DEG_TO_RAD
         self.lons_rad = lons * DEG_TO_RAD
         self.n = len(lats)
-        mean_lat_rad = float(np.mean(self.lats_rad)) if self.n > 0 else 37.5 * DEG_TO_RAD
+        mean_lat_rad = (
+            float(np.mean(self.lats_rad)) if self.n > 0 else 37.5 * DEG_TO_RAD
+        )
         cos_lat = max(0.2, math.cos(mean_lat_rad))
         self.dlat = max(1e-4, cell_km / KM_PER_DEG_LAT)
         self.dlon = max(1e-4, cell_km / (KM_PER_DEG_LAT * cos_lat))
@@ -396,7 +403,9 @@ class _GeodesicSpatialGrid:
         )
         return cand_idx[dists <= eps_km]
 
-    def knn_query(self, idx: int, k: int, max_ring: int = 8) -> tuple[np.ndarray, np.ndarray]:
+    def knn_query(
+        self, idx: int, k: int, max_ring: int = 8
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Return (neighbor_indices, distances_km) for k nearest neighbors (including self)."""
         gx, gy = self.cell_coords[idx]
         found: list[np.ndarray] = []
@@ -500,7 +509,10 @@ def _build_cluster_summaries(
         dur_days = round((t_end - t_start).total_seconds() / 86400.0, 4)
         c_lat = sum(float(e.latitude) for e in ev_sub) / len(ev_sub)
         c_lon = sum(float(e.longitude) for e in ev_sub) / len(ev_sub)
-        radii = [haversine_km_scalar(c_lat, c_lon, float(e.latitude), float(e.longitude)) for e in ev_sub]
+        radii = [
+            haversine_km_scalar(c_lat, c_lon, float(e.latitude), float(e.longitude))
+            for e in ev_sub
+        ]
         mags = [float(e.magnitude) for e in ev_sub if e.magnitude is not None]
         core_c = sum(1 for i in idxs if roles[i] == "CORE")
         border_c = sum(1 for i in idxs if roles[i] == "BORDER")
@@ -522,7 +534,9 @@ def _build_cluster_summaries(
                 max_magnitude=round(max(mags), 3) if mags else None,
                 mean_magnitude=round(sum(mags) / len(mags), 3) if mags else None,
                 mean_membership_strength=round(mean_str, 4),
-                persistence=round(persistences[lbl], 6) if persistences and lbl in persistences else None,
+                persistence=round(persistences[lbl], 6)
+                if persistences and lbl in persistences
+                else None,
                 stability_status="RESEARCH_ONLY",
             )
         )
@@ -793,9 +807,15 @@ def run_st_dbscan(
             created_at=ts,
         )
 
-    lats_rad = np.asarray([float(e.latitude) * DEG_TO_RAD for e in ordered], dtype=np.float64)
-    lons_rad = np.asarray([float(e.longitude) * DEG_TO_RAD for e in ordered], dtype=np.float64)
-    times_sec = np.asarray([e.origin_time.timestamp() for e in ordered], dtype=np.float64)
+    lats_rad = np.asarray(
+        [float(e.latitude) * DEG_TO_RAD for e in ordered], dtype=np.float64
+    )
+    lons_rad = np.asarray(
+        [float(e.longitude) * DEG_TO_RAD for e in ordered], dtype=np.float64
+    )
+    times_sec = np.asarray(
+        [e.origin_time.timestamp() for e in ordered], dtype=np.float64
+    )
     dt_max = temporal_eps_hours * 3600.0
 
     def st_neighbors(idx: int) -> np.ndarray:
@@ -919,6 +939,7 @@ def run_hdbscan(
     magnitude_type_group: str = "ALL",
     reconciliation_policy: str = "CANONICAL_ONLY",
     include_memberships: bool = True,
+    force_approximate: bool = False,
     created_at: datetime | None = None,
 ) -> EarthquakeClusteringRun:
     """Deterministic geodesic HDBSCAN (Campello et al., 2013):
@@ -935,7 +956,7 @@ def run_hdbscan(
     in_chk = _events_checksum(ordered)
 
     eff_min_samples = max(2, min(min_samples, min_cluster_size))
-    use_exact_prim = n <= 2500
+    use_exact_prim = (n <= 2500) and (not force_approximate)
     cfg = ClusteringConfiguration(
         algorithm="HDBSCAN",
         algorithm_version=EQ5_HDBSCAN_VERSION,
@@ -950,9 +971,11 @@ def run_hdbscan(
             "EXACT_PRIM_MST" if use_exact_prim else "APPROXIMATE_SPARSE_KNN_MST"
         ),
     )
+    mode_tag = "exact" if use_exact_prim else "approx"
     run_id = uuid5(
         _EQ5_NAMESPACE,
-        f"hdbscan:{snapshot_label}:{aoi_code}:{min_cluster_size}:{eff_min_samples}:{in_chk}",
+        f"hdbscan:{snapshot_label}:{aoi_code}:{min_cluster_size}:{eff_min_samples}:{in_chk}"
+        + ("" if not force_approximate else f":{mode_tag}"),
     )
 
     if n < max(min_cluster_size, eff_min_samples):
@@ -1007,11 +1030,17 @@ def run_hdbscan(
     if use_exact_prim:
         # O(N)-memory exact Campello et al. (2013) Prim's MST on mutual reachability (zero N x N matrix!)
         for i in range(n):
-            d_row = haversine_km_vectorized(float(lats_rad[i]), float(lons_rad[i]), lats_rad, lons_rad)
-            core_dist[i] = float(np.partition(d_row, eff_min_samples - 1)[eff_min_samples - 1])
+            d_row = haversine_km_vectorized(
+                float(lats_rad[i]), float(lons_rad[i]), lats_rad, lons_rad
+            )
+            core_dist[i] = float(
+                np.partition(d_row, eff_min_samples - 1)[eff_min_samples - 1]
+            )
         in_tree = np.zeros(n, dtype=np.bool_)
         in_tree[0] = True
-        d0 = haversine_km_vectorized(float(lats_rad[0]), float(lons_rad[0]), lats_rad, lons_rad)
+        d0 = haversine_km_vectorized(
+            float(lats_rad[0]), float(lons_rad[0]), lats_rad, lons_rad
+        )
         min_w = np.maximum(np.maximum(core_dist[0], core_dist), d0)
         min_w[0] = math.inf
         min_u = np.zeros(n, dtype=np.int32)
@@ -1020,7 +1049,9 @@ def run_hdbscan(
             v = int(np.argmin(masked))
             mst_edges.append((float(min_w[v]), int(min_u[v]), v))
             in_tree[v] = True
-            dv = haversine_km_vectorized(float(lats_rad[v]), float(lons_rad[v]), lats_rad, lons_rad)
+            dv = haversine_km_vectorized(
+                float(lats_rad[v]), float(lons_rad[v]), lats_rad, lons_rad
+            )
             mr_v = np.maximum(np.maximum(core_dist[v], core_dist), dv)
             upd = (~in_tree) & (mr_v < min_w)
             min_w = np.where(upd, mr_v, min_w)
@@ -1029,7 +1060,10 @@ def run_hdbscan(
     else:
         # Adaptive cell size based on AOI span and sample density for large N > 2500
         lat_span_km = max(10.0, float(np.max(lats) - np.min(lats)) * KM_PER_DEG_LAT)
-        cell_km = max(2.0, min(25.0, lat_span_km / max(4.0, math.sqrt(n / max(1, eff_min_samples)))))
+        cell_km = max(
+            2.0,
+            min(25.0, lat_span_km / max(4.0, math.sqrt(n / max(1, eff_min_samples)))),
+        )
         grid = _GeodesicSpatialGrid(lats, lons, cell_km=cell_km)
 
         k_graph = min(n, max(eff_min_samples + 4, 15))
@@ -1089,7 +1123,9 @@ def run_hdbscan(
             in_t[0] = True
             min_rw = np.maximum(
                 np.maximum(rep_cores[0], rep_cores),
-                haversine_km_vectorized(float(rep_lats[0]), float(rep_lons[0]), rep_lats, rep_lons),
+                haversine_km_vectorized(
+                    float(rep_lats[0]), float(rep_lons[0]), rep_lats, rep_lons
+                ),
             )
             min_from = [0] * m_reps
             for _ in range(m_reps - 1):
@@ -1110,7 +1146,12 @@ def run_hdbscan(
                     mst_edges.append((best_val, u, v))
                 d_new = np.maximum(
                     np.maximum(rep_cores[best_j], rep_cores),
-                    haversine_km_vectorized(float(rep_lats[best_j]), float(rep_lons[best_j]), rep_lats, rep_lons),
+                    haversine_km_vectorized(
+                        float(rep_lats[best_j]),
+                        float(rep_lons[best_j]),
+                        rep_lats,
+                        rep_lons,
+                    ),
                 )
                 for j in range(m_reps):
                     if not in_t[j] and float(d_new[j]) < float(min_rw[j]):
@@ -1254,11 +1295,17 @@ def run_hdbscan(
         denom_lam = max(max_lam - b_lam, 1e-9)
         for pt, pl in pts_lams:
             labels[pt] = new_lbl
-            s_val = min(1.0, max(0.05, (pl - b_lam) / denom_lam)) if max_lam > b_lam else 1.0
+            s_val = (
+                min(1.0, max(0.05, (pl - b_lam) / denom_lam))
+                if max_lam > b_lam
+                else 1.0
+            )
             strengths[pt] = round(s_val, 4)
             roles[pt] = "CORE" if s_val >= 0.5 else "BORDER"
 
-    clusters = _build_cluster_summaries(ordered, labels, roles, strengths, persistences, run_id)
+    clusters = _build_cluster_summaries(
+        ordered, labels, roles, strengths, persistences, run_id
+    )
     noise_cnt = sum(1 for lbl in labels if lbl == -1)
     memberships = (
         tuple(
@@ -1332,7 +1379,9 @@ def adjusted_rand_index(labels_a: list[int], labels_b: list[int]) -> float:
     n = len(labels_a)
     if n != len(labels_b) or n < 2:
         return 0.0
-    contingency: Counter[tuple[int, int]] = Counter(zip(labels_a, labels_b, strict=True))
+    contingency: Counter[tuple[int, int]] = Counter(
+        zip(labels_a, labels_b, strict=True)
+    )
     a_counts: Counter[int] = Counter(labels_a)
     b_counts: Counter[int] = Counter(labels_b)
 
@@ -1434,7 +1483,9 @@ def compute_geodesic_kde(
     observation_years: float,
     bandwidth_km: float = 15.0,
     spatial_resolution_deg: float = 0.25,
-    kernel_type: Literal["GAUSSIAN_GEODESIC", "EPANECHNIKOV_GEODESIC"] = "GAUSSIAN_GEODESIC",
+    kernel_type: Literal[
+        "GAUSSIAN_GEODESIC", "EPANECHNIKOV_GEODESIC"
+    ] = "GAUSSIAN_GEODESIC",
 ) -> SeismicityDensityRun:
     """Compute equal-area-corrected geodesic KDE (events / km^2 / yr) with AOI edge correction.
 
@@ -1445,11 +1496,19 @@ def compute_geodesic_kde(
     in_chk = _events_checksum(ordered)
     bbox = AOI_BY_KEY[aoi_code].bounds_wgs84
 
-    n_lon = max(1, int(math.ceil((bbox.east - bbox.west) / spatial_resolution_deg - 1e-9)))
-    n_lat = max(1, int(math.ceil((bbox.north - bbox.south) / spatial_resolution_deg - 1e-9)))
+    n_lon = max(
+        1, int(math.ceil((bbox.east - bbox.west) / spatial_resolution_deg - 1e-9))
+    )
+    n_lat = max(
+        1, int(math.ceil((bbox.north - bbox.south) / spatial_resolution_deg - 1e-9))
+    )
 
-    ev_lats_rad = np.asarray([float(e.latitude) * DEG_TO_RAD for e in ordered], dtype=np.float64)
-    ev_lons_rad = np.asarray([float(e.longitude) * DEG_TO_RAD for e in ordered], dtype=np.float64)
+    ev_lats_rad = np.asarray(
+        [float(e.latitude) * DEG_TO_RAD for e in ordered], dtype=np.float64
+    )
+    ev_lons_rad = np.asarray(
+        [float(e.longitude) * DEG_TO_RAD for e in ordered], dtype=np.float64
+    )
     h = float(bandwidth_km)
     obs_yr = max(observation_years, 1e-6)
 
@@ -1481,22 +1540,30 @@ def compute_geodesic_kde(
     densities: list[float] = []
     for idx, (ix, iy, c_lat, c_lon, area_km2, is_edge) in enumerate(centers):
         # Kernel mass inside AOI for edge correction
-        d_grid = haversine_km_vectorized(float(c_lats_rad[idx]), float(c_lons_rad[idx]), c_lats_rad, c_lons_rad)
+        d_grid = haversine_km_vectorized(
+            float(c_lats_rad[idx]), float(c_lons_rad[idx]), c_lats_rad, c_lons_rad
+        )
         if kernel_type == "GAUSSIAN_GEODESIC":
             k_grid = np.exp(-0.5 * (d_grid / h) ** 2) / (2.0 * math.pi * h * h)
         else:
             u_g = d_grid / h
-            k_grid = np.where(u_g < 1.0, (2.0 / (math.pi * h * h)) * (1.0 - u_g * u_g), 0.0)
+            k_grid = np.where(
+                u_g < 1.0, (2.0 / (math.pi * h * h)) * (1.0 - u_g * u_g), 0.0
+            )
         aoi_mass = float(np.sum(k_grid * c_areas))
         edge_factor = min(2.5, max(1.0, 1.0 / max(aoi_mass, 0.25)))
 
         if len(ordered) > 0:
-            d_ev = haversine_km_vectorized(float(c_lats_rad[idx]), float(c_lons_rad[idx]), ev_lats_rad, ev_lons_rad)
+            d_ev = haversine_km_vectorized(
+                float(c_lats_rad[idx]), float(c_lons_rad[idx]), ev_lats_rad, ev_lons_rad
+            )
             if kernel_type == "GAUSSIAN_GEODESIC":
                 k_ev = np.exp(-0.5 * (d_ev / h) ** 2) / (2.0 * math.pi * h * h)
             else:
                 u_e = d_ev / h
-                k_ev = np.where(u_e < 1.0, (2.0 / (math.pi * h * h)) * (1.0 - u_e * u_e), 0.0)
+                k_ev = np.where(
+                    u_e < 1.0, (2.0 / (math.pi * h * h)) * (1.0 - u_e * u_e), 0.0
+                )
             raw_sum = float(np.sum(k_ev))
         else:
             raw_sum = 0.0
@@ -1555,7 +1622,9 @@ def compute_morans_i(
     aoi_code: str,
     observation_years: float,
     cell_deg: float = 0.5,
-    weights_type: Literal["QUEEN_CONTIGUITY", "DISTANCE_BAND_KM", "KNN"] = "QUEEN_CONTIGUITY",
+    weights_type: Literal[
+        "QUEEN_CONTIGUITY", "DISTANCE_BAND_KM", "KNN"
+    ] = "QUEEN_CONTIGUITY",
     weights_param: float = 75.0,
     permutations: int = 499,
     random_seed: int = 20261128,
@@ -1655,7 +1724,10 @@ def compute_morans_i(
                         nbr_i.append(j)
         elif weights_type == "DISTANCE_BAND_KM":
             for j, (_, _, lat_j, lon_j, _) in enumerate(grid_meta):
-                if j != i and haversine_km_scalar(c_lat, c_lon, lat_j, lon_j) <= weights_param:
+                if (
+                    j != i
+                    and haversine_km_scalar(c_lat, c_lon, lat_j, lon_j) <= weights_param
+                ):
                     nbr_i.append(j)
         else:  # KNN
             k_nn = max(1, min(m - 1, int(weights_param)))
@@ -1761,7 +1833,11 @@ def evaluate_nearest_neighbor_feasibility(
     Never claims operational declustering when Mc is censored or scale-mixed; defers full ETAS to EQ-6.
     """
     filtered = _sort_and_dedup_events(
-        [e for e in events if e.magnitude is not None and float(e.magnitude) >= mc_threshold - 1e-9]
+        [
+            e
+            for e in events
+            if e.magnitude is not None and float(e.magnitude) >= mc_threshold - 1e-9
+        ]
     )
     n = len(filtered)
     run_id = uuid5(
@@ -1786,10 +1862,20 @@ def evaluate_nearest_neighbor_feasibility(
             scientific_rationale="Fewer than 50 events above Mc; nearest-neighbor feasibility cannot be assessed.",
         )
 
-    lats_rad = np.asarray([float(e.latitude) * DEG_TO_RAD for e in filtered], dtype=np.float64)
-    lons_rad = np.asarray([float(e.longitude) * DEG_TO_RAD for e in filtered], dtype=np.float64)
-    t_yr = np.asarray([e.origin_time.timestamp() / (365.25 * 86400.0) for e in filtered], dtype=np.float64)
-    mags = np.asarray([float(e.magnitude) for e in filtered if e.magnitude is not None], dtype=np.float64)
+    lats_rad = np.asarray(
+        [float(e.latitude) * DEG_TO_RAD for e in filtered], dtype=np.float64
+    )
+    lons_rad = np.asarray(
+        [float(e.longitude) * DEG_TO_RAD for e in filtered], dtype=np.float64
+    )
+    t_yr = np.asarray(
+        [e.origin_time.timestamp() / (365.25 * 86400.0) for e in filtered],
+        dtype=np.float64,
+    )
+    mags = np.asarray(
+        [float(e.magnitude) for e in filtered if e.magnitude is not None],
+        dtype=np.float64,
+    )
 
     log10_etas: list[float] = []
     for j in range(1, n):
@@ -1805,7 +1891,9 @@ def evaluate_nearest_neighbor_feasibility(
             lats_rad[start_i:j][valid],
             lons_rad[start_i:j][valid],
         )
-        r_km = np.maximum(r_km, 0.1)  # floor at 100 m to prevent log(0) on identical epicenters
+        r_km = np.maximum(
+            r_km, 0.1
+        )  # floor at 100 m to prevent log(0) on identical epicenters
         m_v = mags[start_i:j][valid]
         log_eta = np.log10(dt_v) + fractal_dimension_df * np.log10(r_km) - b_value * m_v
         log10_etas.append(float(np.min(log_eta)))
@@ -1813,10 +1901,19 @@ def evaluate_nearest_neighbor_feasibility(
     log10_etas.sort()
     k = len(log10_etas)
     clustered_frac = sum(1 for v in log10_etas if v < eta_threshold_log10) / max(1, k)
-    is_limited = mc_censoring_status in {"LEFT_CENSORED", "LOWER_BOUND_LIMITED"} or magnitude_type_group == "ALL"
+    is_limited = (
+        mc_censoring_status in {"LEFT_CENSORED", "LOWER_BOUND_LIMITED"}
+        or magnitude_type_group == "ALL"
+    )
     status: Literal[
-        "FEASIBLE_RESEARCH_ONLY", "LIMITED_BY_CENSORED_MC_OR_SCALE_MIX", "INSUFFICIENT_SAMPLE"
-    ] = "LIMITED_BY_CENSORED_MC_OR_SCALE_MIX" if is_limited else "FEASIBLE_RESEARCH_ONLY"
+        "FEASIBLE_RESEARCH_ONLY",
+        "LIMITED_BY_CENSORED_MC_OR_SCALE_MIX",
+        "INSUFFICIENT_SAMPLE",
+    ] = (
+        "LIMITED_BY_CENSORED_MC_OR_SCALE_MIX"
+        if is_limited
+        else "FEASIBLE_RESEARCH_ONLY"
+    )
 
     rationale = (
         f"Evaluated Zaliapin-Ben-Zion nearest-neighbor metric (df={fractal_dimension_df}, b={b_value}, "
@@ -1930,7 +2027,9 @@ def evaluate_fault_cluster_association(
     null_med = float(np.median(perm_meds))
     ci_lo = float(np.percentile(perm_meds, 2.5))
     ci_hi = float(np.percentile(perm_meds, 97.5))
-    effect_km = obs_med - null_med  # negative means clustered events are closer to mapped faults
+    effect_km = (
+        obs_med - null_med
+    )  # negative means clustered events are closer to mapped faults
     extreme = int(np.sum(np.abs(perm_meds - null_med) >= abs(obs_med - null_med)))
     p_val = (extreme + 1.0) / (permutations + 1.0)
 
@@ -1938,7 +2037,10 @@ def evaluate_fault_cluster_association(
     # Statistical proximity is NEVER tectonic causation; unmapped offshore faults & spatial dependence persist.
     if p_val <= 0.025 and effect_km < -0.5:
         h3_status: Literal[
-            "PARTIALLY_SUPPORTED", "NOT_YET_PROVEN", "INSUFFICIENT_DATA", "NOT_SUPPORTED"
+            "PARTIALLY_SUPPORTED",
+            "NOT_YET_PROVEN",
+            "INSUFFICIENT_DATA",
+            "NOT_SUPPORTED",
         ] = "PARTIALLY_SUPPORTED"
     elif p_val <= 0.025 and effect_km > 0.5:
         h3_status = "NOT_SUPPORTED"
@@ -2002,7 +2104,14 @@ def generate_synthetic_cluster_dataset(
     events: list[AnalysisEvent] = []
     truth: list[int] = []
 
-    def _add(idx: int, lat: float, lon: float, offset_hours: float, lbl: int, depth: float | None = 10.0) -> None:
+    def _add(
+        idx: int,
+        lat: float,
+        lon: float,
+        offset_hours: float,
+        lbl: int,
+        depth: float | None = 10.0,
+    ) -> None:
         from datetime import timedelta
 
         events.append(
@@ -2025,19 +2134,43 @@ def generate_synthetic_cluster_dataset(
         centers = [(36.8, 27.4, 100.0), (37.5, 28.8, 500.0), (36.2, 29.4, 900.0)]
         for c_id, (clat, clon, ct) in enumerate(centers):
             for _ in range(40):
-                _add(idx, clat + rng.gauss(0, 0.025), clon + rng.gauss(0, 0.025), ct + rng.uniform(0, 24), c_id)
+                _add(
+                    idx,
+                    clat + rng.gauss(0, 0.025),
+                    clon + rng.gauss(0, 0.025),
+                    ct + rng.uniform(0, 24),
+                    c_id,
+                )
                 idx += 1
     elif scenario == "VARYING_DENSITY":
         # Tight cluster (std ~1.5 km) + loose cluster (std ~8 km)
         for _ in range(45):
-            _add(idx, 36.8 + rng.gauss(0, 0.012), 27.4 + rng.gauss(0, 0.012), 100.0 + rng.uniform(0, 20), 0)
+            _add(
+                idx,
+                36.8 + rng.gauss(0, 0.012),
+                27.4 + rng.gauss(0, 0.012),
+                100.0 + rng.uniform(0, 20),
+                0,
+            )
             idx += 1
         for _ in range(45):
-            _add(idx, 37.6 + rng.gauss(0, 0.06), 29.2 + rng.gauss(0, 0.06), 500.0 + rng.uniform(0, 20), 1)
+            _add(
+                idx,
+                37.6 + rng.gauss(0, 0.06),
+                29.2 + rng.gauss(0, 0.06),
+                500.0 + rng.uniform(0, 20),
+                1,
+            )
             idx += 1
     elif scenario == "UNIFORM_SPATIAL_POISSON":
         for _ in range(120):
-            _add(idx, rng.uniform(35.8, 38.0), rng.uniform(26.5, 30.2), rng.uniform(0, 5000), -1)
+            _add(
+                idx,
+                rng.uniform(35.8, 38.0),
+                rng.uniform(26.5, 30.2),
+                rng.uniform(0, 5000),
+                -1,
+            )
             idx += 1
     elif scenario == "TEMPORAL_POISSON":
         t_cur = 0.0
@@ -2048,30 +2181,75 @@ def generate_synthetic_cluster_dataset(
     elif scenario == "NEARBY_SEQUENCES":
         # Two sequences ~30 km apart in space, same week
         for _ in range(35):
-            _add(idx, 37.0 + rng.gauss(0, 0.02), 27.5 + rng.gauss(0, 0.02), 100.0 + rng.uniform(0, 24), 0)
+            _add(
+                idx,
+                37.0 + rng.gauss(0, 0.02),
+                27.5 + rng.gauss(0, 0.02),
+                100.0 + rng.uniform(0, 24),
+                0,
+            )
             idx += 1
         for _ in range(35):
-            _add(idx, 37.0 + rng.gauss(0, 0.02), 27.85 + rng.gauss(0, 0.02), 110.0 + rng.uniform(0, 24), 1)
+            _add(
+                idx,
+                37.0 + rng.gauss(0, 0.02),
+                27.85 + rng.gauss(0, 0.02),
+                110.0 + rng.uniform(0, 24),
+                1,
+            )
             idx += 1
     elif scenario == "SPATIAL_OVERLAP_TEMPORAL_SEPARATE":
         # Same epicenter, separated by 200 days (4800 hours)! ST-DBSCAN must split, 2D DBSCAN merges!
         for _ in range(35):
-            _add(idx, 37.0 + rng.gauss(0, 0.02), 27.5 + rng.gauss(0, 0.02), 100.0 + rng.uniform(0, 24), 0)
+            _add(
+                idx,
+                37.0 + rng.gauss(0, 0.02),
+                27.5 + rng.gauss(0, 0.02),
+                100.0 + rng.uniform(0, 24),
+                0,
+            )
             idx += 1
         for _ in range(35):
-            _add(idx, 37.0 + rng.gauss(0, 0.02), 27.5 + rng.gauss(0, 0.02), 4900.0 + rng.uniform(0, 24), 1)
+            _add(
+                idx,
+                37.0 + rng.gauss(0, 0.02),
+                27.5 + rng.gauss(0, 0.02),
+                4900.0 + rng.uniform(0, 24),
+                1,
+            )
             idx += 1
     elif scenario == "NOISE_CONTAMINATION":
         for _ in range(40):
-            _add(idx, 36.9 + rng.gauss(0, 0.02), 27.6 + rng.gauss(0, 0.02), 100.0 + rng.uniform(0, 24), 0)
+            _add(
+                idx,
+                36.9 + rng.gauss(0, 0.02),
+                27.6 + rng.gauss(0, 0.02),
+                100.0 + rng.uniform(0, 24),
+                0,
+            )
             idx += 1
         for _ in range(40):
-            _add(idx, 37.6 + rng.gauss(0, 0.02), 29.1 + rng.gauss(0, 0.02), 300.0 + rng.uniform(0, 24), 1)
+            _add(
+                idx,
+                37.6 + rng.gauss(0, 0.02),
+                29.1 + rng.gauss(0, 0.02),
+                300.0 + rng.uniform(0, 24),
+                1,
+            )
             idx += 1
         for _ in range(30):
-            _add(idx, rng.uniform(35.8, 38.0), rng.uniform(26.5, 30.2), rng.uniform(0, 2000), -1, depth=None)
+            _add(
+                idx,
+                rng.uniform(35.8, 38.0),
+                rng.uniform(26.5, 30.2),
+                rng.uniform(0, 2000),
+                -1,
+                depth=None,
+            )
             idx += 1
 
     # Return in deterministic sorted order with aligned truth labels
-    paired = sorted(zip(events, truth, strict=True), key=lambda p: (p[0].origin_time, p[0].event_id))
+    paired = sorted(
+        zip(events, truth, strict=True), key=lambda p: (p[0].origin_time, p[0].event_id)
+    )
     return [p[0] for p in paired], [p[1] for p in paired]

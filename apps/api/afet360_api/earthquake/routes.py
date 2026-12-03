@@ -409,45 +409,94 @@ async def canonical_events(
     run_id: UUID | None = None,
     snapshot_label: str | None = Query(None, max_length=96),
     aoi: str | None = Query(None, max_length=64),
+    bbox: str | None = Query(
+        None,
+        max_length=128,
+        description="WGS84 bounding box 'west,south,east,north' (antimeridian west > east rejected)",
+    ),
     start: UtcTime | None = None,
     end: UtcTime | None = None,
     min_magnitude: float | None = Query(None, ge=-10, le=15),
     max_magnitude: float | None = Query(None, ge=-10, le=15),
+    magnitude_type: str | None = Query(None, max_length=32),
+    min_depth_km: float | None = Query(None, ge=-5, le=1000),
+    max_depth_km: float | None = Query(None, ge=-5, le=1000),
+    unknown_depth: Literal["include", "exclude", "only"] = "include",
+    provider: str | None = Query(None, max_length=32),
+    provider_scope: Literal["preferred", "any_contributing"] = "any_contributing",
     reconciliation_status: Literal["SINGLE_SOURCE", "CONFIRMED_MULTI_SOURCE"]
     | None = None,
+    cursor: str | None = Query(None, max_length=256),
+    include_total: bool = True,
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> dict[str, Any]:
-    if (start and end and start >= end) or (
-        min_magnitude is not None
-        and max_magnitude is not None
-        and min_magnitude > max_magnitude
-    ):
-        raise HTTPException(422, "Invalid canonical catalog filter range")
-    if aoi is not None and aoi not in AOI_BY_KEY:
-        raise HTTPException(404, "Unknown earthquake research AOI")
+    from .extensions import (
+        build_canonical_filter_sql,
+        decode_canonical_cursor,
+        encode_canonical_cursor,
+    )
 
-    clauses: list[str] = ["1=1"]
-    params: dict[str, Any] = {"limit": limit + 1, "offset": offset}
-    for name, value, cond in (
-        ("run_id", run_id, "c.reconciliation_run_id = :run_id"),
-        ("snapshot_label", snapshot_label, "rr.snapshot_label = :snapshot_label"),
-        ("start", start, "c.origin_time >= :start"),
-        ("end", end, "c.origin_time < :end"),
-        ("min_mag", min_magnitude, "c.magnitude >= :min_mag"),
-        ("max_mag", max_magnitude, "c.magnitude <= :max_mag"),
-        ("rec_status", reconciliation_status, "c.reconciliation_status = :rec_status"),
-    ):
-        if value is not None:
-            params[name] = value
-            clauses.append(cond)
-    if aoi is not None:
-        bounds = AOI_BY_KEY[aoi].bounds_wgs84
-        params.update(
-            aoi_w=bounds.west, aoi_s=bounds.south, aoi_e=bounds.east, aoi_n=bounds.north
+    try:
+        clauses, params, applied = build_canonical_filter_sql(
+            run_id=run_id,
+            snapshot_label=snapshot_label,
+            aoi=aoi,
+            bbox=bbox,
+            start=start,
+            end=end,
+            min_magnitude=min_magnitude,
+            max_magnitude=max_magnitude,
+            magnitude_type=magnitude_type,
+            min_depth_km=min_depth_km,
+            max_depth_km=max_depth_km,
+            unknown_depth=unknown_depth,
+            provider=provider,
+            provider_scope=provider_scope,
+            reconciliation_status=reconciliation_status,
         )
-        clauses.append(
-            "c.longitude BETWEEN :aoi_w AND :aoi_e AND c.latitude BETWEEN :aoi_s AND :aoi_n"
+    except KeyError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+    page_clauses = list(clauses)
+    page_params = dict(params)
+    if cursor is not None:
+        if offset != 0:
+            raise HTTPException(422, "Cannot combine cursor and non-zero offset")
+        try:
+            cur_t, cur_id = decode_canonical_cursor(cursor)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        page_clauses.append(
+            "(c.origin_time < :cur_t OR (c.origin_time = :cur_t AND c.canonical_event_id > :cur_id))"
+        )
+        page_params["cur_t"] = cur_t
+        page_params["cur_id"] = cur_id
+
+    page_params["limit"] = limit + 1
+    page_params["offset"] = offset
+
+    await connection.execute(text("SET LOCAL statement_timeout = '8000ms'"))
+
+    total_filtered: int | None = None
+    if include_total:
+        total_filtered = int(
+            (
+                await connection.execute(
+                    text(
+                        """
+                        SELECT count(*)
+                        FROM science.canonical_earthquake_events c
+                        JOIN science.earthquake_reconciliation_runs rr
+                          ON rr.id = c.reconciliation_run_id
+                        WHERE """
+                        + " AND ".join(clauses)
+                    ),
+                    params,
+                )
+            ).scalar_one()
         )
 
     rows = (
@@ -471,8 +520,137 @@ async def canonical_events(
                     JOIN science.earthquake_reconciliation_runs rr
                       ON rr.id = c.reconciliation_run_id
                     WHERE """
+                    + " AND ".join(page_clauses)
+                    + " ORDER BY c.origin_time DESC, c.canonical_event_id ASC LIMIT :limit OFFSET :offset"
+                ),
+                page_params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    page_items = [dict(r) for r in rows[:limit]]
+    has_more = len(rows) > limit
+    next_cursor = (
+        encode_canonical_cursor(
+            page_items[-1]["origin_time"], page_items[-1]["canonical_event_id"]
+        )
+        if has_more and page_items
+        else None
+    )
+    return {
+        **SCIENTIFIC_ENVELOPE,
+        "items": page_items,
+        "returned_count": len(page_items),
+        "total_filtered_count": total_filtered,
+        "applied_filters": applied,
+        "ordering": "origin_time DESC, canonical_event_id ASC",
+        "next_cursor": next_cursor,
+        "next_offset": offset + limit
+        if has_more and cursor is None and offset + limit <= 10000
+        else None,
+        "source_scope": "LOCAL_RESEARCH_ONLY; PUBLIC_SERVING_FAIL_CLOSED_REQUIRED",
+    }
+
+
+@router.get("/canonical-events/temporal-aggregation")
+async def canonical_events_temporal_aggregation(
+    connection: Database,
+    granularity: Literal["hour", "day", "week", "month", "year"] = "month",
+    run_id: UUID | None = None,
+    snapshot_label: str | None = Query(None, max_length=96),
+    aoi: str | None = Query(None, max_length=64),
+    bbox: str | None = Query(None, max_length=128),
+    start: UtcTime | None = None,
+    end: UtcTime | None = None,
+    min_magnitude: float | None = Query(None, ge=-10, le=15),
+    max_magnitude: float | None = Query(None, ge=-10, le=15),
+    magnitude_type: str | None = Query(None, max_length=32),
+    min_depth_km: float | None = Query(None, ge=-5, le=1000),
+    max_depth_km: float | None = Query(None, ge=-5, le=1000),
+    unknown_depth: Literal["include", "exclude", "only"] = "include",
+    provider: str | None = Query(None, max_length=32),
+    provider_scope: Literal["preferred", "any_contributing"] = "any_contributing",
+    reconciliation_status: Literal["SINGLE_SOURCE", "CONFIRMED_MULTI_SOURCE"]
+    | None = None,
+    max_buckets: int = Query(500, ge=1, le=2000),
+) -> dict[str, Any]:
+    """Full-catalog UTC half-open [bucket_start, bucket_end) histogram over all filtered canonical events."""
+    from .extensions import build_canonical_filter_sql
+
+    try:
+        clauses, params, applied = build_canonical_filter_sql(
+            run_id=run_id,
+            snapshot_label=snapshot_label,
+            aoi=aoi,
+            bbox=bbox,
+            start=start,
+            end=end,
+            min_magnitude=min_magnitude,
+            max_magnitude=max_magnitude,
+            magnitude_type=magnitude_type,
+            min_depth_km=min_depth_km,
+            max_depth_km=max_depth_km,
+            unknown_depth=unknown_depth,
+            provider=provider,
+            provider_scope=provider_scope,
+            reconciliation_status=reconciliation_status,
+        )
+    except KeyError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+    interval_map = {
+        "hour": "1 hour",
+        "day": "1 day",
+        "week": "1 week",
+        "month": "1 month",
+        "year": "1 year",
+    }
+    step_sql = interval_map[granularity]
+    params["granularity"] = granularity
+    params["max_buckets"] = max_buckets + 1
+
+    await connection.execute(text("SET LOCAL statement_timeout = '8000ms'"))
+
+    total_filtered = int(
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT count(*)
+                    FROM science.canonical_earthquake_events c
+                    JOIN science.earthquake_reconciliation_runs rr
+                      ON rr.id = c.reconciliation_run_id
+                    WHERE """
                     + " AND ".join(clauses)
-                    + " ORDER BY c.origin_time DESC, c.canonical_event_id LIMIT :limit OFFSET :offset"
+                ),
+                params,
+            )
+        ).scalar_one()
+    )
+
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT
+                        (date_trunc(:granularity, c.origin_time AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') AS bucket_start,
+                        ((date_trunc(:granularity, c.origin_time AT TIME ZONE 'UTC') + INTERVAL '{step_sql}') AT TIME ZONE 'UTC') AS bucket_end,
+                        count(*)::int AS event_count,
+                        max(c.magnitude) AS max_magnitude
+                    FROM science.canonical_earthquake_events c
+                    JOIN science.earthquake_reconciliation_runs rr
+                      ON rr.id = c.reconciliation_run_id
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + """
+                    GROUP BY 1, 2
+                    ORDER BY 1 ASC
+                    LIMIT :max_buckets
+                    """
                 ),
                 params,
             )
@@ -480,12 +658,41 @@ async def canonical_events(
         .mappings()
         .all()
     )
+
+    if len(rows) > max_buckets:
+        raise HTTPException(
+            422,
+            f"Requested granularity '{granularity}' exceeds max_buckets={max_buckets}; "
+            "use a coarser granularity or narrower UTC [start, end) window",
+        )
+
+    buckets = [
+        {
+            "bucket_start": r["bucket_start"],
+            "bucket_end": r["bucket_end"],
+            "event_count": int(r["event_count"]),
+            "max_magnitude": float(r["max_magnitude"])
+            if r["max_magnitude"] is not None
+            else None,
+        }
+        for r in rows
+    ]
+    bucket_sum = sum(b["event_count"] for b in buckets)
     return {
         **SCIENTIFIC_ENVELOPE,
-        "items": [dict(r) for r in rows[:limit]],
-        "next_offset": offset + limit
-        if len(rows) > limit and offset + limit <= 10000
-        else None,
+        "granularity": granularity,
+        "interval_convention": "HALF_OPEN_UTC_[bucket_start,bucket_end)",
+        "applied_filters": applied,
+        "total_filtered_count": total_filtered,
+        "bucket_count": len(buckets),
+        "bucket_event_sum": bucket_sum,
+        "reconciled": bucket_sum == total_filtered,
+        "buckets": buckets,
+        "coverage_disclosure": (
+            "Sparse non-empty UTC buckets; zero-event intervals represent zero catalogued events "
+            "and NOT absence of physical seismicity. ISC 2023-2026 bulletin lag may affect recent periods."
+        ),
+        "source_scope": "LOCAL_RESEARCH_ONLY; PUBLIC_SERVING_FAIL_CLOSED_REQUIRED",
     }
 
 
@@ -1288,7 +1495,9 @@ async def analytics_runs(
     return {
         **SCIENTIFIC_ENVELOPE,
         "items": [dict(r) for r in rows[:limit]],
-        "next_offset": offset + limit if len(rows) > limit and offset + limit <= 10000 else None,
+        "next_offset": offset + limit
+        if len(rows) > limit and offset + limit <= 10000
+        else None,
     }
 
 
@@ -1326,18 +1535,26 @@ async def analytics_cohorts(
     return {
         **SCIENTIFIC_ENVELOPE,
         "items": [dict(r) for r in rows[:limit]],
-        "next_offset": offset + limit if len(rows) > limit and offset + limit <= 10000 else None,
+        "next_offset": offset + limit
+        if len(rows) > limit and offset + limit <= 10000
+        else None,
     }
 
 
-async def _fetch_analysis_run(connection: Database, run_id: UUID | None) -> dict[str, Any]:
+async def _fetch_analysis_run(
+    connection: Database, run_id: UUID | None
+) -> dict[str, Any]:
     q = (
         "SELECT * FROM science.earthquake_analysis_runs WHERE id = :run_id"
         if run_id is not None
         else "SELECT * FROM science.earthquake_analysis_runs ORDER BY created_at DESC LIMIT 1"
     )
     row = (
-        (await connection.execute(text(q), {"run_id": run_id} if run_id is not None else {}))
+        (
+            await connection.execute(
+                text(q), {"run_id": run_id} if run_id is not None else {}
+            )
+        )
         .mappings()
         .first()
     )
@@ -1438,7 +1655,9 @@ async def analytics_completeness_temporal(
     return {
         **SCIENTIFIC_ENVELOPE,
         "items": [dict(r) for r in rows[:limit]],
-        "next_offset": offset + limit if len(rows) > limit and offset + limit <= 10000 else None,
+        "next_offset": offset + limit
+        if len(rows) > limit and offset + limit <= 10000
+        else None,
     }
 
 
@@ -1482,7 +1701,9 @@ async def analytics_completeness_spatial(
     return {
         **SCIENTIFIC_ENVELOPE,
         "items": [dict(r) for r in rows[:limit]],
-        "next_offset": offset + limit if len(rows) > limit and offset + limit <= 10000 else None,
+        "next_offset": offset + limit
+        if len(rows) > limit and offset + limit <= 10000
+        else None,
     }
 
 
@@ -1556,7 +1777,6 @@ async def analytics_inter_event_time(
     }
 
 
-
 # ---------------------------------------------------------------------------
 # EQ-5 Read-Only Spatiotemporal Clustering, KDE, and Spatial Statistics APIs
 # (11 new endpoints; preserves all 37 existing earthquake endpoints)
@@ -1583,6 +1803,7 @@ async def clustering_runs(
     snapshot_label: str | None = None,
     aoi_code: str | None = None,
     algorithm: str | None = None,
+    include_approximate: bool = False,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> dict[str, Any]:
@@ -1597,6 +1818,10 @@ async def clustering_runs(
     if algorithm:
         clauses.append("algorithm = :algorithm")
         params["algorithm"] = algorithm
+    if not include_approximate:
+        clauses.append(
+            "COALESCE(configuration_payload->>'approximation_status', 'EXACT_PRIM_MST') <> 'APPROXIMATE_SPARSE_KNN_MST'"
+        )
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     rows = (
         (
@@ -1612,7 +1837,7 @@ async def clustering_runs(
                            input_checksum, output_checksum, created_at
                     FROM science.earthquake_clustering_runs
                     {where}
-                    ORDER BY created_at DESC, id
+                    ORDER BY CASE WHEN algorithm = 'ST_DBSCAN' THEN 0 ELSE 1 END ASC, created_at DESC, id
                     LIMIT :limit OFFSET :offset
                     """
                 ),
@@ -1824,8 +2049,12 @@ async def clustering_geojson(
                 "clustering_run_id": str(r["clustering_run_id"]),
                 "cluster_label": r["cluster_label"],
                 "event_count": r["event_count"],
-                "temporal_start": r["temporal_start"].isoformat() if r["temporal_start"] else None,
-                "temporal_end": r["temporal_end"].isoformat() if r["temporal_end"] else None,
+                "temporal_start": r["temporal_start"].isoformat()
+                if r["temporal_start"]
+                else None,
+                "temporal_end": r["temporal_end"].isoformat()
+                if r["temporal_end"]
+                else None,
                 "duration_days": r["duration_days"],
                 "spatial_radius_km": r["spatial_radius_km"],
                 "max_magnitude": r["max_magnitude"],
@@ -2013,7 +2242,6 @@ async def clustering_fault_association(
     }
 
 
-
 # ---------------------------------------------------------------------------
 # EQ-6 Read-Only Aftershock Modelling, Evaluation, and Hazard Research APIs
 # (14 new endpoints; preserves all 48 existing earthquake endpoints -> 62 total)
@@ -2070,11 +2298,17 @@ async def aftershocks_sequences(
         .mappings()
         .all()
     )
-    return {**EQ6_SCIENTIFIC_ENVELOPE, "count": len(rows), "sequences": [dict(r) for r in rows]}
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "count": len(rows),
+        "sequences": [dict(r) for r in rows],
+    }
 
 
 @router.get("/aftershocks/sequences/{sequence_id}")
-async def aftershocks_sequence_detail(connection: Database, sequence_id: UUID) -> dict[str, Any]:
+async def aftershocks_sequence_detail(
+    connection: Database, sequence_id: UUID
+) -> dict[str, Any]:
     row = (
         (
             await connection.execute(
@@ -2139,7 +2373,11 @@ async def aftershocks_declustering(
         .mappings()
         .all()
     )
-    return {**EQ6_SCIENTIFIC_ENVELOPE, "count": len(rows), "runs": [dict(r) for r in rows]}
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "count": len(rows),
+        "runs": [dict(r) for r in rows],
+    }
 
 
 async def _fetch_eq6_model_runs(
@@ -2159,7 +2397,7 @@ async def _fetch_eq6_model_runs(
                            algorithm_version, scientific_status, model_payload,
                            input_checksum, created_at
                     FROM science.earthquake_aftershock_model_runs
-                    WHERE {' AND '.join(clauses)}
+                    WHERE {" AND ".join(clauses)}
                     ORDER BY created_at DESC, id
                     LIMIT :limit
                     """
@@ -2199,7 +2437,9 @@ async def research_models_poisson(
     sequence_key: str | None = None,
     limit: int = Query(default=50, ge=1, le=200),
 ) -> dict[str, Any]:
-    rows = await _fetch_eq6_model_runs(connection, "POISSON_BASELINE", sequence_key, limit)
+    rows = await _fetch_eq6_model_runs(
+        connection, "POISSON_BASELINE", sequence_key, limit
+    )
     return {**EQ6_SCIENTIFIC_ENVELOPE, "count": len(rows), "runs": rows}
 
 
@@ -2244,7 +2484,11 @@ async def research_models_evaluations(
         .mappings()
         .all()
     )
-    return {**EQ6_SCIENTIFIC_ENVELOPE, "count": len(rows), "evaluations": [dict(r) for r in rows]}
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "count": len(rows),
+        "evaluations": [dict(r) for r in rows],
+    }
 
 
 @router.get("/hazard/readiness")
@@ -2276,7 +2520,11 @@ async def hazard_datasets(connection: Database) -> dict[str, Any]:
         .mappings()
         .all()
     )
-    datasets = [dict(r) for r in rows] if rows else [get_verified_eshm20_dataset().model_dump(mode="json")]
+    datasets = (
+        [dict(r) for r in rows]
+        if rows
+        else [get_verified_eshm20_dataset().model_dump(mode="json")]
+    )
     return {**EQ6_SCIENTIFIC_ENVELOPE, "count": len(datasets), "datasets": datasets}
 
 
@@ -2334,7 +2582,11 @@ async def hazard_ground_motion_scenarios(
         .mappings()
         .all()
     )
-    return {**EQ6_SCIENTIFIC_ENVELOPE, "count": len(rows), "scenarios": [dict(r) for r in rows]}
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "count": len(rows),
+        "scenarios": [dict(r) for r in rows],
+    }
 
 
 @router.get("/hazard/methodology")
@@ -2351,6 +2603,741 @@ async def hazard_methodology() -> dict[str, Any]:
         "source_gates": readiness.source_gates,
     }
 
+
+# ---------------------------------------------------------------------------
+# EQ-BE2 Advanced Scientific & Provenance Read-Only Endpoints (Additive)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/analytics/tinti-mulargia")
+async def analytics_tinti_mulargia(
+    connection: Database,
+    analysis_run_id: UUID | None = None,
+    snapshot_label: str | None = Query(None, max_length=96),
+    limit: Limit = 50,
+) -> dict[str, Any]:
+    """Return persisted Tinti-Mulargia (1987) discrete MLE GR estimates paired with cohort metadata."""
+    clauses = ["g.algorithm_version = 'eq4.gutenberg_richter.tinti_mulargia.v1'"]
+    params: dict[str, Any] = {"limit": limit}
+    if analysis_run_id is not None:
+        clauses.append("g.analysis_run_id = :run_id")
+        params["run_id"] = analysis_run_id
+    if snapshot_label is not None:
+        clauses.append("ar.snapshot_label = :snapshot_label")
+        params["snapshot_label"] = snapshot_label
+
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT g.id, g.analysis_run_id, ar.snapshot_label, ar.aoi_code,
+                           g.algorithm_version, g.magnitude_type_group, g.bin_width,
+                           g.acquisition_magnitude_floor, g.mc_used, g.censoring_status,
+                           g.sample_count, g.observation_years, g.b_value,
+                           g.a_value_cumulative, g.a_value_annualized,
+                           g.annual_rate_above_mc, g.uncertainty, g.scientific_status,
+                           g.failure_reason, g.created_at
+                    FROM science.earthquake_gr_estimates g
+                    JOIN science.earthquake_analysis_runs ar ON ar.id = g.analysis_run_id
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + " ORDER BY g.created_at DESC, g.id LIMIT :limit"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "estimator": "TINTI_MULARGIA_DISCRETE_MLE",
+        "count": len(rows),
+        "estimates": [dict(r) for r in rows],
+        "source_scope": "LOCAL_RESEARCH_ONLY; PUBLIC_SERVING_FAIL_CLOSED_REQUIRED",
+    }
+
+
+@router.get("/analytics/temporal-completeness")
+async def analytics_temporal_completeness(
+    connection: Database,
+    analysis_run_id: UUID | None = None,
+    snapshot_label: str | None = Query(None, max_length=96),
+    estimator: Literal["MAXC", "GFT_90", "GFT_95", "MBS"] | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    """Return persisted multi-window temporal completeness Mc(t) records."""
+    clauses = ["1=1"]
+    params: dict[str, Any] = {"limit": limit}
+    if analysis_run_id is not None:
+        clauses.append("analysis_run_id = :run_id")
+        params["run_id"] = analysis_run_id
+    if snapshot_label is not None:
+        clauses.append("snapshot_label = :snapshot_label")
+        params["snapshot_label"] = snapshot_label
+    if estimator is not None:
+        clauses.append("estimator = :estimator")
+        params["estimator"] = estimator
+
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, analysis_run_id, snapshot_label, aoi_code,
+                           magnitude_type_group, window_start, window_end,
+                           window_convention, is_overlapping, estimator,
+                           sample_count, estimated_mc, uncertainty_mc,
+                           validity_status, coverage_limitation,
+                           input_checksum, output_checksum, created_at
+                    FROM science.earthquake_temporal_completeness_windows
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + " ORDER BY snapshot_label, window_start ASC, estimator LIMIT :limit"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "count": len(rows),
+        "windows": [dict(r) for r in rows],
+        "scientific_caution": (
+            "Temporal Mc variation reflects seismic network geometry, ISC 2023-2026 bulletin lag, "
+            "and magnitude scale shifts; NEVER interpret Mc(t) directly as physical seismicity change."
+        ),
+        "source_scope": "LOCAL_RESEARCH_ONLY; PUBLIC_SERVING_FAIL_CLOSED_REQUIRED",
+    }
+
+
+@router.get("/clustering/runs/{run_id}/members-geojson")
+async def clustering_run_members_geojson(
+    connection: Database,
+    run_id: UUID,
+    cluster_id: UUID | None = None,
+    include_noise: bool = True,
+    only_noise: bool = False,
+    limit: int = Query(default=200, ge=1, le=500),
+    offset: Offset = 0,
+) -> dict[str, Any]:
+    """Run-scoped paginated GeoJSON of cluster member & noise geometries joined from canonical events."""
+    run_row = (
+        (
+            await connection.execute(
+                text(
+                    "SELECT id, snapshot_label, aoi_code, algorithm, event_count, "
+                    "cluster_count, noise_count FROM science.earthquake_clustering_runs WHERE id = :rid"
+                ),
+                {"rid": run_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if run_row is None:
+        raise HTTPException(404, "Clustering run not found")
+    if only_noise and cluster_id is not None:
+        raise HTTPException(422, "Cannot combine only_noise=true with cluster_id")
+
+    clauses = ["m.clustering_run_id = :rid"]
+    params: dict[str, Any] = {
+        "rid": run_id,
+        "snap": run_row["snapshot_label"],
+        "limit": limit + 1,
+        "offset": offset,
+    }
+    if cluster_id is not None:
+        clauses.append("m.cluster_id = :cid")
+        params["cid"] = cluster_id
+    if only_noise:
+        clauses.append("m.is_noise = true")
+    elif not include_noise:
+        clauses.append("m.is_noise = false")
+
+    await connection.execute(text("SET LOCAL statement_timeout = '8000ms'"))
+
+    total_matched = int(
+        (
+            await connection.execute(
+                text(
+                    "SELECT count(*) FROM science.earthquake_cluster_memberships m WHERE "
+                    + " AND ".join(clauses)
+                ),
+                params,
+            )
+        ).scalar_one()
+    )
+
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT m.clustering_run_id, m.cluster_id, m.event_id, m.cluster_label,
+                           m.is_noise, m.point_role, m.membership_strength, m.core_distance_km,
+                           c.origin_time, c.latitude, c.longitude, c.depth_km, c.depth_fixed,
+                           c.magnitude, c.magnitude_type
+                    FROM science.earthquake_cluster_memberships m
+                    LEFT JOIN (
+                        SELECT ce.canonical_event_id::text AS ev_id_text,
+                               ce.origin_time, ce.latitude, ce.longitude,
+                               ce.depth_km, ce.depth_fixed, ce.magnitude, ce.magnitude_type
+                        FROM science.canonical_earthquake_events ce
+                        JOIN science.earthquake_reconciliation_runs rr
+                          ON rr.id = ce.reconciliation_run_id
+                        WHERE rr.snapshot_label = :snap
+                    ) c ON c.ev_id_text = m.event_id
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + " ORDER BY m.cluster_label ASC, m.event_id ASC LIMIT :limit OFFSET :offset"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+
+    page_rows = rows[:limit]
+    features: list[dict[str, Any]] = []
+    missing_geom = 0
+    for r in page_rows:
+        has_geom = r["longitude"] is not None and r["latitude"] is not None
+        if not has_geom:
+            missing_geom += 1
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": (
+                    {
+                        "type": "Point",
+                        "coordinates": [float(r["longitude"]), float(r["latitude"])],
+                    }
+                    if has_geom
+                    else None
+                ),
+                "properties": {
+                    "clustering_run_id": str(r["clustering_run_id"]),
+                    "cluster_id": str(r["cluster_id"]) if r["cluster_id"] else None,
+                    "canonical_event_id": r["event_id"],
+                    "cluster_label": int(r["cluster_label"]),
+                    "membership_type": "NOISE" if r["is_noise"] else "ASSIGNED_MEMBER",
+                    "point_role": r["point_role"],
+                    "membership_strength": float(r["membership_strength"]),
+                    "origin_time": r["origin_time"].isoformat()
+                    if r["origin_time"]
+                    else None,
+                    "magnitude": float(r["magnitude"])
+                    if r["magnitude"] is not None
+                    else None,
+                    "magnitude_type": r["magnitude_type"],
+                    "depth_km": float(r["depth_km"])
+                    if r["depth_km"] is not None
+                    else None,
+                    "depth_fixed": r["depth_fixed"],
+                    "geometry_availability": "AVAILABLE"
+                    if has_geom
+                    else "MISSING_GEOMETRY",
+                },
+            }
+        )
+
+    assigned_total = int(run_row["event_count"]) - int(run_row["noise_count"])
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "type": "FeatureCollection",
+        "crs": "OGC:CRS84 (WGS84 lon,lat)",
+        "clustering_run_id": str(run_id),
+        "snapshot_label": run_row["snapshot_label"],
+        "run_event_count": int(run_row["event_count"]),
+        "run_assigned_count": assigned_total,
+        "run_noise_count": int(run_row["noise_count"]),
+        "total_matched": total_matched,
+        "returned_count": len(features),
+        "missing_geometry_count": missing_geom,
+        "next_offset": offset + limit
+        if len(rows) > limit and offset + limit <= 10000
+        else None,
+        "features": features,
+        "source_scope": "LOCAL_RESEARCH_ONLY; PUBLIC_SERVING_FAIL_CLOSED_REQUIRED",
+    }
+
+
+@router.get("/clustering/clusters/{cluster_id}/details")
+async def clustering_cluster_extended_details(
+    connection: Database, cluster_id: UUID
+) -> dict[str, Any]:
+    """Compute cluster-specific magnitude, depth, temporal & 2D fault proximity stats from real members."""
+    cl_row = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT cl.id, cl.clustering_run_id, cl.cluster_label, cl.event_count,
+                           cl.temporal_start, cl.temporal_end, cl.duration_days,
+                           cl.centroid_lat, cl.centroid_lon, cl.spatial_radius_km,
+                           cr.snapshot_label, cr.aoi_code, cr.algorithm
+                    FROM science.earthquake_clusters cl
+                    JOIN science.earthquake_clustering_runs cr ON cr.id = cl.clustering_run_id
+                    WHERE cl.id = :cid
+                    """
+                ),
+                {"cid": cluster_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if cl_row is None:
+        raise HTTPException(404, "Cluster not found")
+
+    stats = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    WITH mems AS (
+                        SELECT m.event_id, ce.magnitude, ce.depth_km, ce.depth_fixed,
+                               ce.origin_time, fp.distance_km AS fault_dist_km
+                        FROM science.earthquake_cluster_memberships m
+                        LEFT JOIN (
+                            SELECT ce2.canonical_event_id::text AS ev_id_text,
+                                   ce2.magnitude, ce2.depth_km, ce2.depth_fixed, ce2.origin_time
+                            FROM science.canonical_earthquake_events ce2
+                            JOIN science.earthquake_reconciliation_runs rr
+                              ON rr.id = ce2.reconciliation_run_id
+                            WHERE rr.snapshot_label = :snap
+                        ) ce ON ce.ev_id_text = m.event_id
+                        LEFT JOIN science.earthquake_fault_proximity_results fp
+                          ON fp.event_id = m.event_id
+                        WHERE m.cluster_id = :cid AND m.is_noise = false
+                    )
+                    SELECT
+                        count(*)::int AS member_count,
+                        min(magnitude) AS mag_min,
+                        max(magnitude) AS mag_max,
+                        avg(magnitude) AS mag_mean,
+                        percentile_cont(0.5) WITHIN GROUP (ORDER BY magnitude) AS mag_median,
+                        count(depth_km)::int AS depth_known_count,
+                        min(depth_km) AS depth_min_km,
+                        max(depth_km) AS depth_max_km,
+                        percentile_cont(0.5) WITHIN GROUP (ORDER BY depth_km) AS depth_median_km,
+                        count(*) FILTER (WHERE depth_fixed = true)::int AS depth_fixed_count,
+                        min(origin_time) AS first_origin_utc,
+                        max(origin_time) AS last_origin_utc,
+                        count(fault_dist_km)::int AS fault_proximity_count,
+                        min(fault_dist_km) AS fault_dist_min_km,
+                        percentile_cont(0.5) WITHIN GROUP (ORDER BY fault_dist_km) AS fault_dist_median_km,
+                        max(fault_dist_km) AS fault_dist_max_km
+                    FROM mems
+                    """
+                ),
+                {"cid": cluster_id, "snap": cl_row["snapshot_label"]},
+            )
+        )
+        .mappings()
+        .one()
+    )
+
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "cluster_id": str(cluster_id),
+        "clustering_run_id": str(cl_row["clustering_run_id"]),
+        "snapshot_label": cl_row["snapshot_label"],
+        "algorithm": cl_row["algorithm"],
+        "cluster_label": int(cl_row["cluster_label"]),
+        "member_count": int(stats["member_count"]),
+        "magnitude_distribution": {
+            "min": round(float(stats["mag_min"]), 3)
+            if stats["mag_min"] is not None
+            else None,
+            "median": round(float(stats["mag_median"]), 3)
+            if stats["mag_median"] is not None
+            else None,
+            "mean": round(float(stats["mag_mean"]), 3)
+            if stats["mag_mean"] is not None
+            else None,
+            "max": round(float(stats["mag_max"]), 3)
+            if stats["mag_max"] is not None
+            else None,
+        },
+        "depth_distribution_km": {
+            "known_count": int(stats["depth_known_count"]),
+            "fixed_count": int(stats["depth_fixed_count"]),
+            "min": round(float(stats["depth_min_km"]), 3)
+            if stats["depth_min_km"] is not None
+            else None,
+            "median": round(float(stats["depth_median_km"]), 3)
+            if stats["depth_median_km"] is not None
+            else None,
+            "max": round(float(stats["depth_max_km"]), 3)
+            if stats["depth_max_km"] is not None
+            else None,
+        },
+        "temporal_extent": {
+            "start_utc": stats["first_origin_utc"],
+            "end_utc": stats["last_origin_utc"],
+            "duration_days": float(cl_row["duration_days"]),
+        },
+        "fault_proximity_2d_surface_km": {
+            "available_count": int(stats["fault_proximity_count"]),
+            "min": round(float(stats["fault_dist_min_km"]), 3)
+            if stats["fault_dist_min_km"] is not None
+            else None,
+            "median": round(float(stats["fault_dist_median_km"]), 3)
+            if stats["fault_dist_median_km"] is not None
+            else None,
+            "max": round(float(stats["fault_dist_max_km"]), 3)
+            if stats["fault_dist_max_km"] is not None
+            else None,
+            "distance_metric": "2D_SURFACE_TRACE_WGS84_GEODESIC_NOT_CAUSAL",
+        },
+        "hull_or_rupture_extent": "NOT_FABRICATED_POINT_MEMBERS_ONLY",
+        "source_scope": "LOCAL_RESEARCH_ONLY; PUBLIC_SERVING_FAIL_CLOSED_REQUIRED",
+    }
+
+
+@router.get("/aftershocks/sequences/{sequence_id}/members")
+async def aftershock_sequence_members(
+    connection: Database,
+    sequence_id: UUID,
+    eligibility: Literal["eligible", "excluded", "all"] = "eligible",
+    min_magnitude: float | None = Query(None, ge=-10, le=15),
+    start: UtcTime | None = None,
+    end: UtcTime | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: Offset = 0,
+) -> dict[str, Any]:
+    """Sequence-scoped paginated aftershock members separated from the mainshock."""
+    if start is not None and end is not None and start >= end:
+        raise HTTPException(422, "start must be strictly earlier than end")
+
+    seq_row = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, sequence_key, snapshot_label, aoi_code, mainshock_event_id,
+                           mainshock_origin_time, mainshock_magnitude, spatial_radius_km,
+                           temporal_window_days, mc_threshold, candidate_aftershock_count,
+                           eligible_aftershock_count, sequence_payload
+                    FROM science.earthquake_sequences
+                    WHERE id = :sid
+                    """
+                ),
+                {"sid": sequence_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if seq_row is None:
+        raise HTTPException(404, "Aftershock sequence not found")
+
+    clauses = ["sequence_id = :sid"]
+    params: dict[str, Any] = {"sid": sequence_id, "limit": limit + 1, "offset": offset}
+    if eligibility == "eligible":
+        clauses.append("eligibility_status = 'ELIGIBLE'")
+    elif eligibility == "excluded":
+        clauses.append("eligibility_status <> 'ELIGIBLE'")
+    if min_magnitude is not None:
+        clauses.append("magnitude >= :min_mag")
+        params["min_mag"] = min_magnitude
+    if start is not None:
+        clauses.append("origin_time >= :start")
+        params["start"] = start
+    if end is not None:
+        clauses.append("origin_time < :end")
+        params["end"] = end
+
+    total_matched = int(
+        (
+            await connection.execute(
+                text(
+                    "SELECT count(*) FROM science.earthquake_sequence_members WHERE "
+                    + " AND ".join(clauses)
+                ),
+                params,
+            )
+        ).scalar_one()
+    )
+
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, sequence_id, canonical_event_id, mainshock_event_id,
+                           origin_time, elapsed_days, latitude, longitude,
+                           depth_km, depth_fixed, magnitude, magnitude_type,
+                           magnitude_family, distance_from_mainshock_km,
+                           eligibility_status, exclusion_reason, source_rights
+                    FROM science.earthquake_sequence_members
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + " ORDER BY origin_time ASC, canonical_event_id ASC LIMIT :limit OFFSET :offset"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    pl = dict(seq_row["sequence_payload"])
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "sequence_id": str(sequence_id),
+        "sequence_key": seq_row["sequence_key"],
+        "snapshot_label": seq_row["snapshot_label"],
+        "mainshock": {
+            "canonical_event_id": seq_row["mainshock_event_id"],
+            "origin_time": seq_row["mainshock_origin_time"],
+            "latitude": pl.get("mainshock_latitude"),
+            "longitude": pl.get("mainshock_longitude"),
+            "magnitude": float(seq_row["mainshock_magnitude"]),
+            "magnitude_type": pl.get("mainshock_magnitude_type"),
+            "excluded_from_members": True,
+        },
+        "selection_parameters": {
+            "spatial_radius_km": float(seq_row["spatial_radius_km"]),
+            "temporal_window_days": float(seq_row["temporal_window_days"]),
+            "mc_threshold": float(seq_row["mc_threshold"]),
+            "distance_convention": "WGS84_HAVERSINE_KM",
+        },
+        "total_candidate_count": int(seq_row["candidate_aftershock_count"]),
+        "total_eligible_count": int(seq_row["eligible_aftershock_count"]),
+        "total_matched": total_matched,
+        "returned_count": len(rows[:limit]),
+        "next_offset": offset + limit
+        if len(rows) > limit and offset + limit <= 10000
+        else None,
+        "members": [dict(r) for r in rows[:limit]],
+        "source_scope": "LOCAL_RESEARCH_ONLY; PUBLIC_SERVING_FAIL_CLOSED_REQUIRED",
+    }
+
+
+@router.get("/aftershocks/sequences/{sequence_id}/observed-series")
+async def aftershock_sequence_observed_series(
+    connection: Database,
+    sequence_id: UUID,
+    bin_granularity: Literal["DAILY_1D", "SIX_HOUR_6H", "THREE_DAY_3D"] = "DAILY_1D",
+) -> dict[str, Any]:
+    """Return persisted observed aftershock histogram series (distinct from model fitted curves)."""
+    row = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, sequence_id, sequence_key, snapshot_label,
+                           mainshock_origin_time, magnitude_threshold, bin_granularity,
+                           window_start_days, window_end_days, total_eligible_events,
+                           bins_payload, input_checksum, output_checksum, created_at
+                    FROM science.earthquake_observed_aftershock_series
+                    WHERE sequence_id = :sid AND bin_granularity = :gran
+                    """
+                ),
+                {"sid": sequence_id, "gran": bin_granularity},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(
+            404, "Observed aftershock series not found for sequence/granularity"
+        )
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "series_id": str(row["id"]),
+        "sequence_id": str(row["sequence_id"]),
+        "sequence_key": row["sequence_key"],
+        "snapshot_label": row["snapshot_label"],
+        "mainshock_origin_time": row["mainshock_origin_time"],
+        "magnitude_threshold": float(row["magnitude_threshold"]),
+        "bin_granularity": row["bin_granularity"],
+        "window_start_days": float(row["window_start_days"]),
+        "window_end_days": float(row["window_end_days"]),
+        "total_eligible_events": int(row["total_eligible_events"]),
+        "rate_unit": "events_per_day",
+        "bins": row["bins_payload"],
+        "input_checksum": row["input_checksum"],
+        "output_checksum": row["output_checksum"],
+        "is_observed_empirical_histogram": True,
+        "model_comparison_note": (
+            "Observed empirical rate (events/day) over verified eligible members; "
+            "compare only against Omori/ETAS models fitted on the identical sequence_id and mc_threshold."
+        ),
+        "source_scope": "LOCAL_RESEARCH_ONLY; PUBLIC_SERVING_FAIL_CLOSED_REQUIRED",
+    }
+
+
+@router.get("/provenance/lineage")
+async def earthquake_provenance_lineage(
+    connection: Database,
+    snapshot_label: str | None = Query(None, max_length=96),
+) -> dict[str, Any]:
+    """Return verified Snapshot -> Acquisition -> Source Revision -> Canonical -> Scientific Run lineage."""
+    snap_clauses = ["1=1"]
+    params: dict[str, Any] = {}
+    if snapshot_label is not None:
+        snap_clauses.append("rr.snapshot_label = :snap")
+        params["snap"] = snapshot_label
+
+    rec_runs = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT rr.id, rr.snapshot_label, rr.algorithm_version,
+                           rr.input_checksum, rr.output_checksum,
+                           rr.input_record_count, rr.canonical_event_count,
+                           rr.created_at
+                    FROM science.earthquake_reconciliation_runs rr
+                    WHERE """
+                    + " AND ".join(snap_clauses)
+                    + " ORDER BY rr.snapshot_label ASC"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+
+    acq_rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, provider, product_id, aoi_key, window_start, window_end,
+                           cutoff_at, retrieved_at, valid_count, raw_sha256,
+                           normalized_sha256, license_ref, attribution, details
+                    FROM science.earthquake_acquisition_runs
+                    ORDER BY retrieved_at DESC, id
+                    """
+                )
+            )
+        )
+        .mappings()
+        .all()
+    )
+
+    items: list[dict[str, Any]] = []
+    for rr in rec_runs:
+        s_label = rr["snapshot_label"]
+        linked_acqs = [
+            {
+                "acquisition_run_id": str(a["id"]),
+                "provider": a["provider"],
+                "product_id": a["product_id"],
+                "valid_count": int(a["valid_count"]),
+                "raw_sha256": a["raw_sha256"],
+                "license_ref": a["license_ref"],
+                "attribution": a["attribution"],
+                "verified_at": a["retrieved_at"],
+                "link_status": "VERIFIED_LINK",
+                "redistribution_scope": (
+                    "OPEN_CC_BY_4_0"
+                    if a["provider"] == "emsc"
+                    else "PUBLIC_DOMAIN_USGS_AUTHORED"
+                ),
+            }
+            for a in acq_rows
+            if isinstance(a["details"], dict)
+            and a["details"].get("snapshot_label") == s_label
+        ]
+        # Explicit ISC fail-closed lineage disclosure (raw rows never persisted in DB!)
+        isc_node = {
+            "provider": "isc",
+            "product_id": "isc-bulletin-text-v1",
+            "link_status": "RIGHTS_RESTRICTED",
+            "access_rights": "ACADEMIC_CITATION_REQUIRED",
+            "redistribution_scope": "LOCAL_RESEARCH_ONLY; PUBLIC_SERVING_FAIL_CLOSED_REQUIRED",
+            "attribution": "International Seismological Centre (ISC), https://doi.org/10.31905/D808B830",
+            "note": "Raw ISC records are fail-closed excluded from DB; local derived canonical references remain LOCAL_RESEARCH_ONLY.",
+        }
+
+        analysis_ids = [
+            str(r[0])
+            for r in (
+                await connection.execute(
+                    text(
+                        "SELECT id FROM science.earthquake_analysis_runs "
+                        "WHERE snapshot_label = :s ORDER BY id"
+                    ),
+                    {"s": s_label},
+                )
+            ).all()
+        ]
+        clustering_ids = [
+            str(r[0])
+            for r in (
+                await connection.execute(
+                    text(
+                        "SELECT id FROM science.earthquake_clustering_runs "
+                        "WHERE snapshot_label = :s ORDER BY id"
+                    ),
+                    {"s": s_label},
+                )
+            ).all()
+        ]
+        sequence_ids = [
+            str(r[0])
+            for r in (
+                await connection.execute(
+                    text(
+                        "SELECT id FROM science.earthquake_sequences "
+                        "WHERE snapshot_label = :s ORDER BY id"
+                    ),
+                    {"s": s_label},
+                )
+            ).all()
+        ]
+        eval_ids = [
+            str(r[0])
+            for r in (
+                await connection.execute(
+                    text(
+                        "SELECT id FROM science.earthquake_model_evaluations "
+                        "WHERE snapshot_label = :s ORDER BY id"
+                    ),
+                    {"s": s_label},
+                )
+            ).all()
+        ]
+        items.append(
+            {
+                "snapshot_label": s_label,
+                "reconciliation_run_id": str(rr["id"]),
+                "reconciliation_algorithm_version": rr["algorithm_version"],
+                "canonical_event_count": int(rr["canonical_event_count"]),
+                "input_checksum": rr["input_checksum"],
+                "output_checksum": rr["output_checksum"],
+                "lineage_status": "VERIFIED_LINK"
+                if linked_acqs
+                else "MISSING_RELATION",
+                "acquisition_runs": linked_acqs,
+                "restricted_sources": [isc_node],
+                "downstream_scientific_runs": {
+                    "analysis_run_ids": analysis_ids,
+                    "clustering_run_ids": clustering_ids,
+                    "sequence_ids": sequence_ids,
+                    "evaluation_ids": eval_ids,
+                },
+                "source_scope": "LOCAL_RESEARCH_ONLY; PUBLIC_SERVING_FAIL_CLOSED_REQUIRED",
+            }
+        )
+
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "count": len(items),
+        "lineage": items,
+        "link_policy": "STRICT_FK_AND_MANIFEST_IDENTITY_ONLY_NO_AOI_INFERENCE",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -2377,14 +3364,36 @@ async def earthquake_capabilities() -> dict[str, Any]:
                 "default_frontend_snapshot": "eq4-mugla-offshore-lowmag-v2",
                 "aegean_regional_snapshot": "eq2-aegean-v1",
             },
-            "reconciliation": {"status": "IMPLEMENTED_AND_VALIDATED", "hypothesis": "EQ-H1=NOT_YET_PROVEN"},
-            "active_faults": {"status": "IMPLEMENTED_AND_VALIDATED", "snapshot": "gem-gaf-db-harmonized-v1", "license": "CC-BY-SA-4.0"},
-            "fault_proximity": {"status": "IMPLEMENTED_AND_VALIDATED", "geometry": "2D_SURFACE_TRACE_ONLY"},
-            "mc_analysis": {"status": "IMPLEMENTED_AND_VALIDATED", "hypothesis": "EQ-H2=PARTIALLY_SUPPORTED"},
-            "gutenberg_richter": {"status": "IMPLEMENTED_AND_VALIDATED", "estimators": ["AKI_UTSU", "TINTI_MULARGIA_DISCRETE"]},
+            "reconciliation": {
+                "status": "IMPLEMENTED_AND_VALIDATED",
+                "hypothesis": "EQ-H1=NOT_YET_PROVEN",
+            },
+            "active_faults": {
+                "status": "IMPLEMENTED_AND_VALIDATED",
+                "snapshot": "gem-gaf-db-harmonized-v1",
+                "license": "CC-BY-SA-4.0",
+            },
+            "fault_proximity": {
+                "status": "IMPLEMENTED_AND_VALIDATED",
+                "geometry": "2D_SURFACE_TRACE_ONLY",
+            },
+            "mc_analysis": {
+                "status": "IMPLEMENTED_AND_VALIDATED",
+                "hypothesis": "EQ-H2=PARTIALLY_SUPPORTED",
+            },
+            "gutenberg_richter": {
+                "status": "IMPLEMENTED_AND_VALIDATED",
+                "estimators": ["AKI_UTSU", "TINTI_MULARGIA_DISCRETE"],
+            },
             "dbscan": {"status": "IMPLEMENTED_AND_VALIDATED"},
-            "exact_hdbscan": {"status": "IMPLEMENTED_AND_VALIDATED", "scope": "N <= 2500 (EXACT_PRIM_MST)"},
-            "approximate_hdbscan": {"status": "RESEARCH_ONLY", "scope": "N > 2500 (APPROXIMATE_SPARSE_KNN_MST)"},
+            "exact_hdbscan": {
+                "status": "IMPLEMENTED_AND_VALIDATED",
+                "scope": "N <= 2500 (EXACT_PRIM_MST)",
+            },
+            "approximate_hdbscan": {
+                "status": "RESEARCH_ONLY",
+                "scope": "N > 2500 (APPROXIMATE_SPARSE_KNN_MST)",
+            },
             "st_dbscan": {"status": "IMPLEMENTED_AND_VALIDATED"},
             "kde": {"status": "RESEARCH_ONLY", "unit": "events_per_km2_per_year"},
             "morans_i": {"status": "IMPLEMENTED_AND_VALIDATED"},
@@ -2394,11 +3403,25 @@ async def earthquake_capabilities() -> dict[str, Any]:
             "omori_utsu": {"status": "RESEARCH_ONLY"},
             "bath_law": {"status": "RESEARCH_ONLY", "mode": "DESCRIPTIVE_ONLY"},
             "poisson_baseline": {"status": "IMPLEMENTED_AND_VALIDATED"},
-            "temporal_etas": {"status": "RESEARCH_ONLY", "evaluation": "CONDITIONAL_SEQUENTIAL_ONE_STEP_LIKELIHOOD"},
+            "temporal_etas": {
+                "status": "RESEARCH_ONLY",
+                "evaluation": "CONDITIONAL_SEQUENTIAL_ONE_STEP_LIKELIHOOD",
+            },
             "spatiotemporal_etas": {"status": "FEASIBILITY_ONLY"},
-            "gmm": {"status": "RESEARCH_ONLY", "model": "Akkar_Sandikkaya_Bommer_2014_RJB", "mode": "ILLUSTRATIVE_REFERENCE_ROCK_SCENARIO"},
-            "psha": {"status": "FEASIBILITY_ONLY", "eshm20_doi": "10.12686/eshm20-main-datasets", "efehr_portal": "BLOCKED_TLS_CHAIN"},
-            "official_early_warning": {"status": "NOT_IMPLEMENTED", "official_early_warning": False},
+            "gmm": {
+                "status": "RESEARCH_ONLY",
+                "model": "Akkar_Sandikkaya_Bommer_2014_RJB",
+                "mode": "ILLUSTRATIVE_REFERENCE_ROCK_SCENARIO",
+            },
+            "psha": {
+                "status": "FEASIBILITY_ONLY",
+                "eshm20_doi": "10.12686/eshm20-main-datasets",
+                "efehr_portal": "BLOCKED_TLS_CHAIN",
+            },
+            "official_early_warning": {
+                "status": "NOT_IMPLEMENTED",
+                "official_early_warning": False,
+            },
         },
         "source_gates": {
             "usgs_neic": "OPEN_PUBLIC_DOMAIN_NET_US_ONLY",
