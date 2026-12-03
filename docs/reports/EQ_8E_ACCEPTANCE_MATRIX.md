@@ -1,6 +1,6 @@
 # EQ-8E kabul matrisi
 
-**REVIEW_REQUIRED**. Kullanıcı EQ-8E görsel teslimini inceleyecek.
+**VISUAL_ACCEPTED**. Kullanıcı EQ-8E görsel teslimini kabul etti. Teknik ve bilimsel durum **REVIEW_REQUIRED**. [Kapanış incelemesi](EQ_8E_CLOSURE_REPORT.md)
 
 | # | Ölçüt | Durum | Kanıt veya sınırlama |
 | --- | --- | --- | --- |
