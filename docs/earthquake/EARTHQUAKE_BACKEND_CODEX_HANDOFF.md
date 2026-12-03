@@ -1,8 +1,8 @@
-# AFET360 — Deprem Backend → Codex Frontend Devir Belgesi (EQ-BE1)
+# AFET360 — Deprem Backend → Codex Frontend Devir Belgesi (EQ-BE1 & EQ-BE2)
 
-- **Faz:** EQ-BE1 (Scientific Backend Recovery, Persistence and Completion)
-- **Hedef:** EQ-8A–EQ-8F onaylanmış profesyonel frontend tasarımı **değiştirilmeden (`0` dosya değişikliği)** tam kalıcı bilimsel verilere kavuşturulmuştur.
-- **Canlı İnceleme Ortamı:** Frontend `http://127.0.0.1:3021/earthquake` · İzole Salt-Okunur API `http://127.0.0.1:18087` · Kalıcı Volume'lu PostGIS `127.0.0.1:55439` (`afet360_eq_runtime_pgdata`, `AutoRemove=false`).
+- **Fazlar:** EQ-BE1 (`ACCEPTED / CLOSED`) · EQ-BE2 (`REVIEW_REQUIRED`)
+- **Hedef:** EQ-8A–EQ-8F onaylanmış profesyonel frontend tasarımı **değiştirilmeden (`0` dosya değişikliği)** korunmuş, mevcut 63 GET ucu geriye dönük uyumlu tutulmuş ve Codex'in sonraki frontend entegrasyonu için 8 yeni salt-okunur GET ucu + genişletilmiş Atlas/kümelendirme sözleşmeleri eklenmiştir.
+- **Canlı İnceleme Ortamı:** Frontend `http://127.0.0.1:3021/earthquake` · İzole Salt-Okunur API `http://127.0.0.1:18087` · Kalıcı Volume'lu PostGIS `127.0.0.1:55439` (`afet360_eq_runtime_pgdata`, `AutoRemove=false`, Alembic head `eq_be2_advanced_backend`).
 
 ---
 
@@ -33,3 +33,31 @@ Mevcut frontend zaten tüm kurtarılan verileri hatasız göstermektedir. İleri
 1. **`apps/web/app/earthquake/sources/catalogue.ts`:** Kaynak Merkezi'ndeki statik kullanılabilirlik tablosunda `EQ-4/EQ-5`, `holdout` ve `GMM senaryoları` satırları hâlâ EQ-8F dönemindeki `FIXTURE_ONLY` / `ARCHIVE_SUMMARY_ONLY` statik etiketini taşıyabilir; yeni canlı DB kayıtlarıyla uyumlu etiket güncellemesi Codex tarafından yapılabilir (`earthquake-research.spec.ts` satır 40 ile birlikte).
 2. **`apps/web/app/earthquake/aftershocks/workspace.tsx`:** Yeni çözülmüş Sisam kohortu (`2020_Samos_Izmir_M3.5_R70km_v2`) ve 5 kalıcı holdout değerlendirmesi canlı olarak seçici ve karşılaştırma tablosunda görünmektedir; istenirse eski `60 km` (`184`) vs `70 km` (`186`) duyarlılık notu arayüz açıklamasına eklenebilir.
 3. **BFF & Güvenlik Sınırları Korunur:** Same-origin, loopback, GET allowlist, açık etkinleştirme kapısı ve `private, no-store` başlıkları değişmemiştir.
+
+---
+
+## 4. EQ-BE2 Yeni & Genişletilmiş Backend Uç Noktaları (Codex Entegrasyon Sözleşmesi)
+
+EQ-BE2 ile toplam deprem API ucu **`71`** olmuştur (`63` EQ-7 korunan + `8` yeni EQ-BE2 salt-okunur `GET`). Mevcut `apps/web/` dosyaları değiştirilmeden **28/28 Earthquake Edge PASS** korunmuştur. Codex sonraki frontend fazında aşağıdaki yeni uçları BFF allowlist'ine ekleyerek entegre edebilir:
+
+| # | Yöntem & Yol (`/api/v1/earthquakes/...`) | Yeni Parametreler | Önemli Yanıt Alanları & Birimler | Limit / Hak / Güvenlik | Etkilenen Frontend Bileşeni |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `GET /canonical-events` *(genişletildi)* | `bbox`, `min_lat`, `max_lat`, `min_lon`, `max_lon`, `provider`, `min_depth_km`, `max_depth_km`, `start_time`, `end_time`, `cursor`, `include_total` | `total_filtered_count`, `next_cursor`, `has_more`, `filter_contract`, `query_budget_ms` | `limit <= 2000`, `statement_timeout = 5000 ms`, antimeridian `HTTP 422`, ISC `LOCAL_RESEARCH_ONLY` | `apps/web/app/earthquake/atlas/` |
+| 2 | `GET /canonical-events/temporal-aggregation` *(yeni)* | `snapshot_label`, `bucket` (`DAY`/`WEEK`/`MONTH`/`YEAR`), `bbox`, `provider`, `min_mag`, `max_mag`, `min_depth_km`, `max_depth_km`, `start_time`, `end_time` | `buckets[{bucket_start_utc, bucket_end_utc, event_count, max_magnitude, mean_depth_km}]`, `total_filtered_count`, `sum_of_buckets`, `reconciled`, `interval_semantics` (`HALF_OPEN_UTC_[start,end)`) | Tam katalog kapsamı (`48.934` Muğla v2 → `203` ay, `~18.3 ms` SQL), `LOCAL_RESEARCH_ONLY` | `apps/web/app/earthquake/atlas/` (Zaman Çizelgesi) |
+| 3 | `GET /analytics/tinti-mulargia` *(yeni)* | `snapshot_label`, `analysis_run_id` | `items[{b_value, b_value_uncertainty, mc_value, sample_size, delta_m, aki_utsu_comparison}]` | 3 kalıcı snapshot (`eq2-aegean-v1`, `mugla-v1`, `mugla-v2`), `LOCAL_RESEARCH_ONLY` | `apps/web/app/earthquake/seismicity/` |
+| 4 | `GET /analytics/temporal-completeness` *(yeni)* | `snapshot_label`, `method` (`MAXC`/`GFT_90`/`MBS`), `analysis_run_id` | `items[{window_start_utc, window_end_utc, overlap_policy, gap_days_from_previous, mc_value, mc_uncertainty, sample_size, status}]` | 30 örtüşmesiz UTC pencere (`15` Ege + `15` Muğla v2), `LOCAL_RESEARCH_ONLY` | `apps/web/app/earthquake/seismicity/` |
+| 5 | `GET /clustering/runs` *(genişletildi)* | `include_approximate` *(varsayılan `false`)* | Varsayılan `false` mevcut EQ-8C uyumluluğunu (`3` çalışma, `ST_DBSCAN` ilk sırada) korur; `true` olduğunda `11.026` olaylık `APPROXIMATE_SPARSE_KNN_MST` çalışması da döner | `approximation_status`, `algorithm_version`, `random_seed` zorunlu; `LOCAL_RESEARCH_ONLY` | `apps/web/app/earthquake/clustering/` |
+| 6 | `GET /clustering/runs/{run_id}/members-geojson` *(yeni)* | `cluster_label`, `include_noise`, `bbox`, `limit` (`<= 2000`), `offset` | GeoJSON `FeatureCollection` (`Point`), `properties{canonical_event_id, cluster_label, is_noise, magnitude, depth_km, origin_time_utc}`, `total_matching`, `counts_summary` | Sayfalı, `limit <= 2000`, `LOCAL_RESEARCH_ONLY` | `apps/web/app/earthquake/clustering/` & `atlas/` |
+| 7 | `GET /clustering/clusters/{cluster_id}/details` *(yeni)* | — | `cluster`, `run`, `depth_stats_km`, `magnitude_stats`, `time_span_utc`, `bbox_wgs84`, `sample_members` | Tekil küme inceleyicisi, `LOCAL_RESEARCH_ONLY` | `apps/web/app/earthquake/clustering/` |
+| 8 | `GET /aftershocks/sequences/{sequence_id}/members` *(yeni)* | `eligible_only`, `limit` (`<= 2000`), `offset` | `items[{canonical_event_id, origin_time_utc, delta_t_days, distance_km, magnitude, depth_km, is_eligible_for_fit, exclusion_reason}]`, `counts{total, eligible, below_mc}` | `5` kohort / `6.656` aday (`3.898` uygun + `2.758` `BELOW_MC`, ana şok hariç), `LOCAL_RESEARCH_ONLY` | `apps/web/app/earthquake/aftershocks/` |
+| 9 | `GET /aftershocks/sequences/{sequence_id}/observed-series` *(yeni)* | `binning_scheme` (`DAILY_1D`/`THREE_DAY_3D`/`SIX_HOUR_6H`), `eligible_only` | `series[{binning_scheme, origin_time_utc, total_member_count, sum_of_bins, reconciled, bins[{bin_start_days, bin_end_days, count, rate_per_day}]}]` | `15` seri (`5×3`), `5/5 reconciled=true`, `LOCAL_RESEARCH_ONLY` | `apps/web/app/earthquake/aftershocks/` (Omori–Utsu / ETAS üst üste grafik) |
+| 10 | `GET /provenance/lineage` *(yeni)* | `snapshot_label`, `provider_code` | `snapshots[{snapshot_label, canonical_event_count, reconciliation_runs, acquisition_runs, source_revisions, rights_summary}]`, `lineage_verification` (`VERIFIED_FK_AND_MANIFEST_ONLY`, `synthetic_edges_allowed=false`) | Yalnızca doğrulanmış FK ve manifest bağları; sahte AOI bağı üretilmez | `apps/web/app/earthquake/sources/` |
+
+### 4.1 Codex İçin Önerilen Sonraki UI Regresyon Kontrol Listesi
+- **BFF Allowlist (`apps/web/app/api/earthquake/[...path]/route.ts`):** Yukarıdaki 8 yeni salt-okunur GET yolu eklenmeli; `POST/PUT/DELETE` reddi, loopback kısıtı ve `private, no-store` korunmalıdır.
+- **Atlas:** `bbox` + `provider` + `depth` + `cursor` sayfalama ile `total_filtered_count` ve `/canonical-events/temporal-aggregation` tam katalog zaman çizelgesi bağlantısı (UTC sınırları ve boş filtre durumu dahil).
+- **Sismisite:** Tinti–Mulargia vs Aki–Utsu yan yana karşılaştırma ve zamansal $M_c(t)$ pencere grafiği (`overlap_policy=NON_OVERLAPPING_UTC`).
+- **Kümelendirme:** `?include_approximate=true` seçeneğiyle `APPROXIMATE_SPARSE_KNN_MST` (`11.026` olay) seçimi, `ARI=0.9850` / `AMI=0.9897` doğrulama etiketi, üye+gürültü GeoJSON katmanı ve ikinci fay null modeli (`HOMOGENEOUS_SPATIAL_POISSON`, `p=0.005`) karşılaştırması.
+- **Artçı Deprem:** Gözlenen artçı histogramı (`observed-series`) ile Omori–Utsu / ETAS eğrilerinin aynı UTC gün ekseninde çizimi ve üye tablosu (`members`).
+- **Kaynak Merkezi:** `/provenance/lineage` üzerinden doğrulanmış FK/manifest zinciri görünümü ve `LOCAL_RESEARCH_ONLY` / `PUBLIC_SERVING_FAIL_CLOSED_REQUIRED` hak etiketleri.
+- **Sınır:** Sayısal ESHM20 tehlike eğrileri **EQ-BE3 (`NOT_STARTED`)** kapsamındadır; mevcut `METADATA_ONLY` ve `BLOCKED_TLS_CHAIN` etiketleri korunmalıdır.

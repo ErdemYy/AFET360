@@ -301,3 +301,7 @@
 !/scripts/earthquake_runtime.py
 !/scripts/import_earthquake_archives.py
 !/tests/api/test_earthquake_eq_be1_recovery.py
+
+# EQ-BE2 advanced geospatial & scientific backend scripts and regression tests.
+!/scripts/populate_eq_be2.py
+!/tests/api/test_earthquake_eq_be2.py

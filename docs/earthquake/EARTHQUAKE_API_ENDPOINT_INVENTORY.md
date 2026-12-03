@@ -1,12 +1,13 @@
-# AFET360 — Deprem API Uç Noktası Envanteri (EQ-7)
+# AFET360 — Deprem API Uç Noktası Envanteri (EQ-7 & EQ-BE2)
 
-Bu envanter canlı FastAPI OpenAPI çıktısından (`docs/earthquake/contracts/earthquake_openapi_eq7.json`) makine-doğrulamalı olarak çıkarılmıştır.
+Bu envanter canlı FastAPI OpenAPI çıktısından (`docs/earthquake/contracts/earthquake_openapi_eq7.json` + EQ-BE2 uzantıları) makine-doğrulamalı olarak çıkarılmıştır.
 
-- **Toplam deprem API uç noktası:** `63` (tümü salt-okunur `GET`)
-- **EQ-7R Canlı izole PostGIS tam kapsam doğrulaması:** **`63/63` test edildi** (`61` `PASS_200` + `2` `EXPECTED_EMPTY_PHASE2D_404` [`/events/{event_id}`, `/events/{event_id}/revisions`], `0` hata, `0` eksik şablon)
-- **Snapshot-farkındalı sorgu desteği:** `/canonical-events`, `/reconciliation/runs`, `/reconciliation/ambiguous-queue`, `/analytics/runs`, `/clustering/runs`, `/aftershocks/sequences` uçları `snapshot_label` (`eq2-aegean-v1`, `eq4-mugla-offshore-lowmag-v1`, `eq4-mugla-offshore-lowmag-v2`) ile doğrulandı.
-- **OpenAPI benzersiz `operationId` denetimi:** `63/63 PASS`
-- **EQ-BE1 Geriye Dönük Uyumluluk Notu:** Mevcut `63` salt-okunur GET uç noktası değiştirilmeden korundu (yeni uç nokta veya DB migrasyonu gerekmedi). Kurtarılan kalıcı kayıtlar (`3` analiz, `3` kümelendirme, `5` dizi, `5` holdout, `3` GMM, `1` ESHM20 dataset, `2` PGA eğri tanımı) canlı `127.0.0.1:18087` üzerinde `15–32 ms` yanıt süreleriyle doğrulandı.
+- **Toplam deprem API uç noktası:** **`71`** (tümü salt-okunur `GET`; `63` EQ-7 korunan + `8` EQ-BE2 yeni)
+- **EQ-7R Canlı izole PostGIS tam kapsam doğrulaması:** `63/63` test edildi (`61` `PASS_200` + `2` `EXPECTED_EMPTY_PHASE2D_404` [`/events/{event_id}`, `/events/{event_id}/revisions`], `0` hata, `0` eksik şablon)
+- **Snapshot-farkındalı sorgu desteği:** `/canonical-events`, `/canonical-events/temporal-aggregation`, `/reconciliation/runs`, `/reconciliation/ambiguous-queue`, `/analytics/runs`, `/analytics/tinti-mulargia`, `/analytics/temporal-completeness`, `/clustering/runs`, `/aftershocks/sequences`, `/provenance/lineage` uçları `snapshot_label` ile doğrulandı.
+- **OpenAPI benzersiz `operationId` denetimi:** `71/71 PASS`
+- **EQ-BE1 Geriye Dönük Uyumluluk Notu:** Mevcut `63` salt-okunur GET uç noktası değiştirilmeden korundu.
+- **EQ-BE2 Genişletme Notu:** `63` mevcut uç geriye dönük uyumlu korundu (`/canonical-events` additive bbox/provider/depth/cursor/total parametreleri, `/clustering/runs` varsayılan `include_approximate=false` ile EQ-8C uyumlu) ve **8 yeni salt-okunur GET ucu** canlı `127.0.0.1:18087` üzerinde `8/8 HTTP 200` (`26–70 ms` p50) ile doğrulandı.
 
 ## 1. Faz 2D Korunan Temel Uç Noktalar (5)
 
@@ -110,3 +111,16 @@ Bu envanter canlı FastAPI OpenAPI çıktısından (`docs/earthquake/contracts/e
 | # | Yöntem | Yol | Açıklama |
 | --- | --- | --- | --- |
 | 63 | `GET` | `/api/v1/earthquakes/capabilities` | 23 yetenek durumu, 9 kaynak kapısı ve zorunlu TR/EN uyarı metinleri |
+
+## 9. EQ-BE2 Gelişmiş Coğrafi ve Bilimsel Uzantı Uç Noktaları (8)
+
+| # | Yöntem | Yol | Açıklama |
+| --- | --- | --- | --- |
+| 64 | `GET` | `/api/v1/earthquakes/canonical-events/temporal-aggregation` | Tam katalog UTC yarı-açık zaman dilimi agregasyonu (`DAY`/`WEEK`/`MONTH`/`YEAR`) |
+| 65 | `GET` | `/api/v1/earthquakes/analytics/tinti-mulargia` | Kalıcı Tinti–Mulargia ayrık MLE b-değeri ve Aki–Utsu karşılaştırması |
+| 66 | `GET` | `/api/v1/earthquakes/analytics/temporal-completeness` | Kalıcı örtüşmesiz UTC zamansal $M_c(t)$ pencereleri (`MAXC`/`GFT_90`/`MBS`) |
+| 67 | `GET` | `/api/v1/earthquakes/clustering/runs/{run_id}/members-geojson` | Sayfalı küme üye ve gürültü GeoJSON `FeatureCollection` |
+| 68 | `GET` | `/api/v1/earthquakes/clustering/clusters/{cluster_id}/details` | Tekil küme derinlik/büyüklük/zaman/bbox özeti ve örnek üyeler |
+| 69 | `GET` | `/api/v1/earthquakes/aftershocks/sequences/{sequence_id}/members` | Sayfalı artçı aday üyeleri (`eligible` vs `BELOW_MC`, ana şok hariç) |
+| 70 | `GET` | `/api/v1/earthquakes/aftershocks/sequences/{sequence_id}/observed-series` | Kalıcı gözlenen artçı zaman serisi histogramları (`DAILY_1D`/`THREE_DAY_3D`/`SIX_HOUR_6H`) |
+| 71 | `GET` | `/api/v1/earthquakes/provenance/lineage` | Yalnızca doğrulanmış FK ve manifest tabanlı snapshot→uzlaştırma→edinim→revizyon köken zinciri |

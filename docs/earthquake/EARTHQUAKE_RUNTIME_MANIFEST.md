@@ -65,21 +65,25 @@ $rt = "scripts/earthquake_runtime.py"
 & $py $rt serve                # Salt-okunur FastAPI (afet360_app, 127.0.0.1:18087, SelectorEventLoop)
 & $py $rt health               # /health/ready + /api/v1/earthquakes/capabilities doğrulaması
 & $py $rt status               # Konteyner, volume ve snapshot kanonik sayıları
-& $py $rt verify-persistence   # 28 deprem tablosu satır sayısı + 11 SHA-256 içerik özeti
+& $py $rt verify-persistence   # 31 deprem tablosu satır sayısı + 14 SHA-256 içerik özeti
 & $py $rt backup --output <p>  # pg_dump -Fc + SHA-256 yedekleme
 & $py $rt restart              # Kontrollü yeniden başlatma (kalıcı volume korunur)
 & $py $rt stop                 # Konteyneri durdurur (kalıcı volume SİLİNMEZ)
 ```
 
-## 3. EQ-BE1 Doğrulanmış Kalıcı Yetenek Envanteri (`afet360_eq_runtime`)
+## 3. EQ-BE1 & EQ-BE2 Doğrulanmış Kalıcı Yetenek Envanteri (`afet360_eq_runtime`)
+
+- **Alembic Head:** `eq_be2_advanced_backend` (31 deprem tablosu, 14 SHA-256 içerik özeti, 2 yeni Atlas bileşik indeksi)
+- **API Toplamı:** `71` salt-okunur `GET` ucu (`63` EQ-7 korunan + `8` EQ-BE2 yeni)
+- **Kontrollü Restart Doğrulaması (EQ-BE2):** `31/31` tablo satır sayısı ve `14/14` SHA-256 içerik özeti %100 eşleşti.
 
 | Bilimsel Yetenek | Kalıcı Sayı | Durum | Şema / Yöntem Sürümü | Kurtarma Modu | Hak / Kısıt | Bilinen Sınır |
 | --- | ---: | --- | --- | --- | --- | --- |
-| Tarihsel Kataloglar (3 snapshot) | `103.832` kanonik üyelik (`11.026` + `43.872` + `48.934`), `40.710` izinli revizyon | `AVAILABLE` | `eq2_earthquake_reconciliation` | `EXACT_ARTIFACT_RECOVERY` | EMSC `CC-BY-4.0`, USGS `Public Domain`, ISC ham hariç (`91.785`), türev `LOCAL_RESEARCH_ONLY` | Toplam benzersiz fiziksel deprem sayısı değildir |
+| Tarihsel Kataloglar (3 snapshot) | `103.832` kanonik üyelik (`11.026` + `43.872` + `48.934`), `40.710` izinli revizyon | `AVAILABLE` | `eq_be2_advanced_backend` (`ix_eq_canonical_run_time_id`, `ix_eq_canonical_run_lat_lon`) | `EXACT_ARTIFACT_RECOVERY` | EMSC `CC-BY-4.0`, USGS `Public Domain`, ISC ham hariç (`91.785`), türev `LOCAL_RESEARCH_ONLY` | Toplam benzersiz fiziksel deprem sayısı değildir |
 | Aktif Faylar & 2B Yakınlık | `215` GEM segmenti, `11.026` Ege yakınlık | `AVAILABLE` | `eq3_earthquake_active_faults` | `EXACT` + `REPRODUCIBLE_LOCAL_RECOMPUTATION` | GEM `CC-BY-SA-4.0` + ISC yerel | 2B yüzey izi, tektonik nedensellik değil |
-| Sismisite & $M_c$ / GR (EQ-4) | `3` analiz çalışması, `12` $M_c$, `3` GR, `15` mekânsal hücre | `AVAILABLE` | `eq4_earthquake_seismicity_analytics` | `REPRODUCIBLE_LOCAL_RECOMPUTATION` | `LOCAL_RESEARCH_ONLY` / `PUBLIC_SERVING_FAIL_CLOSED_REQUIRED` | Ek alt-kohortlar `ARCHIVE_SUMMARY_ONLY` (EQ-BE2) |
-| Mekânsal Kümelendirme (EQ-5) | `3` çalışma (`ST-DBSCAN`, `DBSCAN`, `Exact Prim HDBSCAN`), `162` küme, `15.026` üyelik, `1` kararlılık, `1` KDE, `2` mekânsal çalışma | `AVAILABLE` | `eq5_earthquake_spatiotemporal_clustering` | `REPRODUCIBLE_LOCAL_RECOMPUTATION` | `LOCAL_RESEARCH_ONLY` / `PUBLIC_SERVING_FAIL_CLOSED_REQUIRED` | Yaklaşık HDBSCAN ve üye geometrisi EQ-BE2 |
-| Artçı Diziler & Modeller (EQ-6) | `5` kohort (`4` fiziksel ana şok, çözülmüş `2020_Samos_Izmir_M3.5_R70km_v2` dahil), `2` declustering, `24` model kaydı | `AVAILABLE` | `eq6_earthquake_aftershock` | `EXACT` + `REPRODUCIBLE_LOCAL_RECOMPUTATION` | `LOCAL_RESEARCH_ONLY` | Gözlenen artçı zaman serisi EQ-BE2 |
+| Sismisite, $M_c(t)$ & GR (EQ-4 + EQ-BE2) | `3` analiz çalışması, `12` $M_c$, `6` GR (`3` Aki–Utsu + `3` Tinti–Mulargia), `15` mekânsal hücre, **`30` zamansal $M_c(t)$ penceresi** | `AVAILABLE` | `eq_be2_advanced_backend` (`eq4.gutenberg_richter.tinti_mulargia.v1`) | `REPRODUCIBLE_LOCAL_RECOMPUTATION` | `LOCAL_RESEARCH_ONLY` / `PUBLIC_SERVING_FAIL_CLOSED_REQUIRED` | Ek alt-kohortlar `ARCHIVE_SUMMARY_ONLY` |
+| Mekânsal Kümelendirme & Fay Null (EQ-5 + EQ-BE2) | **`4` çalışma** (`ST-DBSCAN`, `DBSCAN`, `Exact Prim HDBSCAN N=2000`, **`Approx Sparse KNN HDBSCAN 11.026`**), **`279` küme**, **`26.052` üyelik**, `1` kararlılık, `1` KDE, **`3` mekânsal çalışma** (Moran + 2 fay null: `RANDOM_ROTATION_TRANSLATION` ve **`HOMOGENEOUS_SPATIAL_POISSON`**) | `AVAILABLE` | `eq_be2_advanced_backend` (`APPROXIMATE_SPARSE_KNN_MST`, `ARI=0.9850`) | `REPRODUCIBLE_LOCAL_RECOMPUTATION` | `LOCAL_RESEARCH_ONLY` / `PUBLIC_SERVING_FAIL_CLOSED_REQUIRED` | `/clustering/runs` varsayılanı `include_approximate=false` (EQ-8C uyumu) |
+| Artçı Diziler, Üyeler & Gözlenen Seri (EQ-6 + EQ-BE2) | `5` kohort (`4` fiziksel ana şok, `2020_Samos_Izmir_M3.5_R70km_v2` dahil), **`6.656` üye** (`3.898` uygun + `2.758` `BELOW_MC`), **`15` gözlenen seri** (`5/5 reconciled=true`), `2` declustering, `24` model kaydı | `AVAILABLE` | `eq_be2_advanced_backend` | `EXACT` + `REPRODUCIBLE_LOCAL_RECOMPUTATION` | `LOCAL_RESEARCH_ONLY` | Ana şok hariç; `HALF_OPEN_UTC_[start,end)` |
 | Retrospektif Holdout (EQ-6/7R) | `5` değerlendirme (`[0.1, 30]` / `(30, 90]`) | `AVAILABLE` | `eq6.evaluation.chronological.v1` | `REPRODUCIBLE_LOCAL_RECOMPUTATION` | `LOCAL_RESEARCH_ONLY` | `as_of_eligible=false`, `fixed_origin_multistep_forecast=false` |
 | GMM Senaryoları (EQ-7R) | `3` ASB14 senaryosu (`2` örnekleyici + `1` fail-closed) | `AVAILABLE` | `eq6.gmm.akkar_sandikkaya_bommer_2014_rjb.v1` | `REPRODUCIBLE_LOCAL_RECOMPUTATION` | `LOCAL_RESEARCH_ONLY` | Referans kaya `Vs30=800 m/s`, bina riski değildir |
 | ESHM20 Metadata & Eğri Tanımları | `1` dataset (`10.12686/eshm20-main-datasets`), `2` PGA tanımı (`475`/`2475` yıl) | `METADATA_ONLY` | `eq6.hazard.eshm20_metadata.v1` | `EXACT_ARTIFACT_RECOVERY` | `METADATA_VERIFIED_CC_BY_4_0` | EFEHR `BLOCKED_TLS_CHAIN`; sayısal eğri EQ-BE3 |

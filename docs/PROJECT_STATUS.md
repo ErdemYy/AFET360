@@ -1,6 +1,6 @@
 # Proje durumu
 
-Güncelleme 2 Aralık 2026.
+Güncelleme 3 Aralık 2026.
 
 | Faz | Durum | Açıklama |
 | --- | --- | --- |
@@ -44,8 +44,8 @@ Güncelleme 2 Aralık 2026.
 | Earthquake EQ-8E | ACCEPTED / CLOSED — TECHNICAL_RECOVERED_EQ_BE1 | Görsel kabul + EQ-BE1 ile 3 EQ-7R ASB14 GMM senaryosu ve kalıcı ESHM20 metadata kurtarıldı; sayısal ESHM20 EQ-BE3 kapsamındadır. [Kapanış](reports/EQ_8E_CLOSURE_REPORT.md) |
 | Earthquake EQ-8F | ACCEPTED / CLOSED — DOCUMENTED_LIMITATIONS | Kullanıcı kabulü kaydedildi; teknik sınırlamalar korunur. [Teslim](reports/EQ_8F_REPORT.md) |
 | Earthquake EQ-BE1 | ACCEPTED / CLOSED | Kapanış referansı `019234cc`, Review CI `47095329513` (`SUCCESS`), Push CI `47095322085` (`SUCCESS`), 36/36 matris, 276/276 CI Pytest, 28/28 Edge. [Kapanış](reports/EQ_BE1_CLOSURE_REPORT.md) · [Rapor](reports/EQ_BE1_REPORT.md) |
-| Earthquake EQ-BE2 | IN_PROGRESS | Gelişmiş Atlas sorguları, tam katalog zaman agregasyonu, sismisite/kümelendirme/artçı/lineage backend geliştirmeleri. [Fizibilite](earthquake/EQ_BE2_FEASIBILITY.md) |
-| Earthquake EQ-BE3 | NOT_STARTED | Sayısal ESHM20 tehlike eğrisi/raster kapsamı; başlatılmadı. |
+| Earthquake EQ-BE2 | REVIEW_REQUIRED | Migrasyon `eq_be2_advanced_backend` (`31` tablo, `2` Atlas indeksi), `71` salt-okunur GET ucu (`+8` yeni), tam katalog UTC zaman agregasyonu (`18.28 ms`), Tinti–Mulargia (`3`), zamansal $M_c(t)$ (`30`), Approximate HDBSCAN (`11.026` olay, `ARI=0.9850`), `HOMOGENEOUS_SPATIAL_POISSON` fay null modeli (`p=0.005`), artçı üyeleri (`6.656`) & gözlenen seriler (`15`), FK/manifest lineage, `31/31` restart kalıcılığı, `28/28` Edge PASS (`0` frontend değişikliği). [Rapor](reports/EQ_BE2_REPORT.md) · [Kabul Matrisi](reports/EQ_BE2_ACCEPTANCE_MATRIX.md) |
+| Earthquake EQ-BE3 | NOT_STARTED | Sayısal ESHM20 tehlike eğrisi/raster kapsamı; başlatılmadı. [Fizibilite](earthquake/EQ_BE3_FEASIBILITY.md) |
 | Earthquake EQ-BE4 | NOT_STARTED | Başlatılmadı. |
 | Earthquake EQ-9 | NOT_STARTED | Başlatılmadı. |
 | Phase 5–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |

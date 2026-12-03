@@ -10,11 +10,11 @@ Bu tablo `GET /api/v1/earthquakes/capabilities` ucunun döndürdüğü 23 bilims
 | 2 | `reconciliation` | `IMPLEMENTED_AND_VALIDATED` | Çok kaynaklı kanonik eşleştirme (`EQ-H1=NOT_YET_PROVEN`) |
 | 3 | `active_faults` | `IMPLEMENTED_AND_VALIDATED` | GEM GAF-DB `gem-gaf-db-harmonized-v1` (215 segment, `CC-BY-SA-4.0`) |
 | 4 | `fault_proximity` | `IMPLEMENTED_AND_VALIDATED` | 2B WGS84 yüzey izi mesafesi (`2D_SURFACE_TRACE_ONLY`, nedensellik kanıtı değil) |
-| 5 | `mc_analysis` | `IMPLEMENTED_AND_VALIDATED` | MAXC, MBS, GFT + mekânsal/zamansal Mc (`EQ-H2=PARTIALLY_SUPPORTED`) |
-| 6 | `gutenberg_richter` | `IMPLEMENTED_AND_VALIDATED` | `AKI_UTSU` + `TINTI_MULARGIA_DISCRETE` ayrık MLE |
+| 5 | `mc_analysis` | `IMPLEMENTED_AND_VALIDATED` | MAXC, MBS, GFT + `15` mekânsal hücre + EQ-BE2 `30` örtüşmesiz zamansal $M_c(t)$ penceresi (`EQ-H2=PARTIALLY_SUPPORTED`) |
+| 6 | `gutenberg_richter` | `IMPLEMENTED_AND_VALIDATED` | `AKI_UTSU` (`3` snapshot) + EQ-BE2 `TINTI_MULARGIA_DISCRETE` ayrık MLE (`3` snapshot kalıcı DB) |
 | 7 | `dbscan` | `IMPLEMENTED_AND_VALIDATED` | Jeodezik mesafe matrisi ile uzamsal kümelendirme |
 | 8 | `exact_hdbscan` | `IMPLEMENTED_AND_VALIDATED` | `N <= 2500` için `EXACT_PRIM_MST` (`ARI = 1.0000`) |
-| 9 | `approximate_hdbscan` | `RESEARCH_ONLY` | `N > 2500` için `APPROXIMATE_SPARSE_KNN_MST` |
+| 9 | `approximate_hdbscan` | `RESEARCH_ONLY` | `N > 2500` için `APPROXIMATE_SPARSE_KNN_MST` (EQ-BE2: `11.026` Ege olayı kalıcı DB, `N=2000` doğrulama `ARI=0.9850` / `AMI=0.9897`) |
 | 10 | `st_dbscan` | `IMPLEMENTED_AND_VALIDATED` | Mekânsal-zamansal kümelendirme (`107` küme, `6.834` gürültü, max `928`, `11.026` üyelik; EQ-BE1 kalıcı volume üzerinde doğrulandı) |
 | 11 | `kde` | `RESEARCH_ONLY` | Eşit-alanlı jeodezik KDE (`events_per_km2_per_year`) |
 | 12 | `morans_i` | `IMPLEMENTED_AND_VALIDATED` | Global mekânsal otokorelasyon (`120 km` & `KNN-8`) |
