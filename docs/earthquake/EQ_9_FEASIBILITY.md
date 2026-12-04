@@ -1,6 +1,6 @@
 # EQ-9 · Fizibilite kaydı
 
-**Durum** `NOT_STARTED`. EQ-FI için kullanıcı görsel kabulü, ardından ayrı EQ-9 başlangıç onayı gerekir.
+**Durum** `REVIEW_REQUIRED`. EQ-FI görsel kabulü ve ayrı EQ-9 başlangıç onayı 4 Aralık 2026 tarihinde kaydedildi. Bu belge başlangıç fizibilitesini korur. [Nihai EQ-9 teslimi](../reports/EQ_9_REPORT.md)
 
 Ön koşullar araştırma UI incelemesi, sorgu ve grafik erişilebilirliği, kaynak lisansı denetimi, bağımsız bilimsel doğrulama hedeflerinin ve tekrarlanabilir değerlendirme protokolünün onayıdır. ISC yerel araştırma ve kamuya sunum kapısı açık kısıttır. ESHM20 SA[1.00s] kaynak haritası, parametrik STAI, Reasenberg ve yetersiz kohort örneklemi kalan ürün sınırlarıdır.
 

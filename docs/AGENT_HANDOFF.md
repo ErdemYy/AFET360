@@ -179,3 +179,8 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 ## EQ-FI kapanışı ve EQ-9 başlangıç onayı
 
 - 4 Aralık 2026 · Codex · Kullanıcı EQ-FI görsel teslimini kabul etti ve EQ-9 hazırlığını başlattı. EQ-FI **ACCEPTED / CLOSED — DOCUMENTED_LIMITATIONS**. [Kapanış](reports/EQ_FI_CLOSURE_REPORT.md)
+
+## EQ-9 nihai kabul hazırlığı
+
+- 4 Aralık 2026 · Codex · **EQ-9 REVIEW_REQUIRED**, yerel deprem araştırma modülü **READY_FOR_FINAL_ACCEPTANCE**. Bilimsel dondurma korunuyor. 9/9 hedefli Edge, ayrı Ana Harita gidiş-dönüşü, 82 canlı GET ve 34/34 tablo ile 17/17 içerik özeti doğrulandı. [Nihai rapor](reports/EQ_9_REPORT.md) · [Kabul matrisi](reports/EQ_9_ACCEPTANCE_MATRIX.md)
+- Yerel inceleme frontend 3021 ve API 18087 üzerinde çalışır. EQ-FI erişilebilirlik ve performans sınırları sürer. Bağımsız bilimsel doğrulama, ekran okuyucu ve fiziksel cihaz kontrolü NOT_RUN. Main merge ve dış yayın yetkisi ayrı. Wildfire entegrasyon adımları ve salt okunur dal incelemesi [platform devrinde](earthquake/EARTHQUAKE_FINAL_PLATFORM_INTEGRATION_HANDOFF.md).

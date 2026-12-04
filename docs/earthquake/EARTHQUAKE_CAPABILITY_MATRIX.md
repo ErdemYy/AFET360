@@ -6,6 +6,10 @@ Bu tablo `GET /api/v1/earthquakes/capabilities` ucunun döndürdüğü 23 bilims
 
 82 salt okunur GET, sözleşme envanteridir. Yöntem/yetenek sayısı 23 backend kayıt sınıfıdır. Kullanıcıya bağlı yollar ve ürün sınırları [EQ-FI entegrasyon kaydında](EARTHQUAKE_FINAL_FRONTEND_INTEGRATION.md) gösterilir. Frontend ürün envanteri, ESHM20 sayısal kaynağını eski portalın TLS kapısından ayrı sunar. Bilimsel hipotez statüleri korunur.
 
+## EQ-9 doğrulaması
+
+Canlı deprem OpenAPI yol/yöntem seti ve kalıcı yetenek kapsamı doğrulandı. Yerel ve kamuya açık ürün ayrımı, hipotez statüleri ve kaynak hakları korunur. [Nihai yetenek envanteri](EARTHQUAKE_FINAL_MODULE_INVENTORY.md) · [Kısıt sicili](EARTHQUAKE_FINAL_LIMITATIONS_REGISTER.md)
+
 ## 1. 23 Bilimsel Yetenek Durumu
 
 | # | Yetenek Anahtarı | Durum (`status`) | Kapsam / Bilimsel Sınır |

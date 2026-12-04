@@ -6,6 +6,10 @@
 - **Otomatik veri toplama:** `DISABLED` (`automatic_collection_enabled = false`)
 - **Wildfire izolasyonu:** Ana `C:\Users\Erdem\Documents\AFET360` dizini, ana `.env`, ana Docker servis/volume'ları ve Wildfire PR `#6` değiştirilmez.
 
+## EQ-9 salt okunur doğrulaması (4 Aralık 2026)
+
+Mevcut kalıcı volume, loopback ve `eq_be4_advanced_scientific` sağlıklıydı. `afet360_app` rolüyle yeniden okunan 34 tablo sayısı ve 17 içerik SHA-256, EQ-BE4 restart sonrası kanıtıyla eşleşti. Mevcut veritabanı yeniden başlatılmadı. [Nihai yeniden üretilebilirlik rehberi](EARTHQUAKE_REPRODUCIBILITY_GUIDE.md) · [Kullanım kılavuzu](EARTHQUAKE_USER_GUIDE.md)
+
 ## EQ-FI çalışma zamanı (4 Aralık 2026)
 
 Mevcut `afet360-eq-runtime-postgis` konteyneri, `afet360_eq_runtime` veritabanı ve `afet360_eq_runtime_pgdata` volume kullanılır. Migrasyon `eq_be4_advanced_scientific`. Yerel kullanıcı incelemesi için frontend `127.0.0.1:3021`, API `127.0.0.1:18087` ve PostGIS `127.0.0.1:55439` kullanılır. Frontend’de `AFET360_EARTHQUAKE_API_URL` ve `AFET360_WEB_API_BASE_URL` aynı izole API’yi gösterir. `AFET360_EARTHQUAKE_LOCAL_RESEARCH=1` araştırma uçlarını yalnız loopback incelemesinde açar. Aşağıdaki geçici EQ-7 komutları tarihsel kayıt niteliğindedir.
