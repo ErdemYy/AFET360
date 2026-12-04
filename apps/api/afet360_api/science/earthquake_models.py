@@ -1422,3 +1422,58 @@ earthquake_numerical_hazard_rasters = Table(
         "return_period_years_nominal",
     ),
 )
+
+# ---------------------------------------------------------------------------
+# EQ-BE4 Advanced Aftershock Uncertainty, STAI & Sensitivity Studies Table
+# ---------------------------------------------------------------------------
+
+earthquake_aftershock_uncertainty_studies = Table(
+    "earthquake_aftershock_uncertainty_studies",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("study_type", String(48), nullable=False),
+    Column(
+        "sequence_id",
+        Uuid,
+        ForeignKey(earthquake_sequences.c.id),
+        nullable=False,
+    ),
+    Column("sequence_key", String(96), nullable=False),
+    Column("snapshot_label", String(96), nullable=False),
+    Column("method_version", String(64), nullable=False),
+    Column("random_seed", Integer),
+    Column("validity_status", String(48), nullable=False),
+    Column("parameters", JSONB, nullable=False),
+    Column("result_payload", JSONB, nullable=False),
+    Column("input_checksum", String(64), nullable=False),
+    Column("output_checksum", String(64), nullable=False),
+    Column("source_rights", String(96), nullable=False),
+    Column("research_only", Boolean, nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("deterministic_earthquake_prediction", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "study_type IN ('STAI_DIAGNOSTIC', 'OMORI_JOINT_UNCERTAINTY', 'AFTERSHOCK_SENSITIVITY_GRID') "
+        "AND input_checksum ~ '^[0-9a-f]{64}$' "
+        "AND output_checksum ~ '^[0-9a-f]{64}$' "
+        "AND research_only = true AND official_warning = false "
+        "AND official_early_warning = false AND as_of_eligible = false "
+        "AND deterministic_earthquake_prediction = false",
+        name="eq_be4_aftershock_studies_integrity",
+    ),
+    Index(
+        "uq_eq_be4_aftershock_study_identity",
+        "sequence_id",
+        "study_type",
+        "method_version",
+        unique=True,
+    ),
+    Index(
+        "ix_eq_be4_aftershock_study_lookup",
+        "study_type",
+        "snapshot_label",
+        "sequence_key",
+    ),
+)
