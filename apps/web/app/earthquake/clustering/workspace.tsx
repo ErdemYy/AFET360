@@ -119,7 +119,7 @@ function Explorer({ run, model }: { run: ClusterRun; model: View }) {
       "Persisted cluster centroids, members and noise events.")}`}>
     <div className="lab-explorer">
       <div>
-        <label className="lab-field">{t("Harita gösterimi", "Map display")}<select value={layer} onChange={e => { setLayer(e.target.value); setMemberOffset(0); }}>
+        <label className="lab-field"><span id="cluster-map-display">{t("Harita gösterimi", "Map display")}</span><select aria-labelledby="cluster-map-display" value={layer} onChange={e => { setLayer(e.target.value); setMemberOffset(0); }}>
           <option value="centroids">{t("Küme merkezleri", "Cluster centroids")}</option>
           <option value="all">{t("Üyeler ve gürültü", "Members and noise")}</option>
           <option value="assigned">{t("Yalnız üyeler", "Assigned only")}</option>

@@ -16,7 +16,9 @@ export function ScientificChart({ title, xLabel, yLabel, labels, series, model, 
   const [hover, setHover] = useState<number>();
   const [sample, setSample] = useState(0);
   const { locale, t } = model;
-  const n = (value: number | null | undefined) => numeric(locale, value, 6);
+  const n = (value: number | null | undefined) => value && Math.abs(value) < 0.000001
+    ? new Intl.NumberFormat(locale, { notation: "scientific", maximumSignificantDigits: 6 }).format(value)
+    : numeric(locale, value, 6);
   const transform = (value: number | null) => value === null || !Number.isFinite(value) || (log && value <= 0) ? null : log ? Math.log10(value) : value;
   const trans = series.flatMap((line) => line.values.map(transform)).filter((value) => value !== null);
   if (!labels.length || !trans.length) return <p className="lab-status">{t("Grafiğe uygun sayısal değer yok.", "No plottable values.")}</p>;

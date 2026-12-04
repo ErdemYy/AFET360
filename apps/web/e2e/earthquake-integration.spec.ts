@@ -14,7 +14,7 @@ async function live(request: APIRequestContext, path: string) {
   return response.json();
 }
 
-test("Atlas totals, keyset pages, temporal and spatial reconciliation and capped binary tiles", async ({ request }) => {
+test("Atlas totals, keyset pages, temporal and spatial reconciliation and capped binary tiles", async ({ request, page }) => {
   const overview = await live(request, "/api/earthquake/overview");
   expect(overview.readOnlyEndpoints).toBe(82);
   const run = overview.runs.find((row: { snapshot_label: string }) => row.snapshot_label === snapshot);
@@ -39,6 +39,15 @@ test("Atlas totals, keyset pages, temporal and spatial reconciliation and capped
   expect(mvt.headers()["content-type"]).toBe("application/vnd.mapbox-vector-tile");
   expect(mvt.headers()["x-afet360-zoom-feature-cap"]).toBe("500");
   expect((await mvt.body()).length).toBeGreaterThan(0);
+  await page.goto(base + "/earthquake/atlas?snapshot=" + snapshot);
+  const layer = page.getByLabel("Harita katmanı", { exact: true });
+  await layer.selectOption("density");
+  await expect(page.locator(".atlas-legend")).toContainText("Olay / hücre");
+  await Promise.all([
+    page.waitForResponse(response => response.url().includes("/atlas/tiles/") && response.ok()),
+    layer.selectOption("tiles"),
+  ]);
+  await expect(page.getByText(/Karolardan çizilen benzersiz olay/)).toHaveText(/benzersiz olay\s+[1-9]/);
 });
 
 test("Persisted seismicity, clustering, aftershock cohort and lineage contracts", async ({ request }) => {
@@ -109,7 +118,10 @@ test("ESHM20 product separation, binary PNG and selected cell contracts", async 
   const sample = await live(request, i + "sample/" + raster.id + "?lat=0&lon=0");
   expect(sample.sample.is_nodata).toBe(true);
   expect(sample.sample.value).toBeNull();
-  await page.goto(base + "/earthquake/ground-motion");
+  await Promise.all([
+    page.waitForResponse(response => response.url().includes("/integration/hazard-tile/") && response.ok()),
+    page.goto(base + "/earthquake/ground-motion"),
+  ]);
   await page.getByLabel(/Yer hareketi ölçüsü|Intensity measure/).selectOption("SA_1_0S");
   await expect(page.getByRole("status").filter({ hasText: /SA\[1\.00s\]/ })).toBeVisible();
   await expect(page.locator("#eshm20-products figure")).toBeVisible();

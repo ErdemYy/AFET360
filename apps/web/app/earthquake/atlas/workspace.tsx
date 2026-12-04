@@ -314,9 +314,9 @@ export function EarthquakeAtlas() {
             {activeDisplay === "events" && <MapLegend mode={mode} dark={dark} layers={layers} t={t}/>}
             {activeDisplay === "density" && density.data && <div className="atlas-legend">
               <strong>{t("Olay / hücre", "Events / cell")}</strong>
-              <ul>{densityStops.map(([value, color], index) => <li key={value}><i style={{ background: color }}/>
-                {index ? count(locale,value) : "1"}–{index < densityStops.length - 1 ? count(locale,densityStops[index + 1][0] - 1) : "+"}
-              </li>)}</ul>
+              {densityStops.map(([value, color], index) => <span key={value}><i style={{ background: color }}/>
+                {index ? count(locale,value) : "1"}{index < densityStops.length - 1 ? `–${count(locale,densityStops[index + 1][0] - 1)}` : "+"}
+              </span>)}
             </div>}
             <div className="atlas-attribution">
               {mapStatus === "ready" && <><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a><span> · </span>
@@ -339,7 +339,7 @@ export function EarthquakeAtlas() {
           {events.canLoadMore && <button onClick={events.more}>{t("Sonraki 100 olayı yükle", "Load next 100 events")}</button>}
         </div>
         <div className="atlas-scope">
-          <label>{t("Harita katmanı", "Map layer")} <select value={display} onChange={(e) => { setDisplay(e.target.value as typeof display); setCursor(null); }}>
+          <label><span id="atlas-display-label">{t("Harita katmanı", "Map layer")}</span> <select aria-labelledby="atlas-display-label" value={display} onChange={(e) => { setDisplay(e.target.value as typeof display); setCursor(null); }}>
             <option value="events">{t("Yüklü katalog olayları", "Loaded catalogue events")}</option>
             <option value="density">{t("Katalog yoğunluğu", "Catalogue density")}</option>
             <option value="tiles" disabled={filters.viewport}>{t("Yerel vektör karoları", "Local vector tiles")}</option>

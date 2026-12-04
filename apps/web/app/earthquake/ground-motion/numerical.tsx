@@ -28,12 +28,12 @@ export function NumericalHazard({ model }: { model: View }) {
           rows={rows.map((row) => [
             row.api_imt, `${row.return_period_years_nominal}${row.return_period_years_nominal === 2475 ? "/2500" : ""} · ${numeric(locale, row.return_period_years_exact, 2)}`,
             numeric(locale, row.annual_exceedance_probability, 9),
-            <ScientificStatus key="curve" t={t} code={row.persisted_curve_count_for_imt ? "VERIFIED_AVAILABLE" : "NOT_AVAILABLE"}/>,
-            <ScientificStatus key="map" t={t} code={row.persisted_rasters.length ? "VERIFIED_AVAILABLE" : row.intensity_measure_type === "SA_1_0S" ? "BLOCKED_UPSTREAM" : row.availability_status}/>,
+            <ScientificStatus key="curve" t={t} tone={row.persisted_curve_count_for_imt ? "good" : "limited"} code={row.persisted_curve_count_for_imt ? "VERIFIED_AVAILABLE" : "NOT_AVAILABLE"}/>,
+            <ScientificStatus key="map" t={t} tone={row.persisted_rasters.length ? "good" : "limited"} code={row.persisted_rasters.length ? "VERIFIED_AVAILABLE" : row.intensity_measure_type === "SA_1_0S" ? "BLOCKED_UPSTREAM" : row.availability_status}/>,
           ])}/>
         <p className="lab-copy">{products.data.attribution} · {products.data.source_license} · {products.data.source_revision} · <a href="https://doi.org/10.12686/a15">DOI 10.12686/a15</a></p>
       </> : <ResearchState model={model} read={products} empty={t("Ürün kaydı yok.", "No product records.")}/>}
-      <label className="lab-field">{t("Yer hareketi ölçüsü", "Intensity measure")}<select value={imt} onChange={e => setImt(e.target.value as typeof imt)}>
+      <label className="lab-field"><span id="eshm20-imt-label">{t("Yer hareketi ölçüsü", "Intensity measure")}</span><select aria-labelledby="eshm20-imt-label" value={imt} onChange={e => setImt(e.target.value as typeof imt)}>
         {imts.map(value => <option key={value} value={value}>{measures[value]}</option>)}
       </select></label>
       <CurveExplorer key={imt} imt={imt} model={model}/>
@@ -114,7 +114,7 @@ function RasterExplorer({ entries, model }: { entries: Raster[]; model: View }) 
   const { t } = model;
   const row = entries.find(item => item.id === id) ?? entries[0];
   return row ? <>
-    <label className="lab-field">{t("Harita ürünü", "Raster product")}<select value={row.id} onChange={e => setId(e.target.value)}>
+    <label className="lab-field"><span id="eshm20-raster-label">{t("Harita ürünü", "Raster product")}</span><select aria-labelledby="eshm20-raster-label" value={row.id} onChange={e => setId(e.target.value)}>
       {entries.map(item => <option key={item.id} value={item.id}>{item.aoi_code} · {item.return_period_years_nominal} {t("yıl", "years")}</option>)}
     </select></label>
     <HazardMap key={row.id} row={row} model={model}/>

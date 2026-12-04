@@ -26,7 +26,6 @@ export function GroundMotionWorkspace() {
   const selected = registered.find((row) => payload(row).dataset_id === datasetId) ?? registered[0];
   const scenarioRows = scenarios.data?.scenarios ?? [];
   const currentScenario = scenarioRows.find((row) => row.id === scenarioId) ?? scenarioRows[0];
-  const status = readiness.data?.psha_status;
   return <ResearchWorkspace model={model} page="ground-motion" icon={Gauge} title={t("Yer Hareketi Araştırmaları", "Ground Motion Research")}
     description={t("Referans kaya koşullarındaki kayıtlı senaryoları ve Avrupa sismik tehlike veri setinin doğrulanmış kapsamını inceleyin.",
       "Inspect persisted reference-rock scenarios and the verified scope of the European seismic hazard dataset.")}>
@@ -58,7 +57,6 @@ export function GroundMotionWorkspace() {
           <code>NOT_PERSISTED_IN_DB · ARCHIVE_SUMMARY_ONLY</code></details></div>}
       {(methodology.data ?? readiness.data) && <Metrics items={[
         [t("Kayıtlı model sürümü", "Registered model version"), (methodology.data ?? readiness.data)?.gmm_version],
-        [t("Hazırlık", "Readiness"), status],
       ]}/>}
     </Panel>
     <Concepts model={model}/>
