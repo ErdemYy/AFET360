@@ -368,7 +368,7 @@ def test_openapi_preserves_71_endpoints_and_adds_5_eq_be3_read_only_routes():
     # All earthquake endpoints remain strictly read-only GET
     for path, methods in eq_paths.items():
         assert methods == ["get"], f"Non-GET method on {path}: {methods}"
-    assert len(eq_paths) == 76
+    assert len(eq_paths) == 82
     for expected in (
         "/api/v1/earthquakes/hazard/products",
         "/api/v1/earthquakes/hazard/numerical-curves",

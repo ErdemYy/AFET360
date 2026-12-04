@@ -1,8 +1,8 @@
-# AFET360 — Deprem API Uç Noktası Envanteri (EQ-7, EQ-BE2 & EQ-BE3)
+# AFET360 — Deprem API Uç Noktası Envanteri (EQ-7, EQ-BE2, EQ-BE3 & EQ-BE4)
 
-Bu envanter canlı FastAPI OpenAPI çıktısından (`docs/earthquake/contracts/earthquake_openapi_eq7.json` + EQ-BE2 + EQ-BE3 uzantıları) makine-doğrulamalı olarak çıkarılmıştır.
+Bu envanter canlı FastAPI OpenAPI çıktısından ([`docs/earthquake/contracts/earthquake_openapi_eq_be4.json`](contracts/earthquake_openapi_eq_be4.json)) makine-doğrulamalı olarak çıkarılmıştır.
 
-- **Toplam deprem API uç noktası:** **`76`** (tümü salt-okunur `GET`; `63` EQ-7 korunan + `8` EQ-BE2 + **`5` EQ-BE3 yeni**)
+- **Toplam deprem API uç noktası:** **`82`** (tümü salt-okunur `GET`; `63` EQ-7 + `8` EQ-BE2 + `5` EQ-BE3 + **`6` EQ-BE4 yeni**)
 - **EQ-7R Canlı izole PostGIS tam kapsam doğrulaması:** `63/63` test edildi (`61` `PASS_200` + `2` `EXPECTED_EMPTY_PHASE2D_404` [`/events/{event_id}`, `/events/{event_id}/revisions`], `0` hata, `0` eksik şablon)
 - **Snapshot-farkındalı sorgu desteği:** `/canonical-events`, `/canonical-events/temporal-aggregation`, `/reconciliation/runs`, `/reconciliation/ambiguous-queue`, `/analytics/runs`, `/analytics/tinti-mulargia`, `/analytics/temporal-completeness`, `/clustering/runs`, `/aftershocks/sequences`, `/provenance/lineage` uçları `snapshot_label` ile doğrulandı.
 - **OpenAPI benzersiz `operationId` denetimi:** `71/71 PASS`
@@ -134,3 +134,14 @@ Bu envanter canlı FastAPI OpenAPI çıktısından (`docs/earthquake/contracts/e
 | 74 | `GET` | `/api/v1/earthquakes/hazard/numerical-curves/{curve_id}` | Tekil sayısal tehlike eğrisi detayı ve SHA-256 kökeni |
 | 75 | `GET` | `/api/v1/earthquakes/hazard/rasters` | MapLibre uyumlu yerli `0.1°` COG tehlike raster metadata'sı (`8` doğrulanmış COG) |
 | 76 | `GET` | `/api/v1/earthquakes/hazard/rasters/{raster_id}/sample` | Path-traversal korumalı `1×1` windowed COG nokta örnekleme (`NoData -> null`) |
+
+## 11. EQ-BE4 İleri Coğrafi ve Bilimsel Uzantı Uç Noktaları (6)
+
+| # | Yöntem | Yol | Açıklama |
+| --- | --- | --- | --- |
+| 77 | `GET` | `/api/v1/earthquakes/hazard/rasters/{raster_id}/tilejson` | MapLibre TileJSON 3.0.0 metadata, lejand ve NoData şeffaflık sözleşmesi |
+| 78 | `GET` | `/api/v1/earthquakes/hazard/rasters/{raster_id}/tiles/{z}/{x}/{y}.png` | Sınırlı `EPSG:3857` RGBA PNG tehlike karosu (`NoData` şeffaf, `private, no-store`) |
+| 79 | `GET` | `/api/v1/earthquakes/canonical-events/density` | Filtre tutarlı tam katalog ızgara yoğunluk agregasyonu (`reconciled=true`, tehlike haritası değildir) |
+| 80 | `GET` | `/api/v1/earthquakes/canonical-events/tiles/{z}/{x}/{y}.mvt` | Sınırlı yerel PostGIS `ST_AsMVT` vector tile (`LOCAL_RESEARCH_ONLY`, zoom özellik tavanı) |
+| 81 | `GET` | `/api/v1/earthquakes/aftershocks/sequences/{sequence_id}/stai` | Kalıcı STAI erken dönem ampirik eksiklik tanısı (`FEASIBILITY_ONLY` düzeltme statüsü) |
+| 82 | `GET` | `/api/v1/earthquakes/aftershocks/sequences/{sequence_id}/uncertainty` | Kalıcı Omori–Utsu ortak NHPP bootstrap eğri bandı (`p05..p95`) ve önceden tanımlı duyarlılık ızgarası |

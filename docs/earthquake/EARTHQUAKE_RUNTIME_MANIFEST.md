@@ -71,11 +71,11 @@ $rt = "scripts/earthquake_runtime.py"
 & $py $rt stop                 # Konteyneri durdurur (kalıcı volume SİLİNMEZ)
 ```
 
-## 3. EQ-BE1, EQ-BE2 & EQ-BE3 Doğrulanmış Kalıcı Yetenek Envanteri (`afet360_eq_runtime`)
+## 3. EQ-BE1, EQ-BE2, EQ-BE3 & EQ-BE4 Doğrulanmış Kalıcı Yetenek Envanteri (`afet360_eq_runtime`)
 
-- **Alembic Head:** `eq_be3_eshm20_numerical_hazard` (33 deprem tablosu, 16 SHA-256 içerik özeti, 2 yeni Atlas bileşik indeksi, 2 yeni değişmez sayısal tehlike tablosu)
-- **API Toplamı:** `76` salt-okunur `GET` ucu (`63` EQ-7 korunan + `8` EQ-BE2 + `5` EQ-BE3 yeni)
-- **Kontrollü Restart Doğrulaması:** EQ-BE2 (`31/31` tablo, `14/14` SHA-256) doğrulandı; EQ-BE3 yerel canlı restart kontrolü bu oturumda Docker Desktop daemon kapalı olduğu için `NOT_RUN (LOCAL_DOCKER_DAEMON_STOPPED)`, izole PostGIS 17-3.6 migrasyon/kalıcılık/API doğrulaması GitHub Actions Linux CI üzerinde yürütülür.
+- **Alembic Head:** `eq_be4_advanced_scientific` (`34` deprem tablosu, `58` science tablosu, `143` tetikleyici, `17` SHA-256 içerik özeti)
+- **API Toplamı:** `82` salt-okunur `GET` ucu (`63` EQ-7 + `8` EQ-BE2 + `5` EQ-BE3 + `6` EQ-BE4 yeni)
+- **Kontrollü Restart Doğrulaması (EQ-BE4):** Restart öncesi/sonrası **`34/34` tablo satır sayısı** ve **`17/17` SHA-256 içerik özeti** %100 eşleşti (`252` sayısal tehlike eğrisi, `8` COG raster, `15` EQ-BE4 STAI/Omori belirsizlik/duyarlılık çalışması + önceki tüm EQ-BE1/BE2 kayıtları).
 
 | Bilimsel Yetenek | Kalıcı Sayı | Durum | Şema / Yöntem Sürümü | Kurtarma Modu | Hak / Kısıt | Bilinen Sınır |
 | --- | ---: | --- | --- | --- | --- | --- |

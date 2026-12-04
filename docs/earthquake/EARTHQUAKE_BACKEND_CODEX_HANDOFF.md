@@ -1,8 +1,8 @@
 # AFET360 — Deprem Backend → Codex Frontend Devir Belgesi (EQ-BE1, EQ-BE2 & EQ-BE3)
 
-- **Fazlar:** EQ-BE1 (`ACCEPTED / CLOSED`) · EQ-BE2 (`ACCEPTED / CLOSED`) · EQ-BE3 (`REVIEW_REQUIRED`)
-- **Hedef:** EQ-8A–EQ-8F onaylanmış profesyonel frontend tasarımı **değiştirilmeden (`0` dosya değişikliği)** korunmuş, mevcut 71 GET ucu geriye dönük uyumlu tutulmuş ve EQ-BE3 ile **5 yeni sayısal ESHM20 tehlike GET ucu** (toplam **`76`**) eklenmiştir.
-- **Canlı İnceleme Ortamı:** Frontend `http://127.0.0.1:3021/earthquake` · İzole Salt-Okunur API `http://127.0.0.1:18087` · Kalıcı Volume'lu PostGIS `127.0.0.1:55439` (`afet360_eq_runtime_pgdata`, `AutoRemove=false`, Alembic head `eq_be3_eshm20_numerical_hazard`).
+- **Fazlar:** EQ-BE1 (`ACCEPTED / CLOSED`) · EQ-BE2 (`ACCEPTED / CLOSED`) · EQ-BE3 (`ACCEPTED / CLOSED — DOCUMENTED_PRODUCT_LIMITATION`) · EQ-BE4 (`REVIEW_REQUIRED`)
+- **Hedef:** EQ-8A–EQ-8F onaylanmış profesyonel frontend tasarımı **değiştirilmeden (`0` dosya değişikliği)** korunmuş, toplam **`82` salt-okunur GET ucu** (`+6` EQ-BE4) eklenmiştir. Nihai birleşik Codex entegrasyon sözleşmesi için [EARTHQUAKE_FINAL_CODEX_INTEGRATION_HANDOFF.md](EARTHQUAKE_FINAL_CODEX_INTEGRATION_HANDOFF.md) ve [`contracts/earthquake_openapi_eq_be4.json`](contracts/earthquake_openapi_eq_be4.json) dosyalarına bakın.
+- **Canlı İnceleme Ortamı:** Frontend `http://127.0.0.1:3021/earthquake` · İzole Salt-Okunur API `http://127.0.0.1:18087` · Kalıcı Volume'lu PostGIS `127.0.0.1:55439` (`afet360_eq_runtime_pgdata`, `AutoRemove=false`, Alembic head `eq_be4_advanced_scientific`).
 
 ---
 

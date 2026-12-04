@@ -21,7 +21,7 @@ Bu tablo `GET /api/v1/earthquakes/capabilities` ucunun döndürdüğü 23 bilims
 | 13 | `gardner_knopoff` | `IMPLEMENTED_AND_VALIDATED` | Pencere tabanlı ayrıştırma (declustering) |
 | 14 | `zaliapin_ben_zion` | `RESEARCH_ONLY` | En yakın komşu uzay-zaman-büyüklük ayrıştırması |
 | 15 | `reasenberg` | `FEASIBILITY_ONLY` | Fizibilite belgeli; üretim uygulanmadı |
-| 16 | `omori_utsu` | `RESEARCH_ONLY` | Modified Omori–Utsu MLE artçı sönüm modeli |
+| 16 | `omori_utsu` | `RESEARCH_ONLY` | Modified Omori–Utsu MLE artçı sönüm modeli + EQ-BE4 ortak NHPP bootstrap eğri belirsizliği (`4` geçerli kohort `60/60`, Denizli `INSUFFICIENT_SAMPLE`) & 16-durumlu duyarlılık ızgarası |
 | 17 | `bath_law` | `RESEARCH_ONLY` | Yalnızca betimsel (`DESCRIPTIVE_ONLY`) |
 | 18 | `poisson_baseline` | `IMPLEMENTED_AND_VALIDATED` | Homojen Poisson taban karşılaştırması |
 | 19 | `temporal_etas` | `RESEARCH_ONLY` | `CONDITIONAL_SEQUENTIAL_ONE_STEP_LIKELIHOOD` (`as_of_eligible=false`) |
