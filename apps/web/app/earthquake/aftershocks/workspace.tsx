@@ -5,8 +5,9 @@ import { useState } from "react";
 import { sameSequence, type Sequence } from "../../../lib/earthquake-aftershocks";
 import { Boundaries, ScientificStatus, Tag } from "../panels";
 import { ResearchHeader, ResearchRail, useResearchView } from "../research-nav";
-import { Metrics, Panel, numeric, utc, type View } from "../labs/shared";
+import { Metrics, numeric, utc, type View } from "../labs/shared";
 import { Declustering, EvaluationPanel, ModelLaboratory } from "./models";
+import { Observations } from "./observations";
 import { SequenceMap } from "./sequence-map";
 import { useAftershock, type Remote } from "./use-aftershocks";
 
@@ -98,6 +99,7 @@ function SequenceWorkspace({ selected, model, capabilities }: {
   selected: Sequence; model: View; capabilities?: ReturnType<typeof useAftershock<"capabilities">>["data"];
 }) {
   const { t, locale } = model;
+  const omori = useAftershock("omori", `?${new URLSearchParams({ sequence_key: selected.sequence_key })}`);
   const detail = useAftershock("sequence", `/${selected.id}`);
   const data = detail.data?.sequence;
   if (!data || !sameSequence(data, selected)) {
@@ -127,19 +129,15 @@ function SequenceWorkspace({ selected, model, capabilities }: {
           [t("Girdi SHA-256", "Input SHA-256"), <code key="hash">{data.input_checksum}</code>],
         ]}/>
         <p className="lab-copy" lang="en">{data.sequence_payload.data_quality_note}</p>
+        {data.sequence_key === "2020_Samos_Izmir_M3.5_R70km_v2" && <p>{t(
+          "Sisam–İzmir ana şoku için önceki 60 km araştırma kesiti 184 uygun olayı içeriyordu. 70 km v2 kohortu aynı ana şoku kullanır.",
+          "The previous 60 km research cohort for the Samos–İzmir mainshock contained 184 eligible events. The 70 km v2 cohort uses the same mainshock.")}</p>}
       </details>
     </div>
     <div className="lab-grid aftershock-grid">
-      <ModelLaboratory selected={data} model={model} spatialStatus={capabilities?.capabilities.spatiotemporal_etas?.status}/>
+      <ModelLaboratory selected={data} model={model} omori={omori} spatialStatus={capabilities?.capabilities.spatiotemporal_etas?.status}/>
       <SequenceMap selected={data} model={model}/>
-      <Panel title={t("Gözlenen artçı zaman serisi", "Observed aftershock time series")} description={t(
-        "Geçen günler için t = 0, UTC ana şok zamanıdır.", "For elapsed days, t = 0 is the UTC mainshock origin.",
-      )}>
-        <p className="lab-status">{t("Dizi API’si olay üyeliği, zaman damgaları ve kayıtlı histogram sağlamıyor. Gözlenen olay oranı ve büyüklük-zaman grafiği kullanılamıyor.",
-          "The sequence API provides no event membership, timestamps or persisted histogram. Observed rate and magnitude–time plots are unavailable.")}</p>
-        <ScientificStatus code="NOT_PERSISTED_IN_DB" t={t}/>
-        <details className="lab-disclosure"><summary>{t("Gözlem kapsamı", "Observation scope")}</summary><code>NOT_PERSISTED_IN_DB</code></details>
-      </Panel>
+      <Observations selected={data} model={model} omori={omori.data}/>
       <EvaluationPanel selected={data} model={model}/>
       <Declustering selected={data} model={model} reasenberg={capabilities?.capabilities.reasenberg?.status}/>
     </div>

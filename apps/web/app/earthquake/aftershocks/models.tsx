@@ -17,11 +17,12 @@ const dayInterval = (model: View, start: number, end: number, left = "[") =>
   `${left}${numeric(model.locale, start)}; ${numeric(model.locale, end)}] ${model.t("gün", "days")}`;
 const statusTone = (status: string) => ["VALID", "VALID_SUBCRITICAL", "DESCRIPTIVE_ONLY"].includes(status) ? "research" : "limited";
 
-export function ModelLaboratory({ selected, model, spatialStatus }: { selected: Sequence; model: View; spatialStatus?: string }) {
+export function ModelLaboratory({ selected, model, omori, spatialStatus }: {
+  selected: Sequence; model: View; omori: ReturnType<typeof useAftershock<"omori">>; spatialStatus?: string;
+}) {
   const { t, locale } = model;
   const [mode, setMode] = useState<keyof typeof names>("omori");
   const q = queryFor(selected);
-  const omori = useAftershock("omori", q);
   const etas = useAftershock("etas", q);
   const poisson = useAftershock("poisson", q);
   const bath = useAftershock("bath", q);
