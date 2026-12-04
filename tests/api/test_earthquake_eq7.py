@@ -84,7 +84,7 @@ def test_openapi_earthquake_route_inventory_count() -> None:
         for path, methods in schema["paths"].items()
         if path.startswith("/api/v1/earthquakes")
     }
-    assert len(eq_paths) == 71  # 63 EQ-7 + 8 additive EQ-BE2 read-only GET endpoints
+    assert len(eq_paths) == 76  # 63 EQ-7 + 8 EQ-BE2 + 5 additive EQ-BE3 read-only GET endpoints
     op_ids: list[str] = []
     for path, methods in eq_paths.items():
         for method, op in methods.items():
@@ -300,8 +300,8 @@ def test_eq7r_importer_table_coverage_and_runtime_cli_contract() -> None:
     from scripts import earthquake_runtime, import_earthquake_archives
 
     assert (
-        len(import_earthquake_archives.ALL_EARTHQUAKE_TABLES) == 31
-    )  # 28 EQ-7R + 3 EQ-BE2
+        len(import_earthquake_archives.ALL_EARTHQUAKE_TABLES) == 33
+    )  # 28 EQ-7R + 3 EQ-BE2 + 2 EQ-BE3
     for required in (
         "earthquake_provider_records",
         "source_revisions",

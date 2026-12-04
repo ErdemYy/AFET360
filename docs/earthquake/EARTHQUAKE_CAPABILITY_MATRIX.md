@@ -27,7 +27,7 @@ Bu tablo `GET /api/v1/earthquakes/capabilities` ucunun döndürdüğü 23 bilims
 | 19 | `temporal_etas` | `RESEARCH_ONLY` | `CONDITIONAL_SEQUENTIAL_ONE_STEP_LIKELIHOOD` (`as_of_eligible=false`) |
 | 20 | `spatiotemporal_etas` | `FEASIBILITY_ONLY` | Fizibilite belgeli; ileri faz araştırmasına erteli |
 | 21 | `gmm` | `RESEARCH_ONLY` | Akkar–Sandıkkaya–Bommer (2014) `R_JB`, `ILLUSTRATIVE_REFERENCE_ROCK_SCENARIO` |
-| 22 | `psha` | `FEASIBILITY_ONLY` | ESHM20 DOI metadata doğrulandı; EFEHR portalı `BLOCKED_TLS_CHAIN` |
+| 22 | `psha` | `RESEARCH_ONLY (PARTIAL_PRODUCT_COVERAGE)` | ESHM20 `efehr-services.ethz.ch` strict TLS (`CC-BY-4.0`, `Vs30=800 m/s`): `252` doğrulanmış sayısal eğri (`PGA`, `SA(0.20s)`, `SA(1.00s)`) + `8` yerli `0.1°` COG (`PGA` & `SA(0.20s)` × `475`/`2475` yıl); `SA(1.00s)` harita ETH Zürich 5xx `BLOCKED`; legacy `hazard.efehr.org` `BLOCKED_TLS_CHAIN` |
 | 23 | `official_early_warning` | `NOT_IMPLEMENTED` | Bilimsel ve yasal sınır gereği uygulanmaz (`official_early_warning=false`) |
 
 ## 2. Kaynak Lisans ve Erişim Kapıları (9)
@@ -43,3 +43,4 @@ Bu tablo `GET /api/v1/earthquakes/capabilities` ucunun döndürdüğü 23 bilims
 | `koeri` | `BLOCKED_NO_HTTPS` |
 | `mta` | `BLOCKED_REDISTRIBUTION_RESTRICTED` |
 | `efehr_portal` | `BLOCKED_TLS_CHAIN` |
+| `efehr_services_ethz_rest` | `VERIFIED_STRICT_TLS_CC_BY_4_0` |

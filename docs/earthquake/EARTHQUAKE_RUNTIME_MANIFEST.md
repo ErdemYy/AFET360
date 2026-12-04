@@ -71,11 +71,11 @@ $rt = "scripts/earthquake_runtime.py"
 & $py $rt stop                 # Konteyneri durdurur (kalıcı volume SİLİNMEZ)
 ```
 
-## 3. EQ-BE1 & EQ-BE2 Doğrulanmış Kalıcı Yetenek Envanteri (`afet360_eq_runtime`)
+## 3. EQ-BE1, EQ-BE2 & EQ-BE3 Doğrulanmış Kalıcı Yetenek Envanteri (`afet360_eq_runtime`)
 
-- **Alembic Head:** `eq_be2_advanced_backend` (31 deprem tablosu, 14 SHA-256 içerik özeti, 2 yeni Atlas bileşik indeksi)
-- **API Toplamı:** `71` salt-okunur `GET` ucu (`63` EQ-7 korunan + `8` EQ-BE2 yeni)
-- **Kontrollü Restart Doğrulaması (EQ-BE2):** `31/31` tablo satır sayısı ve `14/14` SHA-256 içerik özeti %100 eşleşti.
+- **Alembic Head:** `eq_be3_eshm20_numerical_hazard` (33 deprem tablosu, 16 SHA-256 içerik özeti, 2 yeni Atlas bileşik indeksi, 2 yeni değişmez sayısal tehlike tablosu)
+- **API Toplamı:** `76` salt-okunur `GET` ucu (`63` EQ-7 korunan + `8` EQ-BE2 + `5` EQ-BE3 yeni)
+- **Kontrollü Restart Doğrulaması:** EQ-BE2 (`31/31` tablo, `14/14` SHA-256) doğrulandı; EQ-BE3 yerel canlı restart kontrolü bu oturumda Docker Desktop daemon kapalı olduğu için `NOT_RUN (LOCAL_DOCKER_DAEMON_STOPPED)`, izole PostGIS 17-3.6 migrasyon/kalıcılık/API doğrulaması GitHub Actions Linux CI üzerinde yürütülür.
 
 | Bilimsel Yetenek | Kalıcı Sayı | Durum | Şema / Yöntem Sürümü | Kurtarma Modu | Hak / Kısıt | Bilinen Sınır |
 | --- | ---: | --- | --- | --- | --- | --- |
@@ -86,5 +86,5 @@ $rt = "scripts/earthquake_runtime.py"
 | Artçı Diziler, Üyeler & Gözlenen Seri (EQ-6 + EQ-BE2) | `5` kohort (`4` fiziksel ana şok, `2020_Samos_Izmir_M3.5_R70km_v2` dahil), **`6.656` üye** (`3.898` uygun + `2.758` `BELOW_MC`), **`15` gözlenen seri** (`5/5 reconciled=true`), `2` declustering, `24` model kaydı | `AVAILABLE` | `eq_be2_advanced_backend` | `EXACT` + `REPRODUCIBLE_LOCAL_RECOMPUTATION` | `LOCAL_RESEARCH_ONLY` | Ana şok hariç; `HALF_OPEN_UTC_[start,end)` |
 | Retrospektif Holdout (EQ-6/7R) | `5` değerlendirme (`[0.1, 30]` / `(30, 90]`) | `AVAILABLE` | `eq6.evaluation.chronological.v1` | `REPRODUCIBLE_LOCAL_RECOMPUTATION` | `LOCAL_RESEARCH_ONLY` | `as_of_eligible=false`, `fixed_origin_multistep_forecast=false` |
 | GMM Senaryoları (EQ-7R) | `3` ASB14 senaryosu (`2` örnekleyici + `1` fail-closed) | `AVAILABLE` | `eq6.gmm.akkar_sandikkaya_bommer_2014_rjb.v1` | `REPRODUCIBLE_LOCAL_RECOMPUTATION` | `LOCAL_RESEARCH_ONLY` | Referans kaya `Vs30=800 m/s`, bina riski değildir |
-| ESHM20 Metadata & Eğri Tanımları | `1` dataset (`10.12686/eshm20-main-datasets`), `2` PGA tanımı (`475`/`2475` yıl) | `METADATA_ONLY` | `eq6.hazard.eshm20_metadata.v1` | `EXACT_ARTIFACT_RECOVERY` | `METADATA_VERIFIED_CC_BY_4_0` | EFEHR `BLOCKED_TLS_CHAIN`; sayısal eğri EQ-BE3 |
+| ESHM20 Metadata & Sayısal Tehlike (EQ-BE3) | `1` dataset (`10.12686/eshm20-main-datasets`), `2` PGA tanımı + **`252` doğrulanmış sayısal eğri** (`PGA`/`SA[0.20s]`/`SA[1.00s]`) + **`8` yerli `0.1°` COG** (`PGA`/`SA[0.20s]` × `475`/`2475` yıl × Ege & Muğla) | `PARTIAL_PRODUCT_COVERAGE` (`4/6` harita, `3/3` IMT eğri) | `eq_be3_eshm20_numerical_hazard` | `CONTROLLED_STRICT_TLS_ACQUISITION` | `OPEN_CC_BY_4_0` (`efehr-services.ethz.ch`, DOI `10.12686/a15`) | `SA[1.00s]` harita ETH Zürich 5xx `BLOCKED`; legacy `hazard.efehr.org` `BLOCKED_TLS_CHAIN` |
 | Muğla Pilot 3B Arazi COG | `4` `raster_assets` (`DISPLAY_READY`) | `AVAILABLE` | `0010_terrain` | `EXACT_ARTIFACT_RECOVERY` | Copernicus DEM GLO-30 Public | Yalnız Muğla pilot kapsamı |

@@ -1,8 +1,8 @@
-# AFET360 — Deprem Backend → Codex Frontend Devir Belgesi (EQ-BE1 & EQ-BE2)
+# AFET360 — Deprem Backend → Codex Frontend Devir Belgesi (EQ-BE1, EQ-BE2 & EQ-BE3)
 
-- **Fazlar:** EQ-BE1 (`ACCEPTED / CLOSED`) · EQ-BE2 (`REVIEW_REQUIRED`)
-- **Hedef:** EQ-8A–EQ-8F onaylanmış profesyonel frontend tasarımı **değiştirilmeden (`0` dosya değişikliği)** korunmuş, mevcut 63 GET ucu geriye dönük uyumlu tutulmuş ve Codex'in sonraki frontend entegrasyonu için 8 yeni salt-okunur GET ucu + genişletilmiş Atlas/kümelendirme sözleşmeleri eklenmiştir.
-- **Canlı İnceleme Ortamı:** Frontend `http://127.0.0.1:3021/earthquake` · İzole Salt-Okunur API `http://127.0.0.1:18087` · Kalıcı Volume'lu PostGIS `127.0.0.1:55439` (`afet360_eq_runtime_pgdata`, `AutoRemove=false`, Alembic head `eq_be2_advanced_backend`).
+- **Fazlar:** EQ-BE1 (`ACCEPTED / CLOSED`) · EQ-BE2 (`ACCEPTED / CLOSED`) · EQ-BE3 (`REVIEW_REQUIRED`)
+- **Hedef:** EQ-8A–EQ-8F onaylanmış profesyonel frontend tasarımı **değiştirilmeden (`0` dosya değişikliği)** korunmuş, mevcut 71 GET ucu geriye dönük uyumlu tutulmuş ve EQ-BE3 ile **5 yeni sayısal ESHM20 tehlike GET ucu** (toplam **`76`**) eklenmiştir.
+- **Canlı İnceleme Ortamı:** Frontend `http://127.0.0.1:3021/earthquake` · İzole Salt-Okunur API `http://127.0.0.1:18087` · Kalıcı Volume'lu PostGIS `127.0.0.1:55439` (`afet360_eq_runtime_pgdata`, `AutoRemove=false`, Alembic head `eq_be3_eshm20_numerical_hazard`).
 
 ---
 
@@ -42,7 +42,7 @@ EQ-BE2 ile toplam deprem API ucu **`71`** olmuştur (`63` EQ-7 korunan + `8` yen
 
 | # | Yöntem & Yol (`/api/v1/earthquakes/...`) | Yeni Parametreler | Önemli Yanıt Alanları & Birimler | Limit / Hak / Güvenlik | Etkilenen Frontend Bileşeni |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `GET /canonical-events` *(genişletildi)* | `bbox`, `min_lat`, `max_lat`, `min_lon`, `max_lon`, `provider`, `min_depth_km`, `max_depth_km`, `start_time`, `end_time`, `cursor`, `include_total` | `total_filtered_count`, `next_cursor`, `has_more`, `filter_contract`, `query_budget_ms` | `limit <= 2000`, `statement_timeout = 5000 ms`, antimeridian `HTTP 422`, ISC `LOCAL_RESEARCH_ONLY` | `apps/web/app/earthquake/atlas/` |
+| 1 | `GET /canonical-events` *(genişletildi)* | `bbox`, `min_lat`, `max_lat`, `min_lon`, `max_lon`, `provider`, `min_depth_km`, `max_depth_km`, `start_time`, `end_time`, `cursor`, `include_total` | `total_filtered_count`, `next_cursor`, `has_more`, `filter_contract`, `query_budget_ms` | `limit <= 2000`, `SET LOCAL statement_timeout = '8000ms'` (varsayılan DB bağlantısı `3000ms`), antimeridian `HTTP 422`, ISC `LOCAL_RESEARCH_ONLY` | `apps/web/app/earthquake/atlas/` |
 | 2 | `GET /canonical-events/temporal-aggregation` *(yeni)* | `snapshot_label`, `bucket` (`DAY`/`WEEK`/`MONTH`/`YEAR`), `bbox`, `provider`, `min_mag`, `max_mag`, `min_depth_km`, `max_depth_km`, `start_time`, `end_time` | `buckets[{bucket_start_utc, bucket_end_utc, event_count, max_magnitude, mean_depth_km}]`, `total_filtered_count`, `sum_of_buckets`, `reconciled`, `interval_semantics` (`HALF_OPEN_UTC_[start,end)`) | Tam katalog kapsamı (`48.934` Muğla v2 → `203` ay, `~18.3 ms` SQL), `LOCAL_RESEARCH_ONLY` | `apps/web/app/earthquake/atlas/` (Zaman Çizelgesi) |
 | 3 | `GET /analytics/tinti-mulargia` *(yeni)* | `snapshot_label`, `analysis_run_id` | `items[{b_value, b_value_uncertainty, mc_value, sample_size, delta_m, aki_utsu_comparison}]` | 3 kalıcı snapshot (`eq2-aegean-v1`, `mugla-v1`, `mugla-v2`), `LOCAL_RESEARCH_ONLY` | `apps/web/app/earthquake/seismicity/` |
 | 4 | `GET /analytics/temporal-completeness` *(yeni)* | `snapshot_label`, `method` (`MAXC`/`GFT_90`/`MBS`), `analysis_run_id` | `items[{window_start_utc, window_end_utc, overlap_policy, gap_days_from_previous, mc_value, mc_uncertainty, sample_size, status}]` | 30 örtüşmesiz UTC pencere (`15` Ege + `15` Muğla v2), `LOCAL_RESEARCH_ONLY` | `apps/web/app/earthquake/seismicity/` |
@@ -60,4 +60,22 @@ EQ-BE2 ile toplam deprem API ucu **`71`** olmuştur (`63` EQ-7 korunan + `8` yen
 - **Kümelendirme:** `?include_approximate=true` seçeneğiyle `APPROXIMATE_SPARSE_KNN_MST` (`11.026` olay) seçimi, `ARI=0.9850` / `AMI=0.9897` doğrulama etiketi, üye+gürültü GeoJSON katmanı ve ikinci fay null modeli (`HOMOGENEOUS_SPATIAL_POISSON`, `p=0.005`) karşılaştırması.
 - **Artçı Deprem:** Gözlenen artçı histogramı (`observed-series`) ile Omori–Utsu / ETAS eğrilerinin aynı UTC gün ekseninde çizimi ve üye tablosu (`members`).
 - **Kaynak Merkezi:** `/provenance/lineage` üzerinden doğrulanmış FK/manifest zinciri görünümü ve `LOCAL_RESEARCH_ONLY` / `PUBLIC_SERVING_FAIL_CLOSED_REQUIRED` hak etiketleri.
-- **Sınır:** Sayısal ESHM20 tehlike eğrileri **EQ-BE3 (`NOT_STARTED`)** kapsamındadır; mevcut `METADATA_ONLY` ve `BLOCKED_TLS_CHAIN` etiketleri korunmalıdır.
+
+---
+
+## 5. EQ-BE3 Sayısal ESHM20 Sismik Tehlike Entegrasyonu (Codex Ground Motion Handoff)
+
+EQ-BE3 ile toplam deprem API ucu **`76`** olmuştur (`71` korunan + **`5`** yeni EQ-BE3 salt-okunur `GET`). Mevcut `apps/web/` altında **`0` dosya değişikliği** yapılmıştır. Codex ileride kullanıcı onayıyla `/earthquake/ground-motion` ve `/earthquake/sources` ekranlarına aşağıdaki gerçek doğrulanmış ürünleri bağlayabilir:
+
+| # | Yöntem & Yol (`/api/v1/earthquakes/...`) | Parametreler | Yanıt & Bilimsel Alanlar | Durum & Haklar | Codex UI Bileşeni |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `GET /hazard/products` | `aoi` | 3×2 ürün matrisi (`PGA`, `SA_0_2S`, `SA_1_0S` × `475` / `2475` [gerçek `2499.51`] yıl), `availability_status`, `psha_gmm_distinction_note` | `PGA` & `SA_0_2S` harita `VERIFIED_AVAILABLE`; `SA_1_0S` harita `BLOCKED`; tüm 3 IMT eğrileri `VERIFIED_AVAILABLE`; `CC-BY-4.0` | Ground Motion Ürün Matrisi & Seçici |
+| 2 | `GET /hazard/numerical-curves` | `aoi`, `location_label`, `imt`, `aggregation_type`, `limit<=50`, `offset` | `252` doğrulanmış eğri (`12` konum / `14` yerli düğüm), `curve_points` (`iml` `g`, `poe_50yr`), ayrı `derived_poisson_points` (`P_1`, `lambda`, `T_R`), `mean` + `q05/q16/q50/q84/q95`, `Vs30=800 m/s` | **`READY`** (`CC-BY-4.0`, DOI `10.12686/a15`) | Gerçek Tehlike Eğrisi Grafiği (Log-Log) + Epistemik Bantlar |
+| 3 | `GET /hazard/numerical-curves/{curve_id}` | `curve_id` | Tekil eğri + tam doğrulama & `source_sha256`/`content_sha256` kökeni | **`READY`** | Eğri İnceleyici & Metodoloji Paneli |
+| 4 | `GET /hazard/rasters` | `aoi`, `imt`, `return_period_years` | **`8` doğrulanmış COG** (`PGA` & `SA_0_2S` × `475`/`2475` yıl × Ege + Muğla), `bounds_wgs84`, `EPSG:4326`, `0.1°`, `nodata_value=-9999.0`, `min/max/mean`, `legend_metadata`, `cog_sha256` | **`READY`** (`4/6` harita; `SA_1_0S` harita `BLOCKED`) | MapLibre Sayısal Tehlike Katmanı & Lejand |
+| 5 | `GET /hazard/rasters/{raster_id}/sample` | `lat`, `lon` | `1×1` windowed COG nokta sorgusu; NoData → `is_nodata: true, value: null` (asla `0.0`); path traversal → `403` | **`READY`** (`CC-BY-4.0`) | Harita Tıklama / Referans Kaya Nokta İnceleyici |
+
+### 5.1 Zorunlu Bilimsel UX Sınırları (Codex İçin)
+- `SA(1.00s)` ızgara haritası `BLOCKED` olarak gösterilmeli, `READY` etiketi yalnızca gerçekten edinilen `PGA` ve `SA(0.20s)` haritaları ile 3 IMT'nin 252 eğrisi için kullanılmalıdır.
+- Referans kaya (`Vs30 = 800 m/s`, EC8 Site Class A) PSHA çıktıları ile 3 EQ-7R ASB14 GMM senaryosu **asla** aynı model çıktısı gibi sunulmamalıdır.
+- `NoData` değeri sıfır tehlike olarak boyanmamalı; `research_only=true`, `official_warning=false`, `as_of_eligible=false` ve Danciu et al. (2021) `CC-BY-4.0` atıfı görünür olmalıdır.

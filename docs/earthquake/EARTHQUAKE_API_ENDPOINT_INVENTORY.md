@@ -1,8 +1,8 @@
-# AFET360 — Deprem API Uç Noktası Envanteri (EQ-7 & EQ-BE2)
+# AFET360 — Deprem API Uç Noktası Envanteri (EQ-7, EQ-BE2 & EQ-BE3)
 
-Bu envanter canlı FastAPI OpenAPI çıktısından (`docs/earthquake/contracts/earthquake_openapi_eq7.json` + EQ-BE2 uzantıları) makine-doğrulamalı olarak çıkarılmıştır.
+Bu envanter canlı FastAPI OpenAPI çıktısından (`docs/earthquake/contracts/earthquake_openapi_eq7.json` + EQ-BE2 + EQ-BE3 uzantıları) makine-doğrulamalı olarak çıkarılmıştır.
 
-- **Toplam deprem API uç noktası:** **`71`** (tümü salt-okunur `GET`; `63` EQ-7 korunan + `8` EQ-BE2 yeni)
+- **Toplam deprem API uç noktası:** **`76`** (tümü salt-okunur `GET`; `63` EQ-7 korunan + `8` EQ-BE2 + **`5` EQ-BE3 yeni**)
 - **EQ-7R Canlı izole PostGIS tam kapsam doğrulaması:** `63/63` test edildi (`61` `PASS_200` + `2` `EXPECTED_EMPTY_PHASE2D_404` [`/events/{event_id}`, `/events/{event_id}/revisions`], `0` hata, `0` eksik şablon)
 - **Snapshot-farkındalı sorgu desteği:** `/canonical-events`, `/canonical-events/temporal-aggregation`, `/reconciliation/runs`, `/reconciliation/ambiguous-queue`, `/analytics/runs`, `/analytics/tinti-mulargia`, `/analytics/temporal-completeness`, `/clustering/runs`, `/aftershocks/sequences`, `/provenance/lineage` uçları `snapshot_label` ile doğrulandı.
 - **OpenAPI benzersiz `operationId` denetimi:** `71/71 PASS`
@@ -124,3 +124,13 @@ Bu envanter canlı FastAPI OpenAPI çıktısından (`docs/earthquake/contracts/e
 | 69 | `GET` | `/api/v1/earthquakes/aftershocks/sequences/{sequence_id}/members` | Sayfalı artçı aday üyeleri (`eligible` vs `BELOW_MC`, ana şok hariç) |
 | 70 | `GET` | `/api/v1/earthquakes/aftershocks/sequences/{sequence_id}/observed-series` | Kalıcı gözlenen artçı zaman serisi histogramları (`DAILY_1D`/`THREE_DAY_3D`/`SIX_HOUR_6H`) |
 | 71 | `GET` | `/api/v1/earthquakes/provenance/lineage` | Yalnızca doğrulanmış FK ve manifest tabanlı snapshot→uzlaştırma→edinim→revizyon köken zinciri |
+
+## 10. EQ-BE3 Sayısal ESHM20 Sismik Tehlike Uç Noktaları (5)
+
+| # | Yöntem | Yol | Açıklama |
+| --- | --- | --- | --- |
+| 72 | `GET` | `/api/v1/earthquakes/hazard/products` | 3×2 ESHM20 sayısal ürün bulunabilirlik matrisi (`PGA`, `SA_0_2S`, `SA_1_0S` × `475`/`2475` yıl) |
+| 73 | `GET` | `/api/v1/earthquakes/hazard/numerical-curves` | Doğrulanmış sayısal ESHM20 tehlike eğrileri (`252` eğri, mean + 5 epistemik kantil, Poisson türevleri ayrı) |
+| 74 | `GET` | `/api/v1/earthquakes/hazard/numerical-curves/{curve_id}` | Tekil sayısal tehlike eğrisi detayı ve SHA-256 kökeni |
+| 75 | `GET` | `/api/v1/earthquakes/hazard/rasters` | MapLibre uyumlu yerli `0.1°` COG tehlike raster metadata'sı (`8` doğrulanmış COG) |
+| 76 | `GET` | `/api/v1/earthquakes/hazard/rasters/{raster_id}/sample` | Path-traversal korumalı `1×1` windowed COG nokta örnekleme (`NoData -> null`) |
