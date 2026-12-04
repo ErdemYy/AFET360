@@ -8,6 +8,7 @@ import { useResearchView } from "../research-nav";
 import { ScientificChart } from "../labs/chart";
 import { Metrics, numeric, Panel, Records, utc, type View } from "../labs/shared";
 import { ResearchState, ResearchWorkspace, useResearch } from "../research/shared";
+import { NumericalHazard } from "./numerical";
 
 const measureNames: Record<string, string> = { PGA: "PGA", PGV: "PGV", SA_0_2S: "SA (0.2 s)", SA_1_0S: "SA (1.0 s)" };
 
@@ -29,6 +30,7 @@ export function GroundMotionWorkspace() {
   return <ResearchWorkspace model={model} page="ground-motion" icon={Gauge} title={t("Yer Hareketi Araştırmaları", "Ground Motion Research")}
     description={t("Referans kaya koşullarındaki kayıtlı senaryoları ve Avrupa sismik tehlike veri setinin doğrulanmış kapsamını inceleyin.",
       "Inspect persisted reference-rock scenarios and the verified scope of the European seismic hazard dataset.")}>
+    <NumericalHazard model={model}/>
     <Panel title={t("Sismik tehlike veri seti", "Seismic hazard dataset")} id="hazard-dataset" wide
       description={t("Katalog, referans zemin ve kayıtlı aşılma tanımları", "Catalogue, reference site and recorded exceedance definitions")}>
       {!!registered.length && <label className="lab-field"><span id="hazard-dataset-label">{t("Tehlike veri seti", "Hazard dataset")}</span>
