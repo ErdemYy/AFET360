@@ -1,6 +1,6 @@
 # AFET360 · EQ-FI kabul matrisi
 
-`REVIEW_REQUIRED` · 4 Aralık 2026 · Kullanıcı görsel kabulü bekleniyor.
+`ACCEPTED / CLOSED — DOCUMENTED_LIMITATIONS` · 4 Aralık 2026 · [Kullanıcı görsel kabulü ve kapanış](EQ_FI_CLOSURE_REPORT.md).
 
 | Yetenek | Backend | Frontend | Gerçek çıktı | Semantik | Güvenlik | Duyarlı düzen | Erişilebilirlik | Edge QA | Regresyon | Performans | Belgelenmiş sınır |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
