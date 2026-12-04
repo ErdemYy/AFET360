@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from sqlalchemy import text
 
 from afet360_api.operational.routes import Database
@@ -696,6 +696,268 @@ async def canonical_events_temporal_aggregation(
         ),
         "source_scope": "LOCAL_RESEARCH_ONLY; PUBLIC_SERVING_FAIL_CLOSED_REQUIRED",
     }
+
+
+@router.get("/canonical-events/density")
+async def canonical_events_density(
+    connection: Database,
+    run_id: UUID | None = None,
+    snapshot_label: str | None = Query(None, max_length=96),
+    aoi: str | None = Query(None, max_length=64),
+    bbox: str | None = Query(None, max_length=128),
+    start: UtcTime | None = None,
+    end: UtcTime | None = None,
+    min_magnitude: float | None = Query(None, ge=-10, le=15),
+    max_magnitude: float | None = Query(None, ge=-10, le=15),
+    magnitude_type: str | None = Query(None, max_length=32),
+    min_depth_km: float | None = Query(None, ge=-5, le=1000),
+    max_depth_km: float | None = Query(None, ge=-5, le=1000),
+    unknown_depth: Literal["include", "exclude", "only"] = "include",
+    provider: str | None = Query(None, max_length=32),
+    provider_scope: Literal["preferred", "any_contributing"] = "any_contributing",
+    reconciliation_status: Literal["SINGLE_SOURCE", "CONFIRMED_MULTI_SOURCE"] | None = None,
+    cell_size_deg: float = Query(0.25, ge=0.05, le=1.0),
+    max_cells: int = Query(1500, ge=1, le=2000),
+) -> dict[str, Any]:
+    """Filter-consistent spatial grid density aggregation (display-only; NOT physical seismic hazard)."""
+    from .extensions import build_canonical_filter_sql
+    from .hazard_tiles import clamp_density_cell_deg
+
+    try:
+        step = clamp_density_cell_deg(cell_size_deg)
+        clauses, params, applied = build_canonical_filter_sql(
+            run_id=run_id,
+            snapshot_label=snapshot_label,
+            aoi=aoi,
+            bbox=bbox,
+            start=start,
+            end=end,
+            min_magnitude=min_magnitude,
+            max_magnitude=max_magnitude,
+            magnitude_type=magnitude_type,
+            min_depth_km=min_depth_km,
+            max_depth_km=max_depth_km,
+            unknown_depth=unknown_depth,
+            provider=provider,
+            provider_scope=provider_scope,
+            reconciliation_status=reconciliation_status,
+        )
+    except KeyError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+    params["step"] = step
+    params["max_cells"] = max_cells + 1
+    where_sql = " AND ".join(clauses)
+
+    await connection.execute(text("SET LOCAL statement_timeout = '8000ms'"))
+
+    total_filtered = int(
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT count(*)
+                    FROM science.canonical_earthquake_events c
+                    JOIN science.earthquake_reconciliation_runs rr
+                      ON rr.id = c.reconciliation_run_id
+                    WHERE """
+                    + where_sql
+                ),
+                params,
+            )
+        ).scalar_one()
+    )
+
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT
+                        floor(c.longitude / :step) * :step AS cell_lon_min,
+                        floor(c.latitude / :step) * :step AS cell_lat_min,
+                        count(*) AS event_count,
+                        max(c.magnitude) AS max_magnitude,
+                        avg(c.depth_km) AS mean_depth_km
+                    FROM science.canonical_earthquake_events c
+                    JOIN science.earthquake_reconciliation_runs rr
+                      ON rr.id = c.reconciliation_run_id
+                    WHERE """
+                    + where_sql
+                    + """
+                    GROUP BY 1, 2
+                    ORDER BY event_count DESC, cell_lat_min ASC, cell_lon_min ASC
+                    LIMIT :max_cells
+                    """
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+
+    truncated = len(rows) > max_cells
+    trimmed = rows[:max_cells]
+    cells: list[dict[str, Any]] = [
+        {
+            "cell_lon_min": round(float(r["cell_lon_min"]), 4),
+            "cell_lat_min": round(float(r["cell_lat_min"]), 4),
+            "cell_lon_max": round(float(r["cell_lon_min"]) + step, 4),
+            "cell_lat_max": round(float(r["cell_lat_min"]) + step, 4),
+            "center_lon": round(float(r["cell_lon_min"]) + step / 2.0, 4),
+            "center_lat": round(float(r["cell_lat_min"]) + step / 2.0, 4),
+            "event_count": int(r["event_count"]),
+            "max_magnitude": round(float(r["max_magnitude"]), 3)
+            if r["max_magnitude"] is not None
+            else None,
+            "mean_depth_km": round(float(r["mean_depth_km"]), 2)
+            if r["mean_depth_km"] is not None
+            else None,
+        }
+        for r in trimmed
+    ]
+    sum_cells = sum(int(c["event_count"]) for c in cells)
+
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "aggregation_method": "REGULAR_WGS84_GRID_BINNING_DISPLAY_ONLY",
+        "crs": "EPSG:4326",
+        "cell_size_deg": step,
+        "applied_filters": applied,
+        "total_filtered_count": total_filtered,
+        "returned_cell_count": len(cells),
+        "sum_of_cells": sum_cells,
+        "reconciled": (not truncated) and (sum_cells == total_filtered),
+        "truncated": truncated,
+        "sampling_status": "EXACT_FULL_FILTERED_AGGREGATION" if not truncated else "TRUNCATED_AT_MAX_CELLS",
+        "is_display_aggregation": True,
+        "not_physical_hazard_map": True,
+        "disclaimer": (
+            "Catalogue event density grid for Atlas display only; NOT a probabilistic seismic "
+            "hazard map, NOT earthquake occurrence probability, and distinct from EQ-5 scientific clustering."
+        ),
+        "source_scope": "LOCAL_RESEARCH_ONLY; PUBLIC_SERVING_FAIL_CLOSED_REQUIRED",
+        "cells": cells,
+    }
+
+
+@router.get("/canonical-events/tiles/{z}/{x}/{y}.mvt")
+async def canonical_events_mvt_tile(
+    z: int,
+    x: int,
+    y: int,
+    connection: Database,
+    run_id: UUID | None = None,
+    snapshot_label: str | None = Query(None, max_length=96),
+    aoi: str | None = Query(None, max_length=64),
+    start: UtcTime | None = None,
+    end: UtcTime | None = None,
+    min_magnitude: float | None = Query(None, ge=-10, le=15),
+    max_magnitude: float | None = Query(None, ge=-10, le=15),
+    magnitude_type: str | None = Query(None, max_length=32),
+    min_depth_km: float | None = Query(None, ge=-5, le=1000),
+    max_depth_km: float | None = Query(None, ge=-5, le=1000),
+    unknown_depth: Literal["include", "exclude", "only"] = "include",
+    provider: str | None = Query(None, max_length=32),
+    provider_scope: Literal["preferred", "any_contributing"] = "any_contributing",
+    reconciliation_status: Literal["SINGLE_SOURCE", "CONFIRMED_MULTI_SOURCE"] | None = None,
+) -> Response:
+    """Bounded local-research-only PostGIS ST_AsMVT vector tile for canonical earthquake points."""
+    from .extensions import build_canonical_filter_sql
+    from .hazard_tiles import validate_mvt_xyz
+
+    try:
+        feature_cap = validate_mvt_xyz(z, x, y)
+        clauses, params, _applied = build_canonical_filter_sql(
+            run_id=run_id,
+            snapshot_label=snapshot_label,
+            aoi=aoi,
+            bbox=None,
+            start=start,
+            end=end,
+            min_magnitude=min_magnitude,
+            max_magnitude=max_magnitude,
+            magnitude_type=magnitude_type,
+            min_depth_km=min_depth_km,
+            max_depth_km=max_depth_km,
+            unknown_depth=unknown_depth,
+            provider=provider,
+            provider_scope=provider_scope,
+            reconciliation_status=reconciliation_status,
+        )
+    except KeyError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+    params["z"] = z
+    params["x"] = x
+    params["y"] = y
+    params["feature_cap"] = feature_cap
+    where_sql = " AND ".join(clauses)
+
+    await connection.execute(text("SET LOCAL statement_timeout = '8000ms'"))
+
+    mvt_bytes = (
+        await connection.execute(
+            text(
+                """
+                WITH tile_env AS (
+                    SELECT ST_TileEnvelope(:z, :x, :y) AS env3857,
+                           ST_Transform(ST_TileEnvelope(:z, :x, :y), 4326) AS env4326
+                ),
+                filtered AS (
+                    SELECT
+                        c.canonical_event_id::text AS canonical_event_id,
+                        rr.snapshot_label,
+                        c.magnitude,
+                        c.magnitude_type,
+                        c.depth_km,
+                        c.preferred_provider,
+                        c.reconciliation_status,
+                        to_char(c.origin_time AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS origin_time_utc,
+                        ST_AsMVTGeom(
+                            ST_Transform(ST_SetSRID(ST_MakePoint(c.longitude, c.latitude), 4326), 3857),
+                            te.env3857,
+                            4096,
+                            64,
+                            true
+                        ) AS geom
+                    FROM science.canonical_earthquake_events c
+                    JOIN science.earthquake_reconciliation_runs rr
+                      ON rr.id = c.reconciliation_run_id
+                    CROSS JOIN tile_env te
+                    WHERE """
+                + where_sql
+                + """
+                      AND c.longitude BETWEEN ST_XMin(te.env4326) AND ST_XMax(te.env4326)
+                      AND c.latitude BETWEEN ST_YMin(te.env4326) AND ST_YMax(te.env4326)
+                    ORDER BY c.magnitude DESC NULLS LAST, c.origin_time DESC
+                    LIMIT :feature_cap
+                )
+                SELECT COALESCE(ST_AsMVT(filtered, 'canonical_events', 4096, 'geom'), ''::bytea)
+                FROM filtered
+                """
+            ),
+            params,
+        )
+    ).scalar_one()
+
+    raw_mvt = bytes(mvt_bytes) if mvt_bytes else b""
+    return Response(
+        content=raw_mvt,
+        media_type="application/vnd.mapbox-vector-tile",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "X-AFET360-Source-Scope": "LOCAL_RESEARCH_ONLY; PUBLIC_SERVING_FAIL_CLOSED_REQUIRED",
+            "X-AFET360-Zoom-Feature-Cap": str(feature_cap),
+            "X-AFET360-Tile-Bytes": str(len(raw_mvt)),
+        },
+    )
 
 
 @router.get("/canonical-events/{canonical_event_id}")
@@ -2996,6 +3258,196 @@ async def hazard_numerical_raster_sample(
         "source_license": row["source_license"],
         "attribution": row["attribution"],
         "rights_status": row["rights_status"],
+    }
+
+
+# ---------------------------------------------------------------------------
+# EQ-BE4 MapLibre Hazard Tiles, Atlas Density, MVT & Aftershock Uncertainty API
+# ---------------------------------------------------------------------------
+
+
+@router.get("/hazard/rasters/{raster_id}/tilejson")
+async def hazard_numerical_raster_tilejson(
+    raster_id: UUID,
+    connection: Database,
+) -> dict[str, Any]:
+    """Return MapLibre TileJSON 3.0.0 metadata, legend stops, and NoData contract for a persisted COG."""
+    from .hazard_tiles import build_hazard_tilejson
+
+    row = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, dataset_key, source_revision, aoi_code, product_key,
+                           intensity_measure_type, oscillator_period_s, unit,
+                           return_period_years_nominal, return_period_years_exact,
+                           reference_site_condition, reference_vs30_m_s,
+                           native_resolution_deg, nodata_value, min_value, max_value,
+                           bounds_wgs84, cog_sha256, source_license, attribution,
+                           rights_status, availability_status
+                    FROM science.earthquake_numerical_hazard_rasters
+                    WHERE id = :rid
+                    """
+                ),
+                {"rid": raster_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(404, "Numerical hazard raster not found")
+    if row["availability_status"] != "VERIFIED_AVAILABLE":
+        raise HTTPException(409, f"Hazard raster unavailable: {row['availability_status']}")
+
+    tile_url = f"/api/v1/earthquakes/hazard/rasters/{row['id']}/tiles/{{z}}/{{x}}/{{y}}.png"
+    return build_hazard_tilejson(raster_row=dict(row), tile_url_template=tile_url)
+
+
+@router.get("/hazard/rasters/{raster_id}/tiles/{z}/{x}/{y}.png")
+async def hazard_numerical_raster_tile_png(
+    raster_id: UUID,
+    z: int,
+    x: int,
+    y: int,
+    connection: Database,
+) -> Response:
+    """Serve bounded EPSG:3857 RGBA PNG display tile for a persisted ESHM20 COG (NoData transparent)."""
+    from .eshm20 import SourceAccessError
+    from .hazard_tiles import render_hazard_cog_tile
+
+    row = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, object_ref, min_value, max_value, nodata_value,
+                           cog_sha256, source_revision, availability_status,
+                           source_license, attribution
+                    FROM science.earthquake_numerical_hazard_rasters
+                    WHERE id = :rid
+                    """
+                ),
+                {"rid": raster_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(404, "Numerical hazard raster not found")
+    if row["availability_status"] != "VERIFIED_AVAILABLE":
+        raise HTTPException(409, f"Hazard raster unavailable: {row['availability_status']}")
+
+    root = _default_eshm20_hazard_root()
+    try:
+        png_bytes, has_data = render_hazard_cog_tile(
+            root / str(row["object_ref"]),
+            allowed_root=root,
+            z=z,
+            x=x,
+            y=y,
+            vmin=float(row["min_value"]),
+            vmax=float(row["max_value"]),
+            nodata=float(row["nodata_value"]),
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except SourceAccessError as exc:
+        raise HTTPException(403, str(exc)) from exc
+
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "X-AFET360-COG-SHA256": str(row["cog_sha256"]),
+            "X-AFET360-Source-Revision": str(row["source_revision"]),
+            "X-AFET360-Tile-Has-Data": "true" if has_data else "false",
+            "X-AFET360-Source-License": str(row["source_license"]),
+        },
+    )
+
+
+@router.get("/aftershocks/sequences/{sequence_id}/stai")
+async def aftershock_sequence_stai(
+    sequence_id: UUID,
+    connection: Database,
+) -> dict[str, Any]:
+    """Return persisted STAI early-time empirical completeness diagnostics for an aftershock cohort."""
+    row = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, study_type, sequence_id, sequence_key, snapshot_label,
+                           method_version, random_seed, validity_status, parameters,
+                           result_payload, input_checksum, output_checksum,
+                           source_rights, created_at
+                    FROM science.earthquake_aftershock_uncertainty_studies
+                    WHERE sequence_id = :sid AND study_type = 'STAI_DIAGNOSTIC'
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """
+                ),
+                {"sid": sequence_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(404, "STAI diagnostic study not found for sequence")
+    return {**EQ6_SCIENTIFIC_ENVELOPE, "study": dict(row)}
+
+
+@router.get("/aftershocks/sequences/{sequence_id}/uncertainty")
+async def aftershock_sequence_uncertainty(
+    sequence_id: UUID,
+    connection: Database,
+    study_type: Literal["OMORI_JOINT_UNCERTAINTY", "AFTERSHOCK_SENSITIVITY_GRID"] | None = Query(
+        None
+    ),
+) -> dict[str, Any]:
+    """Return persisted Omori-Utsu joint NHPP bootstrap uncertainty and/or sensitivity grid."""
+    clauses = [
+        "sequence_id = :sid",
+        "study_type IN ('OMORI_JOINT_UNCERTAINTY', 'AFTERSHOCK_SENSITIVITY_GRID')",
+    ]
+    params: dict[str, Any] = {"sid": sequence_id}
+    if study_type is not None:
+        clauses.append("study_type = :stype")
+        params["stype"] = study_type
+
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, study_type, sequence_id, sequence_key, snapshot_label,
+                           method_version, random_seed, validity_status, parameters,
+                           result_payload, input_checksum, output_checksum,
+                           source_rights, created_at
+                    FROM science.earthquake_aftershock_uncertainty_studies
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + " ORDER BY study_type ASC, created_at DESC"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    if not rows:
+        raise HTTPException(404, "Aftershock uncertainty/sensitivity studies not found for sequence")
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "sequence_id": str(sequence_id),
+        "count": len(rows),
+        "studies": [dict(r) for r in rows],
     }
 
 
