@@ -6,6 +6,8 @@ import type { Feature, FeatureCollection } from "geojson";
 import type { ClusterRun, LabData } from "../../../lib/earthquake-labs";
 import { faultDatasets, faultMap } from "../../../lib/earthquake-atlas";
 import { useAtlasRead } from "../atlas/use-atlas";
+import { useIntegration } from "../labs/use-research-read";
+import { ResearchState } from "../research/shared";
 import { Tag } from "../panels";
 import type { Bounds } from "../../workspace/map-view";
 import { cohortQuery, Laboratory, LoadState, Metrics, numeric, Panel, Parameters, Records, runQuery, useLab, utc, type View } from "../labs/shared";
@@ -42,6 +44,9 @@ function Results({ run, model }: { run: ClusterRun; model: View }) {
           approximation === "EXACT_PRIM_MST" ? t("Kayıtlı örneklemde tam Prim karşılıklı erişilebilirlik ağacı (N ≤ 2.500).", "Exact Prim mutual-reachability tree for the persisted sample (N ≤ 2,500).") :
             approximation === "APPROXIMATE_SPARSE_KNN_MST" ? t("Seyrek k-en-yakın-komşu grafında yaklaşık ağaç. Tam çözüme eşdeğerliği gösterilmedi.", "Approximate tree from a sparse k-nearest-neighbour graph. Equivalence to the exact solution is unverified.") : ""
         }</p>}
+        {approximation === "APPROXIMATE_SPARSE_KNN_MST" && <p className="lab-copy">{t(
+          "Ege doğrulama alt örneklemi (N = 2.000), tam ve yaklaşık yöntem karşılaştırması: ARI 0,9850 · AMI 0,9897.",
+          "Aegean validation subsample (N = 2,000), exact versus approximate: ARI 0.9850 · AMI 0.9897.")}</p>}
         <Parameters t={t} values={current.configuration_payload}/>
       </> : <LoadState read={detail} t={t}/>}
       <p className="lab-copy">{t("Arşiv özetleri tanımlı olsa bile çalışma seçici yalnızca yerel veritabanında kayıtlı çalışmaları listeler.",
@@ -58,6 +63,12 @@ function Explorer({ run, model }: { run: ClusterRun; model: View }) {
   const [showFaults, toggleFaults] = useState(false);
   const list = useLab("clusters", `${runQuery(run.id)}&offset=${offset}`);
   const map = useLab("geo", runQuery(run.id));
+  const [layer, setLayer] = useState("centroids");
+  const [memberOffset, setMemberOffset] = useState(0);
+  const memberRead = useIntegration("clusterPoints", layer === "centroids" ? null :
+    `/${run.id}?offset=${memberOffset}&include_noise=${layer !== "assigned"}${layer === "noise" ? "&only_noise=true" : ""}`);
+  const members = memberRead.data?.clustering_run_id === run.id && memberRead.data.snapshot_label === run.snapshot_label
+    ? memberRead.data : undefined;
   const areas = useLab("areas");
   const area = areas.data?.items.find((value) => value.key === run.aoi_code);
   const bounds = useMemo<Bounds | undefined>(() => area ? [area.west, area.south, area.east, area.north] : undefined, [area]);
@@ -74,6 +85,11 @@ function Explorer({ run, model }: { run: ClusterRun; model: View }) {
     const points: Feature[] = (map.data?.features ?? []).filter((row) =>
       row.properties.clustering_run_id === run.id && row.id === row.properties.cluster_id)
       .map((row) => ({ ...row, properties: { id: row.id, event_count: row.properties.event_count } }));
+    if (layer !== "centroids") {
+      points.splice(0, points.length, ...(members?.features ?? []).map(row => ({
+        ...row, properties: { ...row.properties, id: row.properties.cluster_id, kind: row.properties.cluster_id ? "eligible" : "noise" },
+      })));
+    }
     if (bounds) {
       const [west, south, east, north] = bounds;
       points.push({ type: "Feature", properties: { kind: "aoi" },
@@ -83,7 +99,7 @@ function Explorer({ run, model }: { run: ClusterRun; model: View }) {
       type: "Feature" as const, properties: { kind: "fault" }, geometry,
     })));
     return { type: "FeatureCollection", features: points };
-  }, [map.data, run.id, bounds, faults.data, showFaults]);
+  }, [map.data, run.id, bounds, faults.data, showFaults, layer, members]);
   const n = (v: number | null) => numeric(locale, v);
   function pickMap(id: string) {
     const index = map.data?.features.findIndex((feature) => feature.id === id) ?? -1;
@@ -99,22 +115,34 @@ function Explorer({ run, model }: { run: ClusterRun; model: View }) {
   const canNext = !!list.data && offset + list.data.count < run.cluster_count && clusters.length === clusterPageSize;
   return <Panel id="scientific-clusters" title={t("Bilimsel küme keşfi", "Scientific cluster explorer")} wide
     description={`${run.algorithm} · ${n(run.cluster_count)} ${t("küme", "clusters")} · ${t(
-      "Noktalar API’de kayıtlı merkezlerdir. Nokta boyutu kümedeki olay sayısını gösterir.",
-      "Points are persisted centroids. Point size represents event count.")}`}>
+      "Kayıtlı küme merkezleri, üyeler ve gürültü olayları.",
+      "Persisted cluster centroids, members and noise events.")}`}>
     <div className="lab-explorer">
       <div>
-        {map.data ? <>
-          <LabMap model={model} data={features} title={t("Bilimsel küme merkezleri", "Scientific cluster centroids")} fitBounds={bounds}
+        <label className="lab-field">{t("Harita gösterimi", "Map display")}<select value={layer} onChange={e => { setLayer(e.target.value); setMemberOffset(0); }}>
+          <option value="centroids">{t("Küme merkezleri", "Cluster centroids")}</option>
+          <option value="all">{t("Üyeler ve gürültü", "Members and noise")}</option>
+          <option value="assigned">{t("Yalnız üyeler", "Assigned only")}</option>
+          <option value="noise">{t("Yalnız gürültü", "Noise only")}</option>
+        </select></label>
+        {(layer === "centroids" ? map.data : members) ? <>
+          <LabMap model={model} data={features} title={layer === "centroids" ? t("Bilimsel küme merkezleri", "Scientific cluster centroids") : t("Küme üyeleri ve gürültü", "Cluster members and noise")} fitBounds={bounds}
             selected={current?.id ?? picked} pick={pickMap}/>
-          <ul className="lab-map-legend"><li data-grade="point">{t("Küme merkezi", "Cluster centroid")}</li>
+          <ul className="lab-map-legend">{layer === "centroids" ? <li data-grade="point">{t("Küme merkezi", "Cluster centroid")}</li> : <>
+            <li data-grade="valid">{t("Atanmış üye", "Assigned member")}</li><li data-grade="noise">{t("Gürültü", "Noise")}</li>
+          </>}
             {bounds && <li data-grade="valid">{t("AOI sınırı", "AOI extent")}</li>}
             {!!faults.data?.features.length && <li data-grade="fault">GEM GAF-DB</li>}</ul>
-          <p className="lab-copy">{t("Haritadaki merkez", "Mapped centroids")} {n(map.data.count)} / {n(run.cluster_count)} · {
-            t("Olay ve gürültü konumları bu API çıktısında yok.", "Event and noise locations are unavailable in this API response.")}</p>
+          {layer === "centroids" && <p className="lab-copy">{t("Haritadaki merkez", "Mapped centroids")} {n(map.data?.count ?? null)} / {n(run.cluster_count)}</p>}
+          {layer !== "centroids" && members && <>
+            <p>{n(members.returned_count)} / {n(members.total_matched)} · {n(members.missing_geometry_count)} {t("eksik geometri", "missing geometries")}</p>
+            <button disabled={!memberOffset} onClick={() => setMemberOffset(Math.max(0,memberOffset-250))}>{t("Önceki üyeler", "Previous members")}</button>
+            <button disabled={members.next_offset === null} onClick={() => members.next_offset !== null && setMemberOffset(members.next_offset)}>{t("Sonraki üyeler", "Next members")}</button>
+          </>}
           {bounds && <label className="lab-check"><input type="checkbox" checked={showFaults} onChange={(event) => toggleFaults(event.target.checked)}/>{t("GEM yüzey fay izleri", "GEM surface fault traces")}</label>}
           {showFaults && <p className="lab-copy">{(datasets.loading || faults.loading) ? t("Fay izleri yükleniyor…", "Loading fault traces…") :
             faults.data?.features.length ? "GEM Global Active Faults Database · CC BY-SA 4.0" : t("Bu alan için fay geometrisi kullanılamıyor.", "Fault geometry is unavailable for this area.")}</p>}
-        </> : <LoadState read={map} t={t}/>}
+        </> : layer === "centroids" ? <LoadState read={map} t={t}/> : <ResearchState read={memberRead} model={model} empty={t("Üye geometrisi yok.", "No member geometry.")}/> }
       </div>
       <div>
         {clusters.length ? <>
@@ -137,6 +165,8 @@ function ClusterInspector({ cluster, run, model }: { cluster: Cluster; run: Clus
   const { t, locale } = model;
   const [expanded, setExpanded] = useState(false);
   const [offset, setOffset] = useState(0);
+  const details = useIntegration("clusterDetails", `/${cluster.id}`);
+  const summary = details.data?.cluster_id === cluster.id && details.data.clustering_run_id === run.id ? details.data : undefined;
   const state = useLab("members", expanded ? `/${cluster.id}?offset=${offset}` : null);
   const members = state.data?.cluster_id === cluster.id && state.data.offset === offset ?
     state.data.members.filter((row) => row.cluster_id === cluster.id && row.clustering_run_id === run.id) : [];
@@ -155,8 +185,14 @@ function ClusterInspector({ cluster, run, model }: { cluster: Cluster; run: Clus
       [t("Ort. üyelik", "Mean membership"), n(cluster.mean_membership_strength)],
       [t("Kalıcılık", "Persistence"), n(cluster.persistence)], [t("Kararlılık", "Stability"), cluster.stability_status],
     ]}/>
-    <p className="lab-copy">{t("Küme satırı büyüklük özetini verir. Üye büyüklüğü dağılımı, derinlik özeti ve kümeye özgü fay mesafesi bu uçta yok.",
-      "The cluster record provides a magnitude summary. This endpoint has no member magnitude distribution, depth summary or cluster-specific fault distance.")}</p>
+    {summary && <details className="lab-disclosure"><summary>{t("Üye özetleri ve fay yakınlığı", "Member summaries and fault proximity")}</summary>
+      <Metrics items={[
+        [t("Büyüklük · min / medyan / maks", "Magnitude · min / median / max"), ["min","median","max"].map(key => String(summary.magnitude_distribution[key] ?? "—")).join(" / ")],
+        [t("Derinlik · min / medyan / maks · km", "Depth · min / median / max · km"), ["min","median","max"].map(key => String(summary.depth_distribution_km[key] ?? "—")).join(" / ")],
+        [t("Fay mesafesi · medyan · km", "Fault distance · median · km"), String(summary.fault_proximity_2d_surface_km.median ?? "—")],
+        [t("Fay mesafesi örneği", "Fault-distance sample"), String(summary.fault_proximity_2d_surface_km.available_count ?? "—")],
+      ]}/>
+    </details>}
     <details className="lab-disclosure" onToggle={(event) => setExpanded(event.currentTarget.open)}>
       <summary>{t("Küme üyeleri", "Cluster members")}</summary>
       {expanded && (members.length ? <>
@@ -235,11 +271,14 @@ function Studies({ run, model }: { run: ClusterRun; model: View }) {
             [t("Null medyan · km", "Null median · km"), n(p.null_median_km)],
             [t("Null %95 GA · km", "Null 95% CI · km"), `${n(p.null_ci95_lower_km)} – ${n(p.null_ci95_upper_km)}`],
             [t("İki yönlü p / permütasyon", "Two-sided p / permutations"), `${n(p.p_value_two_sided)} / ${n(p.permutation_count)}`],
+            [t("Rastgelelik tohumu", "Random seed"), n(p.random_seed)],
+            [t("Küme üyesi / gürültü örneklemi", "Assigned / noise sample"), `${n(p.clustered_event_count)} / ${n(p.noise_event_count)}`],
             [t("Sınır / eksik kapsama", "Edge / missing coverage"), `${n(p.boundary_limited_count)} / ${n(p.missing_coverage_count)}`],
             [t("Kıyı sınıflaması", "Coast classification"), p.land_offshore_stratification],
             [t("Mesafe geometrisi", "Distance geometry"), p.distance_geometry], [t("Fay kesiti", "Fault snapshot"), p.fault_snapshot_label],
             [t("Çoklu karşılaştırma", "Multiple comparisons"), p.multiple_testing_policy],
           ]}/>
+          {p.scientific_limitations && <p className="lab-copy" lang="en">{p.scientific_limitations}</p>}
         </div>;
       }) : <LoadState read={faults} t={t} empty={missing}/>}
       {models.length === 1 && <p className="lab-copy">{t("İkinci null model bu çalışmanın yerel API çıktısında kayıtlı değil.", "The second null model is unavailable in the local API for this run.")}</p>}

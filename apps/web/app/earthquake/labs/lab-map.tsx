@@ -20,8 +20,9 @@ const lines = "eq-lab-lines";
 const radius = "eq-lab-search-radius";
 const selection = "eq-lab-selected";
 
-export function LabMap({ model, data, title, pick, selected, fitBounds }: {
+export function LabMap({ model, data, title, pick, selected, fitBounds, raster, sample }: {
   model: View; data: FeatureCollection; title: string; pick?: (key: string) => void; selected?: string; fitBounds?: Bounds;
+  raster?: { tiles: string; bounds: Bounds; minzoom: number; maxzoom: number }; sample?: (lon: number, lat: number) => void;
 }) {
   const { dark, t } = model;
   const [map, setMap] = useState<Map | null>(null);
@@ -61,7 +62,8 @@ export function LabMap({ model, data, title, pick, selected, fitBounds }: {
         map.addLayer({ id: points, type: "circle", source, filter: ["==", ["geometry-type"], "Point"], paint: {
           "circle-color": ["case", ["==", ["get", "kind"], "density"],
             ["interpolate", ["linear"], ["coalesce", ["get", "intensity"], 0], 0, dark ? "#345a77" : "#acceea", 1, dark ? "#68e0d4" : "#006c67"],
-            dark ? "#dbbdf9" : "#713499"],
+            ["match", ["get", "kind"], "eligible", dark ? "#68e0d4" : "#006c67", "noise", dark ? "#b6c0cb" : "#6a7282",
+              "below-mc", dark ? "#ffc789" : "#9a4e14", dark ? "#dbbdf9" : "#713499"]],
           "circle-stroke-color": dark ? "#0b141d" : "#f3f6f7", "circle-stroke-width": 1.7,
           "circle-radius": ["interpolate", ["linear"], ["coalesce", ["get", "event_count"], 1], 1, 4, 100, 9, 900, 17],
         } });
@@ -83,6 +85,26 @@ export function LabMap({ model, data, title, pick, selected, fitBounds }: {
     map.on("click", click);
     return () => { map.off("style.load", sync); map.off("click", click); };
   }, [data, map, dark, selected, pick]);
+  useEffect(() => {
+    if (!map || !raster) return;
+    const id = "eq-lab-raster";
+    const sync = () => {
+      if (map.getSource(id)) return;
+      map.addSource(id, { type: "raster", tiles: [raster.tiles], tileSize: 256, bounds: raster.bounds,
+        minzoom: raster.minzoom, maxzoom: raster.maxzoom });
+      map.addLayer({ id, source: id, type: "raster", paint: { "raster-resampling": "nearest", "raster-fade-duration": 0 } });
+    };
+    const inspect = ({ lngLat }: MapMouseEvent) => sample?.(lngLat.lng, lngLat.lat);
+    if (map.isStyleLoaded() || map.getSource(source)) sync();
+    map.on("style.load", sync);
+    map.on("click", inspect);
+    return () => {
+      map.off("style.load", sync);
+      map.off("click", inspect);
+      if (map.getLayer(id)) map.removeLayer(id);
+      if (map.getSource(id)) map.removeSource(id);
+    };
+  }, [map, raster, sample]);
   return <div className="lab-map-frame" aria-label={title} role="group" data-map-status={status}>
     <MapView overlays={overlays} bounds={bounds} fitKey={bounds?.join(",")} dark={dark} vector reduced
       selected={null} actions={actions} retry={retry} onMap={setMap} onStatus={setStatus}

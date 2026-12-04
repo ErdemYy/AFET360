@@ -3,14 +3,15 @@
 import { useId, useState } from "react";
 import { numeric, Records, type View } from "./shared";
 
-type Series = { label: string; color: "accent" | "magnitude" | "depth" | "limited"; values: (number | null)[]; style?: "line" | "bar" | "fit" | "points" };
+type Series = { label: string; color: "accent" | "magnitude" | "depth" | "limited"; values: (number | null)[]; style?: "line" | "bar" | "fit" | "points"; joinSparse?: boolean };
 type ChartProps = {
   title: string; xLabel: string; yLabel: string; labels: string[]; series: Series[]; model: View;
-  log?: boolean; xValues?: number[]; markers?: { label: string; value: number }[];
+  log?: boolean; xLog?: boolean; xValues?: number[]; markers?: { label: string; value: number }[];
+  band?: { label: string; lower: (number | null)[]; upper: (number | null)[] };
 };
 const W = 620, H = 286, L = 64, R = 16, T = 16, B = 57;
 
-export function ScientificChart({ title, xLabel, yLabel, labels, series, model, log, xValues, markers = [] }: ChartProps) {
+export function ScientificChart({ title, xLabel, yLabel, labels, series, model, log, xLog, xValues, markers = [], band }: ChartProps) {
   const id = useId();
   const [hover, setHover] = useState<number>();
   const [sample, setSample] = useState(0);
@@ -23,7 +24,7 @@ export function ScientificChart({ title, xLabel, yLabel, labels, series, model, 
   const min = Math.min(...trans);
   const lowerY = log ? Math.floor(min) : Math.min(0, min);
   const upperY = log ? Math.max(lowerY + 1, Math.ceil(max)) : max > lowerY ? max : lowerY + 1;
-  const axis = xValues ?? labels.map((_, index) => index);
+  const axis = xValues ? xLog ? xValues.map(Math.log10) : xValues : labels.map((_, index) => index);
   const minX = Math.min(...axis), maxX = Math.max(...axis);
   const dx = (W - L - R) / Math.max(labels.length, 1);
   const x = (index: number) => xValues && maxX > minX ? L + (axis[index] - minX) / (maxX - minX) * (W - L - R) : L + dx * (index + .5);
@@ -43,6 +44,7 @@ export function ScientificChart({ title, xLabel, yLabel, labels, series, model, 
     line.values.forEach((value, i) => {
       const plot = transform(value);
       if (plot === null) {
+        if (line.joinSparse) return;
         if (current) paths.push(current);
         current = "";
       } else current += `${current ? " L" : "M"}${x(i)},${y(plot)}`;
@@ -50,10 +52,17 @@ export function ScientificChart({ title, xLabel, yLabel, labels, series, model, 
     if (current) paths.push(current);
     return paths;
   }
+  const bandPoints = band ? band.lower.flatMap((value, i) => {
+    const low = transform(value), high = transform(band.upper[i]);
+    return low === null || high === null ? [] : [[x(i), y(low), y(high)]];
+  }) : [];
+  const bandPolygon = [...bandPoints.map(([x, low]) => `${x},${low}`),
+    ...bandPoints.map(([x,,high]) => `${x},${high}`).reverse()].join(" ");
   return <figure className="lab-chart" aria-labelledby={id}>
     <figcaption id={id}>{title}</figcaption>
     <ul className="lab-chart-legend">
       {series.map((line) => <li key={line.label} data-series={line.color} data-style={line.style}><i aria-hidden="true"/>{line.label}</li>)}
+      {band && <li data-series="limited"><i aria-hidden="true" style={{ opacity: .4 }}/>{band.label}</li>}
       {markers.map((mark) => <li key={mark.label} data-series="limited"><i aria-hidden="true"/>{mark.label} · {n(mark.value)}</li>)}
     </ul>
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title} · ${xLabel} × ${yLabel}`} onPointerLeave={() => setHover(undefined)}>
@@ -69,6 +78,7 @@ export function ScientificChart({ title, xLabel, yLabel, labels, series, model, 
         return <line key={mark.label} className="lab-marker" x1={spot} x2={spot} y1={T} y2={baseline}/>;
       })}
       <line className="lab-chart-cursor" x1={x(inspection)} x2={x(inspection)} y1={T} y2={baseline}/>
+      {bandPoints.length > 1 && <polygon points={bandPolygon} fill="currentColor" opacity=".14"/>}
       {series.map((line) => <g key={line.label} data-series={line.color} data-style={line.style}>
         {line.style === "bar" ? line.values.map((value, i) => {
           const plot = transform(value);

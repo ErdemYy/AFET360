@@ -135,6 +135,8 @@ export const labSchemas = {
       observed_noise_median_km: number.nullable(), p_value_two_sided: number.min(0).max(1).nullable(), permutation_count: count,
       boundary_limited_count: count, missing_coverage_count: count, fault_snapshot_label: text, eq_h3_status: text,
       distance_geometry: text, multiple_testing_policy: text, land_offshore_stratification: text,
+      random_seed: count.optional(), clustered_event_count: count.optional(), noise_event_count: count.optional(),
+      scientific_limitations: text.optional(),
     }),
   })) }),
 };
@@ -162,7 +164,7 @@ const endpoints = {
   depth: ["analytics/depth-distribution", runQuery],
   rate: ["analytics/seismicity-rate", runQuery],
   intervals: ["analytics/inter-event-time", runQuery],
-  clusterRuns: ["clustering/runs", emptyQuery, 100],
+  clusterRuns: ["clustering/runs", z.strictObject({ include_approximate: z.literal("true").optional() }), 100],
   clusterRun: ["clustering/runs", emptyQuery],
   clusters: ["clustering/clusters", runPage, 50],
   members: ["clustering/clusters", z.strictObject({ offset }), 25],

@@ -40,7 +40,7 @@ test("live clustering preserves selection, true membership pagination and scoped
   await page.getByRole("button", { name: "Sonraki üyeler" }).click();
   await expect(page.getByRole("table", { name: "Küme üye kayıtları" }).locator("tbody tr").first()).not.toHaveText(first ?? "");
   await expect(page.getByRole("button", { name: "Önceki üyeler" })).toBeVisible();
-  await page.getByLabel("Araştırma çalışması").selectOption({ label: await page.getByLabel("Araştırma çalışması").locator("option").filter({ hasText: "HDBSCAN" }).innerText() });
+  await page.getByLabel("Araştırma çalışması").selectOption({ label: await page.getByLabel("Araştırma çalışması").locator("option").filter({ hasText: "Tam Prim HDBSCAN" }).innerText() });
   await expect(page.locator("#cluster-method")).toContainText("EXACT_PRIM_MST");
   await expect(page.locator("#stability")).toContainText("NOT_PERSISTED_IN_DB");
   await expect(page.locator("#fault-association")).toContainText("NOT_PERSISTED_IN_DB");

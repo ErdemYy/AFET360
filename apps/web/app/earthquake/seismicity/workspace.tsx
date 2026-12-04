@@ -5,7 +5,9 @@ import { useMemo, useState } from "react";
 import type { FeatureCollection } from "geojson";
 import type { AnalysisRun } from "../../../lib/earthquake-labs";
 import { ScientificChart } from "../labs/chart";
-import { cohortQuery, Laboratory, LoadState, Metrics, Panel, Parameters, Records, runQuery, scoped, useLab, numeric, utc, type View } from "../labs/shared";
+import { Laboratory, LoadState, Metrics, Panel, Parameters, Records, runQuery, scoped, useLab, numeric, utc, type View } from "../labs/shared";
+import { useIntegration } from "../labs/use-research-read";
+import { ResearchState } from "../research/shared";
 import { Tag } from "../panels";
 
 const LabMap = dynamic(() => import("../labs/lab-map").then((module) => module.LabMap), { ssr: false });
@@ -28,6 +30,12 @@ function Results({ run, model }: { run: AnalysisRun; model: View }) {
     mfd.data.mfd.magnitude_type_group === run.magnitude_type_group ? mfd.data.mfd : null;
   const fit = gr.data?.estimate.analysis_run_id === run.id &&
     gr.data.estimate.magnitude_type_group === run.magnitude_type_group ? gr.data.estimate : undefined;
+  const tintiRead = useIntegration("tinti", `?${new URLSearchParams({ analysis_run_id: run.id, snapshot_label: run.snapshot_label })}`);
+  const tinti = tintiRead.data?.estimates.find(row => row.analysis_run_id === run.id && row.snapshot_label === run.snapshot_label &&
+    row.magnitude_type_group === run.magnitude_type_group);
+  const matched = fit && tinti && fit.sample_count === tinti.sample_count && fit.mc_used === tinti.mc_used &&
+    Math.abs(fit.bin_width - tinti.bin_width) < 1e-8 && tinti.uncertainty.aki_utsu_b_value_reference != null &&
+    fit.b_value != null && Math.abs(fit.b_value - tinti.uncertainty.aki_utsu_b_value_reference) < 1e-6;
   const methods = mc.data?.magnitude_type_group === run.magnitude_type_group ?
     mc.data.estimates.filter((row) => row.analysis_run_id === run.id) : undefined;
   const depths = depth.data?.depth_distribution;
@@ -73,8 +81,6 @@ function Results({ run, model }: { run: AnalysisRun; model: View }) {
           [t("Gözlem süresi · yıl", "Exposure · years"), n(fit.observation_years)],
           [t("Sansür durumu", "Censoring"), fit.censoring_status],
           [t("Yöntem sürümü", "Method version"), fit.algorithm_version],
-          [t("Tinti–Mulargia ayrık MLE · b", "Tinti–Mulargia discrete MLE · b"), fit.b_value_tinti_mulargia == null ?
-            t("API kaydı yok", "Unavailable in API") : n(fit.b_value_tinti_mulargia)],
           [t("Büyüklük / dilim", "Magnitude / bin width"), `${fit.magnitude_type_group} / ${n(fit.bin_width)}`],
           [t("Bootstrap geçerli / toplam", "Bootstrap valid / total"), `${n(fit.uncertainty?.valid_replicates)} / ${n(fit.uncertainty?.bootstrap_replicates)}`],
           [t("Mc duyarlılığı · b", "Mc sensitivity · b"), `${n(fit.uncertainty?.mc_sensitivity_b_min)} – ${n(fit.uncertainty?.mc_sensitivity_b_max)}`],
@@ -83,6 +89,17 @@ function Results({ run, model }: { run: AnalysisRun; model: View }) {
         <p className="lab-copy">{t("Olay bootstrap’ı bağımsız örnek varsayar. Artçı dizileri gerçek belirsizliği artırabilir. EQ-H2 kısmi desteklidir.",
           "Event bootstrap assumes independent samples. Aftershock sequences may widen uncertainty. EQ-H2 has partial support.")}</p>
       </> : <LoadState read={gr} t={t}/>}
+      {tinti ? <details className="lab-disclosure" open><summary>{t("Tinti–Mulargia ayrık MLE", "Tinti–Mulargia discrete MLE")}</summary>
+        <Metrics items={[
+          [t("Veri kesiti / büyüklük ailesi", "Snapshot / magnitude family"), `${tinti.snapshot_label} · ${tinti.magnitude_type_group}`],
+          ["N · Mc · ΔM", `${n(tinti.sample_count)} · ${n(tinti.mc_used)} · ${n(tinti.bin_width)}`],
+          ["Tinti–Mulargia b", n(tinti.b_value)],
+          [t("b %95 GA", "b 95% CI"), `${n(tinti.uncertainty.b_value_ci95_lower)} – ${n(tinti.uncertainty.b_value_ci95_upper)}`],
+          ...(matched ? [["Aki–Utsu b", n(fit.b_value)] as [string,string]] : []),
+          [t("Geçerlilik / sürüm", "Validity / version"), `${tinti.scientific_status} · ${tinti.algorithm_version}`],
+        ]}/>
+        {!matched && <p>{t("Eş kapsam karşılaştırması için Mc, örneklem, büyüklük ailesi ve dilim genişliği eşleşmelidir.", "A matched comparison requires identical Mc, sample, magnitude family and bin width.")}</p>}
+      </details> : <ResearchState read={tintiRead} model={model} empty={t("Tinti–Mulargia kaydı yok.", "No Tinti–Mulargia record.")}/>}
     </Panel>
     <Panel id="completeness" title={t("Katalog tamamlılığı · Mc", "Catalogue completeness · Mc")}
       description={t("Edinim tabanı, tahmini Mc ve etkin analiz eşiği ayrı sütunlardadır.",
@@ -203,35 +220,24 @@ function SpatialMc({ run, model }: { run: AnalysisRun; model: View }) {
 
 function TemporalMc({ run, model }: { run: AnalysisRun; model: View }) {
   const { t, locale } = model;
-  const [offset, setOffset] = useState(0);
-  const state = useLab("temporal", `${cohortQuery(run)}&offset=${offset}`);
-  const rows = state.data?.items.filter((row) => row.snapshot_label === run.snapshot_label &&
-    row.aoi_code === run.aoi_code && row.magnitude_type_group === run.magnitude_type_group) ?? [];
-  const periods = [...new Map(rows.map((row) => [row.run_id, row])).values()].sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time));
-  const methods = ["MAXC", "MBS", "GFT_90", "GFT_95"] as const;
-  const colors = ["accent", "magnitude", "depth", "limited"] as const;
-  return <Panel id="temporal-mc" title={t("Zamansal Mc", "Temporal Mc")} description={t(
-    "Kayıtlı kohort pencereleri ve yöntem sonuçları. Pencereler arasındaki boşluklara değer atanmaz. ISC bülten gecikmesi 2023–2026 yıllarını etkiler.",
-    "Persisted cohort windows and method results. Gaps between windows remain unfilled. ISC bulletin lag affects 2023–2026.",
-  )} wide>
+  const read = useIntegration("temporalMc", `?${new URLSearchParams({ analysis_run_id: run.id, snapshot_label: run.snapshot_label })}`);
+  const rows = read.data?.windows.filter(row => row.analysis_run_id === run.id && row.snapshot_label === run.snapshot_label) ?? [];
+  const methods = [...new Set(rows.map(row => row.estimator))];
+  const windows = [...new Set(rows.map(row => row.window_start))].sort();
+  return <Panel id="temporal-mc" title={t("Zamansal Mc", "Temporal Mc")} wide description={t(
+    "Örtüşmesiz UTC pencereleri [başlangıç, bitiş). ISC bülten gecikmesi ve ağ kapsamı Mc’yi etkileyebilir.", "Non-overlapping UTC windows [start, end). ISC bulletin lag and network coverage can affect Mc.")}>
     {rows.length ? <>
-      {periods.length > 1 ? <ScientificChart model={model} title={t("Kayıtlı kohortlara göre tahmini Mc", "Estimated Mc by persisted cohort")}
-        xLabel={t("Kohort başlangıcı · UTC", "Cohort start · UTC")} yLabel={t("Tahmini Mc", "Estimated Mc")}
-        labels={periods.map((row) => utc(locale, row.start_time))} xValues={periods.map((row) => Date.parse(row.start_time))}
-        series={methods.map((method, index) => ({ label: method, color: colors[index], style: "points",
-          values: periods.map((period) => rows.find((row) => row.run_id === period.run_id && row.method === method)?.estimated_mc ?? null) }))}/> :
-        <p className="lab-copy">{t("Bu kesitte tek kayıtlı kohort penceresi var. Zaman eğilimi çıkarılamaz.",
-          "This snapshot has one persisted cohort window. A temporal trend cannot be inferred.")}</p>}
-      <p className="lab-copy">{t("Gözlem koşullarındaki değişim fiziksel sismisite değişimiyle eşdeğer değildir.",
-        "Changes in observation conditions do not imply changes in physical seismicity.")}</p>
-      <Records caption={t("Zamansal Mc kohortları", "Temporal Mc cohorts")}
-      columns={[t("Dönem · UTC", "Window · UTC"), t("Çalışma", "Run"), t("Yöntem", "Method"), t("Tahmini Mc", "Estimated Mc"),
-        t("Etkin eşik", "Effective threshold"), t("Örneklem", "Sample"), t("Sansür", "Censoring"), t("Geçerlilik", "Validity")]}
-      rows={rows.map((row) => [
-        `${utc(locale, row.start_time)} – ${utc(locale, row.end_time)}`, <code key={row.run_id}>{row.run_id}</code>,
-        row.method, numeric(locale, row.estimated_mc), numeric(locale, row.effective_analysis_threshold), numeric(locale, row.eligible_records), row.censoring_status, row.method_validity,
-      ])}/></> : <LoadState read={state} t={t}/>}
-    <PageButtons t={t} offset={offset} next={state.data?.next_offset} setOffset={setOffset}/>
+      <ScientificChart title={t("Katalog tamamlılığı · UTC", "Catalogue completeness · UTC")} model={model}
+        xLabel="UTC" yLabel="Mc" labels={windows.map(date => utc(locale,date))} xValues={windows.map(date => Date.parse(date))}
+        series={methods.map((method, i) => ({ label: method, style: "points" as const,
+          color: (["accent","depth","magnitude","limited"] as const)[i % 4],
+          values: windows.map(date => rows.find(row => row.estimator === method && row.window_start === date)?.estimated_mc ?? null) }))}/>
+      <Records caption={t("Pencere bazında katalog tamamlılığı", "Catalogue completeness by window")}
+        columns={[t("Yöntem", "Method"), t("Başlangıç", "Start"), t("Bitiş", "End"), "N", "Mc", t("Belirsizlik", "Uncertainty"), t("Geçerlilik", "Validity")]}
+        rows={rows.map(row => [row.estimator, utc(locale,row.window_start), utc(locale,row.window_end), row.sample_count,
+          numeric(locale,row.estimated_mc), numeric(locale,row.uncertainty_mc), row.validity_status])}/>
+      <p className="lab-copy">{t("Mc, katalog algılama kapsamını tanımlar. Fiziksel sismisite için olay oranı ayrı değerlendirilir.", "Mc describes catalogue detection coverage. Assess physical seismicity separately using event rates.")}</p>
+    </> : <ResearchState read={read} model={model} empty={t("Bu çalışma için zamansal Mc kaydı yok.", "No temporal Mc record for this run.")}/>}
   </Panel>;
 }
 

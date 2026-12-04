@@ -127,12 +127,15 @@ export function Laboratory<K extends LaboratoryRun>({ kind, runs, children }: {
 }) {
   const model = useResearchView();
   const { t, dark, requested } = model;
-  const list = useLab(kind === "seismicity" ? "analysisRuns" : "clusterRuns");
+  const list = useLab(kind === "seismicity" ? "analysisRuns" : "clusterRuns",
+    kind === "clustering" ? "?include_approximate=true" : undefined);
   const [pick, setPick] = useState<string>();
   const all = list.data ? "items" in list.data ? list.data.items : list.data.runs : [];
   const matching = model.ready ? all.filter((run) => !requested || run.snapshot_label === requested) : [];
   const defaultRun = kind === "clustering" ?
-    [...matching].sort((a, b) => ("event_count" in b ? b.event_count : 0) - ("event_count" in a ? a.event_count : 0))[0] : matching[0];
+    [...matching].filter((item) => !("configuration_payload" in item) ||
+      item.configuration_payload.approximation_status !== "APPROXIMATE_SPARSE_KNN_MST")
+      .sort((a, b) => ("event_count" in b ? b.event_count : 0) - ("event_count" in a ? a.event_count : 0))[0] ?? matching[0] : matching[0];
   const run = (matching.find((candidate) => candidate.id === pick) ?? defaultRun) as K | undefined;
   const title = kind === "seismicity" ? t("Sismisite Laboratuvarı", "Seismicity Laboratory") : t("Mekânsal Kümelendirme", "Spatial Clustering");
   const Icon = kind === "seismicity" ? Activity : Boxes;
@@ -157,7 +160,10 @@ export function Laboratory<K extends LaboratoryRun>({ kind, runs, children }: {
           <label>{t("Araştırma çalışması", "Research run")}<select value={run?.id ?? ""} disabled={!matching.length}
             onChange={(event) => setPick(event.target.value)}>
             {!matching.length && <option value="">—</option>}
-            {matching.map((value) => <option value={value.id} key={value.id}>{value.snapshot_label} · {"algorithm" in value ? value.algorithm : value.magnitude_type_group} · {numeric(model.locale, "eligible_records" in value ? value.eligible_records : value.event_count)} · {value.id.slice(0, 8)}</option>)}
+            {matching.map((value) => <option value={value.id} key={value.id}>{value.snapshot_label} · {"algorithm" in value ?
+              value.configuration_payload.approximation_status === "APPROXIMATE_SPARSE_KNN_MST" ? t("Yaklaşık HDBSCAN", "Approximate HDBSCAN") :
+              value.configuration_payload.approximation_status === "EXACT_PRIM_MST" ? t("Tam Prim HDBSCAN", "Exact Prim HDBSCAN") :
+              value.algorithm : value.magnitude_type_group} · {numeric(model.locale, "eligible_records" in value ? value.eligible_records : value.event_count)} · {value.id.slice(0, 8)}</option>)}
           </select></label>
         </div>
         {run && <RunContext run={run} model={model}/>}

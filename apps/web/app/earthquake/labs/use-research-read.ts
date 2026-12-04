@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ZodError, type ZodType } from "zod";
+import { integrationSchemas, type IntegrationData, type IntegrationKey } from "../../../lib/earthquake-integration";
 
 type Status = "loading" | "missing" | "unavailable" | "invalid";
 export type Remote<T> = { status: Status; data?: undefined } | { status: "ready"; data: T };
@@ -33,4 +34,8 @@ export function useResearchRead<T>(path: string | null, schema: ZodType) {
   }, [schema, path, token]);
   const read: Remote<T> = state?.token === token ? state.read : { status: "loading" };
   return { ...read, retry: () => setRevision((current) => current + 1) };
+}
+
+export function useIntegration<K extends IntegrationKey>(key: K, suffix: string | null = "") {
+  return useResearchRead<IntegrationData<K>>(suffix === null ? null : `/api/earthquake/labs/integration/${key}${suffix}`, integrationSchemas[key]);
 }

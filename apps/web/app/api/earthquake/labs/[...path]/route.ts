@@ -1,34 +1,36 @@
-import { ZodError, type ZodType } from "zod";
+import { z, ZodError, type ZodType } from "zod";
 import { apiBaseUrl, request, UpstreamStatusError } from "../../../../../lib/api";
 import { labEndpoint } from "../../../../../lib/earthquake-labs";
 import { aftershockEndpoint } from "../../../../../lib/earthquake-aftershocks";
 import { researchEndpoint } from "../../../../../lib/earthquake-research";
+import { integrationEndpoint } from "../../../../../lib/earthquake-integration";
+import { localResearchRequest, proxyResearchTile, researchHeaders, tileCoordinates } from "../../../../../lib/earthquake-proxy";
 
-const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
+const headers = researchHeaders;
 const respond = (data: unknown, status = 200) => Response.json(data, { status, headers });
 
 export async function GET(incoming: Request, { params }: { params: Promise<{ path: string[] }> }) {
-  const host = incoming.headers.get("host") ?? "";
-  if (process.env.AFET360_EARTHQUAKE_LOCAL_RESEARCH !== "1" ||
-      !/^(127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host) ||
-      ["cross-site", "same-site"].includes(incoming.headers.get("sec-fetch-site") ?? "") ||
-      incoming.headers.has("forwarded") || incoming.headers.has("x-forwarded-for") &&
-        !/^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(incoming.headers.get("x-forwarded-for") ?? "")) {
+  if (!localResearchRequest(incoming)) {
     return respond({ error: "local-research-only" }, 403);
   }
   const { path } = await params;
-  const query = new URL(incoming.url).searchParams;
-  const origin = incoming.headers.get("origin");
-  if (path[0] === "research" && origin && origin !== `http://${host}`) {
-    return respond({ error: "local-research-only" }, 403);
-  }
+  const search = new URL(incoming.url).search;
+  if (search.length > 2048) return respond({ error: "invalid-query" }, 422);
+  const query = new URLSearchParams(search);
+  const rasterId = path[2];
+  const tile = path[0] === "integration" && path[1] === "hazard-tile" && !query.size &&
+    z.uuid().safeParse(rasterId).success ? tileCoordinates(path.slice(3), "png", 4, 11) : undefined;
   const target = path[0] === "research" ? researchEndpoint(path.slice(1), query) :
-    path[0] === "aftershocks" ? aftershockEndpoint(path.slice(1), query) : labEndpoint(path, query);
-  if (!target) return respond({ error: "invalid-query" }, 422);
+    path[0] === "aftershocks" ? aftershockEndpoint(path.slice(1), query) :
+    path[0] === "integration" ? integrationEndpoint(path.slice(1), query) : labEndpoint(path, query);
+  if (!target && !tile) return respond({ error: "invalid-query" }, 422);
   const timeout = AbortSignal.timeout(6500);
   try {
     const upstream = apiBaseUrl(process.env.AFET360_EARTHQUAKE_API_URL);
-    const result = await request(upstream, target.path, target.schema as ZodType<unknown>, AbortSignal.any([incoming.signal, timeout]));
+    const signal = AbortSignal.any([incoming.signal, timeout]);
+    if (tile) return await proxyResearchTile(upstream, `/api/v1/earthquakes/hazard/rasters/${rasterId}/tiles/${tile}`, "image/png", signal);
+    if (!target) return respond({ error: "invalid-query" }, 422);
+    const result = await request(upstream, target.path, target.schema as ZodType<unknown>, signal);
     return respond(result.data);
   } catch (error) {
     if (timeout.aborted) return respond({ error: "timeout" }, 504);
