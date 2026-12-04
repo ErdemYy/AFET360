@@ -1,11 +1,15 @@
 import { ZodError, type ZodType } from "zod";
 import { apiBaseUrl, request, UpstreamStatusError } from "../../../../lib/api";
 import { endpoints, overviewSchema } from "../../../../lib/earthquake";
+import { localResearchRequest } from "../../../../lib/earthquake-proxy";
+import contract from "../../../../../../docs/earthquake/contracts/earthquake_openapi_eq_be4.json";
 
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
+const readOnlyEndpoints = Object.entries(contract.paths)
+  .filter(([path, methods]) => path.startsWith("/api/v1/earthquakes/") && "get" in methods).length;
 
 export async function GET(incoming: Request) {
-  if (["cross-site", "same-site"].includes(incoming.headers.get("sec-fetch-site") ?? "")) {
+  if (!localResearchRequest(incoming)) {
     return Response.json({ error: "unavailable" }, { status: 403, headers });
   }
   const timeout = AbortSignal.timeout(7_000);
@@ -50,7 +54,7 @@ export async function GET(incoming: Request) {
       return { run, analysis, result };
     }));
     const data = overviewSchema.parse({
-      checkedAt: new Date().toISOString(), capabilities, status, aois, history, acquisitions, providers, faults, hazard,
+      checkedAt: new Date().toISOString(), readOnlyEndpoints, capabilities, status, aois, history, acquisitions, providers, faults, hazard,
       runs: snapshots.flatMap(({ run }) => run ? [run] : []),
       analyses: snapshots.flatMap(({ analysis }) => analysis ? [analysis] : []),
       completeness: snapshots.flatMap(({ result }) => result ? [result] : []),

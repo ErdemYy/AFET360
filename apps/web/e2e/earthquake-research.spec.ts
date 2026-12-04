@@ -28,7 +28,7 @@ test("live source rights, provenance and evidence filters", async ({ page, reque
   const sources = researchSchemas.capabilities.parse(await (await request.get(`${api}/capabilities`)).json());
   await page.goto(`${base}/earthquake/sources`);
   const inventory = page.locator("#source-registry");
-  await expect(inventory.locator("details")).toHaveCount(Object.keys(sources.source_gates).length);
+  await expect(inventory.locator("details")).toHaveCount(Object.keys(sources.source_gates).length + 1);
   await page.getByLabel("Hak ve erişim filtresi").selectOption("local");
   await expect(inventory.locator("details")).toHaveCount(1);
   await inventory.locator("summary").focus();
@@ -36,8 +36,9 @@ test("live source rights, provenance and evidence filters", async ({ page, reque
   await expect(inventory.locator("summary")).toBeFocused();
   await expect(inventory.getByText(/LOCAL_RESEARCH_ONLY.*PUBLIC_SERVING_FAIL_CLOSED_REQUIRED/)).toBeVisible();
   await expect(page.locator("#research-lineage")).toContainText("Kanonik olay");
-  await page.getByLabel("Kanıt kapsamı").selectOption("FIXTURE_ONLY");
-  await expect(page.locator("#research-availability tbody tr")).toHaveCount(1);
+  await page.getByLabel("Kanıt kapsamı").selectOption("LIVE_PERSISTED");
+  await expect(page.locator("#research-availability")).toContainText("ESHM20 sayısal eğriler");
+  await expect(page.locator("#research-availability")).toContainText("ESHM20 haritalar");
   await expect(page.locator("#hypothesis-evidence")).toContainText("RESEARCH_SCENARIO_ONLY");
 });
 

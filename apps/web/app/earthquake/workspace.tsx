@@ -4,13 +4,18 @@ import { ArrowDownRight, ArrowUpRight, ChevronDown, Database, FlaskConical, Glob
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { selectSnapshot } from "../../lib/earthquake";
-import { time } from "../workspace/strings";
+import { count, time } from "../workspace/strings";
 import { AreaPreview, Boundaries, CapabilityExplorer, CatalogueFacts, Completeness, Provenance, ScientificNotes, SourceRegistry, Tag } from "./panels";
 import { snapshotName } from "./strings";
+import { useIntegration } from "./labs/use-research-read";
+import { useAftershock } from "./aftershocks/use-aftershocks";
 import { researchHref, ResearchHeader, ResearchRail, useResearchView } from "./research-nav";
 import { useOverview } from "./use-overview";
 
 export function EarthquakeWorkspace() {
+  const products = useIntegration("products");
+  const rasters = useIntegration("rasters");
+  const cohorts = useAftershock("sequences");
   const view = useResearchView();
   const { preferences, dark, locale, requested, pickSnapshot, t } = view;
   const { remote, retry } = useOverview();
@@ -88,7 +93,13 @@ export function EarthquakeWorkspace() {
               <p>{remote.state === "loading" ? t("Veri yükleniyor.", "Loading data.") : t("Yetenek siciline erişilemiyor.", "The capabilities registry is unavailable.")}</p></section>}
             {data && snapshot && <>
               <Completeness snapshot={snapshot} t={t} locale={locale}/>
-              <CapabilityExplorer data={data} t={t} locale={locale}/>
+              <CapabilityExplorer data={data} t={t} locale={locale} delivered={<ul className="eq-integration-inventory">
+                <li>{count(locale,data.runs.length)} {t("katalog kesiti", "catalogue snapshots")}</li>
+                <li>{count(locale,data.analyses.length)} {t("sismisite çalışması", "seismicity runs")}</li>
+                {cohorts.data && <li>{count(locale,cohorts.data.sequences.length)} {t("artçı kohortu", "aftershock cohorts")}</li>}
+                {products.data && <li>{count(locale,[...new Map(products.data.products.map(row => [row.intensity_measure_type,row.persisted_curve_count_for_imt])).values()].reduce((sum, value) => sum + value,0))} {t("ESHM20 eğrisi", "ESHM20 curves")}</li>}
+                {rasters.data && <li>{count(locale,rasters.data.count)} {t("tehlike rasterı", "hazard rasters")}</li>}
+              </ul>}/>
               <SourceRegistry data={data} t={t}/>
               <Provenance snapshot={snapshot} data={data} t={t} locale={locale}/>
             </>}

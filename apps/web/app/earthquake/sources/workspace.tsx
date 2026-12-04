@@ -4,6 +4,7 @@ import { Database, ArrowUpRight } from "lucide-react";
 import { useState } from "react";
 import { researchHref, useResearchView } from "../research-nav";
 import { Metrics, numeric, Panel, Records, utc, type View } from "../labs/shared";
+import { useIntegration } from "../labs/use-research-read";
 import { ScientificStatus, Tag } from "../panels";
 import { sources, snapshotName } from "../strings";
 import { ResearchState, ResearchWorkspace, useResearch } from "../research/shared";
@@ -70,6 +71,7 @@ function SourceInventory({ model, caps }: { model: View; caps: Capabilities }) {
   const faults = useResearch("faults");
   const faultRecords = useResearch("faultDatasets");
   const datasets = useResearch("datasets");
+  const numerical = useIntegration("products");
   const [filter, setFilter] = useState("all");
   const gates = Object.entries(caps.data?.source_gates ?? {});
   const options = gates.filter(([key, gate]) => filter === "all" ||
@@ -118,45 +120,49 @@ function SourceInventory({ model, caps }: { model: View; caps: Capabilities }) {
         </details>;
       })}</div> : <p className="lab-status">{t("Filtreyle eşleşen kaynak yok.", "No source matches the filter.")}</p>}
     {caps.data && providers.status !== "ready" && <ResearchState read={providers} model={model} empty={t("Sağlayıcı ayrıntısı bulunamadı.", "Provider details are unavailable.")}/>}
+    {numerical.data && (filter === "all" || filter === "open") && <details className="lab-disclosure">
+      <summary>ESHM20 · {t("Doğrulanmış sayısal kaynak", "Verified numerical source")}</summary>
+      <Metrics items={[[t("Kaynak", "Source"), "ETH Zürich · efehr-services.ethz.ch"], [t("Sürüm", "Revision"), numerical.data.source_revision],
+        [t("Lisans ve atıf", "Licence and attribution"), `${numerical.data.source_license} · ${numerical.data.attribution}`],
+        [t("Eski EFEHR erişimi", "Legacy EFEHR access"), "BLOCKED_TLS_CHAIN"]]}/>
+      <a className="eq-text-link" href="https://doi.org/10.12686/a15">DOI 10.12686/a15</a>
+    </details>}
     <p className="lab-copy">{t("Otomatik harici veri toplama kapalıdır. ISC katkılı kayıtlar ve eşleştirme kanıtları yerel araştırma kapsamındadır.",
       "Automatic external collection is disabled. ISC-derived records and match evidence remain local research material.")}</p>
   </Panel>;
 }
 
 function Lineage({ model, runs }: { model: View; runs: ReturnType<typeof useResearch<"reconciliation">> }) {
-  const acquisitions = useResearch("acquisitions");
-  const analyses = useResearch("analyses");
   const { t, locale } = model;
-  const labels = [...new Set(runs.data?.items.map((item) => item.snapshot_label) ?? [])];
+  const labels = [...new Set(runs.data?.items.map(item => item.snapshot_label) ?? [])];
   const active = model.requested && labels.includes(model.requested) ? model.requested : labels[0];
-  const run = runs.data?.items.find((item) => item.snapshot_label === active);
-  const analysis = analyses.data?.items.find((item) => item.snapshot_label === active);
-  const acquisitionRows = acquisitions.data?.items.filter((item) => item.aoi_key === analysis?.aoi_code) ?? [];
+  const read = useIntegration("lineage", active ? `?${new URLSearchParams({ snapshot_label: active })}` : null);
+  const lineage = read.data?.lineage.find(row => row.snapshot_label === active &&
+    runs.data?.items.some(run => run.id === row.reconciliation_run_id && run.snapshot_label === row.snapshot_label));
   return <Panel title={t("Veri kökeni", "Dataset lineage")} id="research-lineage" wide
-    description={t("Sağlayıcı → kaynak veri seti → uzlaştırma → kanonik katalog → analiz → araştırma sonucu",
-      "Provider → source dataset → reconciliation → canonical catalogue → analysis → research result")}>
-    {run ? <>
-      <label className="lab-field"><span id="source-snapshot-label">{t("Katalog veri kesiti", "Catalogue snapshot")}</span>
-        <select aria-labelledby="source-snapshot-label" value={active} onChange={(event) => model.pickSnapshot(event.target.value)}>
-          {labels.map((label) => <option key={label} value={label}>{snapshotName(t, label)}</option>)}
-        </select></label>
-      <Metrics items={[
-        [t("Sağlayıcı ve kaynak veri ürünü", "Provider and source product"), acquisitionRows.length ?
-          acquisitionRows.map((item) => `${item.provider} · ${item.product_id}`).join(" / ") : t("Kesit–edinim bağı doğrulanamadı", "Snapshot-to-acquisition link unavailable")],
-        [t("Uzlaştırma çalışması", "Reconciliation run"), run.id],
-        [t("Kanonik olay", "Canonical events"), numeric(locale, run.canonical_event_count)],
-        [t("Yöntem ve kaynak önceliği", "Method and source priority"), `${run.algorithm_version} · ${run.source_preference_version}`],
-        [t("Çalışma zamanı · UTC", "Run time · UTC"), utc(locale, run.created_at, true)],
-        [t("Analiz ve sonuç", "Analysis and result"), analysis ? `${analysis.id} · ${analysis.magnitude_type_group}` :
-          analyses.status === "ready" ? "NOT_PERSISTED_IN_DB" : analyses.status.toUpperCase()],
-      ]}/>
-      <details className="lab-disclosure"><summary>{t("Köken referansı ve bütünlük", "Provenance reference and integrity")}</summary>
-        <Metrics items={[[t("Köken referansı", "Provenance reference"), run.provenance_ref], ["SHA-256", run.output_checksum]]}/>
+    description={t("Kesit, edinim ve bilimsel çalışma bağları veri tabanı anahtarları ve doğrulanmış manifest kimliğiyle gösterilir.",
+      "Snapshot, acquisition and scientific run links come from foreign keys and verified manifest identities.")}>
+    {active && <label className="lab-field"><span id="source-snapshot-label">{t("Katalog veri kesiti", "Catalogue snapshot")}</span>
+      <select aria-labelledby="source-snapshot-label" value={active} onChange={event => model.pickSnapshot(event.target.value)}>
+        {labels.map(label => <option key={label} value={label}>{snapshotName(t,label)}</option>)}
+      </select></label>}
+    {lineage ? <>
+      <Metrics items={[[t("Uzlaştırma çalışması", "Reconciliation run"), lineage.reconciliation_run_id],
+        [t("Kanonik olay", "Canonical events"), numeric(locale,lineage.canonical_event_count)],
+        [t("Uzlaştırma sürümü", "Reconciliation version"), lineage.reconciliation_algorithm_version],
+        [t("Bağ doğrulaması", "Link verification"), lineage.lineage_status]]}/>
+      <Records caption={t("Doğrulanmış edinim bağları", "Verified acquisition links")}
+        columns={[t("Sağlayıcı", "Provider"), t("Kaynak ürün", "Source product"), t("Bağ", "Link"), t("Haklar", "Rights")]}
+        rows={[...lineage.acquisition_runs, ...lineage.restricted_sources].map(row =>
+          [String(row.provider ?? "—"), String(row.product_id ?? "—"), String(row.link_status ?? "—"), String(row.redistribution_scope ?? "—")])}/>
+      <details className="lab-disclosure"><summary>{t("Edinim kimlikleri, revizyon ve bilimsel çalışma bağları", "Acquisition identities, revisions and scientific run links")}</summary>
+        <Metrics items={lineage.acquisition_runs.map(row => [String(row.provider), `${row.acquisition_run_id} · ${row.raw_sha256} · ${row.verified_at} · ${row.attribution}`])}/>
+        {Object.entries(lineage.downstream_scientific_runs).map(([kind, ids]) => <div key={kind}><h3>{kind}</h3>
+          {ids.length ? <ul>{ids.map(id => <li key={id}><code>{id}</code></li>)}</ul> : <p>—</p>}</div>)}
+        <code>{read.data?.link_policy} · LOCAL_RESEARCH_ONLY · PUBLIC_SERVING_FAIL_CLOSED_REQUIRED</code>
       </details>
-      <p className="lab-copy">{t("Birden fazla sağlayıcının çözümleri tek fiziksel olaya bağlanabilir. Kanonik sayı, sağlayıcı olay sayılarının toplamından ayrı hesaplanır.",
-        "Several provider solutions can resolve to one physical event. The canonical count is computed separately from provider totals.")}</p>
       <a className="eq-text-link" href={researchHref("atlas", active)}>{t("Bu kesiti Atlas’ta aç", "Open this snapshot in Atlas")} <ArrowUpRight size={13} aria-hidden="true"/></a>
-    </> : <ResearchState read={runs} model={model} empty={t("Uzlaştırma kaydı yok.", "No reconciliation record.")}/>}
+    </> : <ResearchState read={active ? read : runs} model={model} empty={t("Doğrulanmış köken bağı yok.", "No verified lineage link.")}/>}
   </Panel>;
 }
 
@@ -164,20 +170,19 @@ function AvailabilityExplorer({ model, runs }: { model: View; runs: ReturnType<t
   const { t } = model;
   const hazard = useResearch("readiness");
   const scenarios = useResearch("scenarios");
+  const curves = useIntegration("curves");
+  const rasters = useIntegration("rasters");
   const [filter, setFilter] = useState<Availability | "all">("all");
   const entries: [string, Availability, string][] = [
     ...(runs.data?.items.length ? [[t("Kanonik katalog", "Canonical catalogue"), "LIVE_PERSISTED",
       t("Uzlaştırma sicili ve kesit üyeliği", "Reconciliation registry and snapshot membership")]] as [string, Availability, string][] : []),
-    ...(hazard.data ? [["ESHM20", "METADATA_ONLY", t("Veri seti, referans kaya ve aşılma tanımları", "Dataset, reference rock and exceedance definitions")],
-      [t("Olasılıksal sismik tehlike", "Probabilistic seismic hazard"), "FEASIBILITY_ONLY", hazard.data.psha_status]] as [string, Availability, string][] : []),
+    ...(curves.data?.total_count ? [[t("ESHM20 sayısal eğriler", "ESHM20 numerical curves"), "LIVE_PERSISTED", String(curves.data.total_count)]] as [string, Availability, string][] : []),
+    ...(rasters.data?.count ? [[t("ESHM20 haritalar", "ESHM20 maps"), "LIVE_PERSISTED", String(rasters.data.count)],
+      ["SA[1.00s]", "BLOCKED", t("Harita engelli, eğriler kullanılabilir.", "Map blocked, curves available.")]] as [string, Availability, string][] : []),
     ...(hazard.data?.source_gates.efehr_portal_hazard_efehr_org?.startsWith("BLOCKED_") ?
       [["EFEHR", "BLOCKED", hazard.data.source_gates.efehr_portal_hazard_efehr_org]] as [string, Availability, string][] : []),
     ...(scenarios.data ? [[t("Yer hareketi senaryoları", "Ground-motion scenarios"), scenarios.data.count ? "LIVE_PERSISTED" : "NOT_PERSISTED_IN_DB",
       t("Yalnız doğrulanmış güncel senaryo sözleşmesi", "Current validated scenario contract only")]] as [string, Availability, string][] : []),
-    [t("EQ-8B Atlas kapsamı", "EQ-8B atlas coverage"), "VERIFIED_ARCHIVE", t("Muğla pilot DSM ve sınırlı katalog kanıtı", "Muğla pilot DSM and bounded catalogue evidence")],
-    [t("EQ-8C sismisite ve kümelendirme", "EQ-8C seismicity and clustering"), "VERIFIED_ARCHIVE", t("Önceki kabul kanıtı var. Tam kalıcı kayıtlar bu oturumda geri yüklenemedi.", "Prior acceptance evidence exists. Complete persisted records could not be restored in this session.")],
-    [t("EQ-8D holdout", "EQ-8D holdout"), "NOT_PERSISTED_IN_DB", t("Güncel holdout sözleşmesiyle uyumlu arşiv kaydı bulunamadı.", "No archived record meeting the current holdout contract was found.")],
-    [t("EQ-8D model karşılaştırması", "EQ-8D model comparison"), "FIXTURE_ONLY", t("Görselleştirme ve sözleşme testi", "Visualization and contract test")],
   ];
   const matching = filter === "all" ? entries : entries.filter((entry) => entry[1] === filter);
   return <Panel title={t("Bilimsel kullanılabilirlik", "Scientific availability")} id="research-availability" wide>

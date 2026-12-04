@@ -38,6 +38,11 @@ const names: Record<string, [string, string]> = {
 const states: Record<string, [string, string]> = {
   IMPLEMENTED_AND_VALIDATED: ["Doğrulanmış yöntem", "Validated method"],
   RESEARCH_ONLY: ["Araştırma amaçlı", "Research only"],
+  AVAILABLE: ["Kullanılabilir", "Available"],
+  VERIFIED_AVAILABLE: ["Doğrulanmış ve kullanılabilir", "Verified available"],
+  PARTIAL: ["Kısmi", "Partial"],
+  BLOCKED_UPSTREAM: ["Kaynakta engelli", "Blocked upstream"],
+  EMPIRICAL_DIAGNOSTIC_ONLY: ["Yalnız ampirik tanı", "Empirical diagnostic only"],
   FEASIBILITY_ONLY: ["Yalnız fizibilite", "Feasibility only"],
   NOT_IMPLEMENTED: ["Uygulanmadı", "Not implemented"],
   CENSORED_BOUND_ONLY: ["Yalnızca sınır", "Bound only"],

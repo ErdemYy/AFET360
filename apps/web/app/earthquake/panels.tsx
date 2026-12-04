@@ -123,7 +123,7 @@ export function Completeness({ snapshot, t, locale }: Display & { snapshot: Snap
 }
 
 const tones = { IMPLEMENTED_AND_VALIDATED: "good", RESEARCH_ONLY: "research", FEASIBILITY_ONLY: "limited", NOT_IMPLEMENTED: "neutral" };
-export function CapabilityExplorer({ data, t, locale }: Display & { data: Overview }) {
+export function CapabilityExplorer({ data, t, locale, delivered }: Display & { data: Overview; delivered?: ReactNode }) {
   const entries = Object.entries(data.capabilities.capabilities);
   const organized = groups.map((group) => ({ key: String(group.key), title: t(group.name[0], group.name[1]),
     items: entries.filter(([key]) => group.ids.some((id) => id === key)) }));
@@ -131,8 +131,10 @@ export function CapabilityExplorer({ data, t, locale }: Display & { data: Overvi
   if (other.length) organized.push({ key: "other", title: t("Diğer", "Other"), items: other });
   return <section className="eq-section" id="capabilities" aria-labelledby="eq-capabilities">
     <div className="eq-section-head"><div><h2 id="eq-capabilities">{t("Bilimsel yetenekler", "Scientific capabilities")}</h2>
-      <p>{t("Salt okunur bilimsel backend kapsamı", "Read-only scientific backend coverage")}</p></div>
+      <p>{t("Salt okunur bilimsel backend kapsamı", "Read-only scientific backend coverage")}
+        {data.readOnlyEndpoints !== undefined && ` · ${count(locale, data.readOnlyEndpoints)} GET · EQ-BE4 OpenAPI`}</p></div>
       <Tag>{count(locale, entries.length)} {t("yetenek", "capabilities")}</Tag></div>
+    {delivered}
     <div className="eq-folds">{organized.filter((group) => group.items.length).map((group) =>
       <details key={group.key} open={group.key === "catalogue" || undefined}>
         <summary><span>{group.title}</span><small>{count(locale, group.items.length)}</small></summary>

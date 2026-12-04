@@ -95,6 +95,7 @@ export const endpoints = {
 
 export const overviewSchema = z.object({
   checkedAt: utc,
+  readOnlyEndpoints: z.number().int().nonnegative().optional(),
   capabilities: endpoints.capabilities,
   status: endpoints.status,
   aois: endpoints.aois,
