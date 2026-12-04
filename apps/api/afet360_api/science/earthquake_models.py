@@ -1247,3 +1247,178 @@ earthquake_observed_aftershock_series = Table(
         unique=True,
     ),
 )
+
+# ---------------------------------------------------------------------------
+# EQ-BE3 ESHM20 Numerical Seismic Hazard Persistence Tables
+# ---------------------------------------------------------------------------
+
+earthquake_numerical_hazard_curves = Table(
+    "earthquake_numerical_hazard_curves",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("dataset_key", String(64), nullable=False),
+    Column("source_model_id", Integer, nullable=False),
+    Column("source_revision", String(64), nullable=False),
+    Column("aoi_code", String(64), nullable=False),
+    Column("location_label", String(64), nullable=False),
+    Column("requested_latitude", Double, nullable=False),
+    Column("requested_longitude", Double, nullable=False),
+    Column("grid_node_latitude", Double, nullable=False),
+    Column("grid_node_longitude", Double, nullable=False),
+    Column("node_offset_km", Double, nullable=False),
+    Column("intensity_measure_type", String(24), nullable=False),
+    Column("oscillator_period_s", Double),
+    Column("unit", String(16), nullable=False),
+    Column("exceedance_quantity", String(64), nullable=False),
+    Column("time_horizon_years", Integer, nullable=False),
+    Column("reference_site_condition", String(64), nullable=False),
+    Column("reference_vs30_m_s", Double, nullable=False),
+    Column("aggregation_type", String(32), nullable=False),
+    Column("aggregation_level", Double, nullable=False),
+    Column("point_count", Integer, nullable=False),
+    Column("curve_points", JSONB, nullable=False),
+    Column("derived_poisson_points", JSONB, nullable=False),
+    Column("poisson_derivation_metadata", JSONB, nullable=False),
+    Column("monotonicity_verified", Boolean, nullable=False),
+    Column("validation_status", String(32), nullable=False),
+    Column("source_url", Text, nullable=False),
+    Column("source_license", String(64), nullable=False),
+    Column("attribution", Text, nullable=False),
+    Column("rights_status", String(48), nullable=False),
+    Column("source_sha256", String(64), nullable=False),
+    Column("content_sha256", String(64), nullable=False),
+    Column("acquired_at", UTC_COLUMN, nullable=False),
+    Column("limitations", Text, nullable=False),
+    Column("research_only", Boolean, nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("deterministic_earthquake_prediction", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "source_model_id > 0 "
+        "AND requested_latitude BETWEEN -90.0 AND 90.0 "
+        "AND requested_longitude BETWEEN -180.0 AND 180.0 "
+        "AND grid_node_latitude BETWEEN -90.0 AND 90.0 "
+        "AND grid_node_longitude BETWEEN -180.0 AND 180.0 "
+        "AND node_offset_km >= 0.0 "
+        "AND intensity_measure_type IN ('PGA', 'SA_0_2S', 'SA_1_0S') "
+        "AND unit = 'g' "
+        "AND time_horizon_years > 0 "
+        "AND reference_vs30_m_s > 0.0 "
+        "AND point_count >= 2 "
+        "AND monotonicity_verified = true "
+        "AND validation_status = 'VERIFIED_MONOTONIC' "
+        "AND source_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND content_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND research_only = true AND official_warning = false "
+        "AND official_early_warning = false AND as_of_eligible = false "
+        "AND deterministic_earthquake_prediction = false",
+        name="eq_be3_num_curves_integrity",
+    ),
+    Index(
+        "uq_eq_be3_num_curve_identity",
+        "dataset_key",
+        "location_label",
+        "grid_node_latitude",
+        "grid_node_longitude",
+        "intensity_measure_type",
+        "aggregation_type",
+        "aggregation_level",
+        unique=True,
+    ),
+    Index(
+        "ix_eq_be3_num_curve_lookup",
+        "aoi_code",
+        "intensity_measure_type",
+        "aggregation_type",
+    ),
+)
+
+earthquake_numerical_hazard_rasters = Table(
+    "earthquake_numerical_hazard_rasters",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("dataset_key", String(64), nullable=False),
+    Column("source_model_id", Integer, nullable=False),
+    Column("source_revision", String(64), nullable=False),
+    Column("aoi_code", String(64), nullable=False),
+    Column("product_key", String(96), nullable=False),
+    Column("intensity_measure_type", String(24), nullable=False),
+    Column("oscillator_period_s", Double),
+    Column("unit", String(16), nullable=False),
+    Column("return_period_years_nominal", Integer, nullable=False),
+    Column("return_period_years_exact", Double, nullable=False),
+    Column("annual_exceedance_probability", Double, nullable=False),
+    Column("exceedance_probability_50yr", Double, nullable=False),
+    Column("reference_site_condition", String(64), nullable=False),
+    Column("reference_vs30_m_s", Double, nullable=False),
+    Column("aggregation_type", String(32), nullable=False),
+    Column("aggregation_level", Double, nullable=False),
+    Column("crs", String(32), nullable=False),
+    Column("native_resolution_deg", Double, nullable=False),
+    Column("width", Integer, nullable=False),
+    Column("height", Integer, nullable=False),
+    Column("nodata_value", Double, nullable=False),
+    Column("valid_cell_count", Integer, nullable=False),
+    Column("total_cell_count", Integer, nullable=False),
+    Column("min_value", Double, nullable=False),
+    Column("max_value", Double, nullable=False),
+    Column("mean_value", Double, nullable=False),
+    Column("bounds_wgs84", JSONB, nullable=False),
+    Column("legend_metadata", JSONB, nullable=False),
+    Column("object_ref", String(256), nullable=False),
+    Column("raw_sha256", String(64), nullable=False),
+    Column("cog_sha256", String(64), nullable=False),
+    Column("file_size_bytes", Integer, nullable=False),
+    Column("is_cog", Boolean, nullable=False),
+    Column("cog_valid", Boolean, nullable=False),
+    Column("resampling_method", String(64), nullable=False),
+    Column("source_url", Text, nullable=False),
+    Column("source_license", String(64), nullable=False),
+    Column("attribution", Text, nullable=False),
+    Column("rights_status", String(48), nullable=False),
+    Column("availability_status", String(32), nullable=False),
+    Column("acquired_at", UTC_COLUMN, nullable=False),
+    Column("limitations", Text, nullable=False),
+    Column("research_only", Boolean, nullable=False),
+    Column("official_warning", Boolean, nullable=False),
+    Column("official_early_warning", Boolean, nullable=False),
+    Column("as_of_eligible", Boolean, nullable=False),
+    Column("deterministic_earthquake_prediction", Boolean, nullable=False),
+    Column("created_at", UTC_COLUMN, nullable=False, server_default=text("now()")),
+    CheckConstraint(
+        "source_model_id > 0 "
+        "AND intensity_measure_type IN ('PGA', 'SA_0_2S', 'SA_1_0S') "
+        "AND unit = 'g' "
+        "AND return_period_years_nominal > 0 "
+        "AND return_period_years_exact > 0.0 "
+        "AND annual_exceedance_probability > 0.0 AND annual_exceedance_probability <= 1.0 "
+        "AND exceedance_probability_50yr > 0.0 AND exceedance_probability_50yr <= 1.0 "
+        "AND reference_vs30_m_s > 0.0 "
+        "AND native_resolution_deg > 0.0 "
+        "AND width > 0 AND height > 0 "
+        "AND valid_cell_count > 0 AND total_cell_count >= valid_cell_count "
+        "AND min_value >= 0.0 AND max_value >= min_value "
+        "AND file_size_bytes > 0 "
+        "AND raw_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND cog_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND availability_status IN ('VERIFIED_AVAILABLE', 'NOT_AVAILABLE', 'METADATA_ONLY', 'BLOCKED', 'LICENSE_RESTRICTED') "
+        "AND research_only = true AND official_warning = false "
+        "AND official_early_warning = false AND as_of_eligible = false "
+        "AND deterministic_earthquake_prediction = false",
+        name="eq_be3_num_rasters_integrity",
+    ),
+    Index(
+        "uq_eq_be3_num_raster_product",
+        "dataset_key",
+        "product_key",
+        unique=True,
+    ),
+    Index(
+        "ix_eq_be3_num_raster_lookup",
+        "aoi_code",
+        "intensity_measure_type",
+        "return_period_years_nominal",
+    ),
+)

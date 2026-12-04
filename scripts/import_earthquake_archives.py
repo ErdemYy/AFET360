@@ -118,6 +118,8 @@ ALL_EARTHQUAKE_TABLES: tuple[str, ...] = (
     "earthquake_temporal_completeness_windows",
     "earthquake_sequence_members",
     "earthquake_observed_aftershock_series",
+    "earthquake_numerical_hazard_curves",
+    "earthquake_numerical_hazard_rasters",
 )
 
 
@@ -520,6 +522,8 @@ def compute_content_checksums(conn: Connection) -> dict[str, str]:
         "temporal_mc": "SELECT id::text || ':' || estimator || ':' || output_checksum FROM science.earthquake_temporal_completeness_windows ORDER BY id",
         "sequence_members": "SELECT sequence_id::text || ':' || canonical_event_id::text || ':' || eligibility_status FROM science.earthquake_sequence_members ORDER BY sequence_id, canonical_event_id",
         "observed_series": "SELECT id::text || ':' || bin_granularity || ':' || output_checksum FROM science.earthquake_observed_aftershock_series ORDER BY id",
+        "numerical_hazard_curves": "SELECT id::text || ':' || intensity_measure_type || ':' || content_sha256 FROM science.earthquake_numerical_hazard_curves ORDER BY id",
+        "numerical_hazard_rasters": "SELECT id::text || ':' || product_key || ':' || cog_sha256 FROM science.earthquake_numerical_hazard_rasters ORDER BY id",
     }
     digests: dict[str, str] = {}
     for key, sql in queries.items():

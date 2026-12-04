@@ -8,6 +8,8 @@ No analytics, no predictions, no operational early warning claims.
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -2605,6 +2607,399 @@ async def hazard_methodology() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# EQ-BE3 ESHM20 Numerical Seismic Hazard Read-Only Endpoints (Additive)
+# ---------------------------------------------------------------------------
+
+
+def _default_eshm20_hazard_root() -> Path:
+    override = os.environ.get("AFET360_ESHM20_HAZARD_DIR")
+    if override:
+        return Path(override)
+    return (
+        Path(__file__).resolve().parents[4]
+        / ".local"
+        / "research"
+        / "earthquake"
+        / "hazard"
+        / "eshm20-v2021"
+    )
+
+
+@router.get("/hazard/products")
+async def hazard_numerical_products(
+    connection: Database,
+    aoi: str | None = Query(None, max_length=64),
+) -> dict[str, Any]:
+    """Return real DB-backed 3x2 ESHM20 numerical product availability matrix (PGA/SA x 475/2475 yr)."""
+    from .eshm20 import (
+        ESHM20_ATTRIBUTION,
+        ESHM20_DATASET_KEY,
+        ESHM20_DOI_MAIN,
+        ESHM20_DOI_OUTPUT,
+        ESHM20_DOI_REPORT,
+        ESHM20_LICENSE_SPDX,
+        ESHM20_REFERENCE_SOIL_TYPE,
+        ESHM20_REFERENCE_VS30_M_S,
+        ESHM20_SOURCE_REVISION,
+        SPATIAL_INTERPRETATION_DISCLAIMER,
+        TARGET_IMTS,
+        TARGET_RETURN_PERIODS,
+    )
+
+    raster_clauses = ["1=1"]
+    params: dict[str, Any] = {}
+    if aoi is not None:
+        raster_clauses.append("aoi_code = :aoi")
+        params["aoi"] = aoi
+
+    raster_rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT intensity_measure_type, return_period_years_nominal,
+                           return_period_years_exact, annual_exceedance_probability,
+                           exceedance_probability_50yr, aoi_code, availability_status,
+                           valid_cell_count, min_value, max_value, mean_value,
+                           reference_site_condition, reference_vs30_m_s, source_license,
+                           rights_status, cog_sha256
+                    FROM science.earthquake_numerical_hazard_rasters
+                    WHERE """
+                    + " AND ".join(raster_clauses)
+                    + " ORDER BY intensity_measure_type, return_period_years_nominal, aoi_code"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+
+    curve_counts = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT intensity_measure_type, count(*) AS curve_count
+                    FROM science.earthquake_numerical_hazard_curves
+                    WHERE """
+                    + ("aoi_code = :aoi" if aoi is not None else "1=1")
+                    + " GROUP BY intensity_measure_type"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    curves_by_imt = {r["intensity_measure_type"]: int(r["curve_count"]) for r in curve_counts}
+
+    matrix: list[dict[str, Any]] = []
+    for imt_norm, api_imt, period_s in TARGET_IMTS:
+        for rp in TARGET_RETURN_PERIODS:
+            matched_rasters = [
+                dict(r)
+                for r in raster_rows
+                if r["intensity_measure_type"] == imt_norm
+                and int(r["return_period_years_nominal"]) == int(rp["nominal_return_period_years"])
+            ]
+            has_verified_raster = any(
+                r["availability_status"] == "VERIFIED_AVAILABLE" for r in matched_rasters
+            )
+            c_count = curves_by_imt.get(imt_norm, 0)
+            if has_verified_raster:
+                status = "VERIFIED_AVAILABLE"
+            elif c_count > 0:
+                status = "PARTIAL_PRODUCT_COVERAGE"
+            else:
+                status = "METADATA_ONLY"
+            matrix.append(
+                {
+                    "dataset_key": ESHM20_DATASET_KEY,
+                    "source_revision": ESHM20_SOURCE_REVISION,
+                    "intensity_measure_type": imt_norm,
+                    "api_imt": api_imt,
+                    "oscillator_period_s": period_s,
+                    "unit": "g",
+                    "return_period_years_nominal": rp["nominal_return_period_years"],
+                    "return_period_years_exact": rp["exact_return_period_years"],
+                    "annual_exceedance_probability": rp["api_poe"],
+                    "exceedance_probability_50yr": rp["exceedance_probability_50yr"],
+                    "reference_site_condition": ESHM20_REFERENCE_SOIL_TYPE,
+                    "reference_vs30_m_s": ESHM20_REFERENCE_VS30_M_S,
+                    "availability_status": status,
+                    "persisted_curve_count_for_imt": c_count,
+                    "persisted_rasters": matched_rasters,
+                    "source_license": ESHM20_LICENSE_SPDX,
+                    "rights_status": "OPEN_CC_BY_4_0",
+                }
+            )
+
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "dataset_key": ESHM20_DATASET_KEY,
+        "source_revision": ESHM20_SOURCE_REVISION,
+        "dois": {
+            "main_datasets": ESHM20_DOI_MAIN,
+            "output_datasets": ESHM20_DOI_OUTPUT,
+            "technical_report": ESHM20_DOI_REPORT,
+        },
+        "source_license": ESHM20_LICENSE_SPDX,
+        "attribution": ESHM20_ATTRIBUTION,
+        "psha_gmm_distinction_note": (
+            "ESHM20 numerical PSHA products are strictly separate from EQ-7R Akkar-Sandikkaya-Bommer (2014) "
+            "illustrative GMM scenarios; they are never merged or presented as the same model output."
+        ),
+        "spatial_interpretation_note": SPATIAL_INTERPRETATION_DISCLAIMER,
+        "count": len(matrix),
+        "products": matrix,
+    }
+
+
+@router.get("/hazard/numerical-curves")
+async def hazard_numerical_curves(
+    connection: Database,
+    aoi: str | None = Query(None, max_length=64),
+    location_label: str | None = Query(None, max_length=64),
+    imt: Literal["PGA", "SA_0_2S", "SA_1_0S"] | None = Query(None),
+    aggregation_type: Literal["arithmetic", "ordinal"] | None = Query(None),
+    limit: int = Query(default=24, ge=1, le=50),
+    offset: int = Query(default=0, ge=0, le=5000),
+) -> dict[str, Any]:
+    """Return persisted, mathematically validated ESHM20 numerical hazard curves."""
+    clauses = ["1=1"]
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    if aoi is not None:
+        clauses.append("aoi_code = :aoi")
+        params["aoi"] = aoi
+    if location_label is not None:
+        clauses.append("location_label = :loc")
+        params["loc"] = location_label
+    if imt is not None:
+        clauses.append("intensity_measure_type = :imt")
+        params["imt"] = imt
+    if aggregation_type is not None:
+        clauses.append("aggregation_type = :agg")
+        params["agg"] = aggregation_type
+
+    where_sql = " AND ".join(clauses)
+    total = int(
+        (
+            await connection.execute(
+                text(
+                    "SELECT count(*) FROM science.earthquake_numerical_hazard_curves WHERE "
+                    + where_sql
+                ),
+                params,
+            )
+        ).scalar_one()
+    )
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, dataset_key, source_model_id, source_revision, aoi_code,
+                           location_label, requested_latitude, requested_longitude,
+                           grid_node_latitude, grid_node_longitude, node_offset_km,
+                           intensity_measure_type, oscillator_period_s, unit,
+                           exceedance_quantity, time_horizon_years,
+                           reference_site_condition, reference_vs30_m_s,
+                           aggregation_type, aggregation_level, point_count,
+                           curve_points, derived_poisson_points, poisson_derivation_metadata,
+                           monotonicity_verified, validation_status,
+                           source_url, source_license, attribution, rights_status,
+                           source_sha256, content_sha256, acquired_at, limitations
+                    FROM science.earthquake_numerical_hazard_curves
+                    WHERE """
+                    + where_sql
+                    + " ORDER BY location_label, intensity_measure_type, aggregation_type, aggregation_level "
+                    "LIMIT :limit OFFSET :offset"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "availability_status": "VERIFIED_AVAILABLE" if total > 0 else "NOT_AVAILABLE",
+        "total_count": total,
+        "count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "curves": [dict(r) for r in rows],
+    }
+
+
+@router.get("/hazard/numerical-curves/{curve_id}")
+async def hazard_numerical_curve_detail(
+    curve_id: UUID,
+    connection: Database,
+) -> dict[str, Any]:
+    """Return a single persisted, mathematically validated ESHM20 numerical hazard curve."""
+    row = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, dataset_key, source_model_id, source_revision, aoi_code,
+                           location_label, requested_latitude, requested_longitude,
+                           grid_node_latitude, grid_node_longitude, node_offset_km,
+                           intensity_measure_type, oscillator_period_s, unit,
+                           exceedance_quantity, time_horizon_years,
+                           reference_site_condition, reference_vs30_m_s,
+                           aggregation_type, aggregation_level, point_count,
+                           curve_points, derived_poisson_points, poisson_derivation_metadata,
+                           monotonicity_verified, validation_status,
+                           source_url, source_license, attribution, rights_status,
+                           source_sha256, content_sha256, acquired_at, limitations
+                    FROM science.earthquake_numerical_hazard_curves
+                    WHERE id = :cid
+                    """
+                ),
+                {"cid": curve_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(404, "Numerical hazard curve not found")
+    return {**EQ6_SCIENTIFIC_ENVELOPE, "curve": dict(row)}
+
+
+@router.get("/hazard/rasters")
+async def hazard_numerical_rasters(
+    connection: Database,
+    aoi: str | None = Query(None, max_length=64),
+    imt: Literal["PGA", "SA_0_2S", "SA_1_0S"] | None = Query(None),
+    return_period_years: int | None = Query(None, ge=1, le=100000),
+    limit: int = Query(default=24, ge=1, le=50),
+) -> dict[str, Any]:
+    """Return MapLibre-ready metadata for persisted ESHM20 native-grid COG hazard rasters."""
+    clauses = ["1=1"]
+    params: dict[str, Any] = {"limit": limit}
+    if aoi is not None:
+        clauses.append("aoi_code = :aoi")
+        params["aoi"] = aoi
+    if imt is not None:
+        clauses.append("intensity_measure_type = :imt")
+        params["imt"] = imt
+    if return_period_years is not None:
+        clauses.append("return_period_years_nominal = :rp")
+        params["rp"] = return_period_years
+
+    rows = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, dataset_key, source_model_id, source_revision, aoi_code,
+                           product_key, intensity_measure_type, oscillator_period_s, unit,
+                           return_period_years_nominal, return_period_years_exact,
+                           annual_exceedance_probability, exceedance_probability_50yr,
+                           reference_site_condition, reference_vs30_m_s,
+                           aggregation_type, aggregation_level, crs, native_resolution_deg,
+                           width, height, nodata_value, valid_cell_count, total_cell_count,
+                           min_value, max_value, mean_value, bounds_wgs84, legend_metadata,
+                           object_ref, raw_sha256, cog_sha256, file_size_bytes,
+                           is_cog, cog_valid, resampling_method,
+                           source_license, attribution, rights_status, availability_status,
+                           acquired_at, limitations
+                    FROM science.earthquake_numerical_hazard_rasters
+                    WHERE """
+                    + " AND ".join(clauses)
+                    + " ORDER BY aoi_code, intensity_measure_type, return_period_years_nominal "
+                    "LIMIT :limit"
+                ),
+                params,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "availability_status": "VERIFIED_AVAILABLE" if rows else "NOT_AVAILABLE",
+        "count": len(rows),
+        "rasters": [dict(r) for r in rows],
+    }
+
+
+@router.get("/hazard/rasters/{raster_id}/sample")
+async def hazard_numerical_raster_sample(
+    raster_id: UUID,
+    connection: Database,
+    lat: float = Query(..., ge=-90.0, le=90.0),
+    lon: float = Query(..., ge=-180.0, le=180.0),
+) -> dict[str, Any]:
+    """Bounded, path-traversal-safe windowed point sample from a persisted ESHM20 COG."""
+    from .eshm20 import SourceAccessError, sample_hazard_cog_windowed
+
+    row = (
+        (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, dataset_key, source_revision, aoi_code, product_key,
+                           intensity_measure_type, oscillator_period_s, unit,
+                           return_period_years_nominal, return_period_years_exact,
+                           reference_site_condition, reference_vs30_m_s,
+                           crs, native_resolution_deg, nodata_value, object_ref,
+                           cog_sha256, source_license, attribution, rights_status,
+                           availability_status
+                    FROM science.earthquake_numerical_hazard_rasters
+                    WHERE id = :rid
+                    """
+                ),
+                {"rid": raster_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(404, "Numerical hazard raster not found")
+    if row["availability_status"] != "VERIFIED_AVAILABLE":
+        raise HTTPException(409, f"Hazard raster unavailable: {row['availability_status']}")
+
+    root = _default_eshm20_hazard_root()
+    try:
+        sample = sample_hazard_cog_windowed(
+            root / str(row["object_ref"]),
+            allowed_root=root,
+            lat=lat,
+            lon=lon,
+        )
+    except SourceAccessError as exc:
+        raise HTTPException(403, str(exc)) from exc
+
+    return {
+        **EQ6_SCIENTIFIC_ENVELOPE,
+        "raster_id": str(row["id"]),
+        "product_key": row["product_key"],
+        "aoi_code": row["aoi_code"],
+        "intensity_measure_type": row["intensity_measure_type"],
+        "oscillator_period_s": row["oscillator_period_s"],
+        "unit": row["unit"],
+        "return_period_years_nominal": int(row["return_period_years_nominal"]),
+        "return_period_years_exact": float(row["return_period_years_exact"]),
+        "reference_site_condition": row["reference_site_condition"],
+        "reference_vs30_m_s": float(row["reference_vs30_m_s"]),
+        "crs": row["crs"],
+        "native_resolution_deg": float(row["native_resolution_deg"]),
+        "requested_lat": lat,
+        "requested_lon": lon,
+        "sample": sample,
+        "source_license": row["source_license"],
+        "attribution": row["attribution"],
+        "rights_status": row["rights_status"],
+    }
+
+
+# ---------------------------------------------------------------------------
 # EQ-BE2 Advanced Scientific & Provenance Read-Only Endpoints (Additive)
 # ---------------------------------------------------------------------------
 
@@ -3433,6 +3828,7 @@ async def earthquake_capabilities() -> dict[str, Any]:
             "koeri": "BLOCKED_NO_HTTPS",
             "mta": "BLOCKED_REDISTRIBUTION_RESTRICTED",
             "efehr_portal": "BLOCKED_TLS_CHAIN",
+            "efehr_services_ethz_rest": "VERIFIED_STRICT_TLS_CC_BY_4_0",
         },
         "mandatory_disclaimers": {
             "tr": [
