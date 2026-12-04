@@ -217,13 +217,21 @@ class Quality:
                 "tests/api/test_science_contracts.py",
             ]
         )
+        runner = ["-m", "pytest"]
+        if integration and sys.platform == "win32":
+            # psycopg async connections cannot use Windows' Proactor loop.
+            runner = [
+                "-c",
+                "import asyncio, sys, pytest; "
+                "asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy()); "
+                "raise SystemExit(pytest.main(sys.argv[1:]))",
+            ]
         code, _ = self.command(
             "pytest",
             [
                 sys.executable,
                 "-B",
-                "-m",
-                "pytest",
+                *runner,
                 "-p",
                 "no:cacheprovider",
                 "-q",

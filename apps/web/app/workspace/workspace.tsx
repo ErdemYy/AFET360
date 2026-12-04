@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, CloudSun, Compass, Crosshair, Database, Flame, Globe2, Grid3X3, HelpCircle, Layers3, Map as MapIcon, MapPin, Maximize, Minimize, Minus, Moon, Mountain, PanelLeft, PanelRight, Plus, Radar, RefreshCw, Route, Search, Settings2, ShieldCheck, Sun, X } from "lucide-react";
-import { ApiError, collection, defaults, empty, enabledIn, get, layers, modes, object, parseMode, readPreferences, string, type Collection, type Layer, type Mode, type Preferences, type Selection } from "./catalog";
+import { ApiError, collection, defaults, empty, enabledIn, get, layers, modes, object, parseMode, preferenceStorageKey as storage, readPreferences, string, type Collection, type Layer, type Mode, type Preferences, type Selection } from "./catalog";
 import { noFilters, useGeography, useObservations, useSampling, withRequested, type Filters, type Range } from "./data";
 import { LayerPanel, hiddenCounts, icons } from "./filters";
 import { Inspector } from "./inspector";
@@ -30,7 +30,6 @@ import { Timeline, WorkspaceDialog } from "./workspace-controls";
 import "./workspace.css";
 
 const navIcons = [MapIcon, Flame, CloudSun, Activity, ShieldCheck, Database];
-const storage = "afet360-workspace-preferences-v1";
 const isNarrow = () => matchMedia("(max-width: 1070px)").matches;
 const isInventory = (mode: Mode) => mode === "quality" || mode === "sources";
 const records = ["firms-historical", "firms-live", "weather-live", "weather-historical", "usgs"] as const;
@@ -308,6 +307,7 @@ export default function Workspace() {
       <span className="brand-subtitle">{t("Coğrafi Afet İstihbaratı","Geospatial Disaster Intelligence")}</span>
       <nav aria-label={t("Ana menü","Main navigation")}>{modes.map((item,index) => {
         const Icon = navIcons[index];
+        if (item === "earthquake") return <Link key={item} href="/earthquake" aria-current={mode === item ? "page" : undefined}><Icon size={17}/><span>{modeName(t,item)}</span></Link>;
         return <Link key={item} href={item === "map" ? "/" : `/?mode=${item}`} aria-current={mode === item ? "page" : undefined}
           onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); navigate(item); }}><Icon size={17}/><span>{modeName(t,item)}</span></Link>;
       })}</nav>

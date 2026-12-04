@@ -113,6 +113,7 @@ export interface Preferences {
   reduce: boolean; visibility: Partial<Record<Layer, boolean>>;
 }
 export const defaults: Preferences = { theme: "dark", locale: "tr", resolution: 10000, basemap: true, left: true, right: true, reduce: false, visibility: {} };
+export const preferenceStorageKey = "afet360-workspace-preferences-v1";
 export function readPreferences(raw: string | null): Preferences {
   try {
     const saved = object(JSON.parse(raw ?? "{}"));
