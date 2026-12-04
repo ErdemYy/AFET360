@@ -1,6 +1,6 @@
 # AFET360 · EQ-9 nihai teslim hazırlığı
 
-4 Aralık 2026 · **EQ-9 REVIEW_REQUIRED** · **Yerel deprem araştırma modülü READY_FOR_FINAL_ACCEPTANCE**
+4 Aralık 2026 · **EQ-9 ACCEPTED / CLOSED — DOCUMENTED_LIMITATIONS** · **LOCAL_RESEARCH_READY · FROZEN**. [Kapanış](EQ_9_CLOSURE_REPORT.md)
 
 ## Kapanış ve teslim kapsamı
 
@@ -18,14 +18,14 @@ EQ-H1 `NOT_YET_PROVEN`, EQ-H2–H4 `PARTIALLY_SUPPORTED` ve EQ-H5 `RESEARCH_SCEN
 | API ve veri | Canlı OpenAPI deprem yolları ve HTTP yöntemleri sözleşmeyle eşleşti. Salt okunur rol yetkisi doğrulandı. Mevcut PostGIS’te 34/34 tablo sayısı ve 17/17 SHA-256 içeriği kayıtlı EQ-BE4 restart sonrasıyla eşleşti. |
 | Dondurma | `81086e7` referansına göre bilimsel backend, migration ve bilimsel runtime araçları korunmuş. Uygulama değişikliği yok. |
 | Yeniden kullanılan EQ-FI | Yerel 32/32 Edge, 34/34 Vitest, 4/4 Security, altı viewport, 16 otomatik Axe örneğinde 0 ihlal, önceden korunan 65 tasarım referansı. Atlas filtre 358 ms, MVT 76 ms medyan. |
-| Final commit CI | [Draft PR #7](https://github.com/ErdemYy/AFET360/pull/7) Review ve Push koşuları bu dosyayı içeren commit üzerinde kontrol edilir. Tam CI testleri ile yerel canlı test kapsamı ayrı tutulur. |
+| Kabul edilen EQ-9 CI | `8df260d` üzerinde Review 47320297477 ve Push 47320287245 SUCCESS, ayrı ayrı 19/19. Tam CI testleri ile yerel canlı test kapsamı ayrı tutulur. [Kapanış](EQ_9_CLOSURE_REPORT.md) |
 | Yerelde tekrar edilmedi | Full/Integration, restore/restart, performans matrisi, tam görsel matris, gerçek ekran okuyucu ve fiziksel mobil cihaz. Bağımsız dış bilimsel doğrulama `NOT_RUN`. |
 
 Graphify için 438 dosyalık EQ-FI başlangıç kapsamı denetlendi. İzinli proje ve teknik belge değişiklikleri yerel artımlı güncelleme kapsamındadır. Çalışma anındaki graf ve kaynak özetleri yerel `graphify-out/scope-manifest.json` içinde, CI ve hedefli QA kanıtı `.local/eq9-review/` altındadır.
 
 ## Faz durumları
 
-EQ-0–EQ-7R ACCEPTED/CLOSED. EQ-8A–EQ-8F kapanmış teslim zinciridir, faza özgü belgelenmiş sınırlar geçerlidir. EQ-BE1 ve EQ-BE2 ACCEPTED/CLOSED, EQ-BE3 ACCEPTED/CLOSED — DOCUMENTED_PRODUCT_LIMITATION, EQ-BE4 ve EQ-FI ACCEPTED/CLOSED — DOCUMENTED_LIMITATIONS. EQ-9 REVIEW_REQUIRED. [Proje durum kaydı](../PROJECT_STATUS.md)
+EQ-0–EQ-7R ACCEPTED/CLOSED. EQ-8A–EQ-8F kapanmış teslim zinciridir, faza özgü belgelenmiş sınırlar geçerlidir. EQ-BE1 ve EQ-BE2 ACCEPTED/CLOSED, EQ-BE3 ACCEPTED/CLOSED — DOCUMENTED_PRODUCT_LIMITATION, EQ-BE4 ve EQ-FI ACCEPTED/CLOSED — DOCUMENTED_LIMITATIONS. EQ-9 ACCEPTED/CLOSED — DOCUMENTED_LIMITATIONS. [Proje durum kaydı](../PROJECT_STATUS.md)
 
 ## Platform ve yayın
 

@@ -1,6 +1,6 @@
 # AFET360 · EQ-9 nihai kabul matrisi
 
-4 Aralık 2026 · **REVIEW_REQUIRED** · Yerel araştırma modülü **READY_FOR_FINAL_ACCEPTANCE**
+4 Aralık 2026 · **ACCEPTED / CLOSED — DOCUMENTED_LIMITATIONS** · **LOCAL_RESEARCH_READY · FROZEN**. [Kapanış](EQ_9_CLOSURE_REPORT.md)
 
 | Kapı | Durum | Kanıt ve sınır |
 | --- | --- | --- |

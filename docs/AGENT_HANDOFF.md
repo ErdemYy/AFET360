@@ -184,3 +184,8 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 
 - 4 Aralık 2026 · Codex · **EQ-9 REVIEW_REQUIRED**, yerel deprem araştırma modülü **READY_FOR_FINAL_ACCEPTANCE**. Bilimsel dondurma korunuyor. 9/9 hedefli Edge, ayrı Ana Harita gidiş-dönüşü, 82 canlı GET ve 34/34 tablo ile 17/17 içerik özeti doğrulandı. [Nihai rapor](reports/EQ_9_REPORT.md) · [Kabul matrisi](reports/EQ_9_ACCEPTANCE_MATRIX.md)
 - Yerel inceleme frontend 3021 ve API 18087 üzerinde çalışır. EQ-FI erişilebilirlik ve performans sınırları sürer. Bağımsız bilimsel doğrulama, ekran okuyucu ve fiziksel cihaz kontrolü NOT_RUN. Main merge ve dış yayın yetkisi ayrı. Wildfire entegrasyon adımları ve salt okunur dal incelemesi [platform devrinde](earthquake/EARTHQUAKE_FINAL_PLATFORM_INTEGRATION_HANDOFF.md).
+
+## EQ-9 nihai kabulü ve modül dondurma
+
+- 4 Aralık 2026 · Codex · Kullanıcının EQ-9 nihai kabulü kaydedildi. **EQ-9 ACCEPTED / CLOSED — DOCUMENTED_LIMITATIONS**, deprem geliştirmesi `FROZEN`, yerel modül `LOCAL_RESEARCH_READY`. Kabul edilen ürün `8df260d`. [Kapanış raporu](reports/EQ_9_CLOSURE_REPORT.md)
+- Bilimsel kod, frontend, migration, arşiv ve kalıcı volume korunur. Açık yayın `NOT_AUTHORIZED`, main birleşimi `NOT_PERFORMED`. Wildfire geçişi `WAITING_FOR_WILDFIRE_COMPLETION`. [Platform devri](earthquake/EARTHQUAKE_FINAL_PLATFORM_INTEGRATION_HANDOFF.md)

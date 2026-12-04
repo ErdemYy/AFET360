@@ -6,6 +6,10 @@
 - **Otomatik veri toplama:** `DISABLED` (`automatic_collection_enabled = false`)
 - **Wildfire izolasyonu:** Ana `C:\Users\Erdem\Documents\AFET360` dizini, ana `.env`, ana Docker servis/volume'ları ve Wildfire PR `#6` değiştirilmez.
 
+## Dondurulan yerel çalışma zamanı
+
+EQ-9 kapanışında `LOCAL_RESEARCH_READY` ve `FROZEN` durumları kaydedildi. `afet360_eq_runtime_pgdata` ve `eq_be4_advanced_scientific` korunur. [Kapanış](../reports/EQ_9_CLOSURE_REPORT.md)
+
 ## EQ-9 salt okunur doğrulaması (4 Aralık 2026)
 
 Mevcut kalıcı volume, loopback ve `eq_be4_advanced_scientific` sağlıklıydı. `afet360_app` rolüyle yeniden okunan 34 tablo sayısı ve 17 içerik SHA-256, EQ-BE4 restart sonrası kanıtıyla eşleşti. Mevcut veritabanı yeniden başlatılmadı. [Nihai yeniden üretilebilirlik rehberi](EARTHQUAKE_REPRODUCIBILITY_GUIDE.md) · [Kullanım kılavuzu](EARTHQUAKE_USER_GUIDE.md)

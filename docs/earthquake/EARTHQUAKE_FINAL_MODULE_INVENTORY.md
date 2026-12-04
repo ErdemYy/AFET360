@@ -1,6 +1,6 @@
 # Deprem modülü · Nihai yetenek envanteri
 
-4 Aralık 2026 · Salt okunur canlı API ve kalıcı PostGIS · Bilimsel backend referansı `81086e704056a029a1162bd1cfdc755a90a06680`.
+4 Aralık 2026 · **LOCAL_RESEARCH_READY · FROZEN** · Salt okunur canlı API ve kalıcı PostGIS · Bilimsel backend referansı `81086e704056a029a1162bd1cfdc755a90a06680`.
 
 | Yüzey | Doğrulanan canlı ürün | Ayırt edici sınır |
 | --- | --- | --- |

@@ -2,6 +2,10 @@
 
 Bu yol haritası, AFET360 Deprem Modülünün **EQ-0'dan EQ-9'a** kadar olan fazlarını tanımlar. Her faz bir önceki fazın kabulü (`ACCEPTED`) ve kullanıcının açık başlangıç onayı ile ilerler. **EQ-0 kabul edilmeden EQ-1 başlatılmaz.** Mevcut orman yangını fazları (`Phase 4A+`) ile paralel ancak izole branch/worktree disiplininde yürütülür.
 
+## Nihai durum
+
+EQ-9 `ACCEPTED / CLOSED — DOCUMENTED_LIMITATIONS`. Deprem geliştirmesi `FROZEN`, yerel araştırma modülü `LOCAL_RESEARCH_READY`. [EQ-9 kapanışı](../reports/EQ_9_CLOSURE_REPORT.md)
+
 ## EQ-8 alt fazları
 
 | Faz | Kapsam | Durum |

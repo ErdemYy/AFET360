@@ -20,6 +20,8 @@ Edge’de **Ana Harita → Deprem → Ana Harita** geçişi, açık tema ve EN t
 
 ## İlerideki wildfire geçişi
 
+**WAITING_FOR_WILDFIRE_COMPLETION**. Deprem modülü donduruldu. Aşağıdaki entegrasyon adımları geçerlidir.
+
 1. Wildfire teslimi kendi veri erişim ve bilimsel kabul kapılarından geçer. Mevcut çalışma ağacında wildcard veri veya demo model kartı kullanılmaz.
 2. Ortak başlık, dil, tema ve gezinme ana platformda uzlaştırılır. Her modülün AOI, zaman penceresi, veri sözleşmesi, kaynak hakları ve model kısıtı bağımsızdır.
 3. Tarihsel olay, PSHA tehlikesi, gözlenen yangın sıcak noktası, tahmin olasılığı ve risk ayrı ürün etiketleri taşır. Yapay birleşik risk skoru tanımlanmaz.
@@ -29,9 +31,9 @@ Edge’de **Ana Harita → Deprem → Ana Harita** geçişi, açık tema ve EN t
 
 | Hedef | Durum ve kapı |
 | --- | --- |
-| Yerel araştırma | `READY_FOR_FINAL_ACCEPTANCE`, kalıcı yerel çalışma zamanı ve kabul paketi hazır. |
+| Yerel araştırma | `LOCAL_RESEARCH_READY`, ürün `FROZEN`. [EQ-9 kapanışı](../reports/EQ_9_CLOSURE_REPORT.md) |
 | Dahili demo | `LOCAL_RESEARCH_DEMO_READY`, izinli kullanıcı ve loopback üzerinde. Ağ üzerinden paylaşım ayrı yetki gerektirir. |
 | Public production | `NOT_AUTHORIZED`. ISC ve kısıtlı sağlayıcı verisinin kamudan dışlanması ve hak kapılarının ayrı doğrulanması gerekir. |
-| Main birleşimi ve harici yayın | `NOT_PERFORMED`. Kullanıcı nihai kabulü ve ayrı işlem yetkisi gerekir. |
+| Main birleşimi ve harici yayın | `NOT_PERFORMED`. Birleşim ve dağıtım için ayrı işlem yetkisi gerekir. |
 
 [Çalışma zamanı](EARTHQUAKE_RUNTIME_MANIFEST.md) · [Kaynak hakları](EARTHQUAKE_FINAL_LIMITATIONS_REGISTER.md) · [Kalite kapıları](../QUALITY_GATES.md)
