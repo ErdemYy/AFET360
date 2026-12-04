@@ -1,11 +1,13 @@
-# EQ-9 entegrasyon fizibilitesi
+# EQ-9 · Fizibilite kaydı
 
-**NOT_STARTED**. Başlangıç için ayrı açık kullanıcı onayı gerekir.
+**Durum** `NOT_STARTED`. EQ-FI için kullanıcı görsel kabulü, ardından ayrı EQ-9 başlangıç onayı gerekir.
 
-1. EQ-8F görsel incelemesini, kesin commit kalite sonuçlarını ve ayrı bilimsel bulguları gözden geçir.
-2. EQ-8C/E, Sisam ve holdout engellerini backend devir ölçütleriyle doğrula. Açık maddeleri yayımlanabilir kapabilite envanterinde koru.
-3. Ana Harita üzerinden deprem ve orman yangını araştırma alanlarına aynı başlık, tema ve dil tercihleriyle geçişi değerlendir. AOI, veri kesiti, gözlem zamanı ve değişkenler her alanda kendi sözleşmesine bağlı kalır.
-4. Wildfire veri edinimiyle gelecekteki entegrasyonu izin, lisans, izlenebilirlik ve zaman metadata’sı üzerinden incele. Araştırma ve resmî uyarı akışları ayrı kalır. Yangın sinyali ile deprem tehlikesi ortak risk skoru oluşturmaz.
-5. Yayın fizibilitesinde kaynak bazlı fail-closed davranışını, sınırlandırılmış BFF sorgularını ve gözlem/operasyon zaman ayrımını denetle. Main merge ve harici deployment için ayrı onay gerekir.
+Ön koşullar araştırma UI incelemesi, sorgu ve grafik erişilebilirliği, kaynak lisansı denetimi, bağımsız bilimsel doğrulama hedeflerinin ve tekrarlanabilir değerlendirme protokolünün onayıdır. ISC yerel araştırma ve kamuya sunum kapısı açık kısıttır. ESHM20 SA[1.00s] kaynak haritası, parametrik STAI, Reasenberg ve yetersiz kohort örneklemi kalan ürün sınırlarıdır.
 
-[Backend devir ölçütleri](EARTHQUAKE_BACKEND_ENHANCEMENT_BACKLOG.md) · [Bilimsel sınırlar](../SCIENTIFIC_BOUNDARIES.md)
+EQ-9 kapsamı, toplama, eğitim, dağıtım ve resmî uyarı entegrasyonu için ayrı karar gerekir. EQ-FI sonuçları geçmiş bilimsel araştırma çıktıları olarak kalır.
+
+## Sonraki kapsam için değerlendirme
+
+- Ana Harita üzerinden çalışma alanları arasında geçişte ortak tema, dil ve gezinme tercihleri değerlendirilebilir. AOI, zaman ve veri kesiti her bilimsel üründe kendi sözleşmesine bağlıdır.
+- Olası yangın/deprem entegrasyonunda lisans, zaman metadata’sı, hak kapıları ve kaynak izlenebilirliği ayrı denetlenir. Araştırma modelleri ortak bir risk skoruna indirgenmez.
+- Dış yayın fizibilitesinde BFF sınırları, ISC fail-closed ve gözlem/operasyon zamanı ayrımı değerlendirilir. Main merge ve dış dağıtım ayrı kararlar gerektirir.

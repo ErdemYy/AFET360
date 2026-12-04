@@ -1,10 +1,10 @@
 # AFET360 — Deprem Backend → Codex Nihai Birleşik Frontend Entegrasyon Devri (EQ-BE1..EQ-BE4)
 
 - **Tarih:** 4 Aralık 2026 · **Ajan:** Google Antigravity → Codex
-- **Kapsam:** EQ-BE1 (`ACCEPTED/CLOSED`), EQ-BE2 (`ACCEPTED/CLOSED`), EQ-BE3 (`ACCEPTED/CLOSED — DOCUMENTED_PRODUCT_LIMITATION`), EQ-BE4 (`REVIEW_REQUIRED`) — **son büyük backend tamamlama paketi**.
+- **Kapsam:** EQ-BE1 (`ACCEPTED/CLOSED`), EQ-BE2 (`ACCEPTED/CLOSED`), EQ-BE3 (`ACCEPTED/CLOSED — DOCUMENTED_PRODUCT_LIMITATION`), EQ-BE4 (`ACCEPTED/CLOSED — DOCUMENTED_LIMITATIONS`) — **son büyük backend tamamlama paketi**.
 - **Alembic Head:** `eq_be4_advanced_scientific` (`58` science tablosu, **`34` deprem tablosu**, `143` tetikleyici, `17` SHA-256 içerik özeti)
 - **Toplam API:** **`82` salt-okunur `GET` ucu** (`63` EQ-7 + `8` EQ-BE2 + `5` EQ-BE3 + `6` EQ-BE4) · Makine-okunur OpenAPI: [`docs/earthquake/contracts/earthquake_openapi_eq_be4.json`](contracts/earthquake_openapi_eq_be4.json)
-- **Frontend Koruma:** `apps/web/` altında **`0` dosya değişikliği**; mevcut 8 araştırma yüzeyi korunmuştur. Codex frontend integration **`NOT_STARTED`**.
+- **Frontend Koruma:** `apps/web/` altında **`0` dosya değişikliği**; mevcut 8 araştırma yüzeyi korunmuştur. Bu devir backend teslimini anlatır. Codex EQ-FI arayüzü ve kabul durumu [frontend entegrasyon kaydında](EARTHQUAKE_FINAL_FRONTEND_INTEGRATION.md) izlenir.
 
 ---
 

@@ -169,3 +169,9 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 ## EQ-BE4 kapanışı
 
 - 4 Aralık 2026 · Codex · EQ-BE4 `ACCEPTED / CLOSED — DOCUMENTED_LIMITATIONS`. Draft PR #7, iki başarılı CI çalışması ve canlı salt okunur API, dondurulan `81086e7` backend referansında doğrulandı. [Kapanış](reports/EQ_BE4_CLOSURE_REPORT.md)
+
+## EQ-FI kullanıcı incelemesi
+
+- 4 Aralık 2026 · Codex · EQ-FI `REVIEW_REQUIRED`. Sekiz deprem araştırma yüzeyi canlı EQ-BE1–EQ-BE4 kayıtlarını kullanıyor. Graf ve kaynak SHA-256’ları yerel Graphify kapsam manifestinde, tarayıcı kanıtları `.local/eq-fi-review/` altında. [Teslim raporu](reports/EQ_FI_REPORT.md) · [Kabul matrisi](reports/EQ_FI_ACCEPTANCE_MATRIX.md)
+- Kalıcı PostGIS ve `eq_be4_advanced_scientific` korunur. Kullanıcı incelemesi frontend 3021, API 18087 ve PostGIS 55439. Üretim Edge regresyonu ve yeni canlı kontroller, TypeScript/ESLint, Vitest, Security ve Axe sonuçları rapordadır. Frontend’de Atlas MVT ve ESHM20 PNG istekleri yalnız doğrulanmış yerel karo yollarını kullanır.
+- Kullanıcı incelemesinde Atlas yoğunluk/MVT/3B, artçı eğitim/ortak belirsizlik penceresi, ESHM20 raster/hücre ve kaynak bağlarının açıklığı önceliklidir. Bilimsel bağımsız doğrulama, gerçek ekran okuyucu ve fiziksel mobil cihaz kontrolü ayrı kalır. EQ-9 `NOT_STARTED`. Main merge ve public deployment uygulanmadı.
