@@ -172,6 +172,7 @@ class HazardResearchReadiness(Contract):
             "koeri": "BLOCKED_NO_HTTPS",
             "mta": "BLOCKED_REDISTRIBUTION_RESTRICTED",
             "efehr_portal_hazard_efehr_org": "BLOCKED_TLS_CHAIN",
+            "efehr_services_ethz_rest": "VERIFIED_STRICT_TLS_CC_BY_4_0",
             "eshm20_datacite_doi_10_12686": "METADATA_VERIFIED_CC_BY_4_0",
             "gem_gaf_db": "OPEN_CC_BY_SA_4_0",
             "emsc": "OPEN_CC_BY_4_0",
