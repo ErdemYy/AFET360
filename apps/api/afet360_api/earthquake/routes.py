@@ -3828,7 +3828,14 @@ async def earthquake_capabilities() -> dict[str, Any]:
             "koeri": "BLOCKED_NO_HTTPS",
             "mta": "BLOCKED_REDISTRIBUTION_RESTRICTED",
             "efehr_portal": "BLOCKED_TLS_CHAIN",
+        },
+        "eq_be3_numerical_hazard_source": {
             "efehr_services_ethz_rest": "VERIFIED_STRICT_TLS_CC_BY_4_0",
+            "endpoints": [
+                "/api/v1/earthquakes/hazard/products",
+                "/api/v1/earthquakes/hazard/numerical-curves",
+                "/api/v1/earthquakes/hazard/rasters",
+            ],
         },
         "mandatory_disclaimers": {
             "tr": [
