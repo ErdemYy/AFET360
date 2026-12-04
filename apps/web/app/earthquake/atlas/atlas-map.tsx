@@ -19,6 +19,7 @@ export const atlasColors = {
 
 interface Props {
   bounds?: Bounds; cameraBounds?: Bounds; fitKey?: string; events: AtlasEvent[]; faults?: AtlasFaults;
+  density?: FeatureCollection; vectorTiles?: string;
   displayEvents: boolean; displayFaults: boolean; displayAoi: boolean; clustered: boolean;
   opacity: number; dark: boolean; vector: boolean; reduced: boolean; retry: number;
   mode: AtlasMode; selection?: AtlasSelection; actions: RefObject<MapActions | null>; terrain?: MapTerrainProps;
@@ -140,6 +141,36 @@ export function AtlasMap(props: Props) {
     map.on("style.load", sync);
     return () => { map.off("style.load", sync); };
   }, [map, points, faults, dark, mode, clustered, displayEvents, displayFaults, opacity, selection, props.vector]);
+
+  const { density, vectorTiles } = props;
+  useEffect(() => {
+    if (!map || (!density && !vectorTiles)) return;
+    const source = "eq-catalogue-overlay";
+    const layer = `${source}-rendering`;
+    const sync = () => {
+      if (map.getSource(source)) return;
+      if (density) {
+        map.addSource(source, { type: "geojson", data: density });
+        map.addLayer({ id: layer, type: "fill", source, paint: {
+          "fill-color": ["step", ["get", "count"], "#afd9d0", 10, "#5aaf9e", 100, "#237e75", 1000, "#125153"],
+          "fill-opacity": opacity * .85, "fill-outline-color": dark ? "#a7ddd4" : "#225951",
+        } }, map.getLayer(faultLayer) ? faultLayer : undefined);
+      } else if (vectorTiles) {
+        map.addSource(source, { type: "vector", tiles: [vectorTiles], minzoom: 4, maxzoom: 14 });
+        map.addLayer({ id: layer, type: "circle", source, "source-layer": "canonical_events", paint: {
+          "circle-color": dark ? "#83dacc" : "#176e63", "circle-opacity": opacity,
+          "circle-radius": ["interpolate", ["linear"], ["coalesce", ["get", "magnitude"], 0], 0, 2, 7, 8],
+        } });
+      }
+    };
+    if (map.isStyleLoaded() || map.getSource(eventSource)) sync();
+    map.on("style.load", sync);
+    return () => {
+      map.off("style.load", sync);
+      if (map.getLayer(layer)) map.removeLayer(layer);
+      if (map.getSource(source)) map.removeSource(source);
+    };
+  }, [map, density, vectorTiles, dark, opacity]);
 
   useEffect(() => {
     if (!map) return;

@@ -32,47 +32,51 @@ export function useAtlasRead<T>(path: string, schema: ZodType<T>, revision = 0, 
   return state.key === key ? { ...state, loading: false } : { key, loading: !!key };
 }
 
-type Pages = Remote<AtlasEventPage> & { offset?: number; attempt?: number };
+type Pages = Remote<AtlasEventPage> & { cursor?: string; attempt?: number; pageCount?: number };
 export function useAtlasEvents(query: string, revision: number) {
   const key = query ? `${revision}|${query}` : "";
-  const [request, setRequest] = useState({ key: "", offset: 0, attempt: 0 });
+  const [request, setRequest] = useState<{ key: string; cursor?: string; attempt: number }>({ key: "", attempt: 0 });
   const [state, setState] = useState<Pages>({ key: "" });
-  const offset = request.key === key ? request.offset : 0;
+  const cursor = request.key === key ? request.cursor : undefined;
   const attempt = request.key === key ? request.attempt : 0;
   useEffect(() => {
     if (!key) return;
     const controller = new AbortController();
     const params = new URLSearchParams(query);
-    params.set("offset", String(offset));
+    if (cursor) params.set("cursor", cursor);
     const timer = window.setTimeout(() => {
       readAtlas(`events?${params}`, eventPage, controller.signal).then((data) => {
         if (controller.signal.aborted) return;
         if (data.items.some((event) => event.snapshot_label !== params.get("snapshot_label") ||
             event.reconciliation_run_id !== params.get("run_id"))) {
-          setState((old) => ({ key, offset, attempt, data: old.key === key ? old.data : undefined, error: true }));
+          setState((old) => ({ ...old, key, cursor, attempt, data: old.key === key ? old.data : undefined, error: true }));
           return;
         }
         setState((old) => {
-          const unique = new Map((offset && old.key === key ? old.data?.items ?? [] : [])
+          const merge = !!cursor && old.key === key;
+          const unique = new Map((merge ? old.data?.items ?? [] : [])
             .map((event) => [event.canonical_event_id, event]));
           for (const event of data.items) unique.set(event.canonical_event_id, event);
-          return { key, offset, attempt, data: { ...data, items: [...unique.values()] } };
+          return { key, cursor, attempt, pageCount: merge ? (old.pageCount ?? 0) + 1 : 1,
+            data: { ...data, items: [...unique.values()] } };
         });
       }, () => {
-        if (!controller.signal.aborted) setState((old) => ({ key, offset, attempt, data: old.key === key ? old.data : undefined, error: true }));
+        if (!controller.signal.aborted) setState((old) => ({ ...old, key, cursor, attempt,
+          data: old.key === key ? old.data : undefined, error: true }));
       });
-    }, offset ? 0 : 280);
+    }, cursor ? 0 : 280);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [key, offset, attempt, query]);
+  }, [key, cursor, attempt, query]);
   const active = state.key === key ? state : undefined;
-  const loading = !!key && (active?.offset !== offset || active.attempt !== attempt);
+  const loading = !!key && (!active || active.cursor !== cursor || active.attempt !== attempt);
   const items = active?.data?.items;
   const pageLimit = (items?.length ?? 0) >= browserLimit;
-  const next = active?.data?.next_offset;
+  const next = active?.data?.next_cursor;
   return {
-    items, error: active?.error, loading, partial: next != null || offset + 100 > 10_000,
+    items, error: active?.error, loading, partial: next != null,
+    total: active?.data?.total_filtered_count, pageCount: active?.pageCount,
     pageLimit, canLoadMore: !loading && !pageLimit && !active?.error && next != null,
-    more: () => { if (next != null) setRequest({ key, offset: next, attempt: 0 }); },
-    retry: () => setRequest((old) => ({ key, offset, attempt: old.attempt + 1 })),
+    more: () => { if (next != null && next !== cursor) setRequest({ key, cursor: next, attempt: 0 }); },
+    retry: () => setRequest((old) => ({ key, cursor, attempt: old.attempt + 1 })),
   };
 }

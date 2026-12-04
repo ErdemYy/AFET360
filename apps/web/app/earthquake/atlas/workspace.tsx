@@ -3,7 +3,8 @@
 import { Activity, Crosshair, Database, Expand, Filter, FlaskConical, Focus, Layers3, LockKeyhole, MapPin, Minus, Mountain, Navigation, Plus, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { z } from "zod";
-import { eventQuery, faultDatasets, faultMap, type AtlasEvent, type AtlasFaults } from "../../../lib/earthquake-atlas";
+import type { FeatureCollection } from "geojson";
+import { atlasDensity, atlasHistogram, granularities, eventQuery, faultDatasets, faultMap, type AtlasEvent, type AtlasFaults } from "../../../lib/earthquake-atlas";
 import { selectSnapshot } from "../../../lib/earthquake";
 import type { Bounds, MapActions, MapTerrainProps } from "../../workspace/map-view";
 import { count, time, type Translate } from "../../workspace/strings";
@@ -37,7 +38,7 @@ const terrainManifest = z.object({
   attribution: z.string().optional(),
 }).refine((entry) => entry.status !== "DISPLAY_READY" || !!entry.bounds_wgs84);
 const layerDefaults = { events: true, faults: true, aoi: true, clusters: true };
-const initialFilters = { start: "", end: "", min: "", max: "", minDepth: "", maxDepth: "", provider: "", quality: "", known: "", viewport: false };
+const initialFilters = { start: "", end: "", min: "", max: "", minDepth: "", maxDepth: "", provider: "", providerScope: "", magnitudeType: "", quality: "", known: "", viewport: false };
 type Filters = typeof initialFilters;
 const noEvents: AtlasEvent[] = [];
 const noFaults: AtlasFaults["features"] = [];
@@ -86,6 +87,9 @@ export function EarthquakeAtlas() {
   const vector = preferences.basemap;
   const [mapRevision, setMapRevision] = useState(0);
   const [apiRevision, setApiRevision] = useState(0);
+  const [display, setDisplay] = useState<"events" | "density" | "tiles">("events");
+  const [cellSize, setCellSize] = useState("0.25");
+  const [granularity, setGranularity] = useState<(typeof granularities)[number]>("month");
   const [camera, setCamera] = useState<{ extent: Bounds; zoom: number }>();
   const [selection, setSelection] = useState<{ scope: string; feature: AtlasSelection }>();
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -105,16 +109,30 @@ export function EarthquakeAtlas() {
     params.set("snapshot_label", snapshot.label);
     params.set("run_id", snapshot.run.id);
     const supplied = { start: dateIso(filters.start), end: dateIso(filters.end, 1),
-      min_magnitude: filters.min, max_magnitude: filters.max, reconciliation_status: filters.quality };
+      min_magnitude: filters.min, max_magnitude: filters.max, reconciliation_status: filters.quality,
+      magnitude_type: filters.magnitudeType.trim(), min_depth_km: filters.minDepth, max_depth_km: filters.maxDepth,
+      unknown_depth: filters.known, provider: filters.provider, provider_scope: filters.provider ? filters.providerScope || "preferred" : "",
+      bbox: filters.viewport && camera ? camera.extent.map((value, i) =>
+        Math.min(i % 2 ? 90 : 180, Math.max(i % 2 ? -90 : -180, value)).toFixed(6)).join(",") : "", };
     for (const [key, value] of Object.entries(supplied)) if (value) params.set(key, value);
   }
   const invalid = params.size > 0 && !eventQuery.safeParse({ ...Object.fromEntries(params), offset: "0" }).success;
   const query = invalid ? "" : params.toString();
+  const histogram = useAtlasRead(query ? `histogram?${query}&granularity=${granularity}` : "", atlasHistogram, apiRevision, 300);
+  const density = useAtlasRead(query && display === "density" ? `density?${query}&cell_size_deg=${cellSize}` : "", atlasDensity, apiRevision, 300);
+  const densityGeo = useMemo<FeatureCollection | undefined>(() => density.data && ({
+    type: "FeatureCollection",
+    features: density.data.cells.map(({ cell_lon_min: west, cell_lat_min: south, cell_lon_max: east, cell_lat_max: north, event_count }) => ({
+      type: "Feature", geometry: { type: "Polygon", coordinates: [[[west,south],[east,south],[east,north],[west,north],[west,south]]] },
+      properties: { count: event_count },
+    })),
+  }), [density.data]);
   const scope = `${snapshot?.label ?? ""}|${query}`;
+  const selectionScope = `${snapshot?.label ?? ""}|${JSON.stringify(filters)}`;
   const cursor = timeline?.scope === scope ? timeline.cursor : null;
   const setCursor = useCallback((value: number | null) =>
     setTimeline(value === null ? undefined : { scope, cursor: value }), [scope]);
-  const currentSelection = selection?.scope === scope ? selection.feature : undefined;
+  const currentSelection = selection?.scope === selectionScope ? selection.feature : undefined;
   const events = useAtlasEvents(query, apiRevision);
   const datasets = useAtlasRead("fault-datasets", faultDatasets, apiRevision, 0);
   const dataset = datasets.data?.items.find((candidate) => candidate.license_spdx === "CC-BY-SA-4.0");
@@ -133,25 +151,21 @@ export function EarthquakeAtlas() {
     profileStart: null, profileEnd: null, profileCursorPoint: null, onPick: noop }),
   [terrainReady, mode3d, localManifest]);
 
-  const localEvents = useMemo(() => (events.items ?? noEvents).filter((event) => {
-    if (filters.provider && event.preferred_provider !== filters.provider) return false;
-    const depth = event.depth_km;
-    if (filters.minDepth && (depth === null || depth < Number(filters.minDepth))) return false;
-    if (filters.maxDepth && (depth === null || depth > Number(filters.maxDepth))) return false;
-    if (filters.known === "known" && (depth === null || event.magnitude === null)) return false;
-    if (filters.known === "unknown" && depth !== null && event.magnitude !== null) return false;
-    return !filters.viewport || !camera || inBounds(event, camera.extent);
-  }), [events.items, filters, camera]);
+  const localEvents = events.items ?? noEvents;
   const displayed = useMemo(() => cursor === null ? localEvents :
-    localEvents.filter((event) => Date.parse(event.origin_time) <= cursor), [localEvents, cursor]);
-  const visibleCount = layers.events ? displayed.filter((event) => !camera || inBounds(event, camera.extent)).length : 0;
+    localEvents.filter((event) => Date.parse(event.origin_time) < cursor), [localEvents, cursor]);
+  const activeDisplay = cursor === null ? display : "events";
+  const pointDisplay = layers.events && activeDisplay === "events";
+  const visibleCount = pointDisplay ? displayed.filter((event) => !camera || inBounds(event, camera.extent)).length : 0;
+  const vectorTiles = layers.events && activeDisplay === "tiles" && query && !params.has("bbox")
+    ? `${window.location.origin}/api/earthquake/atlas/tiles/{z}/{x}/{y}.mvt?${query}` : undefined;
   const segments = faults.data?.features ?? noFaults;
   const onCamera = useCallback((_point: [number, number], zoom: number, _bearing: number, extent: Bounds) => setCamera({ extent, zoom }), []);
   const pick = (feature: AtlasSelection) => {
     const active = document.activeElement;
     if (!inspectorOpen && active instanceof HTMLElement) returnFocus.current = active;
     setCluster(undefined);
-    setSelection({ scope, feature });
+    setSelection({ scope: selectionScope, feature });
     setInspectorOpen(true);
   };
   const close = () => { setInspectorOpen(false); window.requestAnimationFrame(() => returnFocus.current?.focus()); };
@@ -212,14 +226,18 @@ export function EarthquakeAtlas() {
           <option value="CONFIRMED_MULTI_SOURCE">{t("Doğrulanmış çok kaynak", "Confirmed multi-source")}</option>
         </select></label>
       </fieldset>
-      <fieldset><legend>{t("Yüklenen olayları süz", "Filter loaded events")}</legend>
+      <fieldset><legend>{t("Kaynak ve derinlik", "Source and depth")}</legend>
         <div className="atlas-fields">{numericFilter("minDepth", t("Min. derinlik · km", "Min depth · km"))}{numericFilter("maxDepth", t("Maks. derinlik · km", "Max depth · km"))}</div>
-        <label><span>{t("Öncelikli kaynak", "Preferred source")}</span><select value={filters.provider} onChange={(event) => updateFilter("provider", event.target.value)}>
+        <label><span>{t("Sağlayıcı", "Provider")}</span><select value={filters.provider} onChange={(event) => updateFilter("provider", event.target.value)}>
           <option value="">{t("Tümü", "All")}</option>{["usgs", "emsc", "isc"].map((source) => <option key={source} value={source}>{source.toUpperCase()}</option>)}
         </select></label>
-        <label><span>{t("Büyüklük ve derinlik", "Magnitude and depth")}</span><select value={filters.known} onChange={(event) => updateFilter("known", event.target.value)}>
-          <option value="">{t("Tümü", "All")}</option><option value="known">{t("İkisi de biliniyor", "Both known")}</option><option value="unknown">{t("En az biri bilinmiyor", "At least one unknown")}</option>
+        <label><span>{t("Derinlik kaydı", "Depth record")}</span><select value={filters.known} onChange={(event) => updateFilter("known", event.target.value)}>
+          <option value="">{t("Tümü", "All")}</option><option value="exclude">{t("Yalnız bilinen", "Known only")}</option><option value="only">{t("Yalnız bilinmeyen", "Unknown only")}</option>
         </select></label>
+        {filters.provider && <label><span>{t("Sağlayıcı kapsamı", "Provider scope")}</span><select value={filters.providerScope || "preferred"} onChange={(event) => updateFilter("providerScope", event.target.value)}>
+          <option value="preferred">{t("Öncelikli", "Preferred")}</option><option value="any_contributing">{t("Tüm katkılar", "Any contributor")}</option>
+        </select></label>}
+        <label><span>{t("Büyüklük türü", "Magnitude type")}</span><input maxLength={32} placeholder="ML, Mw, mb" value={filters.magnitudeType} onChange={(event) => updateFilter("magnitudeType", event.target.value)}/></label>
         <label className="atlas-checkbox"><input type="checkbox" checked={filters.viewport} onChange={(event) => updateFilter("viewport", event.target.checked)}/>{t("Yalnızca harita görüş alanı", "Map viewport only")}</label>
       </fieldset>
       <button className="atlas-reset" onClick={reset}><RefreshCw size={14}/>{t("Filtreleri temizle", "Clear filters")}</button>
@@ -253,7 +271,7 @@ export function EarthquakeAtlas() {
           <section className="atlas-stage" data-map-state={mapStatus} aria-label={t("Deprem haritası", "Earthquake map")}>
             <AtlasMap bounds={bounds} cameraBounds={terrain.mode3d ? localManifest?.bounds_wgs84 : undefined}
               fitKey={`${snapshot?.label ?? ""}:${terrain.mode3d}`} events={displayed} faults={faults.data}
-              displayAoi={layers.aoi} displayEvents={layers.events} displayFaults={layers.faults} clustered={layers.clusters}
+              displayAoi={layers.aoi} displayEvents={pointDisplay} density={layers.events && activeDisplay === "density" ? densityGeo : undefined} vectorTiles={vectorTiles} displayFaults={layers.faults} clustered={layers.clusters}
               opacity={opacity / 100} mode={mode} selection={currentSelection} dark={dark} vector={vector} reduced={reduced}
               retry={mapRevision} actions={mapActions} terrain={terrain} onCamera={onCamera} onSelection={pick} onCluster={setCluster} onStatus={setMapStatus}/>
             <div className="atlas-map-controls">
@@ -288,7 +306,7 @@ export function EarthquakeAtlas() {
               {terrainReady && mode3d && <span>{t("Muğla DSM · episantrlar yüzeye izdüşürülür · deniz tabanı verisi yok",
                 "Muğla DSM · epicentres projected to the surface · bathymetry unavailable")}</span>}
             </div>
-            <MapLegend mode={mode} dark={dark} layers={layers} t={t}/>
+            {activeDisplay === "events" && <MapLegend mode={mode} dark={dark} layers={layers} t={t}/>}
             <div className="atlas-attribution">
               {mapStatus === "ready" && <><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a><span> · </span>
                 <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a><span> · </span><a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a></>}
@@ -301,22 +319,41 @@ export function EarthquakeAtlas() {
         <div className="atlas-scope" aria-live="polite">
           <span><Database size={14}/>{t("Katalog üyeliği", "Catalogue membership")} <b>{snapshot?.run ? count(locale, snapshot.run.canonical_event_count) : "—"}</b></span>
           <span>{t("Yüklenen", "Loaded")} <b data-testid="atlas-loaded">{events.items ? count(locale, events.items.length) : "—"}</b></span>
-          <span>{t("Harita görüşünde", "In viewport")} <b>{events.items ? count(locale, visibleCount) : "—"}</b></span>
-          <span>{t("API eşleşme toplamı", "API matching total")} <b>{activeFilterCount ? t("Bildirilmedi", "Unreported") : snapshot?.run ? count(locale, snapshot.run.canonical_event_count) : "—"}</b></span>
+          <span>{t("Harita görüşündeki yüklü olaylar", "Loaded events in viewport")} <b>{pointDisplay && events.items ? count(locale, visibleCount) : "—"}</b></span>
+          <span>{t("Yüklenen sayfa", "Pages loaded")} <b>{events.pageCount ?? "—"}</b></span>
+          <span>{t("API eşleşme toplamı", "API matching total")} <b>{events.total == null ? "—" : count(locale, events.total)}</b></span>
           {events.partial && <Tag tone="limited">{t("Kısmi katalog", "Partial catalogue")}</Tag>}
           {events.pageLimit && <span>{t("Tarayıcı sınırı · sorguyu daralt", "Browser limit · refine query")}</span>}
           {events.canLoadMore && <button onClick={events.more}>{t("Sonraki 100 olayı yükle", "Load next 100 events")}</button>}
         </div>
-        {events.partial && <p className="atlas-scope-note">{t(
-          "Harita, zaman çizelgesi ve yerel filtreler yalnızca yüklenen olayları kapsar.",
-          "The map, timeline and local filters cover loaded events only.",
-        )}</p>}
-        <Timeline key={scope} events={localEvents} cursor={cursor} onCursor={setCursor} reduced={reduced} t={t} locale={locale}/>
+        <div className="atlas-scope">
+          <label>{t("Harita katmanı", "Map layer")} <select value={display} onChange={(e) => { setDisplay(e.target.value as typeof display); setCursor(null); }}>
+            <option value="events">{t("Yüklü katalog olayları", "Loaded catalogue events")}</option>
+            <option value="density">{t("Katalog yoğunluğu", "Catalogue density")}</option>
+            <option value="tiles" disabled={filters.viewport}>{t("Yerel vektör karoları", "Local vector tiles")}</option>
+          </select></label>
+          {display === "density" && <label>{t("Hücre boyutu", "Cell size")} <select value={cellSize} onChange={(e) => setCellSize(e.target.value)}>
+            {["0.05", "0.1", "0.25", "0.5", "1"].map((size) => <option key={size} value={size}>{size}°</option>)}
+          </select></label>}
+          {activeDisplay === "density" && density.data && <span>
+            {count(locale, density.data.returned_cell_count)} {t("hücre", "cells")} · {density.data.cell_size_deg}° · {t("olay/hücre", "events/cell")} · {snapshot?.label} · {density.data.reconciled ? t("Uzlaştırıldı", "Reconciled") : t("Kısmi", "Partial")}
+          </span>}
+          {activeDisplay === "density" && <span>{t("Katalog yoğunluğu sismik tehlike ürünü değildir.", "Catalogue density is a display aggregation, separate from seismic hazard.")}</span>}
+          {activeDisplay === "density" && density.error && <span role="status">{t("Yoğunluk alınamadı.", "Density unavailable.")}</span>}
+          {activeDisplay === "tiles" && <span>{filters.viewport ? t("Vektör karoları için görüş alanı filtresini kaldırın.", "Clear the viewport filter to display vector tiles.") :
+            t("Karo başına 500/1500/3000 olay üst sınırı · z4–14", "Per-tile caps of 500/1500/3000 events · z4–14")}</span>}
+          {cursor !== null && <span>{t("Oynatma, haritadaki yüklü olayları zamanla süzer.", "Playback filters the loaded map events by time.")}</span>}
+        </div>
+        <Timeline key={scope} histogram={histogram.data} error={histogram.error} granularity={granularity} onGranularity={setGranularity}
+          cursor={cursor} onCursor={setCursor} reduced={reduced} t={t} locale={locale}/>
+        {events.items && <details className="atlas-records"><summary>{t("Uygulanan filtreler", "Applied filters")}</summary>
+          <p>{[...params.entries()].filter(([key]) => key !== "run_id").map(([key, value]) => `${key}: ${value}`).join(" · ")}</p>
+        </details>}
         <div className="atlas-lower">
           <details className="atlas-records"><summary><Activity size={16}/>{t("Olay listesi", "Event list")} · {count(locale, displayed.length)}</summary>
             <ul>{displayed.slice(0, showCount).map((event) => <li key={event.canonical_event_id}>
               <button aria-pressed={currentSelection?.kind === "event" && currentSelection.event.canonical_event_id === event.canonical_event_id}
-                onClick={() => { pick({ kind: "event", event }); mapActions.current?.fly([event.longitude, event.latitude]); }}>
+                onClick={() => { pick({ kind: "event", event }); if (!filters.viewport) mapActions.current?.fly([event.longitude, event.latitude]); }}>
                 <b>{event.magnitude === null ? "—" : `${event.magnitude_type ?? "M"} ${count(locale, event.magnitude, 2)}`}</b>
                 <span>{time(locale, event.origin_time)} UTC</span><span>{event.depth_km === null ? "—" : `${count(locale, event.depth_km, 1)} km`}</span>
               </button></li>)}</ul>

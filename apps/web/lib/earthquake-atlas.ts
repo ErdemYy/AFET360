@@ -23,6 +23,23 @@ export const atlasEvent = z.object({
 });
 export const eventPage = envelope.extend({
   items: z.array(atlasEvent.extend({ snapshot_label: key })).max(100), next_offset: count.max(10_000).nullable(),
+  next_cursor: z.string().nullable().optional(), total_filtered_count: count.nullable().optional(),
+  applied_filters: z.record(z.string(), z.unknown()).optional(),
+});
+const aggregate = envelope.pick({ official_warning: true, official_early_warning: true, as_of_eligible: true }).extend({
+  total_filtered_count: count, applied_filters: z.record(z.string(), z.unknown()), reconciled: z.boolean(),
+});
+export const granularities = ["hour", "day", "week", "month", "year"] as const;
+export const atlasHistogram = aggregate.extend({
+  granularity: z.enum(granularities), interval_convention: z.literal("HALF_OPEN_UTC_[bucket_start,bucket_end)"),
+  bucket_count: count, buckets: z.array(z.object({ bucket_start: utc, bucket_end: utc, event_count: count })),
+});
+export const atlasDensity = aggregate.extend({
+  research_only: z.literal(true), cell_size_deg: z.number(), returned_cell_count: count, sum_of_cells: count,
+  not_physical_hazard_map: z.literal(true), is_display_aggregation: z.literal(true), truncated: z.boolean(),
+  cells: z.array(z.object({
+    cell_lon_min: longitude, cell_lon_max: longitude, cell_lat_min: latitude, cell_lat_max: latitude, event_count: count,
+  })).max(2500),
 });
 export const eventDetail = envelope.extend({
   item: atlasEvent.extend({ created_at: utc, preferred_provider_event_id: z.string() }),
@@ -89,15 +106,38 @@ export const faultProvenance = envelope.extend({
 
 const numeric = z.string().regex(/^-?\d+(?:\.\d+)?$/).transform(Number);
 const integer = (max: number) => z.string().regex(/^\d+$/).transform(Number).pipe(count.max(max));
-export const eventQuery = z.strictObject({
-  snapshot_label: key, run_id: uuid, offset: integer(10_000),
+const bbox = z.string().max(100).refine((value) => {
+  const parts = value.split(",").map((item) => numeric.safeParse(item));
+  if (parts.length !== 4 || parts.some((part) => !part.success)) return false;
+  const [west, south, east, north] = parts.map((part) => part.data!);
+  return longitude.safeParse(west).success && longitude.safeParse(east).success &&
+    latitude.safeParse(south).success && latitude.safeParse(north).success && west < east && south < north;
+});
+const filterFields = {
+  snapshot_label: key, run_id: uuid, bbox: bbox.optional(),
   start: utc.optional(), end: utc.optional(),
   min_magnitude: numeric.pipe(z.number().min(-10).max(15)).optional(),
   max_magnitude: numeric.pipe(z.number().min(-10).max(15)).optional(),
+  magnitude_type: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
+  min_depth_km: numeric.pipe(z.number().min(-5).max(1000)).optional(),
+  max_depth_km: numeric.pipe(z.number().min(-5).max(1000)).optional(),
+  unknown_depth: z.enum(["include", "exclude", "only"]).optional(),
+  provider: z.enum(["usgs", "emsc", "isc"]).optional(),
+  provider_scope: z.enum(["preferred", "any_contributing"]).optional(),
   reconciliation_status: z.enum(["SINGLE_SOURCE", "CONFIRMED_MULTI_SOURCE"]).optional(),
-}).refine(({ start, end, min_magnitude, max_magnitude }) =>
+};
+const validFilters = ({ start, end, min_magnitude, max_magnitude, min_depth_km, max_depth_km, unknown_depth }: z.infer<typeof atlasFilters>) =>
   (!start || !end || Date.parse(start) < Date.parse(end)) &&
-  (min_magnitude === undefined || max_magnitude === undefined || min_magnitude <= max_magnitude));
+  (min_magnitude === undefined || max_magnitude === undefined || min_magnitude <= max_magnitude) &&
+  (min_depth_km === undefined || max_depth_km === undefined || min_depth_km <= max_depth_km) &&
+  (unknown_depth !== "only" || (min_depth_km === undefined && max_depth_km === undefined));
+const atlasFilters = z.strictObject(filterFields);
+export const eventQuery = atlasFilters.extend({
+  offset: integer(10_000).optional(), cursor: z.string().regex(/^[A-Za-z0-9_=-]{1,256}$/).optional(),
+}).refine(validFilters).refine(({ offset, cursor }) => !offset || !cursor);
+export const histogramQuery = atlasFilters.extend({ granularity: z.enum(granularities) }).refine(validFilters);
+export const densityQuery = atlasFilters.extend({ cell_size_deg: numeric.pipe(z.number().min(.05).max(1)) }).refine(validFilters);
+export const vectorQuery = atlasFilters.omit({ bbox: true }).refine(validFilters);
 export const faultQuery = z.strictObject({
   dataset_id: uuid,
   west: numeric.pipe(longitude), east: numeric.pipe(longitude),

@@ -30,7 +30,7 @@ test("real atlas loads catalogue pages, map, fault provenance and historical pla
   await expect(page.locator(".atlas-legend")).toContainText("USGS");
   await page.getByRole("button", { name: "Araştırma alanına sığdır" }).click();
   await page.getByRole("button", { name: "Tarihsel oynat" }).click();
-  await expect(page.getByTestId("atlas-time-cursor")).not.toHaveText("Tüm yüklenen dönem");
+  await expect(page.getByTestId("atlas-time-cursor")).not.toHaveText("Tüm dönem");
   await page.getByRole("button", { name: "Duraklat" }).click();
   await page.screenshot({ path: info.outputPath("atlas-timeline.png") });
   await page.getByRole("button", { name: "Sıfırla", exact: true }).click();
