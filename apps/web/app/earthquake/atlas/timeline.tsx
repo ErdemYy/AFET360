@@ -21,7 +21,11 @@ export function Timeline({ histogram, error, granularity, onGranularity, cursor,
   const next = cursor === null ? -1 : timestamps.findIndex((stamp) => stamp > cursor);
   const index = next < 0 ? last : next - 1;
   const maxBin = Math.max(1, ...bins.map(({ event_count }) => event_count));
+  const start = bins.length ? Date.parse(bins[0].bucket_start) : 0;
+  const duration = Math.max(1, (timestamps.at(-1) ?? start) - start);
+  const selected = bins[index];
   const dateLabel = (stamp: number | undefined) => stamp === undefined ? "—" : time(locale, new Date(stamp).toISOString());
+  const binLabel = selected && `[${dateLabel(Date.parse(selected.bucket_start))}, ${dateLabel(Date.parse(selected.bucket_end))}) UTC · ${count(locale, selected.event_count)}`;
 
   useEffect(() => {
     if (!playing || reduced || last < 1) return;
@@ -49,16 +53,20 @@ export function Timeline({ histogram, error, granularity, onGranularity, cursor,
     </div></div>
     <div className="atlas-timeline-plot">
       <div className="atlas-histogram" role="img" aria-label={t("Filtrelenmiş katalog olaylarının UTC dağılımı", "Filtered catalogue events by UTC interval")}>
-        {bins.map((bin, position) => <i key={bin.bucket_start} style={{ height: `${Math.max(3, bin.event_count / maxBin * 100)}%` }}
+        {bins.map((bin, position) => <i key={bin.bucket_start} style={{
+          left: `${(Date.parse(bin.bucket_start) - start) / duration * 100}%`,
+          width: `${(timestamps[position] - Date.parse(bin.bucket_start)) / duration * 100}%`,
+          height: `${Math.max(3, bin.event_count / maxBin * 100)}%` }}
           data-before={cursor === null || timestamps[position] <= cursor} title={`${bin.bucket_start} · ${count(locale, bin.event_count)}`}/>)}
       </div>
       {error && <p role="status">{t("Zaman dağılımı alınamadı. Daha geniş aralık veya daha kısa tarih kapsamı seçin.", "Timeline unavailable. Choose a coarser bin or shorter date range.")}</p>}
       <input type="range" min="0" max={Math.max(0, last)} value={Math.max(0, index)} disabled={last < 0}
         aria-label={t("Tarihsel zaman konumu", "Historical time cursor")}
-        aria-valuetext={dateLabel(timestamps[index])} onChange={(event) => step(Number(event.target.value))}/>
-      <div className="atlas-timeline-dates"><span>{dateLabel(timestamps[0])}</span>
+        aria-valuetext={binLabel ?? "—"} onChange={(event) => step(Number(event.target.value))}/>
+      <div className="atlas-timeline-dates"><span>{dateLabel(bins.length ? start : undefined)}</span>
         <strong data-testid="atlas-time-cursor">{cursor === null ? t("Tüm dönem", "Entire period") : dateLabel(cursor)}</strong><span>{dateLabel(timestamps.at(-1))}</span></div>
       <small>{t("Grafik dolu UTC aralıklarını gösterir. Sıfır katalog kaydı fiziksel sismisiteyi dışlamaz. ISC bültenleri gecikmeli olabilir.", "The chart shows populated UTC bins. Zero catalogue records do not rule out physical seismicity. ISC bulletins may lag.")}</small>
+      {cursor !== null && <small>{binLabel}</small>}
     </div>
     <div className="atlas-playback">
       <select value={granularity} onChange={(event) => { setPlaying(false); onCursor(null); onGranularity(event.target.value as typeof granularity); }}

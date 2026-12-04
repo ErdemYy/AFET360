@@ -38,7 +38,7 @@ export function GroundMotionWorkspace() {
           {registered.map((row) => { const item = payload(row); return <option key={item.dataset_id} value={item.dataset_id}>{item.dataset_key}</option>; })}
         </select>
       </label>}
-      {selected ? <HazardDataset key={payload(selected).dataset_id} row={selected} curves={curves} model={model} readiness={status}
+      {selected ? <HazardDataset key={payload(selected).dataset_id} row={selected} curves={curves} model={model}
         version={methodology.data?.hazard_metadata_version} portal={readiness.data?.source_gates.efehr_portal_hazard_efehr_org}/> :
         <ResearchState read={datasets} model={model} empty={t("Tehlike veri seti kaydı yok.", "No hazard dataset record.")}/>}
     </Panel>
@@ -65,8 +65,8 @@ export function GroundMotionWorkspace() {
   </ResearchWorkspace>;
 }
 
-function HazardDataset({ row, curves, model, portal, readiness, version }: {
-  row: DatasetRow; curves: ReturnType<typeof useResearch<"curves">>; model: View; portal?: string; readiness?: string; version?: string;
+function HazardDataset({ row, curves, model, portal, version }: {
+  row: DatasetRow; curves: ReturnType<typeof useResearch<"curves">>; model: View; portal?: string; version?: string;
 }) {
   const dataset = payload(row);
   const { t, locale } = model;
@@ -97,9 +97,7 @@ function HazardDataset({ row, curves, model, portal, readiness, version }: {
           [t("Sürüm", "Version"), version],
           [t("Portal erişimi", "Portal access"), portal && <ScientificStatus key="portal" code={portal} t={t} explain/>],
         ]}/>
-        <div className="research-state"><ScientificStatus code={readiness ?? dataset.access_verification_status} t={t}/>
-          <p>{t("Donmuş sözleşme, eşik–aşılma noktaları ve mekânsal raster yerine metadata sağlıyor. Bu nedenle tehlike eğrisi ve tehlike haritası kullanılamıyor.",
-            "The frozen contract provides metadata. Hazard curves and hazard maps require recorded threshold–exceedance points or a spatial raster.")}</p></div>
+        <p className="lab-copy">{t("Bu panel kaynak sicilinin metadata kaydını gösterir.", "This panel shows the source registry metadata.")} <a href="#eshm20-products">{t("Sayısal ürünleri incele", "Explore numerical products")}</a></p>
         <p className="lab-copy">{t("Referans kaya bir model koşuludur. Mahalle zemini, bina temeli ve gözlenen sarsıntı için yerel ölçüm gerekir.",
           "Reference rock is a model condition. Neighbourhood soil, foundations and observed shaking require local measurements.")}</p>
         <p className="lab-copy"><a className="eq-text-link" href={`https://doi.org/${dataset.doi}`} rel="noreferrer" target="_blank">DOI {dataset.doi}</a> · {dataset.attribution}</p>

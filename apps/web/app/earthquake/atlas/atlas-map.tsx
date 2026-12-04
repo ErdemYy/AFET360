@@ -19,7 +19,7 @@ export const atlasColors = {
 
 interface Props {
   bounds?: Bounds; cameraBounds?: Bounds; fitKey?: string; events: AtlasEvent[]; faults?: AtlasFaults;
-  density?: FeatureCollection; vectorTiles?: string;
+  density?: FeatureCollection; vectorTiles?: string; onTileCount: (count: number) => void;
   displayEvents: boolean; displayFaults: boolean; displayAoi: boolean; clustered: boolean;
   opacity: number; dark: boolean; vector: boolean; reduced: boolean; retry: number;
   mode: AtlasMode; selection?: AtlasSelection; actions: RefObject<MapActions | null>; terrain?: MapTerrainProps;
@@ -37,6 +37,8 @@ const clusterLabel = "eq-atlas-cluster-label";
 const faultLayer = "eq-atlas-fault";
 const selectedLayer = "eq-atlas-selected";
 const selectedPointLayer = "eq-atlas-selected-point";
+
+export const densityStops = [[0, "#afd9d0"], [10, "#5aaf9e"], [100, "#237e75"], [1000, "#125153"]] as const;
 
 export function AtlasMap(props: Props) {
   const [map, setMap] = useState<MapInstance | null>(null);
@@ -142,7 +144,7 @@ export function AtlasMap(props: Props) {
     return () => { map.off("style.load", sync); };
   }, [map, points, faults, dark, mode, clustered, displayEvents, displayFaults, opacity, selection, props.vector]);
 
-  const { density, vectorTiles } = props;
+  const { density, vectorTiles, onTileCount } = props;
   useEffect(() => {
     if (!map || (!density && !vectorTiles)) return;
     const source = "eq-catalogue-overlay";
@@ -152,7 +154,7 @@ export function AtlasMap(props: Props) {
       if (density) {
         map.addSource(source, { type: "geojson", data: density });
         map.addLayer({ id: layer, type: "fill", source, paint: {
-          "fill-color": ["step", ["get", "count"], "#afd9d0", 10, "#5aaf9e", 100, "#237e75", 1000, "#125153"],
+          "fill-color": ["step", ["get", "count"], densityStops[0][1], 10, densityStops[1][1], 100, densityStops[2][1], 1000, densityStops[3][1]],
           "fill-opacity": opacity * .85, "fill-outline-color": dark ? "#a7ddd4" : "#225951",
         } }, map.getLayer(faultLayer) ? faultLayer : undefined);
       } else if (vectorTiles) {
@@ -163,14 +165,21 @@ export function AtlasMap(props: Props) {
         } });
       }
     };
+    const countTiles = () => {
+      if (!vectorTiles || !map.getLayer(layer)) return;
+      const rendered = map.queryRenderedFeatures({ layers: [layer] });
+      onTileCount(new Set(rendered.map(feature => feature.properties.canonical_event_id).filter(Boolean)).size);
+    };
     if (map.isStyleLoaded() || map.getSource(eventSource)) sync();
     map.on("style.load", sync);
+    map.on("idle", countTiles);
     return () => {
       map.off("style.load", sync);
+      map.off("idle", countTiles);
       if (map.getLayer(layer)) map.removeLayer(layer);
       if (map.getSource(source)) map.removeSource(source);
     };
-  }, [map, density, vectorTiles, dark, opacity]);
+  }, [map, density, vectorTiles, dark, opacity, onTileCount]);
 
   useEffect(() => {
     if (!map) return;

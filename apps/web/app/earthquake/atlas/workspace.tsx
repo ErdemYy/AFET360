@@ -13,7 +13,7 @@ import { Tag } from "../panels";
 import { researchHref, ResearchHeader, ResearchRail, useResearchView } from "../research-nav";
 import { regionName, snapshotName } from "../strings";
 import { useOverview } from "../use-overview";
-import { AtlasMap, atlasColors, type AtlasMode, type AtlasSelection } from "./atlas-map";
+import { AtlasMap, atlasColors, densityStops, type AtlasMode, type AtlasSelection } from "./atlas-map";
 import { Inspector } from "./inspector";
 import { Timeline } from "./timeline";
 import { useAtlasEvents, useAtlasRead } from "./use-atlas";
@@ -97,6 +97,7 @@ export function EarthquakeAtlas() {
   const [expanded, setExpanded] = useState(false);
   const [timeline, setTimeline] = useState<{ scope: string; cursor: number }>();
   const [cluster, setCluster] = useState<number>();
+  const [tileCount, setTileCount] = useState<{ url: string; count: number }>();
   const [showCount, setShowCount] = useState(12);
   const [mode3d, setMode3d] = useState(false);
   const mapActions = useRef<MapActions>(null);
@@ -159,6 +160,9 @@ export function EarthquakeAtlas() {
   const visibleCount = pointDisplay ? displayed.filter((event) => !camera || inBounds(event, camera.extent)).length : 0;
   const vectorTiles = layers.events && activeDisplay === "tiles" && query && !params.has("bbox")
     ? `${window.location.origin}/api/earthquake/atlas/tiles/{z}/{x}/{y}.mvt?${query}` : undefined;
+  const updateTileCount = useCallback((count: number) => {
+    if (vectorTiles) setTileCount({ url: vectorTiles, count });
+  }, [vectorTiles]);
   const segments = faults.data?.features ?? noFaults;
   const onCamera = useCallback((_point: [number, number], zoom: number, _bearing: number, extent: Bounds) => setCamera({ extent, zoom }), []);
   const pick = (feature: AtlasSelection) => {
@@ -273,7 +277,8 @@ export function EarthquakeAtlas() {
               fitKey={`${snapshot?.label ?? ""}:${terrain.mode3d}`} events={displayed} faults={faults.data}
               displayAoi={layers.aoi} displayEvents={pointDisplay} density={layers.events && activeDisplay === "density" ? densityGeo : undefined} vectorTiles={vectorTiles} displayFaults={layers.faults} clustered={layers.clusters}
               opacity={opacity / 100} mode={mode} selection={currentSelection} dark={dark} vector={vector} reduced={reduced}
-              retry={mapRevision} actions={mapActions} terrain={terrain} onCamera={onCamera} onSelection={pick} onCluster={setCluster} onStatus={setMapStatus}/>
+              retry={mapRevision} actions={mapActions} terrain={terrain} onCamera={onCamera} onSelection={pick} onCluster={setCluster} onStatus={setMapStatus}
+              onTileCount={updateTileCount}/>
             <div className="atlas-map-controls">
               <button onClick={() => mapActions.current?.zoom(1)} aria-label={t("Yakınlaştır", "Zoom in")} title={t("Yakınlaştır", "Zoom in")}><Plus size={17}/></button>
               <button onClick={() => mapActions.current?.zoom(-1)} aria-label={t("Uzaklaştır", "Zoom out")} title={t("Uzaklaştır", "Zoom out")}><Minus size={17}/></button>
@@ -307,6 +312,12 @@ export function EarthquakeAtlas() {
                 "Muğla DSM · epicentres projected to the surface · bathymetry unavailable")}</span>}
             </div>
             {activeDisplay === "events" && <MapLegend mode={mode} dark={dark} layers={layers} t={t}/>}
+            {activeDisplay === "density" && density.data && <div className="atlas-legend">
+              <strong>{t("Olay / hücre", "Events / cell")}</strong>
+              <ul>{densityStops.map(([value, color], index) => <li key={value}><i style={{ background: color }}/>
+                {index ? count(locale,value) : "1"}–{index < densityStops.length - 1 ? count(locale,densityStops[index + 1][0] - 1) : "+"}
+              </li>)}</ul>
+            </div>}
             <div className="atlas-attribution">
               {mapStatus === "ready" && <><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a><span> · </span>
                 <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a><span> · </span><a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a></>}
@@ -320,6 +331,7 @@ export function EarthquakeAtlas() {
           <span><Database size={14}/>{t("Katalog üyeliği", "Catalogue membership")} <b>{snapshot?.run ? count(locale, snapshot.run.canonical_event_count) : "—"}</b></span>
           <span>{t("Yüklenen", "Loaded")} <b data-testid="atlas-loaded">{events.items ? count(locale, events.items.length) : "—"}</b></span>
           <span>{t("Harita görüşündeki yüklü olaylar", "Loaded events in viewport")} <b>{pointDisplay && events.items ? count(locale, visibleCount) : "—"}</b></span>
+          {vectorTiles && tileCount?.url === vectorTiles && <span>{t("Karolardan çizilen benzersiz olay", "Unique tile events drawn")} <b>{count(locale,tileCount.count)}</b></span>}
           <span>{t("Yüklenen sayfa", "Pages loaded")} <b>{events.pageCount ?? "—"}</b></span>
           <span>{t("API eşleşme toplamı", "API matching total")} <b>{events.total == null ? "—" : count(locale, events.total)}</b></span>
           {events.partial && <Tag tone="limited">{t("Kısmi katalog", "Partial catalogue")}</Tag>}
