@@ -1019,3 +1019,39 @@ def test_parallel_recovery_dry_run_enforces_caps_and_allowlist(tmp_path: Path) -
     assert res["packages"] == ["pkg-01", "pkg-02"]
     assert res["viirs_auto_start_blocked"] is True
     assert res["max_wall_seconds"] == 43200.0
+
+
+def test_appeears_area_task_payload_uses_native_sinusoidal_and_4_layers(tmp_path: Path) -> None:
+    from afet360_api.wildfire.appeears_client import (
+        _extract_doy_tag,
+        _match_layer_key,
+        build_mugla_appeears_area_task_payload,
+        run_appeears_ndvi_production,
+    )
+
+    ctx = _synthetic_spatial_context()
+    payload = build_mugla_appeears_area_task_payload(
+        task_name="AFET360_test",
+        start_date_mmddyyyy="05-01-2021",
+        end_date_mmddyyyy="06-25-2021",
+        ctx=ctx,
+    )
+    assert payload["task_type"] == "area"
+    assert payload["params"]["output"]["projection"] == "native"
+    assert payload["params"]["output"]["format"]["type"] == "geotiff"
+    layers = [x["layer"] for x in payload["params"]["layers"]]
+    assert layers == [
+        "500_m_16_days_NDVI",
+        "500_m_16_days_EVI",
+        "500_m_16_days_pixel_reliability",
+        "500_m_16_days_VI_Quality",
+    ]
+    assert _match_layer_key("VNP13A1.002__500_m_16_days_NDVI_doy2021121_aid0001.tif") == "ndvi"
+    assert _match_layer_key("VNP13A1.002__500_m_16_days_EVI_doy2021121_aid0001.tif") == "evi"
+    assert _match_layer_key("VNP13A1.002__500_m_16_days_EVI2_doy2021121_aid0001.tif") is None
+    assert _match_layer_key("VNP13A1.002__500_m_16_days_pixel_reliability_doy2021121_aid0001.tif") == "pixel_reliability"
+    assert _extract_doy_tag("VNP13A1.002__500_m_16_days_NDVI_doy2021121_aid0001.tif") == "2021121"
+
+    # Production MUST refuse to start if pilot scientific parity has not passed yet
+    with pytest.raises(RuntimeError, match="pilot scientific parity has not passed"):
+        run_appeears_ndvi_production(ctx=ctx, base_dir=tmp_path)
