@@ -12,10 +12,10 @@
 | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | --- |
 | 1 | **FIRMS VIIRS Standard** | 1.360 pencere | 1.360 | 1.360 (`14.691` bbox / `10.412` AOI) | 0 | 0 / 0 | 0,91 MiB | 0,83 MiB | **0 GiB** | `false` |
 | 2 | **Copernicus EFFIS** | 156 poligon | 156 | 156 | 0 | 0 / 0 | 0,92 MiB (yanıt) | 0,001 MiB | **0 GiB** | `false` |
-| 3 | **Open-Meteo ERA5 (0,25°)** | 40 batch | 37 | 37 (`3.059.496` satır) | 3 batch | 0 / 0 | 39,69 MiB | 123,65 MiB | **~0,003 GiB** (`~3,2 MiB` gz) | `false` |
-| 4 | **CDS ERA5-Land (0,1°)** | 96 ay | 10 tam + 1 kısmi (`3/5` grup) | 10 tam ay | 86 ay (`2018-09` için 2 grup + 85 tam ay) | 0 / 0 | 50,09 MiB (`46,90` tam + `3,19` kısmi) | 0,003 MiB (özet) | **~0,39 GiB** (`~401 MiB`) | `false` |
-| 5 | **NOAA GFS 0.25° (G1)** | 990 gün | 6 gün | 6 gün (`120` mesaj, SHA-256 TAM) | 984 gün | 0 / 0 | 0 B (kalıcı; `31,0 MiB` pilot ayrı) | 0,038 MiB (`38,85 KiB`) | **~13,20 GiB** | `false` (`strict_as_of=0`) |
-| 6 | **NASA VNP13A1 v002 NDVI** | 240 granül | 20 granül | 20 granül (SHA-256 TAM) | 220 granül | 0 / 0 | 0 B (kalıcı; `59,8 MiB` pilot ayrı) | 0,089 MiB (`91,29 KiB`) | **~0,05–0,15 GiB** (AppEEARS) / **~12,56 GiB** (streaming) | `false` |
+| 3 | **Open-Meteo ERA5 (0,25°)** | 40 batch | **40** | **40 (`3.296.016` satır, %100)** | **0** | 0 / 0 | 42,9 MiB | 132,5 MiB | **0 GiB (TAMAMLANDI)** | `false` |
+| 4 | **CDS ERA5-Land (0,1°)** | 96 ay | **11 tam** *(canlı kurtarma aktif)* | **11 tam ay (`2018-09` tamamlandı)** | 85 ay (`59` birincil 2021–2025) | 0 / 0 | 51,25 MiB | 0,003 MiB (özet) | **~0,39 GiB** (`~399 MiB`) | `false` |
+| 5 | **NOAA GFS 0.25° (G1)** | 990 gün | **9 gün** *(canlı kurtarma aktif)* | **9 gün (`180` mesaj, SHA-256 TAM)** | 981 gün | 0 / 0 | 0 B (kalıcı; `/vsimem/`) | 0,058 MiB (`~58 KiB`) | **~13,16 GiB** | `false` (`strict_as_of=0`) |
+| 6 | **NASA VNP13A1 v002 NDVI** | 240 granül | 20 granül | 20 granül (SHA-256 TAM) | 220 granül (`BLOCKED`: AppEEARS auth) | 0 / 0 | 0 B (kalıcı; `59,8 MiB` pilot ayrı) | 0,089 MiB (`91,29 KiB`) | **~0,05–0,15 GiB** (AppEEARS) / **~12,56 GiB** (fallback onay bekler) | `false` |
 | 7 | **ESA WorldCover 2021** | 1.042 hücre | 1 pafta (`N36E027`) | 1.042 hücre + maske | 0 | 0 / 0 | 93,39 MiB | 7,99 MiB | **0 GiB** | `false` (statik 2021) |
 | 8 | **Copernicus DEM GLO-30** | 1.042 hücre | 6 pafta | 4 COG + 1.042 hücre | 0 | 0 / 0 | 166,99 MiB | 180,80 MiB (+`3,42` tiles) | **0 GiB** | Statik (2011–2015 DSM) |
 | 9 | **VIIRS Coverage (L2)** | 8.193 çift (G1+Şub) | Yerel: 14 blok + 3 pilot · Colab: *USER_MANAGED* | Yerel: 14 blok + 3 pilot | *Colab'da sürüyor* | Yerel: 0 / 0 | Yerel: `0 B` temp (+`~187 MiB` pilot) | Yerel: `0,15 MiB` | *Colab yönetimli* (`pkg-04..31`) | `false` (label coverage) |

@@ -137,3 +137,19 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - **NASA VNP13A1 v002 NDVI/EVI:** `20/240` granül (`20/20` SHA-256 doğrulandı, `1,141 GiB → 91,29 KiB`); `220` granül kaldı. Resmî **NASA AppEEARS `VNP13A1.002` sunucu taraflı Muğla AOI + 4 katman subsetting (`HTTP 200`)** doğrulandı (`~12,56 GiB` yerine `~50–150 MiB`, ~%99 transfer tasarrufu).
   - **Eski Runner & Sistem:** `package_runner_state.json` içinde stale PID `22680` (`PID_22680_ALIVE=False`), `0` aktif downloader süreci, `153,53 GiB` boş disk, `1,75 GiB` anlık boş RAM, `EARTHDATA_TOKEN` ve `.cdsapirc` redacted olarak geçerli (`65,72 KiB` toplam metadata probu).
 - **Teslim belgeleri:** `docs/reports/WF_4A_PARALLEL_ACQUISITION_AUDIT_REPORT.md` ve `docs/WILDFIRE_{CURRENT_DATA_INVENTORY,METEOROLOGY_RECOVERY_PLAN,GFS_OPTIMIZED_ACQUISITION_PLAN,NDVI_RECOVERY_PLAN,SOURCE_TRANSFER_BUDGET,PARALLEL_ACQUISITION_DECISION_MATRIX,FEATURE_SOURCE_DEPENDENCY_MATRIX}.md`.
+
+
+## WF_4A_PARALLEL_PRODUCTION_RECOVERY_HANDOFF
+
+- **Tarih ve ajan:** 6 Aralık 2026 · Google Antigravity · Review dalı `antigravity/phase-4a-wildfire-historical-data` · Draft PR #6.
+- **Durumlar:**
+  - `Earthquake`: `FROZEN — LOCAL_RESEARCH_READY` (`0b73b711016fd99483de24836abb0ea8c3161784`).
+  - `Wildfire VIIRS Colab`: `IN_PROGRESS — USER_MANAGED` (müdahale edilmedi).
+  - `WF-4A-PARALLEL-ACQUISITION-AUDIT`: **`ACCEPTED / CLOSED`**.
+  - `WF-4A-PARALLEL-PRODUCTION-RECOVERY`: **`IN_PROGRESS`**.
+  - `pkg-01`: **`IN_PROGRESS`** (`Open-Meteo 40/40 COMPLETED`, `CDS ERA5-Land 11/96 -> 96/96` canlı çalışıyor).
+  - `pkg-02`: **`IN_PROGRESS`** (`NOAA GFS 9/990 -> 990/990` canlı çalışıyor, `strict_as_of=0`).
+  - `pkg-03`: **`BLOCKED`** (`20/240` korundu; AppEEARS `HTTP 403` — dedicated AppEEARS login token gerekli; `~12,56 GiB` fallback kullanıcı onayı bekler).
+  - `Global WF-4A`: `IN_PROGRESS` · `Real ML dataset`: `NOT_STARTED` · `Real ML training`: `NOT_STARTED` · `Main merge`: `NOT_PERFORMED` · `Public deployment`: `NOT_PERFORMED`.
+- **Aktif Kurtarma Süreci:** Run ID `wf4a-recovery-20261206T142334Z`, canlı OS PID `10236` (`cds_workers=3`, `gfs_workers=6`, `max_wall_seconds=43200`), log `.local/research/wildfire/runner/logs/wf4a_recovery.log`.
+- **Doğrulama:** `pytest tests/wildfire/test_phase4a_wildfire.py` **`26/26 PASS`**, `ruff` `0`, `mypy` `0` (5 wildfire modülü), yerel `gitleaks 8.30.0` **`rc=0, findings=0`**, Graphify artımlı güncelleme **`2.313` düğüm / `6.712` kenar / `120` topluluk**.

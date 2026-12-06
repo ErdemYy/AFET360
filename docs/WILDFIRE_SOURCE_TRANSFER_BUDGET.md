@@ -27,10 +27,10 @@
 
 | Paket / Alt İş | Kalan Birim | Kalan Ağ Transferi [TAHMİN] | Paket Üst Sınırı (Cap) | Kalan Kalıcı Yerel Disk [TAHMİN] | Pik Geçici Disk [TAHMİN] | Eski Seri Süre [TAHMİN] | Optimize Süre [TAHMİN] |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **`pkg-01a` Open-Meteo ERA5** | `3` batch (`2025:batch2..4`) | **`~0,017 GiB`** (`~17 MiB` ham / `~3,2 MiB` gz) | Kota içi | `~13 MiB` (`3,2` ham gz + `~10` işlenmiş gz) | `< 20 MiB` | `~1–2 dk` | **`~1–2 dk`** |
-| **`pkg-01b` CDS ERA5-Land** | `86` ay (`2018-09` 2 grup + `85` tam ay) | **`~0,39 GiB`** (`~401 MiB`) | `1,00 GiB` | `~401 MiB` (`0,39 GiB`) | `< 15 MiB` | `~24,0 sa` | **`~6–8 sa`** (3–4 paralel işçi; 2021–2025 için `~4–5,5 sa`) |
-| **`pkg-02` NOAA GFS 0.25° (G1)** | `984` gün | **`~13,20 GiB`** | `20,00 GiB` | **`~6,4 MiB`** (`0,006 GiB`) | **`0 MiB`** (`/vsimem/`) | `~19,2 sa` | **`~3–5 sa`** (yerel 6–8 işçi) / `~25–45 dk` (bulut) |
-| **`pkg-03` NASA VNP13A1 NDVI (AppEEARS)** | `220` granül | **`~0,05–0,15 GiB`** *(Yedek streaming: `~12,56 GiB`)* | `15,00 GiB` | **`~1,1 MiB`** (`0,001 GiB`) | `< 150 MiB` | `~45–90 dk` | **`~15–45 dk`** (AppEEARS) / `~30–50 dk` (2 işçi streaming) |
+| **`pkg-01a` Open-Meteo ERA5** | **`0` batch (TAMAMLANDI `40/40`)** | **`0 GiB`** | Kota içi | `0 MiB` ek (`175,4 MiB` toplam) | `0 MiB` | — | **TAMAMLANDI (`130,9 s`)** |
+| **`pkg-01b` CDS ERA5-Land** | **`85` ay** (`59` birincil 2021–2025 + `26` 2018–2020; `11/96` tamam) | **`~0,39 GiB`** (`~399 MiB`) | `1,00 GiB` | `~399 MiB` | `< 15 MiB` | `~23,8 sa` | **`~6–8 sa`** (3 işçi canlı aktif) |
+| **`pkg-02` NOAA GFS 0.25° (G1)** | **`981` gün** (`9/990` tamam) | **`~13,16 GiB`** | `16,00 GiB` (yeni) / `20,00 GiB` (paket) | **`~6,4 MiB`** | **`0 MiB`** (`/vsimem/`) | `~19,1 sa` | **`~4–7 sa`** (6 işçi `/vsimem/` canlı aktif) |
+| **`pkg-03` NASA VNP13A1 NDVI** | **`220` granül (`BLOCKED`: AppEEARS auth)** | **`~0,05–0,15 GiB`** *(AppEEARS)* / `~12,56 GiB` *(fallback onay bekler)* | `512 MiB` (AppEEARS) / `15,00 GiB` (paket) | **`~1,1 MiB`** | `< 150 MiB` | — | **Kullanıcı auth/fallback kararı bekler** |
 | **TOPLAM (`pkg-01..pkg-03`)** | — | **`~13,7 GiB`** *(AppEEARS ile)* / `~26,2 GiB` *(streaming ile)* | `36,00 GiB` | **`~0,42 GiB` (`~422 MiB`)** | `< 200 MiB` | **`~44–45 sa`** | **`~7–9 sa` duvar saati** *(paralel)* / `~10–14 sa` *(sıralı)* |
 
 ---
