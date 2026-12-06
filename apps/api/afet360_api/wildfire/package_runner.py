@@ -905,3 +905,206 @@ def run_single_package(
         "auto_started_next_package": False,
         "detail": result_detail,
     }
+
+
+# Explicit package allowlist for WF-4A parallel local recovery (VIIRS pkg-04..pkg-31 NEVER allowed here!)
+RECOVERY_ALLOWED_PACKAGES: tuple[str, ...] = ("pkg-01", "pkg-02", "pkg-03")
+DEFAULT_RECOVERY_MAX_WALL_SECONDS: float = 12.0 * 3600.0  # 12-hour session wall-clock cap
+RECOVERY_NEW_TRANSFER_CAPS_BYTES: dict[str, int] = {
+    "open_meteo": 128 * MIB,
+    "cds_era5_land": 1 * GIB,
+    "gfs_g1": 16 * GIB,
+    "ndvi_appeears": 512 * MIB,
+    "global_new_transfer": 18 * GIB,
+}
+
+
+def is_pid_alive(pid: int | None) -> bool:
+    """Safely check whether an OS process ID is currently alive without terminating anything."""
+    if pid is None or pid <= 0:
+        return False
+    import sys
+
+    if sys.platform == "win32":
+        import ctypes
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        STILL_ACTIVE = 259
+        handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+        if not handle:
+            return False
+        try:
+            exit_code = ctypes.c_ulong()
+            if ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return int(exit_code.value) == STILL_ACTIVE
+            return False
+        finally:
+            ctypes.windll.kernel32.CloseHandle(handle)
+    try:  # pragma: no cover
+        os.kill(int(pid), 0)
+        return True
+    except OSError:
+        return False
+
+
+def validate_recovery_package_allowlist(packages: list[str]) -> list[str]:
+    """Enforce strict pkg-01..pkg-03 allowlist so VIIRS pkg-04..pkg-31 can NEVER be auto-started."""
+    cleaned: list[str] = []
+    for pkg in packages:
+        pid = pkg.strip().lower()
+        if pid not in RECOVERY_ALLOWED_PACKAGES:
+            raise ValueError(
+                f"Package '{pkg}' is outside WF-4A local recovery allowlist {RECOVERY_ALLOWED_PACKAGES}. "
+                "VIIRS packages (pkg-04..pkg-31) are user-managed in Colab and blocked from local auto-start."
+            )
+        if pid not in cleaned:
+            cleaned.append(pid)
+    if not cleaned:
+        raise ValueError("At least one allowlisted package (pkg-01, pkg-02, pkg-03) must be specified")
+    return cleaned
+
+
+def run_parallel_recovery(
+    *,
+    packages: list[str],
+    base_dir: Path,
+    cds_workers: int = 3,
+    gfs_workers: int = 4,
+    max_wall_seconds: float = DEFAULT_RECOVERY_MAX_WALL_SECONDS,
+    min_free_ram_gib: float = 0.75,
+    min_free_disk_gib: float = 10.0,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Run controlled, resumable bounded-parallel local recovery for allowlisted pkg-01..pkg-03 only."""
+    from concurrent.futures import ThreadPoolExecutor
+    import shutil
+    import threading
+    from .cds_client import get_available_ram_gib, prioritized_era5_land_monthly_chunks
+
+    allowed = validate_recovery_package_allowlist(packages)
+    capped_wall = min(float(max_wall_seconds), DEFAULT_RECOVERY_MAX_WALL_SECONDS)
+    bounded_cds_w = max(1, min(4, int(cds_workers)))
+    bounded_gfs_w = max(1, min(8, int(gfs_workers)))
+    run_id = f"wf4a-recovery-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
+
+    disk_free_gib = round(shutil.disk_usage(base_dir.resolve().anchor or ".").free / GIB, 2)
+    ram_free_gib = get_available_ram_gib()
+    if dry_run:
+        return {
+            "dry_run": True,
+            "run_id": run_id,
+            "packages": allowed,
+            "cds_workers": bounded_cds_w,
+            "gfs_workers": bounded_gfs_w,
+            "max_wall_seconds": capped_wall,
+            "disk_free_gib": disk_free_gib,
+            "ram_free_gib": ram_free_gib,
+            "viirs_auto_start_blocked": True,
+        }
+
+    if disk_free_gib < min_free_disk_gib:
+        return {
+            "run_id": run_id,
+            "status": "BLOCKED_LOW_DISK",
+            "disk_free_gib": disk_free_gib,
+            "min_free_disk_gib": min_free_disk_gib,
+        }
+
+    store = PackageRunnerStore(base_dir)
+    state_lock = threading.Lock()
+    t0 = time.perf_counter()
+
+    def _update_state(**updates: Any) -> None:
+        with state_lock:
+            st = store.load()
+            st.update(updates)
+            st["heartbeat_utc"] = datetime.now(UTC).isoformat()
+            store.save(st)
+
+    results: dict[str, Any] = {}
+    with GracefulStopController(store.stop_file) as stop_ctrl:
+        stop_ctrl.clear()
+        _update_state(
+            active_run_id=run_id,
+            active_package_id=",".join(allowed),
+            active_pid=os.getpid(),
+            recovery_started_at_utc=datetime.now(UTC).isoformat(),
+            recovery_max_wall_seconds=capped_wall,
+        )
+
+        def _run_cds() -> dict[str, Any]:
+            try:
+                return run_cds_era5_land_monthly_acquisition(
+                    raw_dir=base_dir / "raw/cds",
+                    processed_dir=base_dir / "processed/meteorology",
+                    manifest_dir=base_dir / "manifests",
+                    months=prioritized_era5_land_monthly_chunks(2018, 2025),
+                    max_total_bytes=RECOVERY_NEW_TRANSFER_CAPS_BYTES["cds_era5_land"],
+                    max_wall_seconds=capped_wall,
+                    max_workers=bounded_cds_w,
+                    min_free_ram_gib=min_free_ram_gib,
+                    stop_callback=stop_ctrl.should_stop,
+                )
+            except Exception as exc:
+                return {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+
+        def _run_gfs() -> dict[str, Any]:
+            blocks = build_gfs_g1_target_dates()
+            last_res: dict[str, Any] = {"status": "NO_BLOCKS"}
+            for s_date, e_date in blocks:
+                rem_wall = capped_wall - (time.perf_counter() - t0)
+                if rem_wall <= 10.0 or stop_ctrl.should_stop():
+                    break
+                try:
+                    last_res = run_noaa_gfs_production_acquisition(
+                        raw_dir=base_dir / "raw/gfs",
+                        processed_dir=base_dir / "processed/meteorology",
+                        manifest_dir=base_dir / "manifests",
+                        start_date=s_date,
+                        end_date=e_date,
+                        max_transfer_bytes=int(PROJECT_TRANSFER_CAPS_GIB["gfs_g1"] * GIB),
+                        max_wall_seconds=rem_wall,
+                        max_workers=bounded_gfs_w,
+                        use_memory_file=True,
+                        min_free_ram_gib=min_free_ram_gib,
+                        stop_callback=stop_ctrl.should_stop,
+                    )
+                except Exception as exc:
+                    return {"status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+                sr = str(last_res.get("stop_reason") or "").lower()
+                if any(w in sr for w in ("stop", "budget", "ram", "wall")):
+                    break
+            return last_res
+
+        try:
+            futures: dict[str, Any] = {}
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                if "pkg-01" in allowed:
+                    futures["pkg-01"] = pool.submit(_run_cds)
+                if "pkg-02" in allowed:
+                    futures["pkg-02"] = pool.submit(_run_gfs)
+                if "pkg-03" in allowed:
+                    results["pkg-03"] = {
+                        "status": "BLOCKED",
+                        "reason": (
+                            "NASA AppEEARS requires dedicated AppEEARS login token (HTTP 403 on EDL JWT); "
+                            "full-granule ~12.56 GiB fallback is NOT auto-started without explicit user approval."
+                        ),
+                    }
+                for pkg_id, fut in futures.items():
+                    results[pkg_id] = fut.result()
+        finally:
+            _update_state(
+                active_package_id=None,
+                active_pid=None,
+                last_recovery_run_id=run_id,
+                last_recovery_finished_at_utc=datetime.now(UTC).isoformat(),
+            )
+
+    return {
+        "run_id": run_id,
+        "packages": allowed,
+        "elapsed_seconds": round(time.perf_counter() - t0, 2),
+        "viirs_auto_start_blocked": True,
+        "results": results,
+    }

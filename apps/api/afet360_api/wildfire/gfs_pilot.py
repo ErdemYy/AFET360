@@ -2,25 +2,28 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 import gzip
+import hashlib
 import json
 import math
 from pathlib import Path
 import re
 import time
 import tracemalloc
-from typing import Any
+from typing import Any, Callable
 import xml.etree.ElementTree as ET
 
 import httpx
 import numpy as np
 import rasterio
+from rasterio.io import MemoryFile
 from rasterio.windows import from_bounds as window_from_bounds
 
 from .catalog import kelvin_to_celsius
-from .cds_client import get_process_rss_bytes
+from .cds_client import get_available_ram_gib, get_process_rss_bytes
 from .manifests import (
     AcquisitionManifest,
     deterministic_provenance_id,
@@ -415,6 +418,90 @@ def audit_gfs_daily_archive_availability(
     return report
 
 
+MAX_SINGLE_GRIB_MESSAGE_BYTES = 5 * 1024 * 1024  # Protect against unexpected HTTP 200 full-object response
+
+
+def validate_gfs_range_response(
+    *,
+    status_code: int,
+    headers: dict[str, str],
+    content: bytes,
+    start_byte: int,
+    end_byte: int | None,
+) -> tuple[bool, str]:
+    """Validate HTTP Range response integrity and reject unexpected full-object HTTP 200 payloads."""
+    if status_code == 200 and len(content) > MAX_SINGLE_GRIB_MESSAGE_BYTES:
+        return False, f"Unexpected HTTP 200 full-object response ({len(content)} bytes)"
+    if status_code not in {200, 206}:
+        return False, f"Unexpected HTTP status {status_code}"
+    if not content.startswith(b"GRIB"):
+        return False, "Invalid GRIB2 magic header"
+    if end_byte is not None:
+        expected_len = end_byte - start_byte + 1
+        if len(content) != expected_len:
+            return False, f"Byte length mismatch: got {len(content)}, expected {expected_len}"
+        cr = headers.get("content-range") or headers.get("Content-Range")
+        if cr and f"bytes {start_byte}-{end_byte}/" not in cr:
+            return False, f"Content-Range mismatch: {cr}"
+    return True, "OK"
+
+
+def decode_gfs_message_bytes(
+    msg_bytes: bytes,
+    var_key: str,
+    *,
+    use_memory_file: bool = True,
+    temp_path: Path | None = None,
+) -> dict[str, Any]:
+    """Decode single GRIB2 message over Muğla [27.0..30.0E, 36.0..38.0N] via GDAL /vsimem/ or temp file."""
+    msg_sha = hashlib.sha256(msg_bytes).hexdigest()
+
+    def _read_src(src: Any) -> dict[str, Any]:
+        win = window_from_bounds(27.0, 36.0, 30.0, 38.0, src.transform)
+        arr = np.asarray(src.read(1, window=win), dtype=np.float64)
+        if src.nodata is not None:
+            arr = np.where(arr == src.nodata, np.nan, arr)
+        unit = src.tags(1).get("GRIB_UNIT", "")
+        if var_key == "t2m" and np.any(np.isfinite(arr)) and float(np.nanmean(arr)) > 150.0:
+            arr = arr - 273.15
+            norm_unit = "degC"
+        elif var_key == "rh2m":
+            norm_unit = "%"
+        elif var_key in {"u10", "v10"}:
+            norm_unit = "m/s"
+        else:
+            norm_unit = "kg/m^2 (mm)"
+        valid = arr[np.isfinite(arr)]
+        subset_vals = [
+            [None if not math.isfinite(float(v)) else round(float(v), 4) for v in row]
+            for row in arr
+        ]
+        return {
+            "native_unit": unit,
+            "normalized_unit": norm_unit,
+            "subset_shape": [len(subset_vals), len(subset_vals[0]) if subset_vals else 0],
+            "valid_cells": int(valid.size),
+            "mean": round(float(np.mean(valid)), 4) if valid.size else None,
+            "min": round(float(np.min(valid)), 4) if valid.size else None,
+            "max": round(float(np.max(valid)), 4) if valid.size else None,
+            "source_message_bytes": len(msg_bytes),
+            "source_message_sha256": msg_sha,
+            "mugla_grid_values": subset_vals,
+        }
+
+    if use_memory_file:
+        with MemoryFile(msg_bytes) as mem, mem.open() as src:
+            return _read_src(src)
+    assert temp_path is not None
+    write_atomic_bytes(temp_path, msg_bytes)
+    try:
+        with rasterio.open(temp_path) as src:
+            return _read_src(src)
+    finally:
+        if temp_path.is_file():
+            temp_path.unlink()
+
+
 def run_noaa_gfs_production_acquisition(
     *,
     raw_dir: Path,
@@ -426,16 +513,19 @@ def run_noaa_gfs_production_acquisition(
     leads: tuple[int, ...] = CANDIDATE_06Z_ISSUE_LEADS,
     max_transfer_bytes: int = 20 * 1024**3,  # Strict <= 20 GiB cap
     max_wall_seconds: float | None = 600.0,
+    max_workers: int = 1,
+    use_memory_file: bool = True,
+    min_free_ram_gib: float = 0.75,
+    stop_callback: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Controlled deterministic NOAA GFS 0.25 deg production acquisition for Muğla spatial subset.
 
-    - Uses HTTP Range byte-range requests via .idx (never downloads full global GRIB2 files).
-    - Decodes Muğla [27.0..30.0E, 36.0..38.0N] subset, writes compact compressed JSONL.gz per run.
-    - Preserves init_utc, s3_last_modified_utc, retrieved_at, lead_hours, valid_utc,
-      APCP accumulation start/end, source message SHA-256, derived subset SHA-256, and provenance.
+    - Uses bounded concurrent HTTP Range byte-range requests via .idx (never downloads full GRIB2).
+    - Decodes Muğla [27.0..30.0E, 36.0..38.0N] subset via GDAL /vsimem/ (or temp file) into JSONL.gz.
+    - Rejects unexpected HTTP 200 full-object responses to protect transfer budget.
     - Strictly keeps strict_as_of_eligible=False unless independent operational publication proof exists.
-    - Cleans own temporary single-message GRIB2 buffer after Muğla subset extraction.
     """
+    bounded_workers = max(1, min(8, int(max_workers)))
     temp_dir = raw_dir / "gfs_prod_temp"
     temp_dir.mkdir(parents=True, exist_ok=True)
     out_dir = processed_dir / "gfs_production"
@@ -466,7 +556,11 @@ def run_noaa_gfs_production_acquisition(
     peak_traced_bytes = 0
     stop_reason: str | None = None
 
-    with httpx.Client(timeout=45.0, follow_redirects=True, verify=True) as client:
+    limits = httpx.Limits(
+        max_connections=max(4, bounded_workers * 2),
+        max_keepalive_connections=max(4, bounded_workers * 2),
+    )
+    with httpx.Client(timeout=45.0, follow_redirects=True, verify=True, limits=limits) as client:
         for d in days:
             run_date = d.strftime("%Y%m%d")
             run_key = f"gfs:{run_date}:{cycle}z"
@@ -475,6 +569,15 @@ def run_noaa_gfs_production_acquisition(
             if state["runs"].get(run_key, {}).get("status") == "COMPLETED" and out_gz.is_file():
                 continue
 
+            if stop_callback is not None and stop_callback():
+                stop_reason = "Graceful stop requested"
+                break
+            avail_ram = get_available_ram_gib()
+            if avail_ram > 0.0 and avail_ram < min_free_ram_gib:
+                stop_reason = (
+                    f"Low free RAM guard triggered ({avail_ram:.2f} GiB < {min_free_ram_gib:.2f} GiB)"
+                )
+                break
             if int(state.get("total_network_bytes", 0)) >= max_transfer_bytes:
                 stop_reason = f"Reached max_transfer_bytes={max_transfer_bytes} budget limit"
                 break
@@ -490,106 +593,124 @@ def run_noaa_gfs_production_acquisition(
             missing_leads: list[str] = []
             t_run0 = time.perf_counter()
 
-            for lead in leads:
-                f_tag = f"f{lead:03d}"
+            lead_meta: list[tuple[int, str, str, datetime | None, str | None, dict[str, dict[str, Any]]]] = []
+
+            def _fetch_idx(
+                lead_h: int,
+            ) -> tuple[int, str, str, datetime | None, str | None, dict[str, dict[str, Any]] | None]:
+                f_tag = f"f{lead_h:03d}"
                 grib_url = f"{GFS_BASE}/gfs.{run_date}/{cycle}/atmos/gfs.t{cycle}z.pgrb2.0p25.{f_tag}"
-                idx_url = f"{grib_url}.idx"
-                r_idx = client.get(idx_url)
+                r_idx = client.get(f"{grib_url}.idx")
                 if r_idx.status_code != 200:
-                    missing_leads.append(f_tag)
-                    continue
+                    return lead_h, f_tag, grib_url, None, None, None
                 lm_hdr = r_idx.headers.get("last-modified")
                 etag_hdr = r_idx.headers.get("etag")
                 avail_dt = parsedate_to_datetime(lm_hdr).astimezone(UTC) if lm_hdr else None
-                idx_records = parse_grib2_idx(r_idx.text)
-                selected = select_wildfire_grib_ranges(idx_records)
+                sel = select_wildfire_grib_ranges(parse_grib2_idx(r_idx.text))
+                return lead_h, f_tag, grib_url, avail_dt, etag_hdr, sel
+
+            if bounded_workers == 1:
+                idx_results = [_fetch_idx(lh) for lh in leads]
+            else:
+                with ThreadPoolExecutor(max_workers=min(bounded_workers, len(leads))) as pool:
+                    idx_results = list(pool.map(_fetch_idx, leads))
+
+            for lead_h, f_tag, grib_url, avail_dt, etag_hdr, sel in idx_results:
+                if sel is None:
+                    missing_leads.append(f_tag)
+                else:
+                    lead_meta.append((lead_h, f_tag, grib_url, avail_dt, etag_hdr, sel))
+
+            fetch_jobs: list[tuple[int, int, str, str, datetime | None, str | None, str, dict[str, Any]]] = []
+            job_idx = 0
+            for lead_h, f_tag, grib_url, avail_dt, etag_hdr, sel in lead_meta:
+                for var_key, rec in sel.items():
+                    fetch_jobs.append((job_idx, lead_h, f_tag, grib_url, avail_dt, etag_hdr, var_key, rec))
+                    job_idx += 1
+
+            def _fetch_range(
+                item: tuple[int, int, str, str, datetime | None, str | None, str, dict[str, Any]],
+            ) -> tuple[int, int, str, datetime | None, str | None, str, dict[str, Any], bytes, datetime] | None:
+                order_i, lead_h, f_tag, grib_url, avail_dt, etag_hdr, var_key, rec = item
+                start_b = rec["start_byte"]
+                end_b = rec["end_byte"]
+                range_hdr = f"bytes={start_b}-{end_b}" if end_b is not None else f"bytes={start_b}-"
+                r_msg = client.get(grib_url, headers={"Range": range_hdr})
+                ok_range, _ = validate_gfs_range_response(
+                    status_code=r_msg.status_code,
+                    headers=dict(r_msg.headers),
+                    content=r_msg.content,
+                    start_byte=start_b,
+                    end_byte=end_b,
+                )
+                if not ok_range:
+                    return None
+                return order_i, lead_h, f_tag, avail_dt, etag_hdr, var_key, rec, r_msg.content, datetime.now(UTC)
+
+            if bounded_workers == 1:
+                fetched = [_fetch_range(j) for j in fetch_jobs]
+            else:
+                fetched_map: dict[int, Any] = {}
+                with ThreadPoolExecutor(max_workers=bounded_workers) as pool:
+                    fut_map = {pool.submit(_fetch_range, j): j[0] for j in fetch_jobs}
+                    for fut in as_completed(fut_map):
+                        fetched_map[fut_map[fut]] = fut.result()
+                fetched = [fetched_map[i] for i in range(len(fetch_jobs))]
+
+            for res_item in fetched:
+                if res_item is None:
+                    continue
+                _, lead, f_tag, avail_dt, etag_hdr, var_key, rec, msg_bytes, retrieved_dt = res_item
+                run_bytes += len(msg_bytes)
+                tmp_msg = temp_dir / f"tmp_{run_date}_{cycle}z_{f_tag}_{var_key}.grib2"
+                decoded = decode_gfs_message_bytes(
+                    msg_bytes, var_key, use_memory_file=use_memory_file, temp_path=tmp_msg
+                )
                 valid_dt = init_dt + timedelta(hours=lead)
                 eff_lead_from_s3 = (
                     compute_effective_lead_hours(init_dt, lead, avail_dt) if avail_dt else None
                 )
                 horizon_from_06z = round((valid_dt - issue_candidate_dt).total_seconds() / 3600.0, 2)
-
-                for var_key, rec in selected.items():
-                    start_b = rec["start_byte"]
-                    end_b = rec["end_byte"]
-                    range_hdr = f"bytes={start_b}-{end_b}" if end_b is not None else f"bytes={start_b}-"
-                    r_msg = client.get(grib_url, headers={"Range": range_hdr})
-                    if r_msg.status_code not in {200, 206}:
-                        continue
-                    msg_bytes = r_msg.content
-                    if not msg_bytes.startswith(b"GRIB"):
-                        continue
-                    retrieved_dt = datetime.now(UTC)
-                    run_bytes += len(msg_bytes)
-
-                    tmp_msg = temp_dir / f"tmp_{run_date}_{cycle}z_{f_tag}_{var_key}.grib2"
-                    write_atomic_bytes(tmp_msg, msg_bytes)
-                    msg_sha = file_sha256(tmp_msg)
-                    try:
-                        with rasterio.open(tmp_msg) as src:
-                            win = window_from_bounds(27.0, 36.0, 30.0, 38.0, src.transform)
-                            arr = np.asarray(src.read(1, window=win), dtype=np.float64)
-                            if src.nodata is not None:
-                                arr = np.where(arr == src.nodata, np.nan, arr)
-                            unit = src.tags(1).get("GRIB_UNIT", "")
-                            if var_key == "t2m" and np.any(np.isfinite(arr)) and float(np.nanmean(arr)) > 150.0:
-                                arr = arr - 273.15
-                                norm_unit = "degC"
-                            elif var_key == "rh2m":
-                                norm_unit = "%"
-                            elif var_key in {"u10", "v10"}:
-                                norm_unit = "m/s"
-                            else:
-                                norm_unit = "kg/m^2 (mm)"
-                            valid = arr[np.isfinite(arr)]
-                            subset_vals = [
-                                [None if not math.isfinite(float(v)) else round(float(v), 4) for v in row]
-                                for row in arr
-                            ]
-                    finally:
-                        if tmp_msg.is_file():
-                            tmp_msg.unlink()
-
-                    acc_info = (
-                        parse_apcp_accumulation_interval(rec["lead_desc"], init_dt)
-                        if var_key == "apcp"
-                        else None
-                    )
-                    rows.append(
-                        {
-                            "dataset": "noaa_gfs_0p25_deterministic",
-                            "model_version": "NCEP GFS v16 (AWS Open Data)",
-                            "data_origin": "FORECAST",
-                            "initialization_utc": init_dt.isoformat(),
-                            "candidate_issue_time_utc": issue_candidate_dt.isoformat(),
-                            "original_publication_evidence": "ABSENT_ARCHIVE_METADATA_ONLY",
-                            "archive_object_metadata": {
-                                "s3_last_modified_utc": avail_dt.isoformat() if avail_dt else None,
-                                "s3_etag": etag_hdr,
-                            },
-                            "retrieved_at_utc": retrieved_dt.isoformat(),
-                            "strict_as_of_eligible": False,
-                            "lead_hours": lead,
-                            "valid_time_utc": valid_dt.isoformat(),
-                            "horizon_from_06z_issue_hours": horizon_from_06z,
-                            "effective_lead_from_s3_hours": eff_lead_from_s3,
-                            "accumulation_interval": acc_info,
-                            "variable": var_key,
-                            "grib_var": rec["var"],
-                            "level": rec["level"],
-                            "native_unit": unit,
-                            "normalized_unit": norm_unit,
-                            "native_grid": "0.25 deg global cropped to Mugla [27.0..30.0E, 36.0..38.0N]",
-                            "subset_shape": [len(subset_vals), len(subset_vals[0]) if subset_vals else 0],
-                            "valid_cells": int(valid.size),
-                            "mean": round(float(np.mean(valid)), 4) if valid.size else None,
-                            "min": round(float(np.min(valid)), 4) if valid.size else None,
-                            "max": round(float(np.max(valid)), 4) if valid.size else None,
-                            "source_message_bytes": len(msg_bytes),
-                            "source_message_sha256": msg_sha,
-                            "mugla_grid_values": subset_vals,
-                        }
-                    )
+                acc_info = (
+                    parse_apcp_accumulation_interval(rec["lead_desc"], init_dt)
+                    if var_key == "apcp"
+                    else None
+                )
+                rows.append(
+                    {
+                        "dataset": "noaa_gfs_0p25_deterministic",
+                        "model_version": "NCEP GFS v16 (AWS Open Data)",
+                        "data_origin": "FORECAST",
+                        "initialization_utc": init_dt.isoformat(),
+                        "candidate_issue_time_utc": issue_candidate_dt.isoformat(),
+                        "original_publication_evidence": "ABSENT_ARCHIVE_METADATA_ONLY",
+                        "archive_object_metadata": {
+                            "s3_last_modified_utc": avail_dt.isoformat() if avail_dt else None,
+                            "s3_etag": etag_hdr,
+                        },
+                        "retrieved_at_utc": retrieved_dt.isoformat(),
+                        "strict_as_of_eligible": False,
+                        "lead_hours": lead,
+                        "valid_time_utc": valid_dt.isoformat(),
+                        "horizon_from_06z_issue_hours": horizon_from_06z,
+                        "effective_lead_from_s3_hours": eff_lead_from_s3,
+                        "accumulation_interval": acc_info,
+                        "variable": var_key,
+                        "grib_var": rec["var"],
+                        "level": rec["level"],
+                        "native_unit": decoded["native_unit"],
+                        "normalized_unit": decoded["normalized_unit"],
+                        "native_grid": "0.25 deg global cropped to Mugla [27.0..30.0E, 36.0..38.0N]",
+                        "subset_shape": decoded["subset_shape"],
+                        "valid_cells": decoded["valid_cells"],
+                        "mean": decoded["mean"],
+                        "min": decoded["min"],
+                        "max": decoded["max"],
+                        "source_message_bytes": decoded["source_message_bytes"],
+                        "source_message_sha256": decoded["source_message_sha256"],
+                        "mugla_grid_values": decoded["mugla_grid_values"],
+                    }
+                )
 
             jsonl_bytes = "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows).encode("utf-8")
             write_atomic_bytes(out_gz, gzip.compress(jsonl_bytes, compresslevel=6))

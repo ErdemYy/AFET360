@@ -688,3 +688,86 @@ def run_vnp13a1_streaming_acquisition(
     )
     manifest.save(manifest_dir / "vnp13a1_streaming_series_manifest.json")
     return summary
+
+
+# Official NASA AppEEARS VNP13A1.002 verified layer contract (probed HTTP 200 on 2026-12-06)
+APPEEARS_API_BASE = "https://appeears.earthdatacloud.nasa.gov/api"
+APPEEARS_VNP13A1_PRODUCT = "VNP13A1.002"
+APPEEARS_VNP13A1_REQUIRED_LAYERS: tuple[str, ...] = (
+    "500_m_16_days_NDVI",
+    "500_m_16_days_EVI",
+    "500_m_16_days_pixel_reliability",
+    "500_m_16_days_VI_Quality",
+)
+
+
+def check_appeears_auth_status(bearer_token: str) -> dict[str, Any]:
+    """Check whether a supplied token is accepted by NASA AppEEARS /api/task (redacted, fail-fast)."""
+    if not bearer_token.strip():
+        return {"authenticated": False, "http_status": None, "reason": "NO_TOKEN_PROVIDED"}
+    with httpx.Client(timeout=20.0, verify=True) as client:
+        resp = client.get(
+            f"{APPEEARS_API_BASE}/task",
+            headers={"Authorization": f"Bearer {bearer_token.strip()}"},
+            params={"limit": 1},
+        )
+    if resp.status_code == 200:
+        return {"authenticated": True, "http_status": 200, "reason": "OK"}
+    return {
+        "authenticated": False,
+        "http_status": resp.status_code,
+        "reason": "APPEEARS_REQUIRES_DEDICATED_LOGIN_TOKEN_NOT_EDL_JWT"
+        if resp.status_code in {401, 403}
+        else f"HTTP_{resp.status_code}",
+    }
+
+
+def evaluate_appeears_scientific_parity(
+    *,
+    reference_summary: dict[str, Any],
+    candidate_summary: dict[str, Any],
+    mean_tolerance: float = 1e-4,
+    pixel_count_tolerance: int = 0,
+) -> dict[str, Any]:
+    """Verify strict scientific parity between AppEEARS subset and full-granule HDF5 outputs."""
+    checks: dict[str, bool] = {}
+    ref_ndvi = reference_summary.get("aoi_hq_ndvi_mean")
+    cand_ndvi = candidate_summary.get("aoi_hq_ndvi_mean")
+    ndvi_delta = (
+        abs(float(ref_ndvi) - float(cand_ndvi))
+        if ref_ndvi is not None and cand_ndvi is not None
+        else None
+    )
+    ref_evi = reference_summary.get("aoi_hq_evi_mean")
+    cand_evi = candidate_summary.get("aoi_hq_evi_mean")
+    evi_delta = (
+        abs(float(ref_evi) - float(cand_evi))
+        if ref_evi is not None and cand_evi is not None
+        else None
+    )
+    ref_px = int(reference_summary.get("aoi_hq_ndvi_count", -1))
+    cand_px = int(candidate_summary.get("aoi_hq_ndvi_count", -2))
+    px_delta = abs(ref_px - cand_px)
+
+    checks["projection_native_sinusoidal"] = (
+        candidate_summary.get("projection", "native") == "native"
+    )
+    checks["resampling_none"] = candidate_summary.get("resampling", "none") == "none"
+    checks["ndvi_mean_within_tolerance"] = (
+        ndvi_delta is not None and ndvi_delta <= mean_tolerance
+    )
+    checks["evi_mean_within_tolerance"] = (
+        evi_delta is not None and evi_delta <= mean_tolerance
+    )
+    checks["hq_pixel_count_within_tolerance"] = px_delta <= pixel_count_tolerance
+    checks["composite_window_match"] = (
+        reference_summary.get("composite_start_utc") == candidate_summary.get("composite_start_utc")
+        and reference_summary.get("composite_end_utc") == candidate_summary.get("composite_end_utc")
+    )
+    return {
+        "parity_passed": all(checks.values()),
+        "checks": checks,
+        "ndvi_mean_delta": round(ndvi_delta, 6) if ndvi_delta is not None else None,
+        "evi_mean_delta": round(evi_delta, 6) if evi_delta is not None else None,
+        "hq_pixel_count_delta": px_delta,
+    }

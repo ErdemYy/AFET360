@@ -901,3 +901,121 @@ def test_31_package_plan_caps_gfs_g1_days_and_graceful_stop_recovery(tmp_path: P
     assert st["total_planned_packages"] == 31
     assert st["completed_packages"] == 0
     assert st["total_downloaded_gib"] == 0.0
+
+
+def test_recovery_package_allowlist_blocks_viirs_auto_start() -> None:
+    from afet360_api.wildfire.package_runner import (
+        RECOVERY_ALLOWED_PACKAGES,
+        validate_recovery_package_allowlist,
+    )
+
+    assert RECOVERY_ALLOWED_PACKAGES == ("pkg-01", "pkg-02", "pkg-03")
+    assert validate_recovery_package_allowlist(["pkg-01", "pkg-02"]) == ["pkg-01", "pkg-02"]
+    for blocked in ("pkg-04", "pkg-09", "pkg-31", "all"):
+        with pytest.raises(ValueError, match="outside WF-4A local recovery allowlist"):
+            validate_recovery_package_allowlist([blocked])
+
+
+def test_stale_pid_liveness_check_and_cds_prioritized_chunk_order() -> None:
+    import os
+    from afet360_api.wildfire.cds_client import (
+        get_available_ram_gib,
+        prioritized_era5_land_monthly_chunks,
+    )
+    from afet360_api.wildfire.package_runner import is_pid_alive
+
+    assert is_pid_alive(os.getpid()) is True
+    assert is_pid_alive(None) is False
+    assert is_pid_alive(-1) is False
+    assert is_pid_alive(999_999_999) is False
+    assert get_available_ram_gib() >= 0.0
+
+    chunks = prioritized_era5_land_monthly_chunks(2018, 2025)
+    assert len(chunks) == 96
+    assert chunks[0] == (2018, 9)
+    assert chunks[1] == (2021, 1)
+    assert chunks[60] == (2025, 12)
+    assert chunks[61] == (2018, 1)
+
+
+def test_gfs_range_response_validation_rejects_full_object_http_200() -> None:
+    from afet360_api.wildfire.gfs_pilot import (
+        MAX_SINGLE_GRIB_MESSAGE_BYTES,
+        validate_gfs_range_response,
+    )
+
+    valid_payload = b"GRIB" + b"\x00" * 96
+    ok, msg = validate_gfs_range_response(
+        status_code=206,
+        headers={"Content-Range": "bytes 100-199/5000"},
+        content=valid_payload,
+        start_byte=100,
+        end_byte=199,
+    )
+    assert ok is True and msg == "OK"
+
+    # Unexpected HTTP 200 full-object response (>5 MiB) MUST be rejected to protect transfer budget
+    huge_payload = b"GRIB" + b"\x00" * (MAX_SINGLE_GRIB_MESSAGE_BYTES + 10)
+    ok_200, reason_200 = validate_gfs_range_response(
+        status_code=200,
+        headers={},
+        content=huge_payload,
+        start_byte=100,
+        end_byte=199,
+    )
+    assert ok_200 is False
+    assert "HTTP 200" in reason_200
+
+    # Bad magic header MUST be rejected
+    ok_bad, _ = validate_gfs_range_response(
+        status_code=206,
+        headers={},
+        content=b"HTML" + b"\x00" * 96,
+        start_byte=100,
+        end_byte=199,
+    )
+    assert ok_bad is False
+
+
+def test_appeears_scientific_parity_contract_and_empty_token_redaction() -> None:
+    from afet360_api.wildfire.vegetation_aoi import (
+        APPEEARS_VNP13A1_REQUIRED_LAYERS,
+        check_appeears_auth_status,
+        evaluate_appeears_scientific_parity,
+    )
+
+    assert len(APPEEARS_VNP13A1_REQUIRED_LAYERS) == 4
+    assert "500_m_16_days_NDVI" in APPEEARS_VNP13A1_REQUIRED_LAYERS
+    assert check_appeears_auth_status("")["authenticated"] is False
+
+    ref = {
+        "composite_start_utc": "2021-05-01T00:00:00.000Z",
+        "composite_end_utc": "2021-05-16T23:59:59.000Z",
+        "aoi_hq_ndvi_mean": 0.5450,
+        "aoi_hq_evi_mean": 0.3120,
+        "aoi_hq_ndvi_count": 78210,
+    }
+    good = {**ref, "projection": "native", "resampling": "none"}
+    assert evaluate_appeears_scientific_parity(reference_summary=ref, candidate_summary=good)["parity_passed"] is True
+
+    resampled_bad = {**ref, "projection": "geographic", "resampling": "bilinear"}
+    assert (
+        evaluate_appeears_scientific_parity(reference_summary=ref, candidate_summary=resampled_bad)["parity_passed"]
+        is False
+    )
+
+
+def test_parallel_recovery_dry_run_enforces_caps_and_allowlist(tmp_path: Path) -> None:
+    from afet360_api.wildfire.package_runner import run_parallel_recovery
+
+    res = run_parallel_recovery(
+        packages=["pkg-01", "pkg-02"],
+        base_dir=tmp_path,
+        cds_workers=3,
+        gfs_workers=4,
+        dry_run=True,
+    )
+    assert res["dry_run"] is True
+    assert res["packages"] == ["pkg-01", "pkg-02"]
+    assert res["viirs_auto_start_blocked"] is True
+    assert res["max_wall_seconds"] == 43200.0

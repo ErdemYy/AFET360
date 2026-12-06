@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
 import calendar
 import ctypes
@@ -11,9 +12,10 @@ import math
 import os
 from pathlib import Path
 import sys
+import threading
 import time
 import tracemalloc
-from typing import Any
+from typing import Any, Callable
 import zipfile
 
 import cdsapi
@@ -756,11 +758,66 @@ def validate_era5_land_monthly_netcdf(
     }
 
 
+def get_available_ram_gib() -> float:
+    """Return current available system physical RAM in GiB (Windows GlobalMemoryStatusEx)."""
+    if sys.platform == "win32":
+        class _MEMORYSTATUSEX(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        mem = _MEMORYSTATUSEX()
+        mem.dwLength = ctypes.sizeof(mem)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem)):
+            return round(float(mem.ullAvailPhys) / (1024**3), 3)
+        return 0.0
+    try:  # pragma: no cover
+        with open("/proc/meminfo", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("MemAvailable:"):
+                    return round(int(line.split()[1]) / (1024**2), 3)
+    except OSError:
+        pass
+    return 0.0
+
+
 def plan_era5_land_monthly_chunks(
     start_year: int = 2018, end_year: int = 2025
 ) -> list[tuple[int, int]]:
     """Return ordered list of (year, month) tuples across [start_year..end_year]."""
     return [(y, m) for y in range(start_year, end_year + 1) for m in range(1, 13)]
+
+
+def prioritized_era5_land_monthly_chunks(
+    start_year: int = 2018,
+    end_year: int = 2025,
+    primary_start_year: int = 2021,
+    partial_first: tuple[int, int] | None = (2018, 9),
+) -> list[tuple[int, int]]:
+    """Return recovery-prioritized (year, month) list: partial month -> primary 2021-2025 -> remaining 2018-2020."""
+    all_chunks = plan_era5_land_monthly_chunks(start_year, end_year)
+    ordered: list[tuple[int, int]] = []
+    seen: set[tuple[int, int]] = set()
+    if partial_first is not None and partial_first in all_chunks:
+        ordered.append(partial_first)
+        seen.add(partial_first)
+    for ym in all_chunks:
+        if ym not in seen and ym[0] >= primary_start_year:
+            ordered.append(ym)
+            seen.add(ym)
+    for ym in all_chunks:
+        if ym not in seen:
+            ordered.append(ym)
+            seen.add(ym)
+    return ordered
 
 
 def run_cds_era5_land_monthly_acquisition(
@@ -773,37 +830,66 @@ def run_cds_era5_land_monthly_acquisition(
     max_months: int | None = None,
     max_total_bytes: int = 1024**3,  # 1 GiB initial safety cap
     max_wall_seconds: float | None = 600.0,
+    max_workers: int = 1,
+    min_free_ram_gib: float = 0.75,
+    stop_callback: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
-    """Controlled production monthly CDS ERA5-Land acquisition with checkpoint & full validation.
+    """Controlled production monthly CDS ERA5-Land acquisition with bounded parallelism & validation.
 
     - Uses %USERPROFILE%/.cdsapirc without ever logging credentials.
-    - Never re-downloads verified pilot or already-completed months.
-    - Stores pending/failed/completed state in cds_era5_land_monthly_checkpoint.json.
+    - Never re-downloads verified pilot or already-completed months/groups.
+    - Supports bounded group-level parallelism (1..4 workers) with a single Lock for atomic checkpointing.
     - Never mixes ERA5-Land with Open-Meteo ERA5; marks REANALYSIS and as_of_eligible=False.
     """
     ok, rc_url = cdsapirc_configured()
     if not ok:
         raise RuntimeError("Copernicus CDS .cdsapirc is missing or incomplete")
 
+    bounded_workers = max(1, min(4, int(max_workers)))
     monthly_raw = raw_dir / "era5_land_monthly"
     monthly_raw.mkdir(parents=True, exist_ok=True)
     processed_dir.mkdir(parents=True, exist_ok=True)
     manifest_dir.mkdir(parents=True, exist_ok=True)
 
     target_area = list(area_nwse or MUGLA_CDS_PRODUCTION_AREA)
-    planned_months = months if months is not None else plan_era5_land_monthly_chunks(2018, 2025)
+    planned_months = (
+        months if months is not None else prioritized_era5_land_monthly_chunks(2018, 2025)
+    )
     checkpoint_path = monthly_raw / "cds_era5_land_monthly_checkpoint.json"
     state: dict[str, Any] = (
         json.loads(checkpoint_path.read_text(encoding="utf-8"))
         if checkpoint_path.is_file()
         else {"months": {}, "updated_at": None}
     )
+    cp_lock = threading.Lock()
 
     def _save_cp() -> None:
-        state["updated_at"] = datetime.now(UTC).isoformat()
-        write_atomic_json(checkpoint_path, state)
+        with cp_lock:
+            state["updated_at"] = datetime.now(UTC).isoformat()
+            write_atomic_json(checkpoint_path, state)
 
-    client = cdsapi.Client(quiet=True, verify=True, timeout=180)
+    def _download_single_group(
+        year: int, month: int, days_in_m: int, gname: str, gvars: list[str], gfile: Path
+    ) -> tuple[str, int, float]:
+        t0_g = time.perf_counter()
+        tmp_nc = gfile.with_suffix(".nc.tmp")
+        req: dict[str, Any] = {
+            "variable": gvars,
+            "year": [f"{year:04d}"],
+            "month": [f"{month:02d}"],
+            "day": [f"{d:02d}" for d in range(1, days_in_m + 1)],
+            "time": [f"{h:02d}:00" for h in range(24)],
+            "data_format": "netcdf",
+            "download_format": "unarchived",
+            "area": target_area,
+        }
+        worker_client = cdsapi.Client(quiet=True, verify=True, timeout=180)
+        worker_client.retrieve("reanalysis-era5-land", req, str(tmp_nc))
+        if not tmp_nc.is_file() or tmp_nc.stat().st_size < 16:
+            raise ValueError(f"CDS group download empty/invalid: {tmp_nc.name}")
+        tmp_nc.replace(gfile)
+        return gname, int(gfile.stat().st_size), round(time.perf_counter() - t0_g, 2)
+
     run_t0 = time.perf_counter()
     bytes_downloaded_this_run = 0
     months_completed_this_run = 0
@@ -823,6 +909,15 @@ def run_cds_era5_land_monthly_acquisition(
         if existing.get("status") == "COMPLETED" and all(gf.is_file() for gf in group_files):
             continue
 
+        if stop_callback is not None and stop_callback():
+            stop_reason = "Graceful stop requested before month start"
+            break
+        avail_ram = get_available_ram_gib()
+        if avail_ram > 0.0 and avail_ram < min_free_ram_gib:
+            stop_reason = (
+                f"Low free RAM guard triggered ({avail_ram:.2f} GiB < {min_free_ram_gib:.2f} GiB)"
+            )
+            break
         if max_months is not None and months_completed_this_run >= max_months:
             stop_reason = f"Reached max_months={max_months} limit for controlled run"
             break
@@ -834,40 +929,52 @@ def run_cds_era5_land_monthly_acquisition(
             break
 
         days_in_m = calendar.monthrange(year, month)[1]
+        missing_groups = [
+            (gname, gvars, gfile)
+            for (gname, gvars), gfile in zip(ERA5_LAND_VAR_GROUPS, group_files, strict=True)
+            if not (gfile.is_file() and gfile.stat().st_size >= 16)
+        ]
         state["months"][m_key] = {
             **existing,
             "status": "QUEUED",
             "requested_at_utc": datetime.now(UTC).isoformat(),
             "area_nwse": target_area,
+            "workers_used": min(bounded_workers, max(1, len(missing_groups))),
             "var_groups_total": len(ERA5_LAND_VAR_GROUPS),
-            "var_groups_completed": sum(1 for gf in group_files if gf.is_file() and gf.stat().st_size >= 16),
+            "var_groups_completed": len(ERA5_LAND_VAR_GROUPS) - len(missing_groups),
         }
         _save_cp()
 
         t_req0 = time.perf_counter()
         tracemalloc.start()
         try:
-            for (gname, gvars), gfile in zip(ERA5_LAND_VAR_GROUPS, group_files, strict=True):
-                if gfile.is_file() and gfile.stat().st_size >= 16:
-                    continue
-                if max_wall_seconds is not None and (time.perf_counter() - run_t0) >= max_wall_seconds:
-                    stop_reason = f"Reached max_wall_seconds={max_wall_seconds}s mid-month at {m_key}/{gname}; partial groups checkpointed"
-                    break
-                req: dict[str, Any] = {
-                    "variable": gvars,
-                    "year": [f"{year:04d}"],
-                    "month": [f"{month:02d}"],
-                    "day": [f"{d:02d}" for d in range(1, days_in_m + 1)],
-                    "time": [f"{h:02d}:00" for h in range(24)],
-                    "data_format": "netcdf",
-                    "download_format": "unarchived",
-                    "area": target_area,
-                }
-                client.retrieve("reanalysis-era5-land", req, str(gfile))
-                state["months"][m_key]["var_groups_completed"] = sum(
-                    1 for gf in group_files if gf.is_file() and gf.stat().st_size >= 16
-                )
-                _save_cp()
+            if bounded_workers == 1 or len(missing_groups) <= 1:
+                for gname, gvars, gfile in missing_groups:
+                    if stop_callback is not None and stop_callback():
+                        stop_reason = f"Graceful stop requested mid-month at {m_key}/{gname}"
+                        break
+                    if max_wall_seconds is not None and (time.perf_counter() - run_t0) >= max_wall_seconds:
+                        stop_reason = f"Reached max_wall_seconds={max_wall_seconds}s mid-month at {m_key}/{gname}; partial groups checkpointed"
+                        break
+                    _, gbytes, _ = _download_single_group(year, month, days_in_m, gname, gvars, gfile)
+                    bytes_downloaded_this_run += gbytes
+                    state["months"][m_key]["var_groups_completed"] = sum(
+                        1 for gf in group_files if gf.is_file() and gf.stat().st_size >= 16
+                    )
+                    _save_cp()
+            else:
+                with ThreadPoolExecutor(max_workers=min(bounded_workers, len(missing_groups))) as pool:
+                    futs = {
+                        pool.submit(_download_single_group, year, month, days_in_m, gname, gvars, gfile): gname
+                        for gname, gvars, gfile in missing_groups
+                    }
+                    for fut in as_completed(futs):
+                        _, gbytes, _ = fut.result()
+                        bytes_downloaded_this_run += gbytes
+                        state["months"][m_key]["var_groups_completed"] = sum(
+                            1 for gf in group_files if gf.is_file() and gf.stat().st_size >= 16
+                        )
+                        _save_cp()
 
             if not all(gf.is_file() and gf.stat().st_size >= 16 for gf in group_files):
                 if tracemalloc.is_tracing():
@@ -889,7 +996,6 @@ def run_cds_era5_land_monthly_acquisition(
             peak_rss_bytes = max(peak_rss_bytes, get_process_rss_bytes())
 
             fsize = int(validation["file_size_bytes"])
-            bytes_downloaded_this_run += fsize
             sha = str(validation["sha256"])
 
             rev_id = deterministic_revision_id(

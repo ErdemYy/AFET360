@@ -11,10 +11,14 @@ from typing import Any
 
 from afet360_api.wildfire.grid import load_mugla_context
 from afet360_api.wildfire.package_runner import (
+    DEFAULT_RECOVERY_MAX_WALL_SECONDS,
     GracefulStopController,
     PackageRunnerStore,
     compute_runner_status,
+    is_pid_alive,
+    run_parallel_recovery,
     run_single_package,
+    validate_recovery_package_allowlist,
 )
 
 
@@ -60,10 +64,27 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="AFET360 Phase 4A 31-Package Acquisition Runner")
     parser.add_argument(
         "command",
-        choices=["list", "status", "run", "resume", "stop", "start-detached"],
+        choices=[
+            "list",
+            "status",
+            "run",
+            "resume",
+            "stop",
+            "start-detached",
+            "run-recovery",
+            "start-recovery-detached",
+        ],
         help="Runner command",
     )
     parser.add_argument("--package", type=str, default="pkg-01", help="Package ID (pkg-01..pkg-31)")
+    parser.add_argument(
+        "--packages",
+        type=str,
+        default="pkg-01,pkg-02",
+        help="Comma-separated recovery allowlist (pkg-01,pkg-02,pkg-03 only)",
+    )
+    parser.add_argument("--cds-workers", type=int, default=3, help="CDS parallel workers (1..4)")
+    parser.add_argument("--gfs-workers", type=int, default=4, help="GFS HTTP range workers (1..8)")
     parser.add_argument("--base-dir", type=Path, default=Path(".local/research/wildfire"))
     parser.add_argument("--dry-run", action="store_true", help="Show plan without downloading")
     parser.add_argument("--max-wall-seconds", type=float, default=None, help="Optional wall-clock limit")
@@ -75,10 +96,12 @@ def main() -> None:
 
     if args.command in {"list", "status"}:
         st = compute_runner_status(args.base_dir)
+        st["active_pid_alive"] = is_pid_alive(st.get("active_pid"))
         if args.json:
             print(json.dumps(st, indent=2))
         else:
             _print_table(st)
+            print(f"Aktif PID Canlı mı?: {st['active_pid_alive']} | Stop İstendi mi?: {st['stop_requested']}")
         return
 
     if args.command == "stop":
@@ -135,6 +158,85 @@ def main() -> None:
                     "started_detached": True,
                     "package_id": args.package,
                     "pid": proc.pid,
+                    "log_path": str(log_file).replace("\\", "/"),
+                    "continues_after_antigravity_closes": True,
+                }
+            )
+        )
+        return
+
+    if args.command == "run-recovery":
+        pkgs = validate_recovery_package_allowlist(args.packages.split(","))
+        wall = (
+            args.max_wall_seconds
+            if args.max_wall_seconds is not None
+            else DEFAULT_RECOVERY_MAX_WALL_SECONDS
+        )
+        res = run_parallel_recovery(
+            packages=pkgs,
+            base_dir=args.base_dir,
+            cds_workers=args.cds_workers,
+            gfs_workers=args.gfs_workers,
+            max_wall_seconds=wall,
+            dry_run=args.dry_run,
+        )
+        print(json.dumps(res, indent=2))
+        return
+
+    if args.command == "start-recovery-detached":
+        pkgs = validate_recovery_package_allowlist(args.packages.split(","))
+        st_cur = store.load()
+        if is_pid_alive(st_cur.get("active_pid")):
+            print(
+                json.dumps(
+                    {
+                        "started_detached": False,
+                        "reason": f"Active runner already running (PID {st_cur.get('active_pid')})",
+                        "active_package_id": st_cur.get("active_package_id"),
+                    }
+                )
+            )
+            return
+        log_file = store.logs_dir / "wf4a_recovery.log"
+        cmd = [
+            sys.executable,
+            str(Path("scripts/wildfire_packages.py").resolve()),
+            "run-recovery",
+            "--packages",
+            ",".join(pkgs),
+            "--cds-workers",
+            str(args.cds_workers),
+            "--gfs-workers",
+            str(args.gfs_workers),
+            "--base-dir",
+            str(args.base_dir),
+        ]
+        if args.max_wall_seconds is not None:
+            cmd.extend(["--max-wall-seconds", str(args.max_wall_seconds)])
+        creationflags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(
+            subprocess, "CREATE_NEW_PROCESS_GROUP", 0
+        )
+        with log_file.open("a", encoding="utf-8") as lf:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=lf,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+                creationflags=creationflags,
+                close_fds=True,
+            )
+        st_cur["active_package_id"] = ",".join(pkgs)
+        st_cur["active_pid"] = proc.pid
+        st_cur["active_log_path"] = str(log_file).replace("\\", "/")
+        store.save(st_cur)
+        print(
+            json.dumps(
+                {
+                    "started_detached": True,
+                    "packages": pkgs,
+                    "pid": proc.pid,
+                    "cds_workers": args.cds_workers,
+                    "gfs_workers": args.gfs_workers,
                     "log_path": str(log_file).replace("\\", "/"),
                     "continues_after_antigravity_closes": True,
                 }
