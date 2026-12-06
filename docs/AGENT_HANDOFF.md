@@ -117,3 +117,23 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - Bilimsel kapı düzeltmeleri: `2020-02` `tp` `28/29` resetinin eksik gün değil artık gün `2020-02-29 01:00 UTC` yağışının (`0,72264 mm`) önceki gün 24s toplamından (`0,68401 mm`) büyük olmasından kaynaklandığı kanıtlandı; `evaluate_outcome_window_continuity` kısmi bloklarda `window_temporal_completeness = INCOMPLETE_PARTIAL_BLOCK` ve `negative_label_generation_blocked = true` alanlarını ekledi.
   - **Yalnızca Paket 01 (`pkg-01`) çalıştırıldı:** Open-Meteo ERA5 **2023 %100 tamamlandı (6 tam yıl: 2018–2023)** + **2024 `1/5` batch** (`2.559.288` saatlik satır / `28.152.168` skaler, `%100` tamlık; kalan 9 batch kota sınırında checkpoint'li); CDS ERA5-Land `2021-07` `2/5` değişken grubuna (`g2_wind` tamam) ilerleyip güvenle checkpoint'lendi (`status = BLOCKED_QUOTA`, `auto_started_next_package = false`). Paket 02 başlatılmadı.
 - **Doğrulama:** `pytest tests/wildfire/test_phase4a_wildfire.py` **21/21 PASS**, `ruff` `0`, `mypy` `0` (18 dosya), `apps/web/` `0` değişiklik, otomatik dış veri toplama `DISABLED`. [Çok yıllı edinim planı](WILDFIRE_MULTIYEAR_ACQUISITION_PLAN.md)
+
+
+## WF_4A_PARALLEL_ACQUISITION_AUDIT_HANDOFF
+
+- **Tarih ve ajan:** 6 Aralık 2026 · Google Antigravity · Review dalı `antigravity/phase-4a-wildfire-historical-data` · Draft PR #6.
+- **Durum:**
+  - `Earthquake`: `FROZEN — LOCAL_RESEARCH_READY` (`0b73b711016fd99483de24836abb0ea8c3161784`).
+  - `Wildfire VIIRS Colab acquisition`: `IN_PROGRESS — USER_MANAGED` (müdahale edilmedi).
+  - `WF-4A-PARALLEL-ACQUISITION-AUDIT`: **`REVIEW_REQUIRED`**.
+  - `ERA5-Land / GFS / NDVI production resume`: **`NOT_STARTED`** (kullanıcı onayı bekler).
+  - `Real ML dataset build & training`: **`NOT_STARTED`**.
+  - `Main merge & Public deployment`: **`NOT_PERFORMED`**.
+- **Doğrulanan gerçek yerel arşiv ve checkpoint durumu (`.local/research/wildfire/`: `576,87 MiB`, `.local/terrain/`: `351,23 MiB`, `streaming_temp`: `0 B`):**
+  - **FIRMS (`1.360/1.360`, `14.691` bbox / `10.412` AOI), EFFIS (`156/156`), ESA WorldCover 2021 (`1.042/1.042`), Copernicus DEM (`1.042/1.042`):** `%100` tamamlandı, `0` bozuk/mükerrer.
+  - **Open-Meteo ERA5:** `37/40` batch tamamlandı (`2018–2024` tam + `2025` `2/5`); yalnızca `3` batch (`2025:batch2..4`, `~1–2 dk`) kaldı.
+  - **CDS ERA5-Land:** `10/96` ay tamamlandı (`2018-01..08`, `2020-02`, `2021-07`) + `2018-09` `3/5` grup diskte; `86` ay kaldı (`59` ay birincil 2021–2025 dönemi). CDS sunucu kuyruğunda aktif/bekleyen iş `0` (`HTTP 200`). `cds_era5_land_monthly_summary.json` eski kaldığı (summary-vs-checkpoint drift) raporlandı.
+  - **NOAA GFS 0.25° (Seçenek G1):** `6/990` gün (`6/6` SHA-256 doğrulandı, `82,45 MiB → 38,85 KiB`, `strict_as_of=0`); `984` gün (`~13,20 GiB → ~6,4 MiB`) kaldı.
+  - **NASA VNP13A1 v002 NDVI/EVI:** `20/240` granül (`20/20` SHA-256 doğrulandı, `1,141 GiB → 91,29 KiB`); `220` granül kaldı. Resmî **NASA AppEEARS `VNP13A1.002` sunucu taraflı Muğla AOI + 4 katman subsetting (`HTTP 200`)** doğrulandı (`~12,56 GiB` yerine `~50–150 MiB`, ~%99 transfer tasarrufu).
+  - **Eski Runner & Sistem:** `package_runner_state.json` içinde stale PID `22680` (`PID_22680_ALIVE=False`), `0` aktif downloader süreci, `153,53 GiB` boş disk, `1,75 GiB` anlık boş RAM, `EARTHDATA_TOKEN` ve `.cdsapirc` redacted olarak geçerli (`65,72 KiB` toplam metadata probu).
+- **Teslim belgeleri:** `docs/reports/WF_4A_PARALLEL_ACQUISITION_AUDIT_REPORT.md` ve `docs/WILDFIRE_{CURRENT_DATA_INVENTORY,METEOROLOGY_RECOVERY_PLAN,GFS_OPTIMIZED_ACQUISITION_PLAN,NDVI_RECOVERY_PLAN,SOURCE_TRANSFER_BUDGET,PARALLEL_ACQUISITION_DECISION_MATRIX,FEATURE_SOURCE_DEPENDENCY_MATRIX}.md`.
