@@ -595,13 +595,30 @@ def run_noaa_gfs_production_acquisition(
 
             lead_meta: list[tuple[int, str, str, datetime | None, str | None, dict[str, dict[str, Any]]]] = []
 
+            def _get_with_retry(url: str, headers: dict[str, str] | None = None, attempts: int = 3) -> httpx.Response | None:
+                for attempt in range(attempts):
+                    try:
+                        return client.get(url, headers=headers)
+                    except httpx.HTTPError:
+                        if attempt + 1 >= attempts:
+                            return None
+                        time.sleep(1.5 * (2**attempt))
+                return None
+
             def _fetch_idx(
                 lead_h: int,
             ) -> tuple[int, str, str, datetime | None, str | None, dict[str, dict[str, Any]] | None]:
                 f_tag = f"f{lead_h:03d}"
+                # GFS v16 added /atmos/ on 2021-02-26; fall back to legacy path if 404
                 grib_url = f"{GFS_BASE}/gfs.{run_date}/{cycle}/atmos/gfs.t{cycle}z.pgrb2.0p25.{f_tag}"
-                r_idx = client.get(f"{grib_url}.idx")
-                if r_idx.status_code != 200:
+                r_idx = _get_with_retry(f"{grib_url}.idx")
+                if r_idx is None or r_idx.status_code == 404:
+                    alt_url = f"{GFS_BASE}/gfs.{run_date}/{cycle}/gfs.t{cycle}z.pgrb2.0p25.{f_tag}"
+                    r_alt = _get_with_retry(f"{alt_url}.idx")
+                    if r_alt is not None and r_alt.status_code == 200:
+                        grib_url = alt_url
+                        r_idx = r_alt
+                if r_idx is None or r_idx.status_code != 200:
                     return lead_h, f_tag, grib_url, None, None, None
                 lm_hdr = r_idx.headers.get("last-modified")
                 etag_hdr = r_idx.headers.get("etag")
@@ -635,7 +652,9 @@ def run_noaa_gfs_production_acquisition(
                 start_b = rec["start_byte"]
                 end_b = rec["end_byte"]
                 range_hdr = f"bytes={start_b}-{end_b}" if end_b is not None else f"bytes={start_b}-"
-                r_msg = client.get(grib_url, headers={"Range": range_hdr})
+                r_msg = _get_with_retry(grib_url, headers={"Range": range_hdr})
+                if r_msg is None:
+                    return None
                 ok_range, _ = validate_gfs_range_response(
                     status_code=r_msg.status_code,
                     headers=dict(r_msg.headers),
