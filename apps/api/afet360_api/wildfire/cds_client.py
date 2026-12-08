@@ -883,12 +883,22 @@ def run_cds_era5_land_monthly_acquisition(
             "download_format": "unarchived",
             "area": target_area,
         }
-        worker_client = cdsapi.Client(quiet=True, verify=True, timeout=180)
-        worker_client.retrieve("reanalysis-era5-land", req, str(tmp_nc))
-        if not tmp_nc.is_file() or tmp_nc.stat().st_size < 16:
-            raise ValueError(f"CDS group download empty/invalid: {tmp_nc.name}")
-        tmp_nc.replace(gfile)
-        return gname, int(gfile.stat().st_size), round(time.perf_counter() - t0_g, 2)
+        last_exc: Exception | None = None
+        for attempt in range(4):
+            try:
+                worker_client = cdsapi.Client(quiet=True, verify=True, timeout=180)
+                worker_client.retrieve("reanalysis-era5-land", req, str(tmp_nc))
+                if not tmp_nc.is_file() or tmp_nc.stat().st_size < 16:
+                    raise ValueError(f"CDS group download empty/invalid: {tmp_nc.name}")
+                tmp_nc.replace(gfile)
+                return gname, int(gfile.stat().st_size), round(time.perf_counter() - t0_g, 2)
+            except Exception as exc:
+                last_exc = exc
+                if attempt >= 3 or (stop_callback is not None and stop_callback()):
+                    raise
+                time.sleep(20.0 * (2**attempt))
+        assert last_exc is not None
+        raise last_exc
 
     run_t0 = time.perf_counter()
     bytes_downloaded_this_run = 0
