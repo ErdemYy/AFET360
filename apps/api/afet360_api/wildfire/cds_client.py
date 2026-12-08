@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import UTC, datetime, timedelta
 import calendar
 import ctypes
@@ -897,58 +897,246 @@ def run_cds_era5_land_monthly_acquisition(
     peak_traced_bytes = 0
     stop_reason: str | None = None
 
-    for year, month in planned_months:
+    def _finalize_month(year: int, month: int, req_sec: float) -> None:
+        nonlocal months_completed_this_run, peak_rss_bytes, peak_traced_bytes
         m_key = f"{year:04d}-{month:02d}"
+        days_in_m = calendar.monthrange(year, month)[1]
         extract_dir = monthly_raw / f"era5_land_mugla_{year:04d}_{month:02d}_extracted"
         group_files = [
             monthly_raw / f"era5_land_mugla_{year:04d}_{month:02d}_{gname}.nc"
             for gname, _ in ERA5_LAND_VAR_GROUPS
         ]
-        existing = state["months"].get(m_key, {})
+        t_val0 = time.perf_counter()
+        validation = validate_era5_land_monthly_netcdf(
+            group_files, extract_dir, year=year, month=month
+        )
+        val_sec = round(time.perf_counter() - t_val0, 2)
+        peak_rss_bytes = max(peak_rss_bytes, get_process_rss_bytes())
 
-        if existing.get("status") == "COMPLETED" and all(gf.is_file() for gf in group_files):
-            continue
+        fsize = int(validation["file_size_bytes"])
+        sha = str(validation["sha256"])
 
-        if stop_callback is not None and stop_callback():
-            stop_reason = "Graceful stop requested before month start"
-            break
-        avail_ram = get_available_ram_gib()
-        if avail_ram > 0.0 and avail_ram < min_free_ram_gib:
-            stop_reason = (
-                f"Low free RAM guard triggered ({avail_ram:.2f} GiB < {min_free_ram_gib:.2f} GiB)"
-            )
-            break
-        if max_months is not None and months_completed_this_run >= max_months:
-            stop_reason = f"Reached max_months={max_months} limit for controlled run"
-            break
-        if max_wall_seconds is not None and (time.perf_counter() - run_t0) >= max_wall_seconds:
-            stop_reason = f"Reached max_wall_seconds={max_wall_seconds}s safety limit; remaining months checkpointed"
-            break
-        if bytes_downloaded_this_run >= max_total_bytes:
-            stop_reason = f"Reached max_total_bytes={max_total_bytes} budget limit"
-            break
+        rev_id = deterministic_revision_id(
+            "cds_era5_land_monthly", "reanalysis-era5-land", m_key, sha
+        )
+        prov_id = deterministic_provenance_id(rev_id, "cds-era5-land-monthly-validation.v1")
+        manifest = AcquisitionManifest(
+            dataset_id=f"cds_era5_land_{year:04d}_{month:02d}",
+            provider="copernicus_cds",
+            product="reanalysis-era5-land",
+            product_version="CDS v2 NetCDF (0.1 deg, monthly, 5 var-groups)",
+            data_origin="REANALYSIS",
+            source_url_redacted=f"{CDS_API_URL}/datasets/reanalysis-era5-land",
+            query_params_redacted={
+                "year": year,
+                "month": month,
+                "area_nwse": target_area,
+                "variables": ERA5_LAND_PILOT_VARS,
+                "var_group_count": len(ERA5_LAND_VAR_GROUPS),
+            },
+            requested_temporal_coverage={
+                "start": f"{year:04d}-{month:02d}-01T00:00:00Z",
+                "end": f"{year:04d}-{month:02d}-{days_in_m:02d}T23:00:00Z",
+            },
+            returned_temporal_coverage={
+                "start": validation["temporal"]["start_utc"],
+                "end": validation["temporal"]["end_utc"],
+            },
+            retrieved_at=datetime.now(UTC),
+            publication_evidence="UNKNOWN",
+            as_of_eligible=False,
+            coverage_status="SUFFICIENT" if validation["temporal"]["complete"] else "INSUFFICIENT",
+            record_count=int(validation["scalar_value_count_total"]),
+            accepted_count=int(validation["scalar_value_count_valid_land"]),
+            rejected_count=0,
+            duplicate_count=int(validation["temporal"]["duplicate_timestamps"]),
+            missing_count=int(validation["temporal"]["missing_hours"]),
+            file_size_bytes=fsize,
+            sha256=sha,
+            license_ref=CDS_LICENSE_URL,
+            attribution=CDS_ERA5_LAND_ATTRIBUTION,
+            source_revision_id=rev_id,
+            provenance_record_id=prov_id,
+            acquisition_status="COMPLETED" if validation["temporal"]["complete"] else "PARTIAL",
+            local_artifact_ref=str(monthly_raw / f"era5_land_mugla_{year:04d}_{month:02d}_*.nc").replace("\\", "/"),
+            notes=(
+                "Monthly Copernicus CDS ERA5-Land 0.1 deg reanalysis (split into 5 <=2-var groups to obey CDS cost limit).",
+                "Kept strictly separate from Open-Meteo ERA5 0.25 deg archive.",
+                "Historical reanalysis is strictly as_of_eligible=False.",
+            ),
+        )
+        manifest.save(manifest_dir / f"cds_era5_land_{year:04d}_{month:02d}_manifest.json")
 
-        days_in_m = calendar.monthrange(year, month)[1]
-        missing_groups = [
-            (gname, gvars, gfile)
-            for (gname, gvars), gfile in zip(ERA5_LAND_VAR_GROUPS, group_files, strict=True)
-            if not (gfile.is_file() and gfile.stat().st_size >= 16)
-        ]
         state["months"][m_key] = {
-            **existing,
-            "status": "QUEUED",
-            "requested_at_utc": datetime.now(UTC).isoformat(),
-            "area_nwse": target_area,
-            "workers_used": min(bounded_workers, max(1, len(missing_groups))),
-            "var_groups_total": len(ERA5_LAND_VAR_GROUPS),
-            "var_groups_completed": len(ERA5_LAND_VAR_GROUPS) - len(missing_groups),
+            "status": "COMPLETED" if validation["temporal"]["complete"] else "INCOMPLETE",
+            "files": [str(gf).replace("\\", "/") for gf in group_files],
+            "file_size_bytes": fsize,
+            "sha256": sha,
+            "queue_and_download_seconds": req_sec,
+            "validation_seconds": val_sec,
+            "source_revision_id": str(rev_id),
+            "provenance_record_id": str(prov_id),
+            "validation": validation,
         }
         _save_cp()
+        months_completed_this_run += 1
 
-        t_req0 = time.perf_counter()
-        tracemalloc.start()
-        try:
-            if bounded_workers == 1 or len(missing_groups) <= 1:
+    # Continuous cross-month sliding-window pipeline when bounded_workers > 1 (eliminates per-month idle barriers!)
+    pending_months: list[tuple[int, int]] = []
+    for year, month in planned_months:
+        m_key = f"{year:04d}-{month:02d}"
+        group_files = [
+            monthly_raw / f"era5_land_mugla_{year:04d}_{month:02d}_{gname}.nc"
+            for gname, _ in ERA5_LAND_VAR_GROUPS
+        ]
+        existing = state["months"].get(m_key, {})
+        if existing.get("status") == "COMPLETED" and all(gf.is_file() for gf in group_files):
+            continue
+        pending_months.append((year, month))
+
+    if max_months is not None:
+        pending_months = pending_months[: max(0, int(max_months))]
+
+    if bounded_workers > 1 and pending_months:
+        task_queue: list[tuple[int, int, int, str, list[str], Path]] = []
+        month_t0: dict[str, float] = {}
+        for year, month in pending_months:
+            m_key = f"{year:04d}-{month:02d}"
+            days_in_m = calendar.monthrange(year, month)[1]
+            group_files = [
+                monthly_raw / f"era5_land_mugla_{year:04d}_{month:02d}_{gname}.nc"
+                for gname, _ in ERA5_LAND_VAR_GROUPS
+            ]
+            if all(gf.is_file() and gf.stat().st_size >= 16 for gf in group_files):
+                _finalize_month(year, month, 0.0)
+                continue
+            for (gname, gvars), gfile in zip(ERA5_LAND_VAR_GROUPS, group_files, strict=True):
+                if not (gfile.is_file() and gfile.stat().st_size >= 16):
+                    task_queue.append((year, month, days_in_m, gname, gvars, gfile))
+
+        q_idx = 0
+        in_flight: dict[Future[tuple[str, int, float]], tuple[int, int, str]] = {}
+
+        def _can_submit_more() -> bool:
+            nonlocal stop_reason
+            if q_idx >= len(task_queue):
+                return False
+            if stop_callback is not None and stop_callback():
+                stop_reason = "Graceful stop requested"
+                return False
+            avail_ram = get_available_ram_gib()
+            if avail_ram > 0.0 and avail_ram < min_free_ram_gib:
+                stop_reason = (
+                    f"Low free RAM guard triggered ({avail_ram:.2f} GiB < {min_free_ram_gib:.2f} GiB)"
+                )
+                return False
+            if max_wall_seconds is not None and (time.perf_counter() - run_t0) >= max_wall_seconds:
+                stop_reason = f"Reached max_wall_seconds={max_wall_seconds}s safety limit; remaining months checkpointed"
+                return False
+            if bytes_downloaded_this_run >= max_total_bytes:
+                stop_reason = f"Reached max_total_bytes={max_total_bytes} budget limit"
+                return False
+            return True
+
+        with ThreadPoolExecutor(max_workers=bounded_workers) as pool:
+            while len(in_flight) < bounded_workers and _can_submit_more():
+                yr, mo, dim, gn, gv, gf = task_queue[q_idx]
+                q_idx += 1
+                mk = f"{yr:04d}-{mo:02d}"
+                if mk not in month_t0:
+                    month_t0[mk] = time.perf_counter()
+                fut = pool.submit(_download_single_group, yr, mo, dim, gn, gv, gf)
+                in_flight[fut] = (yr, mo, gn)
+
+            while in_flight:
+                done_set, _ = wait(in_flight.keys(), return_when=FIRST_COMPLETED)
+                for fut in done_set:
+                    yr, mo, gn = in_flight.pop(fut)
+                    mk = f"{yr:04d}-{mo:02d}"
+                    try:
+                        _, gbytes, _ = fut.result()
+                        bytes_downloaded_this_run += gbytes
+                        gfiles = [
+                            monthly_raw / f"era5_land_mugla_{yr:04d}_{mo:02d}_{g}.nc"
+                            for g, _ in ERA5_LAND_VAR_GROUPS
+                        ]
+                        done_cnt = sum(1 for f in gfiles if f.is_file() and f.stat().st_size >= 16)
+                        if done_cnt == len(ERA5_LAND_VAR_GROUPS):
+                            _finalize_month(yr, mo, round(time.perf_counter() - month_t0.get(mk, run_t0), 2))
+                        else:
+                            state["months"][mk] = {
+                                **state["months"].get(mk, {}),
+                                "status": "QUEUED",
+                                "area_nwse": target_area,
+                                "workers_used": bounded_workers,
+                                "var_groups_total": len(ERA5_LAND_VAR_GROUPS),
+                                "var_groups_completed": done_cnt,
+                            }
+                            _save_cp()
+                    except Exception as exc:
+                        state["months"][mk] = {
+                            **state["months"].get(mk, {}),
+                            "status": "FAILED",
+                            "error": f"{type(exc).__name__}: {str(exc)[:180]}",
+                            "failed_at_utc": datetime.now(UTC).isoformat(),
+                        }
+                        _save_cp()
+                        stop_reason = f"Stopped on error at {mk}/{gn}: {type(exc).__name__}"
+
+                if stop_reason is None:
+                    while len(in_flight) < bounded_workers and _can_submit_more():
+                        yr, mo, dim, gn, gv, gf = task_queue[q_idx]
+                        q_idx += 1
+                        mk = f"{yr:04d}-{mo:02d}"
+                        if mk not in month_t0:
+                            month_t0[mk] = time.perf_counter()
+                        fut = pool.submit(_download_single_group, yr, mo, dim, gn, gv, gf)
+                        in_flight[fut] = (yr, mo, gn)
+    else:
+        for year, month in pending_months:
+            m_key = f"{year:04d}-{month:02d}"
+            group_files = [
+                monthly_raw / f"era5_land_mugla_{year:04d}_{month:02d}_{gname}.nc"
+                for gname, _ in ERA5_LAND_VAR_GROUPS
+            ]
+            existing = state["months"].get(m_key, {})
+
+            if stop_callback is not None and stop_callback():
+                stop_reason = "Graceful stop requested before month start"
+                break
+            avail_ram = get_available_ram_gib()
+            if avail_ram > 0.0 and avail_ram < min_free_ram_gib:
+                stop_reason = (
+                    f"Low free RAM guard triggered ({avail_ram:.2f} GiB < {min_free_ram_gib:.2f} GiB)"
+                )
+                break
+            if max_wall_seconds is not None and (time.perf_counter() - run_t0) >= max_wall_seconds:
+                stop_reason = f"Reached max_wall_seconds={max_wall_seconds}s safety limit; remaining months checkpointed"
+                break
+            if bytes_downloaded_this_run >= max_total_bytes:
+                stop_reason = f"Reached max_total_bytes={max_total_bytes} budget limit"
+                break
+
+            days_in_m = calendar.monthrange(year, month)[1]
+            missing_groups = [
+                (gname, gvars, gfile)
+                for (gname, gvars), gfile in zip(ERA5_LAND_VAR_GROUPS, group_files, strict=True)
+                if not (gfile.is_file() and gfile.stat().st_size >= 16)
+            ]
+            state["months"][m_key] = {
+                **existing,
+                "status": "QUEUED",
+                "requested_at_utc": datetime.now(UTC).isoformat(),
+                "area_nwse": target_area,
+                "workers_used": 1,
+                "var_groups_total": len(ERA5_LAND_VAR_GROUPS),
+                "var_groups_completed": len(ERA5_LAND_VAR_GROUPS) - len(missing_groups),
+            }
+            _save_cp()
+
+            t_req0 = time.perf_counter()
+            tracemalloc.start()
+            try:
                 for gname, gvars, gfile in missing_groups:
                     if stop_callback is not None and stop_callback():
                         stop_reason = f"Graceful stop requested mid-month at {m_key}/{gname}"
@@ -962,118 +1150,31 @@ def run_cds_era5_land_monthly_acquisition(
                         1 for gf in group_files if gf.is_file() and gf.stat().st_size >= 16
                     )
                     _save_cp()
-            else:
-                with ThreadPoolExecutor(max_workers=min(bounded_workers, len(missing_groups))) as pool:
-                    futs = {
-                        pool.submit(_download_single_group, year, month, days_in_m, gname, gvars, gfile): gname
-                        for gname, gvars, gfile in missing_groups
-                    }
-                    for fut in as_completed(futs):
-                        _, gbytes, _ = fut.result()
-                        bytes_downloaded_this_run += gbytes
-                        state["months"][m_key]["var_groups_completed"] = sum(
-                            1 for gf in group_files if gf.is_file() and gf.stat().st_size >= 16
-                        )
-                        _save_cp()
 
-            if not all(gf.is_file() and gf.stat().st_size >= 16 for gf in group_files):
+                if not all(gf.is_file() and gf.stat().st_size >= 16 for gf in group_files):
+                    if tracemalloc.is_tracing():
+                        tracemalloc.stop()
+                    state["months"][m_key]["status"] = "PARTIAL_GROUPS"
+                    _save_cp()
+                    break
+
+                req_sec = round(time.perf_counter() - t_req0, 2)
+                _finalize_month(year, month, req_sec)
+                _, peak_traced = tracemalloc.get_traced_memory()
+                tracemalloc.stop()
+                peak_traced_bytes = max(peak_traced_bytes, peak_traced)
+            except Exception as exc:
                 if tracemalloc.is_tracing():
                     tracemalloc.stop()
-                state["months"][m_key]["status"] = "PARTIAL_GROUPS"
+                state["months"][m_key] = {
+                    **state["months"].get(m_key, {}),
+                    "status": "FAILED",
+                    "error": f"{type(exc).__name__}: {str(exc)[:180]}",
+                    "failed_at_utc": datetime.now(UTC).isoformat(),
+                }
                 _save_cp()
+                stop_reason = f"Stopped on error at {m_key}: {type(exc).__name__}"
                 break
-
-            req_sec = round(time.perf_counter() - t_req0, 2)
-
-            t_val0 = time.perf_counter()
-            validation = validate_era5_land_monthly_netcdf(
-                group_files, extract_dir, year=year, month=month
-            )
-            val_sec = round(time.perf_counter() - t_val0, 2)
-            _, peak_traced = tracemalloc.get_traced_memory()
-            tracemalloc.stop()
-            peak_traced_bytes = max(peak_traced_bytes, peak_traced)
-            peak_rss_bytes = max(peak_rss_bytes, get_process_rss_bytes())
-
-            fsize = int(validation["file_size_bytes"])
-            sha = str(validation["sha256"])
-
-            rev_id = deterministic_revision_id(
-                "cds_era5_land_monthly", "reanalysis-era5-land", m_key, sha
-            )
-            prov_id = deterministic_provenance_id(rev_id, "cds-era5-land-monthly-validation.v1")
-            manifest = AcquisitionManifest(
-                dataset_id=f"cds_era5_land_{year:04d}_{month:02d}",
-                provider="copernicus_cds",
-                product="reanalysis-era5-land",
-                product_version="CDS v2 NetCDF (0.1 deg, monthly, 5 var-groups)",
-                data_origin="REANALYSIS",
-                source_url_redacted=f"{CDS_API_URL}/datasets/reanalysis-era5-land",
-                query_params_redacted={
-                    "year": year,
-                    "month": month,
-                    "area_nwse": target_area,
-                    "variables": ERA5_LAND_PILOT_VARS,
-                    "var_group_count": len(ERA5_LAND_VAR_GROUPS),
-                },
-                requested_temporal_coverage={
-                    "start": f"{year:04d}-{month:02d}-01T00:00:00Z",
-                    "end": f"{year:04d}-{month:02d}-{days_in_m:02d}T23:00:00Z",
-                },
-                returned_temporal_coverage={
-                    "start": validation["temporal"]["start_utc"],
-                    "end": validation["temporal"]["end_utc"],
-                },
-                retrieved_at=datetime.now(UTC),
-                publication_evidence="UNKNOWN",
-                as_of_eligible=False,
-                coverage_status="SUFFICIENT" if validation["temporal"]["complete"] else "INSUFFICIENT",
-                record_count=int(validation["scalar_value_count_total"]),
-                accepted_count=int(validation["scalar_value_count_valid_land"]),
-                rejected_count=0,
-                duplicate_count=int(validation["temporal"]["duplicate_timestamps"]),
-                missing_count=int(validation["temporal"]["missing_hours"]),
-                file_size_bytes=fsize,
-                sha256=sha,
-                license_ref=CDS_LICENSE_URL,
-                attribution=CDS_ERA5_LAND_ATTRIBUTION,
-                source_revision_id=rev_id,
-                provenance_record_id=prov_id,
-                acquisition_status="COMPLETED" if validation["temporal"]["complete"] else "PARTIAL",
-                local_artifact_ref=str(monthly_raw / f"era5_land_mugla_{year:04d}_{month:02d}_*.nc").replace("\\", "/"),
-                notes=(
-                    "Monthly Copernicus CDS ERA5-Land 0.1 deg reanalysis (split into 5 <=2-var groups to obey CDS cost limit).",
-                    "Kept strictly separate from Open-Meteo ERA5 0.25 deg archive.",
-                    "Historical reanalysis is strictly as_of_eligible=False.",
-                ),
-            )
-            manifest.save(manifest_dir / f"cds_era5_land_{year:04d}_{month:02d}_manifest.json")
-
-            state["months"][m_key] = {
-                "status": "COMPLETED" if validation["temporal"]["complete"] else "INCOMPLETE",
-                "files": [str(gf).replace("\\", "/") for gf in group_files],
-                "file_size_bytes": fsize,
-                "sha256": sha,
-                "queue_and_download_seconds": req_sec,
-                "validation_seconds": val_sec,
-                "source_revision_id": str(rev_id),
-                "provenance_record_id": str(prov_id),
-                "validation": validation,
-            }
-            _save_cp()
-            months_completed_this_run += 1
-        except Exception as exc:
-            if tracemalloc.is_tracing():
-                tracemalloc.stop()
-            state["months"][m_key] = {
-                **state["months"].get(m_key, {}),
-                "status": "FAILED",
-                "error": f"{type(exc).__name__}: {str(exc)[:180]}",
-                "failed_at_utc": datetime.now(UTC).isoformat(),
-            }
-            _save_cp()
-            stop_reason = f"Stopped on error at {m_key}: {type(exc).__name__}"
-            break
 
     # Build aggregate summary across all planned 96 months
     completed_keys = sorted(
