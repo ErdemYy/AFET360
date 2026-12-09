@@ -153,3 +153,15 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - `Global WF-4A`: `IN_PROGRESS` · `Real ML dataset`: `NOT_STARTED` · `Real ML training`: `NOT_STARTED` · `Main merge`: `NOT_PERFORMED` · `Public deployment`: `NOT_PERFORMED`.
 - **Aktif Kurtarma Süreci:** Run ID `wf4a-recovery-20261206T142334Z`, canlı OS PID `10236` (`cds_workers=3`, `gfs_workers=6`, `max_wall_seconds=43200`), log `.local/research/wildfire/runner/logs/wf4a_recovery.log`.
 - **Doğrulama:** `pytest tests/wildfire/test_phase4a_wildfire.py` **`26/26 PASS`**, `ruff` `0`, `mypy` `0` (5 wildfire modülü), yerel `gitleaks 8.30.0` **`rc=0, findings=0`**, Graphify artımlı güncelleme **`2.313` düğüm / `6.712` kenar / `120` topluluk**.
+
+
+## WF_4A_LOCAL_PRIMARY_COMPLETION_HANDOFF (2026-12-09)
+
+- **Tarih ve ajan:** 9 Aralık 2026 · Google Antigravity · Review dalı `antigravity/phase-4a-wildfire-historical-data` · Draft PR #6.
+- **Tamamlanan Yerel Kapsam (`0` aktif süreç, `0 B` geçici disk, `989,60 MiB` kalıcı wildfire diski):**
+  - **Open-Meteo ERA5 (`pkg-01a`):** **`40/40` (%100)** (`3.296.016` satır, `0` eksik).
+  - **CDS ERA5-Land (`pkg-01b`):** **`73/96` ay** — kullanıcı onayıyla birincil **`2021–2025` (`60/60`, %100)** + 90 günlük ön-ısınma **`2020-10..12` (`3/3`, %100)** + `10` tarihsel ay (`2018-01..09`, `2020-02`) sıfır hata ile tamamlandı (`337,92 MiB`, `0` eksik dosya); kalan `23` ay (`2018-10..2020-09`) isteğe bağlı bırakıldı.
+  - **NOAA GFS 0.25° (`pkg-02`, G1):** **`990/990` gün (%100)** (`990/990` SHA-256 TAM, `13,480 GiB` → `6,301 MiB`, `strict_as_of=0`).
+  - **NASA AppEEARS VNP13A1 v002 NDVI/EVI (`pkg-03`):** **`232` kompozit (2021–2025 %100)** (`232/232` SHA-256 TAM, `0,0` NDVI/EVI HDF5 parity farkı, yalnız `99,50 MiB` yeni transfer = `%99,2` tasarruf, `1,035 MiB` kalıcı disk).
+  - **FIRMS (`1.360/1.360`), EFFIS (`156/156`), ESA WorldCover 2021 (`1.042/1.042`), Copernicus DEM (`1.042/1.042`):** `%100` korundu.
+- **Sonraki Adım:** Google Colab'da kullanıcı yönetiminde süren **VIIRS Coverage (`pkg-04..pkg-31`)** tamamlandığında global bilimsel arşiv uzlaştırması (reconciliation) yapılarak WF-4A kapatılacak ve ardından kullanıcı onayıyla gerçek ML dataset build fazına geçilecektir.

@@ -1,39 +1,50 @@
-# AFET360 — WF-4A Paralel Üretim Kurtarma Raporu
+# AFET360 — WF-4A Paralel Üretim Kurtarma Nihai Teknik Raporu
 
 **Faz:** `WF-4A-PARALLEL-PRODUCTION-RECOVERY`  
-**Tarih:** 6 Aralık 2026  
+**Tamamlanma Tarihi:** 9 Aralık 2026  
 **Aktif Ajan:** Google Antigravity  
 **Çalışma Dalı / Draft PR:** `antigravity/phase-4a-wildfire-historical-data` · Draft PR #6  
-**Durum:** **`IN_PROGRESS`** (`pkg-01` ve `pkg-02` kontrollü paralel kurtarma aktif; `pkg-03` AppEEARS kimlik doğrulama engeli nedeniyle `BLOCKED`; VIIRS `pkg-04..pkg-31` Google Colab üzerinde `IN_PROGRESS — USER_MANAGED`)
+**Durum:** **Birincil 2021–2025 Yerel Paketler (`pkg-01` 2021–2025+Warm-up, `pkg-02`, `pkg-03`) `COMPLETED — REVIEW_REQUIRED`** (`0` aktif yerel indirme süreci, `0 B` geçici kalıntı; `pkg-04..pkg-31` VIIRS Google Colab üzerinde `IN_PROGRESS — USER_MANAGED`)
 
 ---
 
-## 1. Yürütme Özeti
+## 1. Nihai Doğrulanmış Yerel Bilimsel Arşiv Özeti (SHA-256 ve Dosya Bütünlüğü Tam)
 
-1. **Güvenlik Kapısı (Gitleaks):** CI run `47657853242` incelendi; 138 bulgunun tamamının gerçek sır içermeyen false positive olduğu doğrulandı ve `scripts/quality_security.py` içinde geniş allowlist açılmadan yalnızca kesin satır SHA-256 / desen doğrulamasıyla çözüldü (`LOCAL_GITLEAKS rc=0, findings=0`).
-2. **Audit Kapanışı & Checkpoint Kurtarma:** `WF-4A-PARALLEL-ACQUISITION-AUDIT` → **`ACCEPTED / CLOSED`**. Ölü PID `22680` temizlendi (`stale_pid_history`), `7` checkpoint dosyası yedeklendi ve `cds_era5_land_monthly_summary.json` kanonik checkpoint ile uzlaştırıldı.
-3. **Open-Meteo ERA5 (`pkg-01a`):** Kalan 3 batch (`2025:batch2..4`) tamamlandı → **`40 / 40` (%100, `3.296.016` satır, `36.256.176` skaler, `0` eksik, `as_of_eligible = false`)**.
-4. **Gerçek Sınırlı Pilotlar (Başarılı):**
-   - **NOAA GFS (`2021-07-07..09`, 4 işçi + GDAL `/vsimem/`):** Çevrimdışı decoder eşdeğerliği `%100 EXACT`, süre `70,3 s/gün` → **`25,23 s/gün` (`2,79×` hızlanma)**, hız `0,195` → **`0,546 MiB/s`**, pik RSS **`110,74 MiB`**, `9/990` gün tamam (`strict_as_of = 0`).
-   - **CDS ERA5-Land (`2018-09` `g4`+`g5`, 2 paralel işçi):** Mevcut `g1..g3` korunarak yalnız `g4`+`g5` (`1,16 MiB`) çekildi, tam 5-dosya NetCDF + `00:00→01:00 UTC` sıfırlama doğrulandı, süre **`382,89 s` (`6,38 dk`)**, pik RSS **`71,09 MiB`**, `11/96` ay tamam.
-   - **NASA AppEEARS `VNP13A1.002`:** EDL JWT `EARTHDATA_TOKEN` ile `/api/task` **`HTTP 403`** döndü (AppEEARS ayrı Earthdata kullanıcı adı/parola login token'ı gerektiriyor). `~12,56 GiB` tam-granül fallback otomatik başlatılmadı; `pkg-03` **`BLOCKED`** olarak raporlandı.
-5. **Kontrollü Arka Plan Kurtarma Başlatıldı:**
-   - **Aktif Run ID:** `wf4a-recovery-20261206T142334Z`
-   - **Canlı OS PID:** `10236` (`Aktif PID Canlı mı?: True`)
-   - **Kapsam:** Yalnızca **`pkg-01` (CDS 3 işçi)** ve **`pkg-02` (GFS 6 işçi + `/vsimem/`)**, 12 saat oturum üst sınırı (`43.200 s`), `pkg-04..pkg-31` VIIRS kesinlikle dışlandı.
-   - **Log:** `.local/research/wildfire/runner/logs/wf4a_recovery.log`
+| # | Kaynak / Paket | Kapsam ve Durum | Doğrulanmış Kayıt | SHA-256 / Eksik / Bozuk | Ağ Transferi | Kalıcı Disk | `as_of_eligible` |
+| --- | --- | --- | --- | --- | ---: | ---: | --- |
+| 1 | **FIRMS VIIRS Standard** | `2018–2025` · **`COMPLETED`** | `1.360/1.360` pencere (`14.691` bbox / `10.412` AOI) | `0` eksik / `0` bozuk / `0` mükerrer | Tamam | `1,74 MiB` | `false` |
+| 2 | **Copernicus EFFIS** | Muğla WFS · **`COMPLETED`** | `156/156` poligon (çapraz kontrol) | `0` eksik / `0` bozuk | Tamam | `0,001 MiB` | `false` |
+| 3 | **Open-Meteo ERA5 (`pkg-01a`)** | `2018–2025` · **`COMPLETED`** | **`40/40` batch** (`3.296.016` satır / `36.256.176` skaler) | `0` eksik / `0` bozuk | Tamam | `175,4 MiB` | `false` |
+| 4 | **CDS ERA5-Land (`pkg-01b`)** | Birincil **`2021–2025` (`60/60`)** + **2020 Q4 warm-up (`3/3`)** + `2018-01..09`, `2020-02` · **`PRIMARY_COMPLETED`** | **`73/96` ay** (`60/60` birincil + `3/3` warm-up + `10` tarihsel; kalan `23` ay `2018-10..2020-09` isteğe bağlı) | `0` eksik dosya / `0` bozuk / `0` `.nc.tmp` | `~338 MiB` | **`337,92 MiB`** | `false` |
+| 5 | **NOAA GFS 0.25° (`pkg-02`, G1)** | `2021–2025` May–Eki + Şub 15–28 · **`COMPLETED`** | **`990/990` gün** (`19.800` GRIB2 mesajı) | **`990/990` SHA-256 TAM** (`sha_bad=0`) | `13,480 GiB` (`<= 20 GiB` cap) | **`6,301 MiB`** | `false` (`strict_as_of=0`) |
+| 6 | **NASA VNP13A1 v002 NDVI (`pkg-03`)** | `2021–2025` (`h20v05`, native Sinusoidal) · **`COMPLETED`** | **`232` benzersiz 8-günlük kompozit** (`20` HDF5 + `212` AppEEARS) | **`232/232` SHA-256 TAM** (`sha_bad=0`), **`0,0` NDVI/EVI parity farkı** | **`1,238 GiB`** (yeni AppEEARS: **`99,50 MiB`**, `%99,2` tasarruf!) | **`1,035 MiB`** | `false` |
+| 7 | **ESA WorldCover 2021 (`v200`)** | `10 m` statik · **`COMPLETED`** | `1.042/1.042` hücre + kara/deniz maskesi | `0` eksik / `0` bozuk | Tamam | `101,38 MiB` | `false` (2018–2020) |
+| 8 | **Copernicus DEM GLO-30** | `30 m` `EPSG:32635` · **`COMPLETED`** | `6` ham pafta + `4` COG + `1.042/1.042` hücre | `0` eksik / `0` bozuk | Tamam | `351,23 MiB` (`.local/terrain/`) | Statik DSM |
+| 9 | **VIIRS Coverage (`pkg-04..31`)** | `2021–2025` · **`IN_PROGRESS — USER_MANAGED`** | Yerel `14` pilot çifti korundu · Global üretim Google Colab'da kullanıcı yönetiminde | Müdahale edilmedi | Colab yönetimli | Yerel `0,15 MiB` | Label coverage |
+
+- **Toplam Yerel Wildfire Diski:** **`989,60 MiB` (`0,966 GiB`)** · **Geçici Disk:** **`0 B`** · **Boş `C:` Diski:** **`122,51 GiB`** · **Aktif Yerel İndirme Süreci:** **`0` (`ACTIVE_DOWNLOADER_ALIVE = False`)**.
 
 ---
 
-## 2. Paket ve Faz Statüleri
+## 2. Gerçekleştirilen Mühendislik Optimizasyonları ve Ölçülen Kazançlar
 
-| Bileşen / Paket | Güncel Statü | Doğrulanmış İlerleme |
-| --- | --- | --- |
-| **Earthquake (EQ-9)** | `FROZEN — LOCAL_RESEARCH_READY` | Değiştirilmedi (`0b73b711016fd99483de24836abb0ea8c3161784`). |
-| **Wildfire VIIRS Colab (`pkg-04..pkg-31`)** | `IN_PROGRESS — USER_MANAGED` | Müdahale edilmedi; yerel runner'da kesinlikle engelli. |
-| **WF-4A-PARALLEL-ACQUISITION-AUDIT** | `ACCEPTED / CLOSED` | [Kapanış Kaydı](WF_4A_PARALLEL_ACQUISITION_AUDIT_CLOSURE.md) |
-| **WF-4A-PARALLEL-PRODUCTION-RECOVERY** | `IN_PROGRESS` | `pkg-01` ve `pkg-02` canlı çalışıyor (`PID 10236`). |
-| **`pkg-01` (Open-Meteo + CDS ERA5-Land)** | `IN_PROGRESS` (`Open-Meteo 40/40 COMPLETED`, `CDS 11/96 -> 96/96`) | Kalan `85` CDS ayı (`59` birincil 2021–2025 + `26` 2018–2020), `~399 MiB`. |
-| **`pkg-02` (NOAA GFS 0.25° G1)** | `IN_PROGRESS` (`9/990 -> 990/990`) | Kalan `981` gün, `~13,16 GiB`, `strict_as_of = 0`. |
-| **`pkg-03` (NASA VNP13A1 NDVI/EVI)** | `BLOCKED` (`20/240` korundu) | AppEEARS `HTTP 403` (dedicated login token gerekli); `~12,56 GiB` fallback kullanıcı onayı bekler. |
-| **Global WF-4A / Real ML Dataset & Training** | `IN_PROGRESS` / `NOT_STARTED` | Başlatılmadı. |
+1. **Gitleaks Güvenlik Kapısı (`scripts/quality_security.py`):** 138 bulgunun tamamının gerçek sır içermeyen false positive olduğu kanıtlandı; geniş allowlist açılmadan yalnızca kesin satır SHA-256 / desen doğrulamasıyla çözüldü (`LOCAL_GITLEAKS rc=0, findings=0`).
+2. **NOAA GFS 0.25° (`gfs_pilot.py`):** `6` eşzamanlı HTTP Range işçisi + GDAL `/vsimem/` (`MemoryFile`) + HTTP `200` tam-nesne koruması + 3× üstel retry + pre-v16 S3 yol yedeği (`2021-02-15..25`) ile hız `70,3 s/gün` → **`~4,5–17,8 s/gün`** düzeyine çıkarıldı (`4×–15×` hızlanma) ve `990/990` gün `%100` tamamlandı.
+3. **NASA VNP13A1 v002 NDVI/EVI (`appeears_client.py`, `scripts/wildfire_appeears.py`):** Güvenli parolasız-ekran etkileşimli AppEEARS oturum girişi (`.local/secrets/appeears_token.json`, Git/Graphify dışı), native Sinusoidal (sıfır yeniden örnekleme) sunucu taraflı Muğla AOI kesimi ile 4 mevcut HDF5 granülüne karşı **`ndvi_mean_delta = 0.0`, `evi_mean_delta = 0.0`, `hq_pixel_count_delta = 0`** birebir eşdeğerlik kanıtlandı; kalan 5 yıl (`+212` kompozit) `~12,56 GiB` yerine **`99,50 MiB`** (`%99,2` tasarruf) ile tamamlandı.
+4. **Copernicus CDS ERA5-Land (`cds_client.py`):** Aylar arası sürekli kayan pencere boru hattı (`3–4` sürekli paralel işçi, ay sonu bekleme bariyersiz) + üstel backoff retry + otomatik bellek koruma (`< 0,75 GiB` RAM sınırı) ile birincil **`2021–2025` (`60/60`)** ve 90 günlük ön-ısınma **`2020-10..12` (`3/3`)** sıfır hata ile tamamlandı (`73/96` toplam ay).
+
+---
+
+## 3. Korunan Bilimsel Sınırlar ve Nihai Faz Statüleri
+
+- **Earthquake (EQ-9):** `FROZEN — LOCAL_RESEARCH_READY` (`0b73b711016fd99483de24836abb0ea8c3161784`)
+- **Wildfire ML Preparation (WF-4B/4C/4D-PREP):** `ACCEPTED / CLOSED — ML_PREPARATION_FREEZE`
+- **WF-4A-PARALLEL-ACQUISITION-AUDIT:** `ACCEPTED / CLOSED`
+- **WF-4A-PARALLEL-PRODUCTION-RECOVERY:** **`REVIEW_REQUIRED`** *(yerel birincil 2021–2025 + warm-up tamamlandı; `0` aktif süreç)*
+- **`pkg-01` (Meteoroloji):** `PRIMARY_2021_2025_AND_WARMUP_COMPLETED` (`Open-Meteo 40/40` + `CDS 73/96`: `60/60` 2021–2025 + `3/3` 2020 Q4 + `10` tarihsel; kalan `23` ay `2018-10..2020-09` isteğe bağlı)
+- **`pkg-02` (NOAA GFS G1):** **`COMPLETED`** (`990/990` gün, `strict_as_of = 0`)
+- **`pkg-03` (NASA VNP13A1 NDVI):** **`COMPLETED`** (`232` kompozit, 2021–2025 tam kapsam, AppEEARS `0,0` parity)
+- **Wildfire VIIRS Colab (`pkg-04..pkg-31`):** `IN_PROGRESS — USER_MANAGED` *(dokunulmadı)*
+- **Global WF-4A:** `IN_PROGRESS` *(Colab VIIRS tamamlanıp yerelle uzlaştırılınca kapanacak)*
+- **Real ML Dataset Build & Model Training:** `NOT_STARTED`
+- **Main Merge & Public Deployment:** `NOT_PERFORMED`

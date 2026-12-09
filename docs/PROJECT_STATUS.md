@@ -1,6 +1,6 @@
 # Proje durumu
 
-Güncelleme 6 Aralık 2026.
+Güncelleme 9 Aralık 2026.
 
 | Faz | Durum | Açıklama |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Güncelleme 6 Aralık 2026.
 | Phase 4 | IN_PROGRESS | Aktif geliştirme ajanı Google Antigravity ile yürütülmektedir. Phase 4A review aşamasındadır; Phase 4B başlatılmadı. |
 | Phase 4A / 4A-R / 4A-R2 / 4A-R3 | REVIEW_REQUIRED | Çok yıllı VIIRS (2018–2025: 10.412 AOI / 14.691 bbox), Open-Meteo ERA5 (**37/40 batch**, 2018–2024 tam + 2025 2/5 = `3.059.496` saatlik satır / `33.654.456` değer, `0` eksik; 3 batch kaldı), CDS ERA5-Land (**10/96 ay tamam** `2018-01..08`, `2020-02`, `2021-07` + `2018-09` `3/5` kısmi), NOAA GFS 0.25° (**6/990 gün** `82,45 MiB → 38,85 KiB`, `strict_as_of=0`), VNP13A1 NDVI (**20/240 granül** `1,141 GiB → 91,29 KiB`), ESA WorldCover 2021, Copernicus DEM ve EFFIS 156 poligon. VIIRS coverage (`pkg-04..31`) Google Colab üzerinde `IN_PROGRESS — USER_MANAGED`. `TRAINING_READINESS`: `NOT_TRAINING_READY`. |
 | WF-4A-PARALLEL-ACQUISITION-AUDIT | ACCEPTED / CLOSED | 6 Aralık 2026: `65,72 KiB` prob, `21/21` pytest, Gitleaks false-positive kapısı (`rc=0, findings=0`), stale PID (`22680`) temizliği ve kanonik checkpoint uzlaştırmasıyla kapatıldı. [Kapanış Kaydı](reports/WF_4A_PARALLEL_ACQUISITION_AUDIT_CLOSURE.md) |
-| WF-4A-PARALLEL-PRODUCTION-RECOVERY | IN_PROGRESS | 6 Aralık 2026: Open-Meteo ERA5 **`40/40` (%100)** tamamlandı; CDS `2018-09` 2-işçi pilotu (`11/96`, `71,09 MiB` RSS) ve GFS 3-gün 4-işçi `/vsimem/` pilotu (`9/990`, `25,23 s/gün` = `2,79×` hızlanma, `%100` decoder eşdeğerliği, `110,74 MiB` RSS) başarıyla doğrulandı. Kontrollü paralel kurtarma (`pkg-01` CDS 3 işçi + `pkg-02` GFS 6 işçi, `PID 10236`, `wf4a-recovery-20261206T142334Z`) aktif; `pkg-03` NDVI AppEEARS `HTTP 403` nedeniyle `BLOCKED` (fallback onay bekler); VIIRS `pkg-04..31` Colab'da `IN_PROGRESS — USER_MANAGED`. [Kurtarma Raporu](reports/WF_4A_PARALLEL_PRODUCTION_RECOVERY_REPORT.md) · [Operasyon Kılavuzu](WILDFIRE_LOCAL_PRODUCTION_RUNBOOK.md) |
+| WF-4A-PARALLEL-PRODUCTION-RECOVERY | REVIEW_REQUIRED | 9 Aralık 2026: Yerel birincil 2021–2025 + warm-up kurtarması tamamlandı (`0` aktif süreç, `0 B` geçici kalıntı, `989,60 MiB` kalıcı wildfire diski): Open-Meteo **`40/40` (%100)**, NOAA GFS `pkg-02` **`990/990` (%100, `990/990` SHA-256 TAM, `strict_as_of=0`)**, NASA AppEEARS VNP13A1 NDVI `pkg-03` **`232` kompozit (2021–2025 %100, `0,0` HDF5 parity farkı, yalnız `99,5 MiB` yeni transfer = `%99,2` tasarruf)**, CDS ERA5-Land `pkg-01b` **`73/96` ay (`60/60` birincil 2021–2025 %100 + `3/3` 2020 Q4 warm-up %100 + `10` tarihsel; kalan `23` ay `2018-10..2020-09` isteğe bağlı)**. VIIRS `pkg-04..31` Colab'da `IN_PROGRESS — USER_MANAGED`. [Nihai Teknik Rapor](reports/WF_4A_PARALLEL_PRODUCTION_RECOVERY_REPORT.md) · [Operasyon Kılavuzu](WILDFIRE_LOCAL_PRODUCTION_RUNBOOK.md) |
 | Earthquake (EQ-9) | ACCEPTED / CLOSED (FROZEN) | `LOCAL_RESEARCH_READY` (`0b73b711016fd99483de24836abb0ea8c3161784`). Deprem geliştirmesi dondurulmuştur. |
 | Wildfire ML Prep (WF-4B/4C/4D-PREP) | ACCEPTED / CLOSED (ML_PREPARATION_FREEZE) | 46 özellik / 7 grup / 24-48-72s hazırlık altyapısı donduruldu; gerçek dataset build ve model eğitimi `NOT_STARTED`. |
 | Phase 4B | NOT_STARTED | Kullanıcı Phase 4A incelemesi ve açık başlangıç onayı beklenir. |
