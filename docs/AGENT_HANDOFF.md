@@ -165,3 +165,20 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - **NASA AppEEARS VNP13A1 v002 NDVI/EVI (`pkg-03`):** **`232` kompozit (2021–2025 %100)** (`232/232` SHA-256 TAM, `0,0` NDVI/EVI HDF5 parity farkı, yalnız `99,50 MiB` yeni transfer = `%99,2` tasarruf, `1,035 MiB` kalıcı disk).
   - **FIRMS (`1.360/1.360`), EFFIS (`156/156`), ESA WorldCover 2021 (`1.042/1.042`), Copernicus DEM (`1.042/1.042`):** `%100` korundu.
 - **Sonraki Adım:** Google Colab'da kullanıcı yönetiminde süren **VIIRS Coverage (`pkg-04..pkg-31`)** tamamlandığında global bilimsel arşiv uzlaştırması (reconciliation) yapılarak WF-4A kapatılacak ve ardından kullanıcı onayıyla gerçek ML dataset build fazına geçilecektir.
+
+## WF_4A_LOCAL_RECOVERY_ACCEPTANCE_AND_WF_4B_PRE_ASSEMBLY_HANDOFF (2026-12-09)
+
+- **Tarih ve ajan:** 9 Aralık 2026 · Google Antigravity · Dal `antigravity/phase-4a-wildfire-historical-data` · Draft PR #6.
+- **Durumlar:**
+  - `WF-4A-PARALLEL-PRODUCTION-RECOVERY`: **`ACCEPTED / CLOSED — PRIMARY_PERIOD_COMPLETED`**
+  - `Global WF-4A`: **`IN_PROGRESS — WAITING_FOR_VIIRS`**
+  - `WF-4B-PRE-ASSEMBLY-READINESS`: **`REVIEW_REQUIRED (STAGING ONLY — NOT_TRAINING_READY)`**
+  - `Earthquake (EQ-9)`, `Wildfire ML Prep`, `CloudAcquisition` worktree'leri ve PR #7/#8/#9: **DEĞİŞTİRİLMEDEN KORUNDU**.
+- **CI Kurtarma (Run `48350723202`, `17/19 PASS, 2 FAIL`):**
+  - `ruff-format` (`scripts/quality_security.py`): **Düzeltildi** (`5/5` kalite dosyası `ruff format --check` PASS).
+  - `pnpm-audit`: `apps/web` `devDependencies` (`eslint` zinciri) içinde `cross-spawn@7.0.6` (`1` critical, `2` high -> `>=7.1.1`) ve `minimatch@11.0.9` (`1` low -> `>=11.0.10`) bulguları doğrulandı. Ortak dependency / frozen frontend politikası gereği `package.json` ve `pnpm-lock.yaml` değiştirilmedi; minimum `pnpm.overrides` planı `WF_4A_LOCAL_RECOVERY_CLOSURE_REPORT.md` içinde kullanıcı onayına sunuldu.
+- **Bilimsel Uzlaştırma & Dondurma:**
+  - **NDVI 240 vs 232:** `VNP13A1.002` 16 günlük kompozit / 8 günlük kayan adımdır (`46/yıl`); CMR yıllık sorgusu 4 yıl geçişinde `8` Aralık kompozitini çift saymıştır (`240 - 8 = 232` = `230/230` 2021–2025 + `2` pre-2021 `2020-12-18/26`; `0` eksik tarih; `232/232` SHA-256 TAM).
+  - **CDS Warm-Up:** `2020-10..12` (`92` gün / `2.208` sa) en uzun özellik lag'ını (`720` sa / `30` gün) fazlasıyla karşılar; kalan `23` tarihsel ay (`2018-10..2020-09`) `OPTIONAL`.
+  - **Arşiv Manifesti & Staging (`apps/api/afet360_api/wildfire/pre_assembly.py`):** `.local/research/wildfire/manifests/local_scientific_archive_manifest_v1.json` ve `7` VIIRS-bağımsız staging artefaktı (`41/46` özellik: `40` doğrudan staged + `1` `vnp13a1_ndvi_seasonal_anomaly` train-split erteli; `5/46` özellik ve etiket kapısı `BLOCKED_VIIRS`) üretildi; tümü `is_model_ready_final_dataset=false`, `negative_label_generation_blocked=true`.
+- **Sonraki Adım:** (1) Kullanıcı onayıyla kök `package.json` / `pnpm-lock.yaml` `pnpm-audit` güncellemesi, (2) Google Colab VIIRS `pkg-04..31` tamamlanınca `WILDFIRE_FINAL_VIIRS_IMPORT_RUNBOOK.md` ile karantina içe aktarımı ve global WF-4A kapanışı.

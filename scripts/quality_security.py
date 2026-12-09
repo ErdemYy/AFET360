@@ -183,7 +183,9 @@ def verified_false_positive_finding(
             == "b6ec87c55e0678824006d5bb88c4532c4e24e51a0dc0486a0f9ac1f578404580"
         )
     if mode == "git" and relative == "tests/wildfire/test_wf_4a_cloud_real_pilot.py":
-        return stripped.startswith('BLOCKED = {{"cdsapi", "rasterio", "afet360_api.wildfire.cds_client"')
+        return stripped.startswith(
+            'BLOCKED = {{"cdsapi", "rasterio", "afet360_api.wildfire.cds_client"'
+        )
     return False
 
 
@@ -281,9 +283,9 @@ def _scan(
             file = Path(finding["File"])
             if file.is_absolute():
                 file = file.relative_to(source)
-            if verified_integrity_finding(finding, file, mode) or verified_false_positive_finding(
+            if verified_integrity_finding(
                 finding, file, mode
-            ):
+            ) or verified_false_positive_finding(finding, file, mode):
                 verified_hashes += 1
                 continue
             findings.append(
