@@ -1,6 +1,6 @@
 # AFET360 — Phase 4A Başlangıç Hazırlık Raporu (Orman Yangını Araştırması)
 
-- **Durum:** `NOT_STARTED` (Yalnızca hazırlık değerlendirmesidir; yeni veri indirme, model seçimi, negatif etiket üretimi, feature matrix veya FWI hesaplaması yapılmamıştır)
+- **Durum:** `REVIEW_REQUIRED` (Phase 4A / 4A-R / 4A-R2 / 4A-R3 çok yıllı kontrollü veri edinimi ve üretim hazırlığı tamamlandı; model eğitimi, FWI hesabı, negatif etiket üretimi ve Phase 4B başlatılmamıştır — bkz. [Phase 4A-R3 Raporu](reports/PHASE_4A_R3_REPORT.md) · [Çok Yıllı Edinim Planı](WILDFIRE_MULTIYEAR_ACQUISITION_PLAN.md) · [Phase 4A Raporu](reports/PHASE_4A_REPORT.md))
 - **Aktif Geliştirme Ajanı:** Google Antigravity
 - **Referanslar:** [ROADMAP.md](ROADMAP.md) · [SCIENTIFIC_BOUNDARIES.md](SCIENTIFIC_BOUNDARIES.md) · [TEMPORAL_SEMANTICS.md](TEMPORAL_SEMANTICS.md) · [SCIENTIFIC_DATA_READINESS.md](SCIENTIFIC_DATA_READINESS.md) · [research/README.md](research/README.md)
 

@@ -28,7 +28,7 @@ Phase 1A-R literatür, ürün karşılaştırması, dataset/label/feature protok
 
 | Alt faz | Amaç ve kapı |
 | --- | --- |
-| 4A | Dataset acquisition and validation. AOI, lisans, uzun-horizon arşiv ve gerçek coverage. |
+| 4A | Dataset acquisition and validation. AOI, lisans, uzun-horizon arşiv ve gerçek coverage. (`REVIEW_REQUIRED` — Phase 4A-R3 kontrollü edinim & çok yıllı üretim planı tamamlandı; büyük VIIRS transferi ve GFS bütçe kapsamı kullanıcı onayı bekler.) |
 | 4B | Feature engineering and labeling. As-of audit ve coverage mask, 10 km first/5 km duyarlılık. |
 | 4C | Scientific baselines. Mevsimsellik, FWI ve ortak yoğunluk/ufuk. |
 | 4D | Classical machine learning. Logistic, RF, XGBoost/LightGBM, kontrollü ablation. |

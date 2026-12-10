@@ -19,4 +19,6 @@ dependencies = [
     "shapely==2.1.2",
     "rasterio>=1.5.2",
     "pyproj>=3.8.0",
+    "cdsapi>=0.7.5",
+    "h5py>=3.12.0",
 ]

@@ -220,3 +220,32 @@
 !/docs/TERRAIN_DISPLAY_API.md
 !/docs/TERRAIN_VISUALIZATION_SPEC.md
 !/docs/PHASE_4A_READINESS.md
+
+# Phase 4A multi-year wildfire scientific data acquisition, manifests, tests, and technical docs (raw archives, rasters, manifests, checkpoints, and credentials remain excluded via /.local/ and /.env*).
+!/apps/api/afet360_api/wildfire/
+!/apps/api/afet360_api/wildfire/*.py
+!/scripts/wildfire_phase4a.py
+!/tests/wildfire/
+!/tests/wildfire/test_phase4a_wildfire.py
+!/docs/research/WILDFIRE_RESEARCH_PROTOCOL.md
+!/docs/WILDFIRE_HISTORICAL_DATA_SOURCES.md
+!/docs/WILDFIRE_THERMAL_ARCHIVE.md
+!/docs/WILDFIRE_OBSERVATION_COVERAGE.md
+!/docs/WILDFIRE_METEOROLOGY_ARCHIVE.md
+!/docs/WILDFIRE_LAND_COVER.md
+!/docs/WILDFIRE_DATA_READINESS.md
+!/docs/WILDFIRE_LEAKAGE_PREVENTION.md
+
+# WF-4A Parallel Acquisition Audit & Recovery Plans (technical docs only; /docs/reports/, /.local/, /.env* remain excluded).
+!/docs/WILDFIRE_MULTIYEAR_ACQUISITION_PLAN.md
+!/docs/WILDFIRE_CURRENT_DATA_INVENTORY.md
+!/docs/WILDFIRE_METEOROLOGY_RECOVERY_PLAN.md
+!/docs/WILDFIRE_GFS_OPTIMIZED_ACQUISITION_PLAN.md
+!/docs/WILDFIRE_NDVI_RECOVERY_PLAN.md
+!/docs/WILDFIRE_SOURCE_TRANSFER_BUDGET.md
+!/docs/WILDFIRE_PARALLEL_ACQUISITION_DECISION_MATRIX.md
+!/docs/WILDFIRE_FEATURE_SOURCE_DEPENDENCY_MATRIX.md
+!/docs/WILDFIRE_CDS_PARALLEL_EXECUTION_PROTOCOL.md
+!/docs/WILDFIRE_GFS_RANGE_CONCURRENCY_VALIDATION.md
+!/docs/WILDFIRE_NDVI_APPEEARS_PARITY_REPORT.md
+!/docs/WILDFIRE_LOCAL_PRODUCTION_RUNBOOK.md

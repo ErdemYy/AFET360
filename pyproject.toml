@@ -19,7 +19,7 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests/api"]
+testpaths = ["tests/api", "tests/wildfire"]
 addopts = "-ra"
 
 [tool.ruff]
@@ -30,5 +30,5 @@ python_version = "3.12"
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["rasterio", "rasterio.*"]
+module = ["rasterio", "rasterio.*", "cdsapi", "cdsapi.*", "h5py", "h5py.*"]
 ignore_missing_imports = true

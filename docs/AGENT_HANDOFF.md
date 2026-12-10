@@ -58,3 +58,136 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **Aktif geliştirme ajanı (Plan değişikliği — 25 Kasım 2026):** Kullanıcı şimdilik Codex'e geçilmemesine karar vermiştir. **Google Antigravity** aktif geliştirme ajanı olarak kalacaktır ve Phase 4 bilimsel geliştirme alanlarını (tarihsel veri edinimi, veri kalitesi, meteorolojik veri hazırlığı, uydu gözlem kapsamı araştırması, bilimsel etiketleme, feature engineering, Fire Weather Index, referans modeller, makine öğrenmesi, kalibrasyon, belirsizlik analizi, mekânsal-zamansal doğrulama) yürütecektir.
 - **Ortak ajan protokolünün korunumu:** Mevcut ortak Graphify grafı ve ajan devir teslim kuralları korunur; kullanıcı ileride talep ederse Codex bağımsız kod denetimi veya frontend geliştirmesi için yeniden devreye alınabilir.
 - **Sonraki aşama:** Phase 4 ve Phase 4A **`NOT_STARTED`** (kullanıcı açık başlangıç onayı beklenir). [Phase 3 nihai kabulü](reports/PHASE_3_FINAL_ACCEPTANCE.md) · [Phase 3C nihai kabulü](reports/PHASE_3C_FINAL_ACCEPTANCE.md) · [Phase 4A hazırlığı](PHASE_4A_READINESS.md)
+
+## PHASE_4A_HANDOFF
+
+- **Tarih ve ajan:** 26 Kasım 2026 · Google Antigravity (aktif geliştirme ajanı Antigravity olarak devam ediyor) · Review dalı `antigravity/phase-4a-wildfire-historical-data`.
+- **Durum:** Phase 3 `ACCEPTED / CLOSED` · Phase 4 `IN_PROGRESS` · Phase 4A **`REVIEW_REQUIRED`** (bilimsel eğitim kapıları `BLOCKED`) · Phase 4B `NOT_STARTED`.
+- **Tamamlanan yazılım ve bilimsel protokol kapsamı:**
+  - Yeni modüller: `apps/api/afet360_api/wildfire/{catalog,manifests,grid,thermal_archive,meteorology_archive,coverage_feasibility,land_cover,readiness}.py`, `scripts/wildfire_phase4a.py`, `tests/wildfire/test_phase4a_wildfire.py` (10/10 deterministik çevrimdışı test PASS, Ruff + Mypy + Gitleaks + uv-audit PASS).
+  - Kilitli protokol ve dokümantasyon: `docs/research/WILDFIRE_RESEARCH_PROTOCOL.md`, `docs/WILDFIRE_{HISTORICAL_DATA_SOURCES,THERMAL_ARCHIVE,OBSERVATION_COVERAGE,METEOROLOGY_ARCHIVE,LAND_COVER,DATA_READINESS,LEAKAGE_PREVENTION}.md`, `docs/reports/PHASE_4A_{REPORT,ACCEPTANCE_MATRIX}.md`.
+- **Gerçek yerel Muğla edinimleri (`.local/research/wildfire/`, toplam `187,72 MiB`, Git ve Graphify dışı):**
+  - **VIIRS Standard Archive (2018–2025):** 1.360/1.360 pencere (`0` hata), `14.691` bbox / `10.412` AOI içi tespit (`651` gün, `135/229` primary, `319/813` sensitivity, `0` mükerrer, `0` reddedilen).
+  - **Open-Meteo ERA5 Reanalysis (0,25° native):** `47` benzersiz native piksel, `1.586.688` saatlik satır (`17.453.568` değer, %100 tamlık — 2018–2020 tam + 2021 4/5 batch; kalan 2022–2025 Open-Meteo saatlik kotasında `era5_checkpoint.json` üzerinden devam edilebilir).
+  - **ESA WorldCover 2021 `v200` (`N36E027`, CC BY 4.0):** 93,39 MiB COG, `Resampling.nearest` (`EPSG:32635`), 229+813=1.042 hücre özeti + ayrı kara/deniz maskesi adayı.
+  - **NASA CMR Coverage & NDVI + EFFIS:** 21 CMR granül eşleşmesi (`pixel_download_gate = BLOCKED_USER_ACTION`, NASA Earthdata Login gerekli); EFFIS `156` Muğla yanmış alan poligonu (CC BY 4.0).
+- **Korunan sınırlar:** Migration head `0010_terrain_raster_foundation` (yeni migration gerekmedi), frontend freeze `44/44` dosya `0` değişiklik, `ObservationCoverage = UNKNOWN`, `as_of_eligible = false`, `0` negatif eğitim etiketi, `0` model eğitimi, FWI hesaplanmadı, otomatik dış veri toplama `DISABLED`. [Phase 4A raporu](reports/PHASE_4A_REPORT.md)
+
+## PHASE_4A_R_HANDOFF
+
+- **Tarih ve ajan:** 26 Kasım 2026 · Google Antigravity · Mevcut Review dalı `antigravity/phase-4a-wildfire-historical-data` · Draft PR #6.
+- **Durum:** Phase 0–3 `ACCEPTED / CLOSED` · Phase 4 `IN_PROGRESS` · Phase 4A / 4A-R **`REVIEW_REQUIRED`** · Phase 4B `NOT_STARTED`.
+- **Tamamlanan kimlik doğrulamalı edinimler (`439,22 MiB` yerel depolama, `20` değişmez SHA-256 manifesti, Git ve Graphify dışı):**
+  - **Copernicus CDS (`cdsapi==0.7.7`, `h5py==3.16.0`):** `reanalysis-era5-single-levels` (`122.039 B`, 0,25°) ve `reanalysis-era5-land` (`218.012 B`, 0,1°) gerçek pilotları tamamlandı. Open-Meteo ERA5 ile 2020-07-15 karşılaştırmasında `1,9264 °C` DEM lapse-rate farkı ve ERA5-Land 00:00 UTC günlük kümülatif birikim farkı ampirik olarak kanıtlandı; iki seri ayrı `SourceDataset`/`SourceRevision` olarak korunur.
+  - **Open-Meteo ERA5 checkpoint devamı:** 2018–2021 (4 tam yıl) `%100` tamamlandı + 2022 `2/5` batch (`1.823.208` saatlik satır / `20.055.288` değer, `0` eksik); Historical Forecast (2021–2025, `168/168`) & Previous Runs (2024–2025, 24/48/72s, `168/168`) pilotları tamamlandı.
+  - **NASA Earthdata (`EARTHDATA_TOKEN`, host-kısıtlı yönlendirme):** `VJ114IMG` (`921.236 B`), `VJ103IMG` (`185,96 MB`), `VNP14IMG` (`447.606 B`) ve `VNP13A1` (`62,71 MB` NDVI/EVI) gerçek granülleri indirildi ve doğrulandı. 22 Haziran 2022 01:00 UTC NOAA-20 geçişinde Muğla'nın `229/229` primary ve `813/813` sensitivity hücresi piksel düzeyinde çözümlendi (`94.332` piksel: `46.306` açık kara, `50` aktif yangın, `0` bulut, `24.446` su, `23.530` bow-tie).
+  - **Tarihsel NWP & `as-of`:** NOAA GFS 0,25° & GEFS 0,25° (AWS Open Data) 22 Haziran 2022 00Z `f024/f048/f072` indekslerinde aynı gün S3 yayın zaman damgası (`03:47–03:59 GMT`) doğrulandı; çok yıllı altküme henüz indirilmediğinden `STRICT_AS_OF_READY = BLOCKED` korunur.
+- **10 hazır olma bayrağı:** `HISTORICAL_THERMAL_ARCHIVE_READY=READY`, `TERRAIN_FEATURES_READY=READY`, `LAND_COVER_READY=READY_STATIC_2021`, `COVERAGE_PILOT_READY=READY`, `HISTORICAL_METEOROLOGY_READY=PARTIAL_MULTIYEAR_AND_CDS_PILOT_VERIFIED`, `VEGETATION_DATA_READY=PILOT_READY_MULTIYEAR_NOT_ACQUIRED`, `MULTI_YEAR_COVERAGE_READY=NOT_ACQUIRED_STREAMING_PLAN_READY`, `HISTORICAL_FORECAST_READY=PILOT_VERIFIED_MULTIYEAR_NOT_ACQUIRED`, `STRICT_AS_OF_READY=BLOCKED`, `TRAINING_READINESS=NOT_TRAINING_READY_PENDING_MULTIYEAR_COVERAGE_AND_METEOROLOGY_COMPLETION`. [Phase 4A-R raporu](reports/PHASE_4A_R_REPORT.md)
+
+## PHASE_4A_R2_HANDOFF
+
+- **Tarih ve ajan:** 26 Kasım 2026 · Google Antigravity (aktif geliştirme ajanı Antigravity) · Mevcut Review dalı `antigravity/phase-4a-wildfire-historical-data` · Draft PR #6.
+- **Durum:** Phase 0–3 `ACCEPTED / CLOSED` · Phase 4 `IN_PROGRESS` · Phase 4A / 4A-R / 4A-R2 **`REVIEW_REQUIRED`** · Phase 4B `NOT_STARTED`.
+- **Tamamlanan Phase 4A-R2 geliştirmeleri (`473,08 MiB` toplam yerel depolama, `28` değişmez SHA-256 manifesti, `0 B` geçici kalıntı, Git ve Graphify dışı):**
+  - **Yeni üretim modülleri:** `apps/api/afet360_api/wildfire/{coverage_streaming,gfs_pilot,vegetation_aoi}.py` (`scripts/wildfire_phase4a.py` yeni alt komutlar: `cmr-inventory`, `streaming-pilot`, `gfs-pilot`, `ndvi-aoi`).
+  - **Open-Meteo ERA5 devamı:** 2022 yılı `%100` (5/5 batch) tamamlandı; toplam **5 tam yıl (2018–2022)** = `2.059.728` saatlik nokta-satır / `22.657.008` değer (`0` eksik). 2023–2025 `PENDING_QUOTA_WINDOW`. CDS ERA5-Land pilot NetCDF doğrudan doğrulandı (`10.080` grid-time / `90.720` skaler, `57.240` geçerli kara, `ssrd` sıfırlama `01:00 UTC`).
+  - **VIIRS Çok Yıllı Envanter, Harmony ve Streaming Pilotu:** 2018–2025 CMR envanteri = `23.602` bbox / tahmini `22.110` AOI çift (`%93,68` poligon kesişimi, `%6,32` bbox false-positive). NASA Harmony 7/7 VIIRS ürününde `spatial_subsetting=false`. 3 platform × 3 koşul streaming pilotu (`529,21 MiB` transfer <= `2 GiB`, pik geçici disk `178,70 MiB`, pik traced RAM `832,74 MiB`, çıktı `39,50 KiB`, `0` kalıntı). Çok yıllı çalıştırma için A/B/C seçenekleri kullanıcı kararına sunuldu.
+  - **Gerçek NOAA GFS 0,25° GRIB2 Byte-Range Pilotu:** `2022-06-22 00Z` `f024/f048/f072` (`10,34 MiB`, 5 değişken, 96-hücre Muğla decode, efektif lead `20,21 / 44,15 / 68,02` sa), 2021–2025 yıllık GFS+GEFS `HTTP 200`, `strict_as_of_eligible_count = 0`.
+  - **Muğla AOI-Only VNP13A1 (NDVI/EVI):** Tam `h20v05` paftası (`5.760.000` px) ile Muğla AOI v1 (`82.703` px, `27.115` good_data, NDVI ort `0,5097`, EVI ort `0,2968`) ayrıştırıldı; 2018–2025 `384` granül (`~22,5 GiB`).
+- **Doğrulama:** `pytest tests/wildfire/test_phase4a_wildfire.py` **15/15 PASS**, `ruff` `0`, `mypy` `0` (17 dosya), frontend freeze `apps/web/` `0` değişiklik, otomatik dış veri toplama `DISABLED`. [Phase 4A-R2 raporu](reports/PHASE_4A_R2_REPORT.md)
+
+## PHASE_4A_R3_HANDOFF
+
+- **Tarih ve ajan:** 26 Kasım 2026 · Google Antigravity (aktif geliştirme ajanı Antigravity) · Mevcut Review dalı `antigravity/phase-4a-wildfire-historical-data` · Draft PR #6.
+- **Durum:** Phase 0–3 `ACCEPTED / CLOSED` · Phase 4 `IN_PROGRESS` · Phase 4A / 4A-R / 4A-R2 / 4A-R3 **`REVIEW_REQUIRED`** · Phase 4B `NOT_STARTED`.
+- **Tamamlanan Phase 4A-R3 kontrollü edinimleri (`493,05 MiB` toplam yerel depolama, `34` değişmez SHA-256 manifesti, `0 B` geçici kalıntı, `~3,63 GiB` toplam ek ağ transferi, Git ve Graphify dışı):**
+  - **CDS ERA5-Land aylık üretim iş akışı (`cds_client.py`):** CDS v2 maliyet limitine uyumlu 5 değişken grubuyla (`<= 2` değişken/istek) artık yıl `2020-02` (`696` sa, `4,66 MiB`, `375.840` satır / `3.382.560` skaler, `ssrd` 29/29 ve `tp` 28/29 `00:00→01:00 UTC` sıfırlama doğrulamalı) tamamlandı; `2021-07` `1/5` grupta checkpoint'li. 96 ay tahmini `0,437 GiB`.
+  - **Open-Meteo ERA5 checkpoint devamı:** 2023 `3/5` batch tamamlandı (`2.322.528` saatlik satır / `25.547.808` skaler, `%100` tamlık); kalan batch'ler kota sınırında korundu.
+  - **NOAA GFS 0.25° deterministik üretim (`gfs_pilot.py`):** 2021–2025 `1.826/1.826` gün S3 arşiv erişimi doğrulandı; Temmuz 2021 `6` gün (`f012/f030/f054/f078`, `82,45 MiB → 39 KiB`) tamamlandı; `strict_as_of_eligible = 0`. 2021–2025 Mayıs–Ekim `12,35 GiB <= 20 GiB` (tüm 1.826 gün `24,50 GiB > 20 GiB`).
+  - **NASA VNP13A1 NDVI/EVI streaming & QA denetimi (`vegetation_aoi.py`):** HDF5 `Legend` doğrulamasıyla önceki Mayıs `9.460` `snow_ice` sayımının MODIS/VIIRS rank-key farkından kaynaklandığı kanıtlandı (`rank 2 = Acceptable`, `rank 8 = Snow/Ice = 0`, `rank 9 = Cloud = 0`, çift fill `-15000/-13000`); `h20v05` tek pafta `240` granül (`13,812 GiB <= 15 GiB`), `20/240` granül streaming tamamlandı (`1,141 GiB → 91 KiB`).
+  - **VIIRS kesin 1-to-1 sezonluk envanter & ardışık coverage bloğu (`coverage_streaming.py`):** 2021–2025 Mayıs–Ekim kesin `7.613` AOI çifti (`1,268 TiB`, `4` eksik geo, `6` eksik fire, `117` mükerrer fire) + Şubat kontrol `580` çift (`99,07 GiB`). `block_2021_fire_season_jul15_18` içinde `14` ardışık çift (`2,396 GiB → 109,94 KiB`, `4,85 MiB/s`, `7,5 s/çift`) ile 24/48/72s pencere sürekliliği (`194/193/191` nitelikli, `33` düşük pikselli kıyı hücresi reddi, `0` negatif etiket) doğrulandı.
+- **Doğrulama:** `pytest tests/wildfire/test_phase4a_wildfire.py` **20/20 PASS**, `ruff` `0`, `mypy` `0` (16 dosya), frontend freeze `apps/web/` `0` değişiklik, otomatik dış veri toplama `DISABLED`. [Phase 4A-R3 raporu](reports/PHASE_4A_R3_REPORT.md) · [Çok yıllı edinim planı](WILDFIRE_MULTIYEAR_ACQUISITION_PLAN.md)
+
+## PHASE_4A_PACKAGE_RUNNER_HANDOFF
+
+- **Tarih ve ajan:** 26 Kasım 2026 · Google Antigravity · Review dalı `antigravity/phase-4a-wildfire-historical-data` · Draft PR #6.
+- **Durum:** Phase 4A **`REVIEW_REQUIRED`** (tüm 31 paket tamamlanmadan `CLOSED` yapılmaz) · Phase 4B **`NOT_STARTED`**.
+- **31 Paketlik Kontrollü Edinim Sistemi (`package_runner.py`, `scripts/wildfire_packages.py`, `scripts/afet360_acquire.ps1`):**
+  - `pkg-01` (Meteoroloji ~0,50 GiB), `pkg-02` (GFS G1 990 gün ~13,29 GiB / cap 20 GiB), `pkg-03` (VNP13A1 240 granül ~13,81 GiB / cap 15 GiB), `pkg-04..pkg-29` (26 paket VIIRS Mayıs–Ekim 7.613 çift, <=50 GiB/paket), `pkg-30..pkg-31` (2 paket VIIRS Şubat 15–28 kontrol 580 çift, <=50 GiB/paket). Proje toplam üst sınırı `1.540 GiB`, VIIRS toplam üst sınırı `1.500 GiB`. Bir paket bitince otomatik durur; sonraki paket kullanıcı komutuyla başlar.
+  - Bilimsel kapı düzeltmeleri: `2020-02` `tp` `28/29` resetinin eksik gün değil artık gün `2020-02-29 01:00 UTC` yağışının (`0,72264 mm`) önceki gün 24s toplamından (`0,68401 mm`) büyük olmasından kaynaklandığı kanıtlandı; `evaluate_outcome_window_continuity` kısmi bloklarda `window_temporal_completeness = INCOMPLETE_PARTIAL_BLOCK` ve `negative_label_generation_blocked = true` alanlarını ekledi.
+  - **Yalnızca Paket 01 (`pkg-01`) çalıştırıldı:** Open-Meteo ERA5 **2023 %100 tamamlandı (6 tam yıl: 2018–2023)** + **2024 `1/5` batch** (`2.559.288` saatlik satır / `28.152.168` skaler, `%100` tamlık; kalan 9 batch kota sınırında checkpoint'li); CDS ERA5-Land `2021-07` `2/5` değişken grubuna (`g2_wind` tamam) ilerleyip güvenle checkpoint'lendi (`status = BLOCKED_QUOTA`, `auto_started_next_package = false`). Paket 02 başlatılmadı.
+- **Doğrulama:** `pytest tests/wildfire/test_phase4a_wildfire.py` **21/21 PASS**, `ruff` `0`, `mypy` `0` (18 dosya), `apps/web/` `0` değişiklik, otomatik dış veri toplama `DISABLED`. [Çok yıllı edinim planı](WILDFIRE_MULTIYEAR_ACQUISITION_PLAN.md)
+
+
+## WF_4A_PARALLEL_ACQUISITION_AUDIT_HANDOFF
+
+- **Tarih ve ajan:** 6 Aralık 2026 · Google Antigravity · Review dalı `antigravity/phase-4a-wildfire-historical-data` · Draft PR #6.
+- **Durum:**
+  - `Earthquake`: `FROZEN — LOCAL_RESEARCH_READY` (`0b73b711016fd99483de24836abb0ea8c3161784`).
+  - `Wildfire VIIRS Colab acquisition`: `IN_PROGRESS — USER_MANAGED` (müdahale edilmedi).
+  - `WF-4A-PARALLEL-ACQUISITION-AUDIT`: **`REVIEW_REQUIRED`**.
+  - `ERA5-Land / GFS / NDVI production resume`: **`NOT_STARTED`** (kullanıcı onayı bekler).
+  - `Real ML dataset build & training`: **`NOT_STARTED`**.
+  - `Main merge & Public deployment`: **`NOT_PERFORMED`**.
+- **Doğrulanan gerçek yerel arşiv ve checkpoint durumu (`.local/research/wildfire/`: `576,87 MiB`, `.local/terrain/`: `351,23 MiB`, `streaming_temp`: `0 B`):**
+  - **FIRMS (`1.360/1.360`, `14.691` bbox / `10.412` AOI), EFFIS (`156/156`), ESA WorldCover 2021 (`1.042/1.042`), Copernicus DEM (`1.042/1.042`):** `%100` tamamlandı, `0` bozuk/mükerrer.
+  - **Open-Meteo ERA5:** `37/40` batch tamamlandı (`2018–2024` tam + `2025` `2/5`); yalnızca `3` batch (`2025:batch2..4`, `~1–2 dk`) kaldı.
+  - **CDS ERA5-Land:** `10/96` ay tamamlandı (`2018-01..08`, `2020-02`, `2021-07`) + `2018-09` `3/5` grup diskte; `86` ay kaldı (`59` ay birincil 2021–2025 dönemi). CDS sunucu kuyruğunda aktif/bekleyen iş `0` (`HTTP 200`). `cds_era5_land_monthly_summary.json` eski kaldığı (summary-vs-checkpoint drift) raporlandı.
+  - **NOAA GFS 0.25° (Seçenek G1):** `6/990` gün (`6/6` SHA-256 doğrulandı, `82,45 MiB → 38,85 KiB`, `strict_as_of=0`); `984` gün (`~13,20 GiB → ~6,4 MiB`) kaldı.
+  - **NASA VNP13A1 v002 NDVI/EVI:** `20/240` granül (`20/20` SHA-256 doğrulandı, `1,141 GiB → 91,29 KiB`); `220` granül kaldı. Resmî **NASA AppEEARS `VNP13A1.002` sunucu taraflı Muğla AOI + 4 katman subsetting (`HTTP 200`)** doğrulandı (`~12,56 GiB` yerine `~50–150 MiB`, ~%99 transfer tasarrufu).
+  - **Eski Runner & Sistem:** `package_runner_state.json` içinde stale PID `22680` (`PID_22680_ALIVE=False`), `0` aktif downloader süreci, `153,53 GiB` boş disk, `1,75 GiB` anlık boş RAM, `EARTHDATA_TOKEN` ve `.cdsapirc` redacted olarak geçerli (`65,72 KiB` toplam metadata probu).
+- **Teslim belgeleri:** `docs/reports/WF_4A_PARALLEL_ACQUISITION_AUDIT_REPORT.md` ve `docs/WILDFIRE_{CURRENT_DATA_INVENTORY,METEOROLOGY_RECOVERY_PLAN,GFS_OPTIMIZED_ACQUISITION_PLAN,NDVI_RECOVERY_PLAN,SOURCE_TRANSFER_BUDGET,PARALLEL_ACQUISITION_DECISION_MATRIX,FEATURE_SOURCE_DEPENDENCY_MATRIX}.md`.
+
+
+## WF_4A_PARALLEL_PRODUCTION_RECOVERY_HANDOFF
+
+- **Tarih ve ajan:** 6 Aralık 2026 · Google Antigravity · Review dalı `antigravity/phase-4a-wildfire-historical-data` · Draft PR #6.
+- **Durumlar:**
+  - `Earthquake`: `FROZEN — LOCAL_RESEARCH_READY` (`0b73b711016fd99483de24836abb0ea8c3161784`).
+  - `Wildfire VIIRS Colab`: `IN_PROGRESS — USER_MANAGED` (müdahale edilmedi).
+  - `WF-4A-PARALLEL-ACQUISITION-AUDIT`: **`ACCEPTED / CLOSED`**.
+  - `WF-4A-PARALLEL-PRODUCTION-RECOVERY`: **`IN_PROGRESS`**.
+  - `pkg-01`: **`IN_PROGRESS`** (`Open-Meteo 40/40 COMPLETED`, `CDS ERA5-Land 11/96 -> 96/96` canlı çalışıyor).
+  - `pkg-02`: **`IN_PROGRESS`** (`NOAA GFS 9/990 -> 990/990` canlı çalışıyor, `strict_as_of=0`).
+  - `pkg-03`: **`BLOCKED`** (`20/240` korundu; AppEEARS `HTTP 403` — dedicated AppEEARS login token gerekli; `~12,56 GiB` fallback kullanıcı onayı bekler).
+  - `Global WF-4A`: `IN_PROGRESS` · `Real ML dataset`: `NOT_STARTED` · `Real ML training`: `NOT_STARTED` · `Main merge`: `NOT_PERFORMED` · `Public deployment`: `NOT_PERFORMED`.
+- **Aktif Kurtarma Süreci:** Run ID `wf4a-recovery-20261206T142334Z`, canlı OS PID `10236` (`cds_workers=3`, `gfs_workers=6`, `max_wall_seconds=43200`), log `.local/research/wildfire/runner/logs/wf4a_recovery.log`.
+- **Doğrulama:** `pytest tests/wildfire/test_phase4a_wildfire.py` **`26/26 PASS`**, `ruff` `0`, `mypy` `0` (5 wildfire modülü), yerel `gitleaks 8.30.0` **`rc=0, findings=0`**, Graphify artımlı güncelleme **`2.313` düğüm / `6.712` kenar / `120` topluluk**.
+
+
+## WF_4A_LOCAL_PRIMARY_COMPLETION_HANDOFF (2026-12-09)
+
+- **Tarih ve ajan:** 9 Aralık 2026 · Google Antigravity · Review dalı `antigravity/phase-4a-wildfire-historical-data` · Draft PR #6.
+- **Tamamlanan Yerel Kapsam (`0` aktif süreç, `0 B` geçici disk, `989,60 MiB` kalıcı wildfire diski):**
+  - **Open-Meteo ERA5 (`pkg-01a`):** **`40/40` (%100)** (`3.296.016` satır, `0` eksik).
+  - **CDS ERA5-Land (`pkg-01b`):** **`73/96` ay** — kullanıcı onayıyla birincil **`2021–2025` (`60/60`, %100)** + 90 günlük ön-ısınma **`2020-10..12` (`3/3`, %100)** + `10` tarihsel ay (`2018-01..09`, `2020-02`) sıfır hata ile tamamlandı (`337,92 MiB`, `0` eksik dosya); kalan `23` ay (`2018-10..2020-09`) isteğe bağlı bırakıldı.
+  - **NOAA GFS 0.25° (`pkg-02`, G1):** **`990/990` gün (%100)** (`990/990` SHA-256 TAM, `13,480 GiB` → `6,301 MiB`, `strict_as_of=0`).
+  - **NASA AppEEARS VNP13A1 v002 NDVI/EVI (`pkg-03`):** **`232` kompozit (2021–2025 %100)** (`232/232` SHA-256 TAM, `0,0` NDVI/EVI HDF5 parity farkı, yalnız `99,50 MiB` yeni transfer = `%99,2` tasarruf, `1,035 MiB` kalıcı disk).
+  - **FIRMS (`1.360/1.360`), EFFIS (`156/156`), ESA WorldCover 2021 (`1.042/1.042`), Copernicus DEM (`1.042/1.042`):** `%100` korundu.
+- **Sonraki Adım:** Google Colab'da kullanıcı yönetiminde süren **VIIRS Coverage (`pkg-04..pkg-31`)** tamamlandığında global bilimsel arşiv uzlaştırması (reconciliation) yapılarak WF-4A kapatılacak ve ardından kullanıcı onayıyla gerçek ML dataset build fazına geçilecektir.
+
+## WF_4A_LOCAL_RECOVERY_ACCEPTANCE_AND_WF_4B_PRE_ASSEMBLY_HANDOFF (2026-12-09)
+
+- **Tarih ve ajan:** 9 Aralık 2026 · Google Antigravity · Dal `antigravity/phase-4a-wildfire-historical-data` · Draft PR #6.
+- **Durumlar:**
+  - `WF-4A-PARALLEL-PRODUCTION-RECOVERY`: **`ACCEPTED / CLOSED — PRIMARY_PERIOD_COMPLETED`**
+  - `Global WF-4A`: **`IN_PROGRESS — WAITING_FOR_VIIRS`**
+  - `WF-4B-PRE-ASSEMBLY-READINESS`: **`REVIEW_REQUIRED (STAGING ONLY — NOT_TRAINING_READY)`**
+  - `Earthquake (EQ-9)`, `Wildfire ML Prep`, `CloudAcquisition` worktree'leri ve PR #7/#8/#9: **DEĞİŞTİRİLMEDEN KORUNDU**.
+- **CI Kurtarma (Run `48350723202`, `17/19 PASS, 2 FAIL`):**
+  - `ruff-format` (`scripts/quality_security.py`): **Düzeltildi** (`5/5` kalite dosyası `ruff format --check` PASS).
+  - `pnpm-audit`: `apps/web` `devDependencies` (`eslint` zinciri) içinde `cross-spawn@7.0.6` (`1` critical, `2` high -> `>=7.1.1`) ve `minimatch@11.0.9` (`1` low -> `>=11.0.10`) bulguları doğrulandı. Ortak dependency / frozen frontend politikası gereği `package.json` ve `pnpm-lock.yaml` değiştirilmedi; minimum `pnpm.overrides` planı `WF_4A_LOCAL_RECOVERY_CLOSURE_REPORT.md` içinde kullanıcı onayına sunuldu.
+- **Bilimsel Uzlaştırma & Dondurma:**
+  - **NDVI 240 vs 232:** `VNP13A1.002` 16 günlük kompozit / 8 günlük kayan adımdır (`46/yıl`); CMR yıllık sorgusu 4 yıl geçişinde `8` Aralık kompozitini çift saymıştır (`240 - 8 = 232` = `230/230` 2021–2025 + `2` pre-2021 `2020-12-18/26`; `0` eksik tarih; `232/232` SHA-256 TAM).
+  - **CDS Warm-Up:** `2020-10..12` (`92` gün / `2.208` sa) en uzun özellik lag'ını (`720` sa / `30` gün) fazlasıyla karşılar; kalan `23` tarihsel ay (`2018-10..2020-09`) `OPTIONAL`.
+  - **Arşiv Manifesti & Staging (`apps/api/afet360_api/wildfire/pre_assembly.py`):** `.local/research/wildfire/manifests/local_scientific_archive_manifest_v1.json` ve `7` VIIRS-bağımsız staging artefaktı (`41/46` özellik: `40` doğrudan staged + `1` `vnp13a1_ndvi_seasonal_anomaly` train-split erteli; `5/46` özellik ve etiket kapısı `BLOCKED_VIIRS`) üretildi; tümü `is_model_ready_final_dataset=false`, `negative_label_generation_blocked=true`.
+- **Sonraki Adım:** (1) Kullanıcı onayıyla kök `package.json` / `pnpm-lock.yaml` `pnpm-audit` güncellemesi, (2) Google Colab VIIRS `pkg-04..31` tamamlanınca `WILDFIRE_FINAL_VIIRS_IMPORT_RUNBOOK.md` ile karantina içe aktarımı ve global WF-4A kapanışı.
+
+## WF_4A_FINAL_SECURITY_GATE_RESOLUTION_HANDOFF (2026-12-10)
+
+- **Tarih ve ajan:** 10 Aralık 2026 · Google Antigravity · Dal `antigravity/phase-4a-wildfire-historical-data` · Draft PR #6.
+- **Güvenlik Kapısı Çözümü (`pnpm-audit`):**
+  - Kullanıcı onayıyla ve resmî pnpm 11.25.0 dokümantasyonuna uygun olarak (`pnpm 11+` `package.json` içindeki `pnpm.overrides` alanını okumadığı için) kök `pnpm-workspace.yaml` dosyasına kapsam-daraltmalı `overrides` eklendi: `'cross-spawn@>=7.0.0 <7.1.1': '^7.1.1'` (`7.0.6 → 7.1.2`, `GHSA-ghv9-86vm-4v8m`, `GHSA-m6qr-m48x-3xhh`, `GHSA-w3gc-668g-rf8f`) ve `'minimatch@>=11.0.6 <=11.0.9': '^11.0.10'` (`11.0.9 → 11.0.12`, `GHSA-3924-r96c-gp9w`). `minimatch@3.1.5` ve `apps/web/` kaynak kodları değiştirilmedi; `package.json` değiştirilmedi; güvenlik kontrolü bypass edilmedi.
+  - Doğrulama: `pnpm audit --json` (`0` bulgu, `exit=0`), `pnpm install --frozen-lockfile` (`exit=0`), ESLint (`exit=0`), TypeScript (`exit=0`), Vitest (`12/12 PASS`), Next.js production build (`exit=0`); önceki `30/30` wildfire test kanıtı ve `7` staging artefaktı korundu.
+- **Gelecekteki Platform Entegrasyonu Notu:** PR #6, PR #7, PR #8 ve PR #9 ileride entegre edilirken kök `pnpm-workspace.yaml` (`overrides`) ile `pnpm-lock.yaml` birlikte uzlaştırılmalı ve merge sonrası `pnpm install --frozen-lockfile` + `pnpm audit --json` yeniden doğrulanmalıdır.
+- **Güncel Faz Statüleri:** `WF-4A-PARALLEL-PRODUCTION-RECOVERY`: **`ACCEPTED/CLOSED — PRIMARY_PERIOD_COMPLETED`** · `WF-4B-PRE-ASSEMBLY-READINESS`: **`READY — WAITING_FOR_VIIRS`** · `Global WF-4A`: **`IN_PROGRESS — WAITING_FOR_VIIRS`** · `Real ML dataset`: **`NOT_STARTED`** · `Real ML training`: **`NOT_STARTED`**.
