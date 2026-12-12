@@ -220,3 +220,12 @@
 !/docs/TERRAIN_DISPLAY_API.md
 !/docs/TERRAIN_VISUALIZATION_SPEC.md
 !/docs/PHASE_4A_READINESS.md
+
+# Phase FL-0 Flood scientific foundation allowlist (raw satellite/raster archives, checkpoints, credentials, and reports remain excluded via /.local/, /.env*, /docs/reports/).
+!/docs/flood/
+!/docs/flood/*.md
+!/docs/flood/contracts/
+!/docs/flood/contracts/*.json
+!/docs/adr/0011-flood-national-hydrological-architecture.md
+!/docs/adr/0012-flood-crs-and-multiresolution-strategy.md
+!/docs/adr/0013-flood-acquisition-and-storage-boundaries.md

@@ -58,3 +58,10 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **Aktif geliştirme ajanı (Plan değişikliği — 25 Kasım 2026):** Kullanıcı şimdilik Codex'e geçilmemesine karar vermiştir. **Google Antigravity** aktif geliştirme ajanı olarak kalacaktır ve Phase 4 bilimsel geliştirme alanlarını (tarihsel veri edinimi, veri kalitesi, meteorolojik veri hazırlığı, uydu gözlem kapsamı araştırması, bilimsel etiketleme, feature engineering, Fire Weather Index, referans modeller, makine öğrenmesi, kalibrasyon, belirsizlik analizi, mekânsal-zamansal doğrulama) yürütecektir.
 - **Ortak ajan protokolünün korunumu:** Mevcut ortak Graphify grafı ve ajan devir teslim kuralları korunur; kullanıcı ileride talep ederse Codex bağımsız kod denetimi veya frontend geliştirmesi için yeniden devreye alınabilir.
 - **Sonraki aşama:** Phase 4 ve Phase 4A **`NOT_STARTED`** (kullanıcı açık başlangıç onayı beklenir). [Phase 3 nihai kabulü](reports/PHASE_3_FINAL_ACCEPTANCE.md) · [Phase 3C nihai kabulü](reports/PHASE_3C_FINAL_ACCEPTANCE.md) · [Phase 4A hazırlığı](PHASE_4A_READINESS.md)
+
+## FLOOD_FL0_FOUNDATION_HANDOFF (2026-12-12)
+
+- **Tarih ve ajan:** 12 Aralık 2026 · Google Antigravity · İzole dal `antigravity/flood-fl0-foundation` (`AFET360-Flood`, taban `main` `01c7b99b243de47cac9e4471cf4b19e30781a492`).
+- **Durum:** **FL-0 `READY_FOR_REVIEW`** · **FL-1 `NOT_STARTED`** (kullanıcı açık kabulü beklenir; mevcut 4 worktree ve PR #6/#7/#8/#9 dokunulmadan korundu).
+- **Tamamlanan kapsam:** 51 Crossref-doğrulanmış bilimsel kaynak, 29 aday veri kaynağı üzerinde sınırlı metadata/API probları (`122,07 KiB`, sıfır toplu indirme), JSON Schema doğrulamalı kaynak sicili (`docs/flood/contracts/flood_data_source_registry.json`), 25 `docs/flood/*.md` teknik belgesi, 3 ADR (`0011`–`0013`), `docs/reports/FL_0_FOUNDATION_REPORT.md` ve sel-özgü Graphify izin listesi (`.graphifyignore`).
+- **Ayrıntılı modül devri:** [Sel Modülü Devir Teslimi](flood/FLOOD_AGENT_HANDOFF.md) · [Codex Frontend Handoff](flood/FLOOD_FRONTEND_HANDOFF.md)

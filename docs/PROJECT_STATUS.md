@@ -1,6 +1,6 @@
 # Proje durumu
 
-Güncelleme 25 Kasım 2026.
+Güncelleme 12 Aralık 2026 (İzole Flood FL-0 dalı).
 
 | Faz | Durum | Açıklama |
 | --- | --- | --- |
@@ -28,6 +28,8 @@ Güncelleme 25 Kasım 2026.
 | Phase 4 | NOT_STARTED | Aktif geliştirme ajanı Antigravity ile sürdürülecektir; kullanıcı başlangıç onayı beklenir. [Phase 4A hazırlığı](PHASE_4A_READINESS.md) |
 | Phase 4A | NOT_STARTED | Orman yangını tarihsel veri edinimi ve bilimsel doğrulama hazırlık raporu hazır; kod/veri edinimi başlatılmadı. [Phase 4A hazırlığı](PHASE_4A_READINESS.md) |
 | Phase 5–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |
+| Flood FL-0 (Modül 03) | READY_FOR_REVIEW | İzole `AFET360-Flood` worktree (`antigravity/flood-fl0-foundation`, taban `main` `01c7b99b`): 51 doğrulanmış DOI, 29 kaynaklık makine-okunur sicil + sınırlı problar (`122,07 KiB`), 25 sel belgesi, 3 ADR (`0011`–`0013`), Graphify tabanı. FL-1 `NOT_STARTED`. [FL-0 Raporu](reports/FL_0_FOUNDATION_REPORT.md) · [Sel Vizyonu](flood/FLOOD_MODULE_VISION.md) |
+| Flood FL-1..FL-10 | NOT_STARTED | Kullanıcı FL-0 kabulü ve FL-1 açık başlangıç onayı beklenir. [Sel Yol Haritası](flood/FLOOD_IMPLEMENTATION_ROADMAP.md) |
 
 Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript, MapLibre, FastAPI modüler monolit ve bağımsız işçiler, PostgreSQL/PostGIS, Python 3.12, Node.js 24 LTS, Docker Compose ve WSL 2, CPU önceliği, 24/48/72 saat, TR/EN ve proje kapsamlı Graphify. Bilimsel eşikler adaydır. FIRMS erişimi ile meteorolojik arşiv, yayın zamanı ve bilimsel geçerleme riskleri açıktır. [Teslim raporu](reports/PHASE_0_REPORT.md) · [Risk kaydı](RISK_REGISTER.md)
 
