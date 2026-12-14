@@ -65,3 +65,9 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **Durum:** **FL-0 `READY_FOR_REVIEW`** · **FL-1 `NOT_STARTED`** (kullanıcı açık kabulü beklenir; mevcut 4 worktree ve PR #6/#7/#8/#9 dokunulmadan korundu).
 - **Tamamlanan kapsam:** 51 Crossref-doğrulanmış bilimsel kaynak, 29 aday veri kaynağı üzerinde sınırlı metadata/API probları (`122,07 KiB`, sıfır toplu indirme), JSON Schema doğrulamalı kaynak sicili (`docs/flood/contracts/flood_data_source_registry.json`), 25 `docs/flood/*.md` teknik belgesi, 3 ADR (`0011`–`0013`), `docs/reports/FL_0_FOUNDATION_REPORT.md` ve sel-özgü Graphify izin listesi (`.graphifyignore`).
 - **Ayrıntılı modül devri:** [Sel Modülü Devir Teslimi](flood/FLOOD_AGENT_HANDOFF.md) · [Codex Frontend Handoff](flood/FLOOD_FRONTEND_HANDOFF.md)
+
+## FLOOD_FL0_CLOSURE_AND_FL1_HANDOFF (2026-12-14)
+
+- **Tarih ve ajan:** 14 Aralık 2026 · Google Antigravity · Dal `antigravity/flood-fl0-foundation` · Draft PR #10.
+- **Durumlar:** FL-0 **`ACCEPTED/CLOSED — DOCUMENTED_SCIENTIFIC_LIMITATIONS`** (`9d441594`, CI `49285764568` `19/19 PASS`) · FL-1 **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · FL-2 **`NOT_STARTED`** (mevcut 4 worktree ve PR #6/#7/#8/#9 dokunulmadan korundu).
+- **Tamamlanan FL-1 Kapsamı:** `apps/api/afet360_api/flood/` (`contracts`, `shapefile_reader`, `geography`, `terrain`, `acquisition`, `routes`), `scripts/flood_fl1.py`, `infrastructure/alembic/versions/0011_flood_geography.{py,sql}` (`fl_0001_flood_geography`), `tests/flood/test_fl1_flood_foundation.py` (`18/18 PASS`), gerçek sınırlı edinim (`322,16 MiB` transfer, `339,53 MiB` disk, `64,52 MiB` temp, `70,32 MiB` RAM): 81 il, 25 resmî havza metadata, 239 L6 + 2.416 L8 HydroBASINS, 49.900 HydroRIVERS, 438 crosswalk, 4 pilot havza (P4 = Lower Seyhan `holdout_protected`) ve 28 SHA-256 doğrulamalı DEM/HAND/TWI rasterı, 14 salt okunur API uç noktası. [FL-1 Raporu](reports/FL_1_NATIONAL_GEOGRAPHIC_FOUNDATION_REPORT.md)

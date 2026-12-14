@@ -27,10 +27,14 @@ Hiçbir model yalnızca rastgele bölünme (random split) ile kabul edilmez. Aş
 4. **Görülmemiş Bölge Değerlendirmesi (Unseen-Region Evaluation):** Örneğin Batı Karadeniz + Meriç ile eğitilen modelin Doğu Karadeniz veya Antalya üzerinde test edilmesi (`FL-H7`).
 5. **Aşırı Olay Doğrulaması (Extreme-Event Validation):** 11 Ağustos 2021 Bozkurt veya büyük Meriç taşkınları gibi kuyruk olaylarının ayrı raporlanması.
 
-### Üçlü Ayrım ve Dondurulmuş Test Kuralı
-- **Eğitim (`train`)**: Tüm ön-işleme (ölçekleme, eksik değer doldurma, özellik seçimi) **yalnızca eğitim katında (train-only)** fit edilir.
-- **Doğrulama & Kalibrasyon (`val` / `cal`)**: Hiperparametre seçimi ve olasılık kalibrasyonu eğitimden ve final testten bağımsızdır.
-- **Dondurulmuş Final Test (`frozen_test`)**: Tüm model kararları kilitlendikten sonra yalnızca bir kez değerlendirilir.
+### Altı Rollü Ayrım ve Dondurulmuş Test Kuralı (FL-1 Rafinasyonu)
+Model seçim sızıntısını önlemek için doğrulama bölümlendirmesi altı açık role ayrılır (gerektiğinde iç içe / nested CV uygulanır):
+1. **Eğitim (`train`)**: Tüm ön-işleme (ölçekleme, eksik değer doldurma, özellik seçimi) **yalnızca eğitim katında (train-only)** fit edilir.
+2. **Model Seçimi (`model_selection`)**: Hiperparametre ve mimari seçimi eğitim ve testten ayrı iç/doğrulama katında yapılır.
+3. **Kalibrasyon (`calibration`)**: Olasılık kalibrasyonu (Platt/Isotonic/EMOS) model seçiminden ve final testten bağımsızdır.
+4. **Eşik Seçimi (`threshold_selection`)**: Karar/uyarı eşikleri final teste bakılmadan belirlenir.
+5. **Dondurulmuş Final Test (`frozen_test`)**: Tüm model kararları kilitlendikten sonra yalnızca bir kez değerlendirilir.
+6. **Bağımsız Görülmemiş Havza Değerlendirmesi (`unseen_basin_holdout`)**: Pilot 4 (`pilot-04-lower-seyhan`, `holdout_protected=true`) eğitim öncesi dondurulmuş bağımsız test havzasıdır.
 
 ---
 

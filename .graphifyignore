@@ -229,3 +229,10 @@
 !/docs/adr/0011-flood-national-hydrological-architecture.md
 !/docs/adr/0012-flood-crs-and-multiresolution-strategy.md
 !/docs/adr/0013-flood-acquisition-and-storage-boundaries.md
+
+# Phase FL-1 Flood geospatial/hydrological engine, runner, migration, and tests (raw rasters, archives, checkpoints remain excluded via /.local/ and /.env*).
+!/apps/api/afet360_api/flood/
+!/apps/api/afet360_api/flood/*.py
+!/scripts/flood_fl1.py
+!/tests/flood/
+!/tests/flood/*.py
