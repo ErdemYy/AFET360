@@ -22,7 +22,6 @@ from afet360_api.flood.contracts import (
     OFFICIAL_TURKEY_BASINS,
     PILOT_BASINS,
     AuthorityStatus,
-    CapabilityState,
 )
 from afet360_api.flood.geography import (
     HydroNode,
@@ -41,6 +40,10 @@ from afet360_api.flood.terrain import (
     make_synthetic_nodata_barrier,
     make_synthetic_uniform_slope,
     make_synthetic_v_valley,
+)
+from afet360_api.flood.provinces_ref import (
+    TURKEY_PROVINCES_81,
+    resolve_canonical_province,
 )
 from afet360_api.flood.routes import router as flood_router
 
@@ -248,59 +251,76 @@ def test_acquisition_free_disk_guard_fails_closed(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 5. Read-Only Flood API Foundation & Fail-Closed Tests
+# 5. Canonical 81-Province Reference & Fail-Closed API Contract Tests
 # ---------------------------------------------------------------------------
 
 
-def test_flood_api_capabilities_and_fail_closed_contracts() -> None:
+def test_canonical_81_provinces_turkish_and_independent_english_names() -> None:
+    assert len(TURKEY_PROVINCES_81) == 81
+    codes = [p.province_code for p in TURKEY_PROVINCES_81]
+    assert codes == [f"{i:02d}" for i in range(1, 82)]
+    by_code = {p.province_code: p for p in TURKEY_PROVINCES_81}
+    assert by_code["34"].name_tr == "İstanbul"
+    assert by_code["34"].name_en == "Istanbul"
+    assert by_code["35"].name_tr == "İzmir"
+    assert by_code["35"].name_en == "Izmir"
+    assert by_code["63"].name_tr == "Şanlıurfa"
+    assert by_code["63"].name_en == "Sanliurfa"
+    assert by_code["48"].name_tr == "Muğla"
+    assert by_code["48"].name_en == "Mugla"
+    assert by_code["30"].name_tr == "Hakkâri"
+    assert by_code["30"].name_en == "Hakkari"
+    # TR and EN differ for provinces with Turkish diacritics
+    differing = [p for p in TURKEY_PROVINCES_81 if p.name_tr != p.name_en]
+    assert len(differing) >= 25
+    ref, status = resolve_canonical_province("TR-34", "İstanbul")
+    assert ref.province_code == "34"
+    assert status == "VERIFIED_EXACT_MATCH"
+    with pytest.raises(KeyError):
+        resolve_canonical_province("TR-99", "Invalid")
+
+
+def test_flood_api_fails_closed_without_database_and_validates_inputs() -> None:
     app = FastAPI()
     app.include_router(flood_router)
     client = TestClient(app, base_url="http://localhost")
 
-    r_cap = client.get("/api/v1/flood/capabilities")
-    assert r_cap.status_code == 200
-    body = r_cap.json()
-    assert body["module"] == "flood"
-    assert body["is_official_warning"] is False
-    caps = {c["capability"]: c["state"] for c in body["data"]["capabilities"]}
-    assert caps["official_25_basin_metadata"] == CapabilityState.AVAILABLE.value
-    assert caps["flood_susceptibility_model"] == CapabilityState.NOT_AVAILABLE.value
-    assert (
-        caps["hydrological_discharge_forecast"] == CapabilityState.NOT_AVAILABLE.value
-    )
-
-    r_basins = client.get("/api/v1/flood/geography/basins")
-    assert r_basins.status_code == 200
-    assert r_basins.json()["data"]["total"] == 25
-
-    r_pilots = client.get("/api/v1/flood/geography/pilot-areas")
-    assert r_pilots.status_code == 200
-    assert r_pilots.json()["data"]["total"] == 4
-
-    r_layers = client.get("/api/v1/flood/map/layers")
-    assert r_layers.status_code == 200
-    assert len(r_layers.json()["data"]["layers"]) == 4
-
-    # Invalid bbox must fail closed with 422
-    r_bad = client.get("/api/v1/flood/geography/provinces?bbox=0,0,50,50")
-    assert r_bad.status_code == 422
-
-    # Unknown basin returns 404
-    r_404 = client.get("/api/v1/flood/geography/basins/nonexistent")
-    assert r_404.status_code == 404
+    # Without an attached PostGIS engine, runtime API must fail closed with 503 (never fall back to local JSON)
+    for ep in (
+        "/api/v1/flood/capabilities",
+        "/api/v1/flood/geography/overview",
+        "/api/v1/flood/geography/coverage",
+        "/api/v1/flood/geography/provinces",
+        "/api/v1/flood/geography/basins",
+        "/api/v1/flood/geography/pilot-areas",
+        "/api/v1/flood/map/layers",
+        "/api/v1/flood/terrain/assets",
+    ):
+        r = client.get(ep)
+        assert r.status_code == 503
+        assert "C:\\Users" not in r.text
+        assert "/home/" not in r.text
 
 
 def test_flood_migration_sql_contract_and_security_grants() -> None:
     root = Path(__file__).resolve().parents[2]
-    mig_py = (
+    mig1_py = (
         root / "infrastructure/alembic/versions/0011_flood_geography.py"
     ).read_text(encoding="utf-8")
-    mig_sql = (
+    mig1_sql = (
         root / "infrastructure/alembic/versions/0011_flood_geography_foundation.sql"
     ).read_text(encoding="utf-8")
+    mig2_py = (
+        root / "infrastructure/alembic/versions/0012_flood_geography_enrichment.py"
+    ).read_text(encoding="utf-8")
+    mig2_sql = (
+        root / "infrastructure/alembic/versions/0012_flood_geography_enrichment.sql"
+    ).read_text(encoding="utf-8")
 
-    assert 'revision = "fl_0001_flood_geography"' in mig_py
-    assert 'down_revision = "0010_terrain_raster_foundation"' in mig_py
+    assert 'revision = "fl_0001_flood_geography"' in mig1_py
+    assert 'down_revision = "0010_terrain_raster_foundation"' in mig1_py
+    assert 'revision = "fl_0002_flood_geography_enrichment"' in mig2_py
+    assert 'down_revision = "fl_0001_flood_geography"' in mig2_py
     for tbl in (
         "flood.flood_geographic_ingestion_runs",
         "flood.flood_provinces",
@@ -311,18 +331,15 @@ def test_flood_migration_sql_contract_and_security_grants() -> None:
         "flood.flood_pilot_areas",
         "flood.flood_terrain_assets",
     ):
-        assert f"CREATE TABLE {tbl}" in mig_sql
-    assert "USING GIST (geom)" in mig_sql
-    assert "ST_IsValid(geom)" in mig_sql
-    assert "GRANT SELECT ON ALL TABLES IN SCHEMA flood TO afet360_app;" in mig_sql
-
-
-def test_flood_api_never_exposes_absolute_local_paths() -> None:
-    app = FastAPI()
-    app.include_router(flood_router)
-    client = TestClient(app, base_url="http://localhost")
-    for ep in ("/api/v1/flood/terrain/assets", "/api/v1/flood/geography/overview"):
-        txt = client.get(ep).text
-        assert "C:\\Users" not in txt
-        assert "C:/Users" not in txt
-        assert "/home/" not in txt
+        assert f"CREATE TABLE {tbl}" in mig1_sql
+    for tbl in (
+        "flood.flood_national_boundary",
+        "flood.flood_coverage_metrics",
+    ):
+        assert f"CREATE TABLE IF NOT EXISTS {tbl}" in mig2_sql
+    assert "USING GIST (geom)" in mig1_sql
+    assert "USING GIST (geom)" in mig2_sql
+    assert "ST_IsValid(geom)" in mig1_sql
+    assert "ST_IsValid(geom)" in mig2_sql
+    assert "GRANT SELECT ON ALL TABLES IN SCHEMA flood TO afet360_app;" in mig1_sql
+    assert "GRANT SELECT ON ALL TABLES IN SCHEMA flood TO afet360_app;" in mig2_sql

@@ -71,3 +71,16 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **Tarih ve ajan:** 14 Aralık 2026 · Google Antigravity · Dal `antigravity/flood-fl0-foundation` · Draft PR #10.
 - **Durumlar:** FL-0 **`ACCEPTED/CLOSED — DOCUMENTED_SCIENTIFIC_LIMITATIONS`** (`9d441594`, CI `49285764568` `19/19 PASS`) · FL-1 **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · FL-2 **`NOT_STARTED`** (mevcut 4 worktree ve PR #6/#7/#8/#9 dokunulmadan korundu).
 - **Tamamlanan FL-1 Kapsamı:** `apps/api/afet360_api/flood/` (`contracts`, `shapefile_reader`, `geography`, `terrain`, `acquisition`, `routes`), `scripts/flood_fl1.py`, `infrastructure/alembic/versions/0011_flood_geography.{py,sql}` (`fl_0001_flood_geography`), `tests/flood/test_fl1_flood_foundation.py` (`18/18 PASS`), gerçek sınırlı edinim (`322,16 MiB` transfer, `339,53 MiB` disk, `64,52 MiB` temp, `70,32 MiB` RAM): 81 il, 25 resmî havza metadata, 239 L6 + 2.416 L8 HydroBASINS, 49.900 HydroRIVERS, 438 crosswalk, 4 pilot havza (P4 = Lower Seyhan `holdout_protected`) ve 28 SHA-256 doğrulamalı DEM/HAND/TWI rasterı, 14 salt okunur API uç noktası. [FL-1 Raporu](reports/FL_1_NATIONAL_GEOGRAPHIC_FOUNDATION_REPORT.md)
+
+## FLOOD_FL1_POSTGIS_CORRECTION_HANDOFF (2026-12-14)
+
+- **Tarih ve ajan:** 14 Aralık 2026 · Google Antigravity · Dal `antigravity/flood-fl0-foundation` · Draft PR #10.
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** *(Yerel Docker Desktop kapalı olduğundan `FL1-R17` yerel kalıcı DB restart testi `BLOCKED`; PR draft bırakıldı, merge yapılmadı, diğer worktree ve PR #6–#9 dokunulmadan korundu).*
+- **Tamamlanan Düzeltmeler:**
+  - Doğrulanmış 81 il Türkçe/İngilizce referans tablosu (`apps/api/afet360_api/flood/provinces_ref.py`).
+  - Eklemeli PostGIS migration `fl_0002_flood_geography_enrichment` (`0012_flood_geography_enrichment.{py,sql}`: `flood_national_boundary`, `flood_coverage_metrics`, `geometry_status='NOT_AVAILABLE'`, GiST indeksleri) + `scripts/quality_recovery.py` hizalaması.
+  - Tek transaction idempotent PostGIS aktarım motoru (`apps/api/afet360_api/flood/ingestion.py`, `scripts/flood_fl1_ingest.py`) + 4 JSON manifest (`data_sources_manifest`, `data_license_manifest`, `data_lineage`, `data_quality_report`).
+  - Gerçek Türkiye içi vs. bölgesel bbox ayrımı: HydroBASINS L6 `239` bbox → **`115`** Türkiye kesişim (`59` içi), L8 `2.416` bbox → **`1.206`** kesişim (`918` içi), HydroRIVERS `938.544` kaynak / `49.900` bbox → **`40.424`** kesişim (`39.708` içi, `9.978` ana kol `Strahler>=3`).
+  - Runtime API (`apps/api/afet360_api/flood/routes.py`) PostGIS tek doğruluk kaynağına bağlandı; `/map/geojson/{layer}`, `/map/tiles/{layer}/{z}/{x}/{y}.mvt` (`ST_AsMVT`), `/{id}/geometry`, `/geography/coverage` ve fail-closed `503`/`422`/`413`/`204` eklendi.
+  - CI PostGIS 17-3.6 entegrasyon testi (`tests/flood/test_fl1_postgis_integration.py`) ve izole yerel kalıcılık/restart doğrulama betiği (`scripts/verify_fl1_local_persistence.ps1`) eklendi.
+  - Raporlar: [PostGIS Entegrasyon](reports/FL_1_POSTGIS_INTEGRATION_REPORT.md) · [Geometri API](reports/FL_1_GEOMETRY_API_REPORT.md) · [Veri Kalitesi](reports/FL_1_DATA_QUALITY_REPORT.md) · [DB Kalıcılık](reports/FL_1_DATABASE_PERSISTENCE_REPORT.md) · [Kabul Raporu](reports/FL_1_ACCEPTANCE_REPORT.md)

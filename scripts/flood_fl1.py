@@ -49,6 +49,7 @@ from afet360_api.flood.geography import (  # noqa: E402
     validate_hydrological_topology,
     validate_provinces,
 )
+from afet360_api.flood.provinces_ref import resolve_canonical_province  # noqa: E402
 from afet360_api.flood.shapefile_reader import (  # noqa: E402
     iter_shapefile_zip,
     load_geojson_features,
@@ -133,23 +134,19 @@ def _process_provinces(
     feats = load_geojson_features(geojson_path)
     checksum = sha256_file(geojson_path)
     records: list[ProvinceRecord] = []
-    for idx, (props, geom) in enumerate(feats, start=1):
+    for _idx, (props, geom) in enumerate(feats, start=1):
         mp, q_status, notes = ensure_multipolygon(geom)
-        iso_code = str(props.get("shapeISO") or f"TR-{idx:02d}")
-        code = (
-            iso_code.replace("TR-", "").zfill(2)
-            if iso_code.startswith("TR-")
-            else f"{idx:02d}"
+        ref, _verify_status = resolve_canonical_province(
+            props.get("shapeISO"), props.get("shapeName")
         )
-        name = str(props.get("shapeName") or f"Province-{idx}")
         records.append(
             ProvinceRecord(
-                province_id=f"tr-prov-{code}",
-                province_code=code,
-                province_name_tr=name,
-                province_name_en=name,
+                province_id=f"tr-prov-{ref.province_code}",
+                province_code=ref.province_code,
+                province_name_tr=ref.name_tr,
+                province_name_en=ref.name_en,
                 source="geoBoundaries gbOpen TUR ADM1",
-                source_feature_id=str(props.get("shapeID") or iso_code),
+                source_feature_id=str(props.get("shapeID") or ref.iso_code),
                 source_version="gbOpen-current",
                 geometry=mp,
                 bounding_box=tuple(round(float(x), 6) for x in mp.bounds),  # type: ignore[arg-type]
