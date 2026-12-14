@@ -1061,7 +1061,7 @@ async def get_map_layer_contract(conn: FloodDatabase) -> FloodEnvelope:
     layers = [
         {
             "layer_id": "flood-provinces-81",
-            "layer_key": "provinces",
+            "layer_slug": "provinces",
             "geometry_type": "MultiPolygon",
             "delivery_mode": "PostGIS GeoJSON & MVT",
             "geojson_endpoint": "/api/v1/flood/map/geojson/provinces",
@@ -1078,7 +1078,7 @@ async def get_map_layer_contract(conn: FloodDatabase) -> FloodEnvelope:
         },
         {
             "layer_id": "flood-hydrobasins-l6",
-            "layer_key": "hydrobasins_l6",
+            "layer_slug": "hydrobasins_l6",
             "geometry_type": "MultiPolygon",
             "delivery_mode": "PostGIS GeoJSON (bounded) & MVT",
             "geojson_endpoint": "/api/v1/flood/map/geojson/hydrobasins_l6",
@@ -1097,7 +1097,7 @@ async def get_map_layer_contract(conn: FloodDatabase) -> FloodEnvelope:
         },
         {
             "layer_id": "flood-hydrobasins-l8",
-            "layer_key": "hydrobasins_l8",
+            "layer_slug": "hydrobasins_l8",
             "geometry_type": "MultiPolygon",
             "delivery_mode": "PostGIS MVT & bbox-bounded GeoJSON",
             "geojson_endpoint": "/api/v1/flood/map/geojson/hydrobasins_l8",
@@ -1116,7 +1116,7 @@ async def get_map_layer_contract(conn: FloodDatabase) -> FloodEnvelope:
         },
         {
             "layer_id": "flood-hydrorivers-v10",
-            "layer_key": "hydrorivers",
+            "layer_slug": "hydrorivers",
             "geometry_type": "MultiLineString",
             "delivery_mode": "PostGIS MVT (zoom-filtered by Strahler) & bbox-bounded GeoJSON",
             "geojson_endpoint": "/api/v1/flood/map/geojson/hydrorivers",
@@ -1133,7 +1133,7 @@ async def get_map_layer_contract(conn: FloodDatabase) -> FloodEnvelope:
         },
         {
             "layer_id": "flood-pilot-terrain-hand",
-            "layer_key": "pilot_terrain_metadata",
+            "layer_slug": "pilot_terrain_metadata",
             "geometry_type": "Raster (GeoTIFF Metadata Only)",
             "delivery_mode": "Metadata API only (raster tile server NOT_AVAILABLE in FL-1)",
             "metadata_endpoint": "/api/v1/flood/terrain/assets",

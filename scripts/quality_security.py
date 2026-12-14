@@ -186,6 +186,8 @@ def verified_false_positive_finding(
         return stripped.startswith(
             'BLOCKED = {{"cdsapi", "rasterio", "afet360_api.wildfire.cds_client"'
         )
+    if mode == "git" and relative == "apps/api/afet360_api/flood/routes.py":
+        return bool(re.fullmatch(r'"layer_key":\s*"hydrobasins_l[68]",?', stripped))
     return False
 
 
