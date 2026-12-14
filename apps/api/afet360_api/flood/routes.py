@@ -1462,7 +1462,9 @@ async def get_map_mvt_tile(
     )
 
 
-# Mount FL-2 Historical Flood Event Catalog routes under /api/v1/flood/*
+# Mount FL-2 Historical Flood Event Catalog & FL-3 Analysis routes under /api/v1/flood/*
+from .analysis_routes import analysis_router as _fl3_analysis_router  # noqa: E402
 from .event_routes import event_router as _fl2_event_router  # noqa: E402
 
 router.include_router(_fl2_event_router)
+router.include_router(_fl3_analysis_router)
