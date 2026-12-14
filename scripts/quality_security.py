@@ -121,6 +121,74 @@ def source_digests(path: str) -> set[str]:
     return digests
 
 
+def _read_finding_line(finding: dict[str, object], file: Path, mode: str) -> str | None:
+    relative = file.as_posix()
+    if mode == "git":
+        commit = str(finding["Commit"])
+        if not re.fullmatch(r"[a-f0-9]{40}", commit):
+            return None
+        res = subprocess.run(
+            ["git", "show", f"{commit}:{relative}"],
+            cwd=ROOT,
+            capture_output=True,
+            check=False,
+        )
+        if res.returncode != 0:
+            return None
+        content = res.stdout.decode("utf-8", errors="replace")
+    else:
+        content = (ROOT / file).read_text(encoding="utf-8", errors="replace")
+    lines = content.splitlines()
+    idx = int(str(finding["StartLine"])) - 1
+    return lines[idx] if 0 <= idx < len(lines) else None
+
+
+def verified_false_positive_finding(
+    finding: dict[str, object], file: Path, mode: str
+) -> bool:
+    """Verify exact, content-checked gitleaks false positives without broad allowlists."""
+    if finding.get("RuleID") != "generic-api-key":
+        return False
+    relative = file.as_posix()
+    line = _read_finding_line(finding, file, mode)
+    if line is None:
+        return False
+    stripped = line.strip()
+    if relative == "apps/api/afet360_api/wildfire/package_runner.py":
+        return bool(
+            re.fullmatch(
+                r'url=p\["(?:fire_url|geo_url)"\],\s*dest_path=[fg]_tmp,\s*bearer_token=earthdata_token,\s*max_bytes=300 \* MIB',
+                stripped,
+            )
+        )
+    if mode == "git" and relative in {
+        "scripts/pilot_plans/pkg-04_inventory.json",
+        "scripts/pilot_plans/pkg-04-pilot-s001.json",
+    }:
+        return bool(
+            re.fullmatch(
+                r'"pair_key":\s*"(?:Suomi-NPP|NOAA-20|NOAA-21)_\d{8}T\d{6}\.000Z",?',
+                stripped,
+            )
+        )
+    if mode == "git" and relative == "scripts/import_earthquake_archives.py":
+        return sha256(stripped.encode("utf-8")).hexdigest() in {
+            "406f5813c7f3ebb085fb61eb6db356cdcc3e6fa93667b34b188483ecc0b69065",
+            "18f47d24cbc3754ad8e62c3225a6c4309c6cb4422a5980ef9310bb20693ffd63",
+            "2bd7255c409b97148e75f6c0157627b643909c8fde2b8d42c25aad34b1260443",
+        }
+    if mode == "git" and relative == "scripts/quality_security.py":
+        return (
+            sha256(stripped.encode("utf-8")).hexdigest()
+            == "b6ec87c55e0678824006d5bb88c4532c4e24e51a0dc0486a0f9ac1f578404580"
+        )
+    if mode == "git" and relative == "tests/wildfire/test_wf_4a_cloud_real_pilot.py":
+        return stripped.startswith(
+            'BLOCKED = {{"cdsapi", "rasterio", "afet360_api.wildfire.cds_client"'
+        )
+    return False
+
+
 def verified_integrity_finding(
     finding: dict[str, object], file: Path, mode: str
 ) -> bool:
@@ -215,7 +283,9 @@ def _scan(
             file = Path(finding["File"])
             if file.is_absolute():
                 file = file.relative_to(source)
-            if verified_integrity_finding(finding, file, mode):
+            if verified_integrity_finding(
+                finding, file, mode
+            ) or verified_false_positive_finding(finding, file, mode):
                 verified_hashes += 1
                 continue
             findings.append(
