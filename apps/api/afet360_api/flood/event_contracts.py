@@ -83,6 +83,31 @@ class DuplicateMatchDecision(StrEnum):
     MANUAL_REVIEW = "MANUAL_REVIEW"
 
 
+class ConflictAssessmentStatus(StrEnum):
+    NOT_ASSESSED = "NOT_ASSESSED"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+    NO_CONFLICTS_FOUND = "NO_CONFLICTS_FOUND"
+    CONFLICTS_FOUND = "CONFLICTS_FOUND"
+
+
+BLOCKED_PRODUCTION_INGEST_STATUSES: frozenset[SourceIngestionStatus] = frozenset(
+    {
+        SourceIngestionStatus.NOT_ACQUIRED,
+        SourceIngestionStatus.AUTH_REQUIRED,
+        SourceIngestionStatus.RESTRICTED,
+        SourceIngestionStatus.LICENSE_REVIEW_REQUIRED,
+        SourceIngestionStatus.UNAVAILABLE,
+    }
+)
+
+ALLOWED_PRODUCTION_INGEST_STATUSES: frozenset[SourceIngestionStatus] = frozenset(
+    {
+        SourceIngestionStatus.READY_FOR_APPROVED_INGESTION,
+        SourceIngestionStatus.METADATA_VERIFIED_ONLY,
+    }
+)
+
+
 class ImpactMetricType(StrEnum):
     AFFECTED_PEOPLE = "AFFECTED_PEOPLE"
     FATALITIES = "FATALITIES"
@@ -228,25 +253,27 @@ HISTORICAL_FLOOD_DATA_SOURCES: tuple[HistoricalSourceSpec, ...] = (
         organization="Copernicus Emergency Management Service (EC JRC)",
         dataset_name="CEMS Rapid Mapping Flood Activations (EMSR)",
         category=SourceCategory.OFFICIAL_INTERNATIONAL,
-        geographic_coverage="Küresel / Avrupa (Türkiye büyük afet aktivasyonları)",
+        geographic_coverage="Küresel / Avrupa (Türkiye herkese açık afet aktivasyonları)",
         temporal_coverage="2012–günümüz",
         event_types=[
             FloodEventType.RIVERINE_FLOOD,
             FloodEventType.FLASH_FLOOD,
             FloodEventType.COASTAL_FLOOD,
         ],
-        spatial_precision="EXACT_POLYGON (uydu tabanlı taşkın sınırı vektörleri)",
-        temporal_precision="EXACT_TIMESTAMP / DAY (uydu geçiş zamanı + aktivasyon)",
-        access_method="CEMS Portal / GeoJSON / Shapefile paketleri",
-        license="Copernicus Data and Information Policy (Açık, atıf zorunlu)",
-        redistribution="ALLOWED_WITH_COPERNICUS_ATTRIBUTION",
-        reliability="HIGH (operasyonel uydu haritalaması; yalnız aktive edilen büyük olaylar)",
+        spatial_precision="EXACT_POLYGON (uydu tabanlı delineation/grading vektörleri)",
+        temporal_precision="EXACT_TIMESTAMP / DAY (aktivasyon, uydu gözlem, ürün ve güncelleme zamanları ayrı)",
+        access_method="CEMS Resmî Kamu API (/activations/api/activations/ & /backend/dashboard-api/public-activations-info/)",
+        license="Copernicus EMS On-Demand Mapping Terms & Conditions (ücretsiz erişim/uyarlama/dağıtım, kaynak atfı zorunlu; kısıtlı aktivasyonlar hariç)",
+        redistribution="ALLOWED_PUBLIC_ACTIVATIONS_WITH_COPERNICUS_ATTRIBUTION",
+        reliability="HIGH (operasyonel uydu haritalaması; yalnız herkese açık aktive edilen büyük olaylar; birden çok ürün tek aktivasyona aittir)",
         limitations=[
-            "Yalnızca CEMS aktivasyonu açılan büyük afetleri içerir — ağır seçim yanlılığı",
-            "Aktivasyon olmaması taşkın yaşanmadığı anlamına gelmez",
+            "Yalnızca herkese açık CEMS aktivasyonu açılan büyük afetleri içerir — ağır seçim yanlılığı",
+            "Hassas veya kısıtlı aktivasyonlara erişilmez; aktivasyon olmaması taşkın yaşanmadığı anlamına gelmez",
+            "Bir aktivasyonun birden fazla delineation/grading/reference ürünü ayrı bağımsız olay olarak sayılmaz",
+            "CEMS ürünü tek başına saha ölçümü veya eksiksiz taşkın sınırı değildir",
         ],
-        ingestion_status=SourceIngestionStatus.METADATA_VERIFIED_ONLY,
-        reference_url="https://mapping.emergency.copernicus.eu/",
+        ingestion_status=SourceIngestionStatus.READY_FOR_APPROVED_INGESTION,
+        reference_url="https://mapping.emergency.copernicus.eu/terms-and-conditions/",
     ),
     HistoricalSourceSpec(
         source_id="copernicus_efas",
@@ -296,28 +323,57 @@ HISTORICAL_FLOOD_DATA_SOURCES: tuple[HistoricalSourceSpec, ...] = (
     ),
     HistoricalSourceSpec(
         source_id="dfo_global_flood_db",
-        organization="Dartmouth Flood Observatory / Cloud to Street",
-        dataset_name="Global Flood Database v1 (2000–2018) & DFO Active Archive",
+        organization="Cloud to Street / Dartmouth Flood Observatory (Tellman et al., 2021)",
+        dataset_name="Global Flood Database v1 (MODIS 250 m, 913 Events, 2000–2018)",
         category=SourceCategory.SCIENTIFIC_RESEARCH,
-        geographic_coverage="Küresel (Türkiye MODIS 250 m olay alt kümesi)",
-        temporal_coverage="2000–2018 (GFD v1) / 1985–2021 (DFO arşivi)",
+        geographic_coverage="Küresel (913 uydu tabanlı olay haritası; Türkiye kapsamı metadata üzerinden süzülür)",
+        temporal_coverage="2000–2018",
         event_types=[
             FloodEventType.RIVERINE_FLOOD,
             FloodEventType.FLASH_FLOOD,
             FloodEventType.UNKNOWN,
         ],
-        spatial_precision="EXACT_POLYGON (250 m MODIS uydu izi) / APPROXIMATE_POINT (DFO tablo)",
+        spatial_precision="EXACT_POLYGON (250 m MODIS uydu izi)",
         temporal_precision="DAY / DATE_RANGE",
-        access_method="Google Earth Engine / Cloud to Street portalı / CSV",
-        license="CC BY 4.0 (Global Flood Database v1)",
-        redistribution="ALLOWED_WITH_ATTRIBUTION_GFD_V1",
-        reliability="MEDIUM_HIGH (hakemli Nature 2021; ancak 250 m MODIS bulut ve dar vadi körlüğü taşır)",
+        access_method="Google Earth Engine (GLOBAL_FLOOD_DB/MODIS_EVENTS/V1) / GCS metadata README_GFD.pdf",
+        license="CC BY-NC 4.0 (Ticari olmayan bilimsel/araştırma kullanımı; atıf zorunlu: Tellman et al., 2021, Nature 596, 80-86)",
+        redistribution="NON_COMMERCIAL_ATTRIBUTION_ONLY_CC_BY_NC_4_0",
+        reliability="MEDIUM_HIGH (hakemli Nature 2021; 250 m MODIS bulut örtüsü ve kısa süreli dar vadi ani sellerinde eksik tespit taşır)",
         limitations=[
-            "250 m çözünürlük dar vadi ani sellerini (örn. Bozkurt tipi) kaçırabilir",
-            "Bulut örtüsü altında taşkın alanı eksik tespit edilir; 2018 sonrası GFD v1'de yok",
+            "Lisans CC BY-NC 4.0'dır — ticari kullanım ve ticari yeniden dağıtım yasaktır",
+            "250 m çözünürlük dar vadi ani sellerini (örn. Bozkurt tipi) ve kısa süreli taşkınları kaçırabilir",
+            "Bulut örtüsü altında taşkın alanı eksik tespit edilir; yalnızca 2000–2018 dönemini (913 olay) kapsar",
         ],
         ingestion_status=SourceIngestionStatus.METADATA_VERIFIED_ONLY,
-        reference_url="https://global-flood-database.cloudtostreet.ai/",
+        reference_url="https://developers.google.com/earth-engine/datasets/catalog/GLOBAL_FLOOD_DB_MODIS_EVENTS_V1",
+    ),
+    HistoricalSourceSpec(
+        source_id="dfo_global_flood_records_2026",
+        organization="Dartmouth Flood Observatory (DFO) — Global Flood Records",
+        dataset_name="Global Flood Records v0.9.0 (DOI: 10.5281/zenodo.19288171, yayın: 28 Mart 2026)",
+        category=SourceCategory.SCIENTIFIC_RESEARCH,
+        geographic_coverage="Küresel (Türkiye ülke/geometri filtresi ve sınır aşan havza ayrımı uygulanır)",
+        temporal_coverage="1985-01 – 2023-12",
+        event_types=[
+            FloodEventType.RIVERINE_FLOOD,
+            FloodEventType.FLASH_FLOOD,
+            FloodEventType.COASTAL_FLOOD,
+            FloodEventType.DAM_OR_RESERVOIR_RELATED,
+            FloodEventType.UNKNOWN,
+        ],
+        spatial_precision="EXACT_POLYGON / APPROXIMATE_POINT / ADMIN_AREA (kayıt bazlı, GPKG vs CSV karşılaştırmalı)",
+        temporal_precision="DAY / DATE_RANGE",
+        access_method="Zenodo açık kayıt (Global_Flood_Records.csv, Global_Flood_Records.gpkg, LICENSE.txt, CITATION.cff)",
+        license="CC0 1.0 Universal (LICENSE.txt ve CITATION.cff ile doğrulandı; bilimsel atıf: DFO Global Flood Records v0.9.0, DOI 10.5281/zenodo.19288171)",
+        redistribution="ALLOWED_CC0_1_0_UNIVERSAL_WITH_CITATION",
+        reliability="MEDIUM_HIGH (DFO küresel tarihsel arşiv v0.9.0; 5.503 küresel kayıt; dfo_global_flood_db'den ayrı kaynaktır)",
+        limitations=[
+            "dfo_global_flood_db (MODIS 2000–2018) ile karıştırılmamalıdır; ayrı kaynak kimliğidir",
+            "Küresel kayıtlar Türkiye filtresi uygulanmadan aktarılamaz; sınır aşan olaylar ayrı sınıflandırılır",
+            "Küresel medya/kurumsal derleme olduğundan küçük yerel taşkınlarda bildirim yanlılığı içerir",
+        ],
+        ingestion_status=SourceIngestionStatus.READY_FOR_APPROVED_INGESTION,
+        reference_url="https://zenodo.org/records/19288171",
     ),
     HistoricalSourceSpec(
         source_id="cred_emdat",
@@ -434,7 +490,7 @@ class RawHistoricalFloodRecord(BaseModel):
     impacts: list[RawEventImpact] = Field(default_factory=list)
     evidence_items: list[dict[str, Any]] = Field(default_factory=list)
     is_synthetic: bool = False
-    is_production: bool = True
+    is_production: bool = False
 
     @model_validator(mode="after")
     def _enforce_synthetic_isolation(self) -> RawHistoricalFloodRecord:

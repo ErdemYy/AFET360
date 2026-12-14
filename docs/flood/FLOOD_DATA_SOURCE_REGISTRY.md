@@ -46,7 +46,7 @@
 | `cems_rapid_mapping` | Copernicus EMS | Rapid Mapping Flood Activations | Olay Vektör / Olay Bazlı | Copernicus Licence | Hayır (Portal) | `false` *(Post-event)* | `VERIFIED_METADATA_ONLY` |
 | `cems_gfm` | Copernicus GFM | Global Flood Monitoring (S1) | 20 m / Sentinel-1 Geçişi | Copernicus Licence | Evet (API/Portal) | `conditional` | `VERIFIED_METADATA_ONLY` |
 | `jrc_global_surface_water` | EC JRC | Global Surface Water (1984–2021) | 30 m / Aylık–Statik | Copernicus / JRC Open | Hayır | `not_applicable` | `VERIFIED_METADATA_ONLY` |
-| `global_flood_database` | Cloud to Street / DFO | Global Flood Database v1 (2000–2018) | 250 m (MODIS) / Olay Bazlı | CC BY 4.0 | Hayır (GEE/Portal) | `false` *(Post-event)* | `VERIFIED_METADATA_ONLY` |
+| `global_flood_database` | Cloud to Street / DFO | Global Flood Database v1 (2000–2018) | 250 m (MODIS) / Olay Bazlı | CC BY-NC 4.0 | Hayır (GEE/Portal) | `false` *(Post-event)* | `VERIFIED_METADATA_ONLY` |
 | `copernicus_dem_glo30` | Copernicus / AWS | DEM GLO-30 COG | 30 m / Statik | Copernicus DEM Licence | Hayır | `not_applicable` | `VERIFIED_AVAILABLE` |
 | `esa_worldcover_2021` | ESA / AWS | WorldCover 10m v200 (2021) | 10 m / Statik | CC BY 4.0 | Hayır | `not_applicable` | `VERIFIED_AVAILABLE` |
 | `isric_soilgrids_v2` | ISRIC | SoilGrids 2.0 (Kil/Kum/Silt/pH) | 250 m / Statik | CC BY 4.0 | Hayır | `not_applicable` | `VERIFIED_AVAILABLE` |

@@ -34,6 +34,7 @@ from sqlalchemy.exc import DBAPIError
 from afet360_api.config import Settings
 from afet360_api.flood.event_contracts import (
     HISTORICAL_FLOOD_DATA_SOURCES,
+    ConflictAssessmentStatus,
     DuplicateMatchDecision,
     FloodEventType,
     ImpactMetricType,
@@ -46,6 +47,7 @@ from afet360_api.flood.event_contracts import (
 )
 from afet360_api.flood.event_ingestion import (
     CsvFloodEventAdapter,
+    FloodEventConflictDetector,
     FloodEventDeduplicator,
     FloodEventIngestionService,
     FloodEventNormalizer,
@@ -53,6 +55,7 @@ from afet360_api.flood.event_ingestion import (
     GeoJsonFloodEventAdapter,
     JsonFloodEventAdapter,
 )
+from scripts.flood_fl2_seed_sources import build_parser as build_fl2_cli_parser
 from afet360_api.flood.routes import router as flood_router
 from afet360_api.main import create_app
 from scripts.operations_test_db import isolated_database
@@ -108,6 +111,104 @@ def test_historical_source_registry_categories_and_honest_statuses() -> None:
     assert (
         by_id["cred_emdat"].redistribution == "PROHIBITED_NON_COMMERCIAL_ACADEMIC_ONLY"
     )
+    assert "CC BY-NC 4.0" in by_id["dfo_global_flood_db"].license
+    assert "dfo_global_flood_records_2026" in by_id
+    assert (
+        "10.5281/zenodo.19288171" in by_id["dfo_global_flood_records_2026"].dataset_name
+    )
+
+
+def test_fl2r_q09_q10_never_fake_pass_and_detect_real_conflicts() -> None:
+    norm = FloodEventNormalizer()
+    val = FloodEventValidator()
+    cdet = FloodEventConflictDetector()
+
+    ev_a = norm.normalize(
+        RawHistoricalFloodRecord(
+            source_id="cems_rapid_mapping",
+            source_event_id="EMSR-A",
+            event_name="Flood A",
+            event_type=FloodEventType.FLASH_FLOOD,
+            start_time=datetime(2021, 8, 11, tzinfo=timezone.utc),
+            time_precision=TimePrecision.DAY,
+            province_codes=["37"],
+            impacts=[
+                RawEventImpact(
+                    metric_type=ImpactMetricType.FATALITIES,
+                    metric_value=10,
+                    unit="persons",
+                    source_id="cems_rapid_mapping",
+                ),
+                RawEventImpact(
+                    metric_type=ImpactMetricType.INJURIES,
+                    metric_value=None,
+                    unit="persons",
+                    source_id="cems_rapid_mapping",
+                ),
+            ],
+            is_synthetic=True,
+        )
+    )
+    rep_unassessed = val.validate(ev_a, dedup_assessed=False, conflict_report=None)
+    qmap = {c.rule_code: c for c in rep_unassessed.checks}
+    assert qmap["Q09_DEDUP_CHECK_PERFORMED"].passed is False
+    assert "NOT_ASSESSED" in qmap["Q09_DEDUP_CHECK_PERFORMED"].message
+    assert qmap["Q10_CROSS_SOURCE_CONFLICT_CHECK"].passed is False
+    assert "NOT_ASSESSED" in qmap["Q10_CROSS_SOURCE_CONFLICT_CHECK"].message
+
+    ev_b = norm.normalize(
+        RawHistoricalFloodRecord(
+            source_id="dfo_global_flood_db",
+            source_event_id="DFO-B",
+            event_name="Flood B",
+            event_type=FloodEventType.RIVERINE_FLOOD,
+            start_time=datetime(2021, 8, 11, tzinfo=timezone.utc),
+            time_precision=TimePrecision.DAY,
+            province_codes=["37"],
+            impacts=[
+                RawEventImpact(
+                    metric_type=ImpactMetricType.FATALITIES,
+                    metric_value=14,
+                    unit="persons",
+                    source_id="dfo_global_flood_db",
+                ),
+                RawEventImpact(
+                    metric_type=ImpactMetricType.INJURIES,
+                    metric_value=5,
+                    unit="persons",
+                    source_id="dfo_global_flood_db",
+                ),
+            ],
+            is_synthetic=True,
+        )
+    )
+    crep = cdet.assess_pair(ev_a, ev_b)
+    assert crep.status == ConflictAssessmentStatus.CONFLICTS_FOUND
+    cfields = {c.field_name for c in crep.conflicts}
+    assert "event_type" in cfields
+    assert "impact:FATALITIES" in cfields
+    assert "impact:INJURIES" not in cfields
+
+    rep_conf = val.validate(ev_a, dedup_assessed=True, conflict_report=crep)
+    assert rep_conf.recommended_status == VerificationStatus.CONFLICTING
+
+
+def test_fl2r_dry_run_and_license_gate_fail_closed() -> None:
+    svc = FloodEventIngestionService()
+    blocked_rec = RawHistoricalFloodRecord(
+        source_id="cred_emdat",
+        source_event_id="EMDAT-1",
+        event_name="Blocked License Event",
+        is_synthetic=False,
+        is_production=False,
+    )
+    dr = svc.dry_run([blocked_rec], allow_production_ingest=True)
+    assert dr.license_blocked == 1
+    assert dr.production_eligible == 0
+
+    parser = build_fl2_cli_parser()
+    with pytest.raises(SystemExit):
+        parser.parse_args(["--dry-run", "--commit"])
 
 
 # ---------------------------------------------------------------------------
@@ -263,7 +364,7 @@ def test_ten_rule_validator_detects_end_before_start_and_bad_srid() -> None:
         is_synthetic=True,
         is_production=False,
     )
-    rep = val.validate(norm.normalize(bad_rec), dedup_checked=True)
+    rep = val.validate(norm.normalize(bad_rec), dedup_assessed=True)
     assert len(rep.checks) == 10
     assert rep.has_blocking_errors is True
     assert rep.recommended_status == VerificationStatus.REJECTED
@@ -516,16 +617,37 @@ def test_fl2_postgis_ingestion_spatial_links_api_and_synthetic_isolation() -> No
                         source_id="cems_rapid_mapping",
                     ),
                 ],
+                evidence_items=[
+                    {
+                        "source_id": "cems_rapid_mapping",
+                        "evidence_type": "SATELLITE_DELINEATION",
+                        "evidence_ref": "EMSR-TEST-01-DEL-v1",
+                        "summary": "Public CEMS delineation product metadata",
+                        "confidence": "HIGH",
+                    }
+                ],
                 is_synthetic=False,
-                is_production=True,
+                is_production=False,
             ),
         ]
 
-        # Idempotent double ingestion -> 0 duplicates
-        r1 = svc.ingest_records(owner, fixture_records)
-        r2 = svc.ingest_records(owner, fixture_records)
-        assert r1.sources_seeded >= 10
+        # Dry-run writes 0 rows
+        dr = svc.ingest_records(
+            owner, fixture_records, allow_production_ingest=True, commit=False
+        )
+        assert dr.mode == "DRY_RUN" and dr.events_upserted == 0
+
+        # Idempotent double commit -> 0 duplicate events and 0 duplicate evidence rows
+        r1 = svc.ingest_records(
+            owner, fixture_records, allow_production_ingest=True, commit=True
+        )
+        r2 = svc.ingest_records(
+            owner, fixture_records, allow_production_ingest=True, commit=True
+        )
+        assert r1.mode == "COMMITTED"
+        assert r1.sources_seeded >= 11
         assert r1.events_upserted == 2 and r2.events_upserted == 2
+        assert r1.evidence_upserted == 1 and r2.evidence_upserted == 0
         assert r1.records_rejected == 0
 
         # Least-privilege check: afet360_app can SELECT, cannot DELETE

@@ -1,8 +1,13 @@
-"""Adapter-based normalization, 10-rule quality validation, deduplication, and PostGIS ingestion for FL-2.
+"""Adapter-based normalization, real Q09/Q10 QA, evidence insertion, and safe PostGIS ingestion for FL-2R/FL-2A/FL-2B.
 
-Strictly offline/local-input by design: zero unsolicited external downloads.
-Preserves time uncertainty, spatial uncertainty, NULL impact semantics, verbatim source records,
-and strict synthetic-vs-production isolation (`is_synthetic=True -> is_production=False`).
+Hardened production defaults:
+- Dry-run is default; DB writes require explicit `commit=True`.
+- Production promotion requires explicit `allow_production_ingest=True` AND verified source license/status.
+- Sources with `RESTRICTED`, `UNAVAILABLE`, `AUTH_REQUIRED`, `LICENSE_REVIEW_REQUIRED`, or `NOT_ACQUIRED`
+  fail closed for production ingestion.
+- Q09 performs real batch + PostgreSQL candidate deduplication (never reports PASS when unassessed).
+- Q10 performs real cross-source conflict detection (dates, event_type, geometry, impacts; NULL != conflict).
+- `evidence_items` are idempotently persisted to `flood.flood_event_evidence` (metadata/URL/DOI only).
 """
 
 from __future__ import annotations
@@ -12,18 +17,21 @@ import hashlib
 import json
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from shapely import make_valid  # type: ignore[import-untyped]
+from shapely import make_valid, wkb as shapely_wkb  # type: ignore[import-untyped]
 from shapely.geometry import shape  # type: ignore[import-untyped]
 from shapely.geometry.base import BaseGeometry  # type: ignore[import-untyped]
 from sqlalchemy import Connection, Engine, text
 
 from .event_contracts import (
+    ALLOWED_PRODUCTION_INGEST_STATUSES,
+    BLOCKED_PRODUCTION_INGEST_STATUSES,
     HISTORICAL_FLOOD_DATA_SOURCES,
     HISTORICAL_SOURCE_BY_ID,
+    ConflictAssessmentStatus,
     DuplicateMatchDecision,
     FloodEventStatus,
     FloodEventType,
@@ -37,7 +45,7 @@ from .provinces_ref import PROVINCE_REF_BY_CODE
 
 
 # ---------------------------------------------------------------------------
-# 1. Source Adapters (CSV, JSON, GeoJSON, Manual Verified Metadata)
+# 1. Source Adapters (CSV, JSON, GeoJSON — local verified inputs only)
 # ---------------------------------------------------------------------------
 
 
@@ -58,12 +66,14 @@ class JsonFloodEventAdapter(FloodEventSourceAdapter):
     def load_records(self, path: Path) -> list[RawHistoricalFloodRecord]:
         raw = json.loads(path.read_text(encoding="utf-8"))
         items = raw.get("events", raw) if isinstance(raw, dict) else raw
-        return [
-            RawHistoricalFloodRecord.model_validate(
-                {"source_id": self.source_id, **item}
-            )
-            for item in items
-        ]
+        out: list[RawHistoricalFloodRecord] = []
+        for item in items:
+            # Never blindly trust raw JSON `is_production=True`; default safe False
+            cleaned = dict(item)
+            cleaned["source_id"] = self.source_id
+            cleaned["is_production"] = False
+            out.append(RawHistoricalFloodRecord.model_validate(cleaned))
+        return out
 
 
 class CsvFloodEventAdapter(FloodEventSourceAdapter):
@@ -84,6 +94,8 @@ class CsvFloodEventAdapter(FloodEventSourceAdapter):
                     for b in (row.get("official_basin_codes") or "").split(";")
                     if b.strip()
                 ]
+                is_syn = str(row.get("is_synthetic", "")).lower() == "true"
+                # Never trust a CSV boolean to auto-promote to production!
                 records.append(
                     RawHistoricalFloodRecord(
                         source_id=self.source_id,
@@ -109,9 +121,8 @@ class CsvFloodEventAdapter(FloodEventSourceAdapter):
                         official_basin_codes=basins,
                         source_url_or_ref=row.get("source_url_or_ref") or None,
                         license=row.get("license") or None,
-                        is_synthetic=str(row.get("is_synthetic", "")).lower() == "true",
-                        is_production=str(row.get("is_production", "true")).lower()
-                        != "false",
+                        is_synthetic=is_syn,
+                        is_production=False,
                         raw_metadata=dict(row),
                     )
                 )
@@ -127,10 +138,11 @@ class GeoJsonFloodEventAdapter(FloodEventSourceAdapter):
         out: list[RawHistoricalFloodRecord] = []
         for feat in fc.get("features", []):
             props = dict(feat.get("properties") or {})
+            props["source_id"] = self.source_id
+            props["is_production"] = False
             out.append(
                 RawHistoricalFloodRecord.model_validate(
                     {
-                        "source_id": self.source_id,
                         **props,
                         "geometry_geojson": feat.get("geometry"),
                         "raw_metadata": props,
@@ -188,14 +200,14 @@ class NormalizedFloodEvent:
 class FloodEventNormalizer:
     """Normalize raw records without fabricating missing timestamps, geometries, or zeros."""
 
-    def normalize(self, raw: RawHistoricalFloodRecord) -> NormalizedFloodEvent:
+    def normalize(
+        self, raw: RawHistoricalFloodRecord, *, promote_to_production: bool = False
+    ) -> NormalizedFloodEvent:
         history: list[str] = []
 
-        # Normalize timestamps to UTC if timezone-aware, else attach UTC and log
         start_utc = self._to_utc(raw.start_time, "start_time", history)
         end_utc = self._to_utc(raw.end_time, "end_time", history)
 
-        # Preserve time uncertainty: if precision is UNKNOWN and no time, keep None
         time_prec = raw.time_precision
         if start_utc is None and end_utc is None and time_prec != TimePrecision.UNKNOWN:
             time_prec = TimePrecision.UNKNOWN
@@ -203,7 +215,6 @@ class FloodEventNormalizer:
                 "Reset time_precision to UNKNOWN because both timestamps are NULL"
             )
 
-        # Parse and validate geometry without upgrading coarse admin/approx locations
         orig_geom: BaseGeometry | None = None
         norm_geom: BaseGeometry | None = None
         if raw.geometry_geojson is not None:
@@ -234,7 +245,6 @@ class FloodEventNormalizer:
                 f"Downgraded spatial_precision from {raw.spatial_precision.value} to {spatial_prec.value} because no geometry was provided"
             )
 
-        # Deterministic UID from source + source_event_id + date/unknown
         date_tag = start_utc.strftime("%Y%m%d") if start_utc else "unknown"
         digest = hashlib.sha256(
             f"{raw.source_id}:{raw.source_event_id}:{raw.is_synthetic}".encode("utf-8")
@@ -247,7 +257,13 @@ class FloodEventNormalizer:
             src_spec.license if src_spec else "UNVERIFIED_LICENSE"
         )
 
-        # Checksum over canonical raw payload for immutable source record tracking
+        # Synthetic can NEVER be production; non-synthetic requires explicit promote_to_production
+        effective_prod = (
+            False
+            if raw.is_synthetic
+            else bool(promote_to_production or raw.is_production)
+        )
+
         checksum_payload = json.dumps(
             {
                 "source_id": raw.source_id,
@@ -301,7 +317,7 @@ class FloodEventNormalizer:
             impacts=list(raw.impacts),
             evidence_items=list(raw.evidence_items),
             is_synthetic=raw.is_synthetic,
-            is_production=False if raw.is_synthetic else raw.is_production,
+            is_production=effective_prod,
             record_checksum=rec_checksum,
         )
 
@@ -318,7 +334,118 @@ class FloodEventNormalizer:
 
 
 # ---------------------------------------------------------------------------
-# 3. Ten-Rule Data Quality Validator
+# 3. Cross-Source Conflict Detector (Real Q10)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SourceConflictDetail:
+    field_name: str
+    source_a: str
+    value_a: Any
+    source_b: str
+    value_b: Any
+    reason: str
+
+
+@dataclass(frozen=True)
+class ConflictReport:
+    status: ConflictAssessmentStatus
+    conflicts: list[SourceConflictDetail] = field(default_factory=list)
+
+
+class FloodEventConflictDetector:
+    """Real cross-source conflict assessment. Missing (NULL) values are NEVER conflicts."""
+
+    def assess_pair(
+        self, a: NormalizedFloodEvent, b: NormalizedFloodEvent
+    ) -> ConflictReport:
+        if a.source_id == b.source_id:
+            return ConflictReport(status=ConflictAssessmentStatus.NOT_APPLICABLE)
+
+        conflicts: list[SourceConflictDetail] = []
+
+        # 1. Start date conflict (> 1 day difference when both present)
+        if a.start_time is not None and b.start_time is not None:
+            diff_days = abs((a.start_time - b.start_time).total_seconds()) / 86400.0
+            if diff_days > 1.0:
+                conflicts.append(
+                    SourceConflictDetail(
+                        field_name="start_time",
+                        source_a=a.source_id,
+                        value_a=a.start_time.isoformat(),
+                        source_b=b.source_id,
+                        value_b=b.start_time.isoformat(),
+                        reason=f"Reported start dates differ by {diff_days:.2f} days",
+                    )
+                )
+
+        # 2. Event type conflict (both known and different)
+        if (
+            a.event_type != FloodEventType.UNKNOWN
+            and b.event_type != FloodEventType.UNKNOWN
+            and a.event_type != b.event_type
+        ):
+            conflicts.append(
+                SourceConflictDetail(
+                    field_name="event_type",
+                    source_a=a.source_id,
+                    value_a=a.event_type.value,
+                    source_b=b.source_id,
+                    value_b=b.event_type.value,
+                    reason="Sources classify flood mechanism differently",
+                )
+            )
+
+        # 3. Geometry conflict (both present and spatially disjoint)
+        if (
+            a.normalized_geometry is not None
+            and b.normalized_geometry is not None
+            and not a.normalized_geometry.intersects(b.normalized_geometry)
+        ):
+            conflicts.append(
+                SourceConflictDetail(
+                    field_name="geometry",
+                    source_a=a.source_id,
+                    value_a=a.spatial_precision.value,
+                    source_b=b.source_id,
+                    value_b=b.spatial_precision.value,
+                    reason="Reported geometries are spatially disjoint",
+                )
+            )
+
+        # 4. Impact metric conflicts (same metric_type + unit, both non-NULL, differing values)
+        imp_b_map = {
+            (i.metric_type, i.unit): i for i in b.impacts if i.metric_value is not None
+        }
+        for imp_a in a.impacts:
+            if imp_a.metric_value is None:
+                continue
+            imp_b = imp_b_map.get((imp_a.metric_type, imp_a.unit))
+            if imp_b is None or imp_b.metric_value is None:
+                continue
+            if abs(imp_a.metric_value - imp_b.metric_value) > 1e-6:
+                conflicts.append(
+                    SourceConflictDetail(
+                        field_name=f"impact:{imp_a.metric_type.value}",
+                        source_a=a.source_id,
+                        value_a=imp_a.metric_value,
+                        source_b=b.source_id,
+                        value_b=imp_b.metric_value,
+                        reason=f"Conflicting {imp_a.metric_type.value} ({imp_a.unit}) across sources; both values preserved",
+                    )
+                )
+
+        if conflicts:
+            return ConflictReport(
+                status=ConflictAssessmentStatus.CONFLICTS_FOUND,
+                conflicts=conflicts,
+            )
+        return ConflictReport(status=ConflictAssessmentStatus.NO_CONFLICTS_FOUND)
+
+
+# ---------------------------------------------------------------------------
+# 4. Ten-Rule Data Quality Validator (Real Q09 & Q10 — never fake PASS!)
 # ---------------------------------------------------------------------------
 
 
@@ -338,21 +465,23 @@ class ValidationReport:
 
 
 class FloodEventValidator:
-    """Evaluates all 10 mandatory FL-2 data quality rules on a normalized event."""
+    """Evaluates all 10 mandatory FL-2 data quality rules without ever faking Q09/Q10 PASS."""
 
     def validate(
         self,
         event: NormalizedFloodEvent,
         *,
-        dedup_checked: bool = False,
-        cross_source_conflict: bool = False,
+        dedup_assessed: bool = False,
+        dedup_candidate_count: int = 0,
+        conflict_report: ConflictReport | None = None,
         cross_source_confirmed: bool = False,
     ) -> ValidationReport:
         checks: list[QualityCheckResult] = []
         now = datetime.now(timezone.utc)
 
-        # 1. Source ID present and registered
-        src_ok = bool(event.source_id and event.source_id in HISTORICAL_SOURCE_BY_ID)
+        # Q01: Source ID registered
+        src_spec = HISTORICAL_SOURCE_BY_ID.get(event.source_id)
+        src_ok = src_spec is not None
         checks.append(
             QualityCheckResult(
                 "Q01_SOURCE_ID_PRESENT",
@@ -364,7 +493,7 @@ class FloodEventValidator:
             )
         )
 
-        # 2. Event time plausible (1900 <= year <= now)
+        # Q02: Event time plausible
         time_plausible = True
         time_msg = "Event timestamps plausible or explicitly NULL"
         for label, dt in (
@@ -384,7 +513,7 @@ class FloodEventValidator:
             )
         )
 
-        # 3. End time >= start time
+        # Q03: End time >= start time
         order_ok = (
             event.start_time is None
             or event.end_time is None
@@ -401,7 +530,7 @@ class FloodEventValidator:
             )
         )
 
-        # 4. Geometry valid (if present)
+        # Q04: Geometry valid
         geom_ok = event.normalized_geometry is None or bool(
             event.normalized_geometry.is_valid
         )
@@ -416,7 +545,7 @@ class FloodEventValidator:
             )
         )
 
-        # 5. SRID 4326 bounds check (lon in [-180,180], lat in [-90,90])
+        # Q05: SRID 4326 bounds
         srid_ok = True
         if event.normalized_geometry is not None:
             minx, miny, maxx, maxy = event.normalized_geometry.bounds
@@ -432,7 +561,7 @@ class FloodEventValidator:
             )
         )
 
-        # 6. Province / basin relation verifiable
+        # Q06: Geographic relation verifiable
         bad_provs = [c for c in event.province_codes if c not in PROVINCE_REF_BY_CODE]
         geo_rel_ok = not bad_provs and (
             bool(event.province_codes)
@@ -450,20 +579,33 @@ class FloodEventValidator:
             )
         )
 
-        # 7. Source license defined
-        lic_ok = bool(event.license and event.license != "UNVERIFIED_LICENSE")
+        # Q07: Source license defined & not blocked for production
+        lic_blocked = bool(
+            src_spec
+            and event.is_production
+            and src_spec.ingestion_status in BLOCKED_PRODUCTION_INGEST_STATUSES
+        )
+        lic_ok = (
+            bool(event.license)
+            and event.license != "UNVERIFIED_LICENSE"
+            and not lic_blocked
+        )
         checks.append(
             QualityCheckResult(
                 "Q07_SOURCE_LICENSE_DEFINED",
                 lic_ok,
-                "WARNING" if not lic_ok else "INFO",
-                f"License recorded: {event.license}"
+                "ERROR" if lic_blocked else ("WARNING" if not lic_ok else "INFO"),
+                f"License & ingestion policy verified ({event.license})"
                 if lic_ok
-                else "Source license unverified",
+                else (
+                    f"Source blocked for production ingestion (status={src_spec.ingestion_status.value})"
+                    if lic_blocked and src_spec
+                    else "Source license unverified"
+                ),
             )
         )
 
-        # 8. Impact NULL semantics respected
+        # Q08: Impact NULL semantics
         impact_ok = all(
             imp.metric_value is None
             or imp.metric_value > 0
@@ -481,38 +623,55 @@ class FloodEventValidator:
             )
         )
 
-        # 9. Deduplication check performed
+        # Q09: Real deduplication check (NEVER PASS when NOT_ASSESSED!)
         checks.append(
             QualityCheckResult(
                 "Q09_DEDUP_CHECK_PERFORMED",
-                dedup_checked,
-                "INFO" if dedup_checked else "WARNING",
-                "Deduplication comparison completed"
-                if dedup_checked
-                else "Deduplication check pending",
+                dedup_assessed,
+                "INFO" if dedup_assessed else "WARNING",
+                f"ASSESSED: compared against {dedup_candidate_count} batch/DB candidates"
+                if dedup_assessed
+                else "NOT_ASSESSED: deduplication comparison was not executed",
             )
         )
 
-        # 10. Cross-source conflict check
+        # Q10: Real cross-source conflict check (NEVER NO_CONFLICTS_FOUND when NOT_ASSESSED!)
+        eff_conflict = conflict_report or ConflictReport(
+            status=ConflictAssessmentStatus.NOT_ASSESSED
+        )
+        if eff_conflict.status == ConflictAssessmentStatus.NOT_ASSESSED:
+            q10_pass = False
+            q10_sev = "WARNING"
+            q10_msg = "NOT_ASSESSED: cross-source conflict comparison was not executed"
+        elif eff_conflict.status == ConflictAssessmentStatus.NOT_APPLICABLE:
+            q10_pass = True
+            q10_sev = "INFO"
+            q10_msg = "NOT_APPLICABLE: single-source event (no peer source record)"
+        elif eff_conflict.status == ConflictAssessmentStatus.NO_CONFLICTS_FOUND:
+            q10_pass = True
+            q10_sev = "INFO"
+            q10_msg = "NO_CONFLICTS_FOUND: cross-source attributes consistent"
+        else:
+            q10_pass = False
+            q10_sev = "WARNING"
+            summary_fields = ", ".join(c.field_name for c in eff_conflict.conflicts)
+            q10_msg = (
+                f"CONFLICTS_FOUND ({len(eff_conflict.conflicts)}): {summary_fields}"
+            )
         checks.append(
             QualityCheckResult(
-                "Q10_CROSS_SOURCE_CONFLICT_CHECK",
-                not cross_source_conflict,
-                "WARNING" if cross_source_conflict else "INFO",
-                "No cross-source conflicts detected"
-                if not cross_source_conflict
-                else "Conflicting attributes reported across sources",
+                "Q10_CROSS_SOURCE_CONFLICT_CHECK", q10_pass, q10_sev, q10_msg
             )
         )
 
         has_errors = any(not c.passed and c.severity == "ERROR" for c in checks)
         if has_errors:
             status = VerificationStatus.REJECTED
-        elif cross_source_conflict:
+        elif eff_conflict.status == ConflictAssessmentStatus.CONFLICTS_FOUND:
             status = VerificationStatus.CONFLICTING
         elif cross_source_confirmed:
             status = VerificationStatus.CROSS_SOURCE_VERIFIED
-        elif src_ok and geo_rel_ok and lic_ok:
+        elif src_ok and geo_rel_ok and lic_ok and dedup_assessed:
             status = VerificationStatus.SOURCE_VERIFIED
         else:
             status = VerificationStatus.NEEDS_REVIEW
@@ -525,7 +684,7 @@ class FloodEventValidator:
 
 
 # ---------------------------------------------------------------------------
-# 4. Deduplicator (Conservative, Auditable, Never Deletes Original Records)
+# 5. Conservative Deduplicator
 # ---------------------------------------------------------------------------
 
 
@@ -544,7 +703,6 @@ class FloodEventDeduplicator:
     ) -> DuplicateAssessment:
         factors: dict[str, Any] = {}
 
-        # Exact same source & source_event_id -> confirmed duplicate
         if a.source_id == b.source_id and a.source_event_id == b.source_event_id:
             return DuplicateAssessment(
                 decision=DuplicateMatchDecision.CONFIRMED_DUPLICATE,
@@ -552,13 +710,11 @@ class FloodEventDeduplicator:
                 evidence_factors={"exact_source_event_id_match": True},
             )
 
-        # Temporal proximity check
         day_diff: float | None = None
         if a.start_time is not None and b.start_time is not None:
             day_diff = abs((a.start_time - b.start_time).total_seconds()) / 86400.0
             factors["start_time_diff_days"] = round(day_diff, 3)
 
-        # Distinct days (> 3 days apart) are NEVER merged automatically
         if day_diff is not None and day_diff > 3.0:
             return DuplicateAssessment(
                 decision=DuplicateMatchDecision.DISTINCT_EVENT,
@@ -566,7 +722,6 @@ class FloodEventDeduplicator:
                 evidence_factors={**factors, "reason": "temporal_gap_gt_3_days"},
             )
 
-        # Spatial & administrative overlap
         shared_provinces = sorted(set(a.province_codes) & set(b.province_codes))
         shared_basins = sorted(
             set(a.official_basin_codes) & set(b.official_basin_codes)
@@ -592,7 +747,6 @@ class FloodEventDeduplicator:
             }
         )
 
-        # No spatial/admin overlap at all -> distinct event
         if not (shared_provinces or shared_basins or geom_intersects or cross_ref):
             return DuplicateAssessment(
                 decision=DuplicateMatchDecision.DISTINCT_EVENT,
@@ -600,8 +754,6 @@ class FloodEventDeduplicator:
                 evidence_factors={**factors, "reason": "no_spatial_or_admin_overlap"},
             )
 
-        # Separate flood occurrences on different days within the same multi-day storm
-        # (1 < day_diff <= 3) must NOT be auto-merged; route to MANUAL_REVIEW.
         if day_diff is not None and day_diff > 1.0 and not cross_ref:
             return DuplicateAssessment(
                 decision=DuplicateMatchDecision.MANUAL_REVIEW,
@@ -625,6 +777,8 @@ class FloodEventDeduplicator:
             score += 0.25
         score = min(round(score, 3), 1.0)
 
+        # Same province + close date alone is NOT enough for CONFIRMED_DUPLICATE;
+        # requires cross-reference OR exact date + geometry intersection + same type.
         if cross_ref or (
             day_diff is not None and day_diff <= 1.0 and geom_intersects and same_type
         ):
@@ -644,30 +798,48 @@ class FloodEventDeduplicator:
 
 
 # ---------------------------------------------------------------------------
-# 5. Transactional, Idempotent PostGIS Ingestion Service
+# 6. Dry-Run Report & Safe Transactional Idempotent PostGIS Ingestion Service
 # ---------------------------------------------------------------------------
 
 
 @dataclass
+class DryRunReport:
+    records_found: int
+    records_normalized: int
+    records_rejected: int
+    license_blocked: int
+    production_eligible: int
+    potential_duplicates: int
+    conflicts_detected: int
+    attributions: list[str]
+    estimated_payload_bytes: int
+    rejection_reasons: list[str] = field(default_factory=list)
+
+
+@dataclass
 class EventIngestionResult:
+    mode: str  # DRY_RUN | COMMITTED
     sources_seeded: int
     records_received: int
     events_upserted: int
+    evidence_upserted: int
     records_rejected: int
+    license_blocked: int
     duplicate_links_recorded: int
+    conflicts_detected: int
     errors: list[str] = field(default_factory=list)
 
 
 class FloodEventIngestionService:
-    """Transactional, idempotent PostGIS ingestion for FL-2 historical flood events."""
+    """Safe, transactional, idempotent PostGIS ingestion for FL-2 historical flood events."""
 
     def __init__(self) -> None:
         self.normalizer = FloodEventNormalizer()
         self.validator = FloodEventValidator()
         self.deduplicator = FloodEventDeduplicator()
+        self.conflict_detector = FloodEventConflictDetector()
 
     def seed_data_sources(self, conn: Connection) -> int:
-        """Idempotently upsert the canonical FL-2 historical data source registry."""
         conn.execute(
             text(
                 """
@@ -727,30 +899,353 @@ class FloodEventIngestionService:
         )
         return len(HISTORICAL_FLOOD_DATA_SOURCES)
 
+    def _check_source_policy(
+        self, source_id: str, *, is_production: bool
+    ) -> tuple[bool, str | None]:
+        spec = HISTORICAL_SOURCE_BY_ID.get(source_id)
+        if spec is None:
+            return False, f"Unregistered source_id: {source_id!r}"
+        if (
+            is_production
+            and spec.ingestion_status not in ALLOWED_PRODUCTION_INGEST_STATUSES
+        ):
+            return (
+                False,
+                f"Source {source_id!r} blocked for production ingestion (status={spec.ingestion_status.value})",
+            )
+        return True, None
+
+    def _fetch_db_candidates(
+        self, conn: Connection, norm: NormalizedFloodEvent
+    ) -> list[tuple[int, NormalizedFloodEvent]]:
+        """Pre-filter active DB events within +-4 days (or NULL start_time) to avoid O(n^2) scans."""
+        params: dict[str, Any] = {"uid": norm.event_uid}
+        if norm.start_time is not None:
+            t_min = norm.start_time - timedelta(days=4)
+            t_max = norm.start_time + timedelta(days=4)
+            time_clause = (
+                "(e.start_time BETWEEN :t_min AND :t_max OR e.start_time IS NULL)"
+            )
+            params.update({"t_min": t_min, "t_max": t_max})
+        else:
+            time_clause = "e.start_time IS NULL"
+
+        rows = (
+            conn.execute(
+                text(
+                    f"""
+                    SELECT e.id, e.event_uid, es.source_id, e.source_event_id, e.event_name,
+                           e.event_type, e.start_time, e.end_time, e.time_precision,
+                           e.spatial_precision, e.is_synthetic, e.is_production,
+                           ST_AsEWKB(e.normalized_geometry) AS geom_wkb
+                    FROM flood.flood_historical_events e
+                    LEFT JOIN flood.flood_event_sources es ON es.event_id = e.id
+                    WHERE e.event_uid <> :uid
+                      AND e.event_status = 'ACTIVE_RECORD'
+                      AND e.is_synthetic = :is_syn
+                      AND {time_clause}
+                    LIMIT 250
+                    """
+                ),
+                {**params, "is_syn": norm.is_synthetic},
+            )
+            .mappings()
+            .all()
+        )
+        candidates: list[tuple[int, NormalizedFloodEvent]] = []
+        seen_ids: set[int] = set()
+        for r in rows:
+            eid = int(r["id"])
+            if eid in seen_ids:
+                continue
+            seen_ids.add(eid)
+            geom = (
+                shapely_wkb.loads(bytes(r["geom_wkb"]))
+                if r["geom_wkb"] is not None
+                else None
+            )
+            prov_rows = (
+                conn.execute(
+                    text(
+                        """
+                    SELECT p.province_code
+                    FROM flood.flood_event_provinces ep
+                    JOIN flood.flood_provinces p ON p.province_id = ep.province_id
+                    WHERE ep.event_id = :eid
+                    """
+                    ),
+                    {"eid": eid},
+                )
+                .scalars()
+                .all()
+            )
+            imp_rows = (
+                conn.execute(
+                    text(
+                        """
+                        SELECT source_id, metric_type, metric_value,
+                               explicit_zero_confirmed, unit
+                        FROM flood.flood_event_impacts
+                        WHERE event_id = :eid
+                        """
+                    ),
+                    {"eid": eid},
+                )
+                .mappings()
+                .all()
+            )
+            candidates.append(
+                (
+                    eid,
+                    NormalizedFloodEvent(
+                        event_uid=str(r["event_uid"]),
+                        source_id=str(r["source_id"] or "unknown"),
+                        source_event_id=str(r["source_event_id"]),
+                        event_name=str(r["event_name"]),
+                        event_type=FloodEventType(str(r["event_type"])),
+                        event_subtype=None,
+                        event_status=FloodEventStatus.ACTIVE_RECORD,
+                        description=None,
+                        start_time=r["start_time"],
+                        end_time=r["end_time"],
+                        time_precision=TimePrecision(str(r["time_precision"])),
+                        time_zone="UTC",
+                        time_confidence="UNKNOWN",
+                        severity=None,
+                        severity_source=None,
+                        spatial_precision=SpatialPrecision(str(r["spatial_precision"])),
+                        geometry_source=None,
+                        geometry_confidence="UNKNOWN",
+                        location_description=None,
+                        location_uncertainty_m=None,
+                        original_geometry=geom,
+                        normalized_geometry=geom,
+                        province_codes=[str(p) for p in prov_rows],
+                        official_basin_codes=[],
+                        source_url_or_ref=None,
+                        published_at=None,
+                        accessed_at=None,
+                        source_version="db",
+                        license="db",
+                        raw_metadata={},
+                        transformation_history=[],
+                        impacts=[
+                            RawEventImpact.model_validate(dict(ir)) for ir in imp_rows
+                        ],
+                        evidence_items=[],
+                        is_synthetic=bool(r["is_synthetic"]),
+                        is_production=bool(r["is_production"]),
+                        record_checksum="",
+                    ),
+                )
+            )
+        return candidates
+
+    def dry_run(
+        self,
+        records: list[RawHistoricalFloodRecord],
+        *,
+        allow_production_ingest: bool = False,
+    ) -> DryRunReport:
+        normalized: list[NormalizedFloodEvent] = []
+        rejection_reasons: list[str] = []
+        license_blocked = 0
+        est_bytes = 0
+
+        for idx, rec in enumerate(records):
+            est_bytes += len(rec.model_dump_json().encode("utf-8"))
+            try:
+                norm = self.normalizer.normalize(
+                    rec, promote_to_production=allow_production_ingest
+                )
+            except Exception as exc:
+                rejection_reasons.append(f"record[{idx}]: normalize error: {exc}")
+                continue
+
+            ok_policy, policy_err = self._check_source_policy(
+                norm.source_id, is_production=norm.is_production
+            )
+            if not ok_policy:
+                license_blocked += 1
+                rejection_reasons.append(f"{norm.event_uid}: {policy_err}")
+                continue
+            normalized.append(norm)
+
+        potential_dups = 0
+        conflicts_found = 0
+        prod_eligible = 0
+        attributions: set[str] = set()
+
+        for i, ev in enumerate(normalized):
+            peer_conflicts: list[SourceConflictDetail] = []
+            has_peer_source = False
+            for j, peer in enumerate(normalized):
+                if i == j:
+                    continue
+                dup = self.deduplicator.compare(ev, peer)
+                if dup.decision != DuplicateMatchDecision.DISTINCT_EVENT:
+                    if i < j:
+                        potential_dups += 1
+                    if ev.source_id != peer.source_id:
+                        has_peer_source = True
+                        crep = self.conflict_detector.assess_pair(ev, peer)
+                        if crep.conflicts:
+                            peer_conflicts.extend(crep.conflicts)
+            if peer_conflicts:
+                conflicts_found += 1
+                c_report = ConflictReport(
+                    ConflictAssessmentStatus.CONFLICTS_FOUND, peer_conflicts
+                )
+            elif has_peer_source:
+                c_report = ConflictReport(ConflictAssessmentStatus.NO_CONFLICTS_FOUND)
+            else:
+                c_report = ConflictReport(ConflictAssessmentStatus.NOT_APPLICABLE)
+
+            qa = self.validator.validate(
+                ev,
+                dedup_assessed=True,
+                dedup_candidate_count=max(len(normalized) - 1, 0),
+                conflict_report=c_report,
+            )
+            if qa.has_blocking_errors:
+                rejection_reasons.append(
+                    f"{ev.event_uid}: QA rejected ({[c.rule_code for c in qa.checks if not c.passed and c.severity == 'ERROR']})"
+                )
+            else:
+                if ev.is_production and not ev.is_synthetic:
+                    prod_eligible += 1
+                spec = HISTORICAL_SOURCE_BY_ID.get(ev.source_id)
+                if spec:
+                    attributions.add(
+                        f"{spec.organization} — {spec.dataset_name} ({spec.license})"
+                    )
+
+        return DryRunReport(
+            records_found=len(records),
+            records_normalized=len(normalized),
+            records_rejected=len(rejection_reasons),
+            license_blocked=license_blocked,
+            production_eligible=prod_eligible,
+            potential_duplicates=potential_dups,
+            conflicts_detected=conflicts_found,
+            attributions=sorted(attributions),
+            estimated_payload_bytes=est_bytes,
+            rejection_reasons=rejection_reasons,
+        )
+
     def ingest_records(
-        self, engine: Engine, records: list[RawHistoricalFloodRecord]
+        self,
+        engine: Engine,
+        records: list[RawHistoricalFloodRecord],
+        *,
+        allow_production_ingest: bool = False,
+        commit: bool = False,
     ) -> EventIngestionResult:
+        """Ingest records idempotently into PostGIS. Defaults to safe dry-run unless commit=True."""
+        if not commit:
+            dr = self.dry_run(records, allow_production_ingest=allow_production_ingest)
+            return EventIngestionResult(
+                mode="DRY_RUN",
+                sources_seeded=0,
+                records_received=dr.records_found,
+                events_upserted=0,
+                evidence_upserted=0,
+                records_rejected=dr.records_rejected,
+                license_blocked=dr.license_blocked,
+                duplicate_links_recorded=dr.potential_duplicates,
+                conflicts_detected=dr.conflicts_detected,
+                errors=dr.rejection_reasons,
+            )
+
         normalized: list[NormalizedFloodEvent] = []
         errors: list[str] = []
         rejected = 0
+        license_blocked = 0
 
         for idx, rec in enumerate(records):
             try:
-                norm = self.normalizer.normalize(rec)
-                normalized.append(norm)
+                norm = self.normalizer.normalize(
+                    rec, promote_to_production=allow_production_ingest
+                )
             except Exception as exc:
                 rejected += 1
                 errors.append(f"record[{idx}] normalize failed: {exc}")
+                continue
+            ok_policy, policy_err = self._check_source_policy(
+                norm.source_id, is_production=norm.is_production
+            )
+            if not ok_policy:
+                rejected += 1
+                license_blocked += 1
+                errors.append(f"{norm.event_uid}: {policy_err}")
+                continue
+            normalized.append(norm)
 
         upserted = 0
+        evidence_upserted = 0
         dup_links = 0
+        conflicts_detected = 0
         ingested_pairs: list[tuple[int, NormalizedFloodEvent]] = []
 
         with engine.begin() as conn:
             sources_seeded = self.seed_data_sources(conn)
 
             for norm in normalized:
-                qa = self.validator.validate(norm, dedup_checked=True)
+                # 1. Real Q09 & Q10 against BOTH existing DB candidates AND already-processed batch records
+                db_candidates = self._fetch_db_candidates(conn, norm)
+                all_candidates: list[tuple[int, NormalizedFloodEvent]] = list(
+                    db_candidates
+                )
+                seen_uids = {c[1].event_uid for c in all_candidates}
+                for bid, bev in ingested_pairs:
+                    if (
+                        bev.event_uid != norm.event_uid
+                        and bev.event_uid not in seen_uids
+                    ):
+                        all_candidates.append((bid, bev))
+                        seen_uids.add(bev.event_uid)
+
+                matched_dups: list[
+                    tuple[int, DuplicateAssessment, NormalizedFloodEvent]
+                ] = []
+                peer_conflicts: list[SourceConflictDetail] = []
+                cross_source_confirmed = False
+                has_peer_source = False
+
+                for cid, cand in all_candidates:
+                    assessment = self.deduplicator.compare(norm, cand)
+                    if assessment.decision != DuplicateMatchDecision.DISTINCT_EVENT:
+                        matched_dups.append((cid, assessment, cand))
+                        if norm.source_id != cand.source_id:
+                            has_peer_source = True
+                            if (
+                                assessment.decision
+                                == DuplicateMatchDecision.CONFIRMED_DUPLICATE
+                            ):
+                                cross_source_confirmed = True
+                            crep = self.conflict_detector.assess_pair(norm, cand)
+                            if crep.conflicts:
+                                peer_conflicts.extend(crep.conflicts)
+
+                if peer_conflicts:
+                    conflicts_detected += 1
+                    c_report = ConflictReport(
+                        ConflictAssessmentStatus.CONFLICTS_FOUND, peer_conflicts
+                    )
+                elif has_peer_source:
+                    c_report = ConflictReport(
+                        ConflictAssessmentStatus.NO_CONFLICTS_FOUND
+                    )
+                else:
+                    c_report = ConflictReport(ConflictAssessmentStatus.NOT_APPLICABLE)
+
+                qa = self.validator.validate(
+                    norm,
+                    dedup_assessed=True,
+                    dedup_candidate_count=len(all_candidates),
+                    conflict_report=c_report,
+                    cross_source_confirmed=cross_source_confirmed,
+                )
                 if qa.has_blocking_errors:
                     rejected += 1
                     errors.append(
@@ -838,7 +1333,7 @@ class FloodEventIngestionService:
                 upserted += 1
                 ingested_pairs.append((event_id, norm))
 
-                # Upsert event-source link
+                # Event-source link
                 conn.execute(
                     text(
                         """
@@ -870,7 +1365,7 @@ class FloodEventIngestionService:
                     },
                 )
 
-                # Upsert immutable source record (copyright-safe metadata only)
+                # Immutable verbatim source record
                 conn.execute(
                     text(
                         """
@@ -899,7 +1394,52 @@ class FloodEventIngestionService:
                     },
                 )
 
-                # Upsert impacts (strict NULL semantics)
+                # REAL IDEMPOTENT EVIDENCE INSERTION (copyright-safe metadata/URL/DOI only)
+                for ev_item in norm.evidence_items:
+                    ev_source_id = str(ev_item.get("source_id") or norm.source_id)
+                    if ev_source_id not in HISTORICAL_SOURCE_BY_ID:
+                        continue
+                    ev_type = str(ev_item.get("evidence_type") or "SOURCE_REFERENCE")[
+                        :48
+                    ]
+                    ev_ref = str(ev_item.get("evidence_ref") or "").strip()
+                    if not ev_ref:
+                        continue
+                    ev_summary = (
+                        str(ev_item["summary"])[:500]
+                        if ev_item.get("summary") is not None
+                        else None
+                    )
+                    ev_conf = str(ev_item.get("confidence") or "UNKNOWN")[:32]
+                    res = conn.execute(
+                        text(
+                            """
+                            INSERT INTO flood.flood_event_evidence (
+                                event_id, source_id, evidence_type, evidence_ref,
+                                summary, confidence
+                            )
+                            SELECT :eid, :sid, :etype, :eref, :esum, :econf
+                            WHERE NOT EXISTS (
+                                SELECT 1 FROM flood.flood_event_evidence
+                                WHERE event_id = :eid
+                                  AND source_id = :sid
+                                  AND evidence_type = :etype
+                                  AND evidence_ref = :eref
+                            )
+                            """
+                        ),
+                        {
+                            "eid": event_id,
+                            "sid": ev_source_id,
+                            "etype": ev_type,
+                            "eref": ev_ref,
+                            "esum": ev_summary,
+                            "econf": ev_conf,
+                        },
+                    )
+                    evidence_upserted += int(res.rowcount or 0)
+
+                # Impacts (NULL semantics preserved)
                 for imp in norm.impacts:
                     conn.execute(
                         text(
@@ -934,7 +1474,7 @@ class FloodEventIngestionService:
                         },
                     )
 
-                # Upsert 10-rule quality check audit records
+                # 10-rule quality checks
                 for chk in qa.checks:
                     conn.execute(
                         text(
@@ -960,8 +1500,38 @@ class FloodEventIngestionService:
                         },
                     )
 
-                # Link provinces/basins/rivers:
-                # 1) Verified admin codes -> ADMIN_NAME_VERIFIED (preserves ADMIN_AREA precision)
+                # Record DB + batch duplicate links
+                for cid, assessment, _cand in matched_dups:
+                    if cid == event_id:
+                        continue
+                    low_id, high_id = (
+                        (event_id, cid) if event_id < cid else (cid, event_id)
+                    )
+                    conn.execute(
+                        text(
+                            """
+                            INSERT INTO flood.flood_event_duplicates (
+                                event_id_a, event_id_b, decision, match_score, evidence_factors
+                            ) VALUES (
+                                :a, :b, :dec, :score, CAST(:factors AS jsonb)
+                            )
+                            ON CONFLICT (event_id_a, event_id_b) DO UPDATE SET
+                                decision = EXCLUDED.decision,
+                                match_score = EXCLUDED.match_score,
+                                evidence_factors = EXCLUDED.evidence_factors
+                            """
+                        ),
+                        {
+                            "a": low_id,
+                            "b": high_id,
+                            "dec": assessment.decision.value,
+                            "score": assessment.match_score,
+                            "factors": json.dumps(assessment.evidence_factors),
+                        },
+                    )
+                    dup_links += 1
+
+                # Province/basin/river links
                 for pcode in norm.province_codes:
                     conn.execute(
                         text(
@@ -1001,7 +1571,6 @@ class FloodEventIngestionService:
                         {"eid": event_id, "bcode": bcode},
                     )
 
-                # 2) Real PostGIS spatial intersection ONLY when geometry precision is EXACT_POLYGON / EXACT_POINT
                 if norm.normalized_geometry is not None and norm.spatial_precision in (
                     SpatialPrecision.EXACT_POLYGON,
                     SpatialPrecision.EXACT_POINT,
@@ -1082,45 +1651,15 @@ class FloodEventIngestionService:
                         {"eid": event_id},
                     )
 
-            # Pairwise deduplication assessment within ingested batch
-            for i in range(len(ingested_pairs)):
-                id_a, ev_a = ingested_pairs[i]
-                for j in range(i + 1, len(ingested_pairs)):
-                    id_b, ev_b = ingested_pairs[j]
-                    if id_a == id_b:
-                        continue
-                    assessment = self.deduplicator.compare(ev_a, ev_b)
-                    if assessment.decision != DuplicateMatchDecision.DISTINCT_EVENT:
-                        low_id, high_id = (id_a, id_b) if id_a < id_b else (id_b, id_a)
-                        conn.execute(
-                            text(
-                                """
-                                INSERT INTO flood.flood_event_duplicates (
-                                    event_id_a, event_id_b, decision, match_score, evidence_factors
-                                ) VALUES (
-                                    :a, :b, :dec, :score, CAST(:factors AS jsonb)
-                                )
-                                ON CONFLICT (event_id_a, event_id_b) DO UPDATE SET
-                                    decision = EXCLUDED.decision,
-                                    match_score = EXCLUDED.match_score,
-                                    evidence_factors = EXCLUDED.evidence_factors
-                                """
-                            ),
-                            {
-                                "a": low_id,
-                                "b": high_id,
-                                "dec": assessment.decision.value,
-                                "score": assessment.match_score,
-                                "factors": json.dumps(assessment.evidence_factors),
-                            },
-                        )
-                        dup_links += 1
-
         return EventIngestionResult(
+            mode="COMMITTED",
             sources_seeded=sources_seeded,
             records_received=len(records),
             events_upserted=upserted,
+            evidence_upserted=evidence_upserted,
             records_rejected=rejected,
+            license_blocked=license_blocked,
             duplicate_links_recorded=dup_links,
+            conflicts_detected=conflicts_detected,
             errors=errors,
         )

@@ -43,7 +43,7 @@
 | FL2-R17 | Güvenlik ve regresyon testleri başarılı | **PASS** | N/A | `195` backend PASS, `afet360_app` `DELETE` reddi, `apps/web/` değişmedi |
 | FL2-R18 | Dokümantasyon hazır | **PASS** | N/A | 6 FL-2 raporu + `AGENT_HANDOFF.md` |
 | FL2-R19 | Graphify güncel | **PASS** | N/A | Artımlı AST güncellemesi tamamlandı |
-| FL2-R20 | CI başarılı | **PENDING_PUSH** | N/A | Draft PR #11 push sonrası exact HEAD CI ile doğrulanacak |
+| FL2-R20 | CI başarılı | **PASS** | N/A | GitHub Actions Run `49301605917` (19/19 PASS, HEAD `1bdddc5`) |
 
 ---
 
