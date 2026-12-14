@@ -1,6 +1,6 @@
 # Proje durumu
 
-Güncelleme 25 Kasım 2026.
+Güncelleme 14 Aralık 2026 (İzole Flood FL-0 Kapanışı & FL-1).
 
 | Faz | Durum | Açıklama |
 | --- | --- | --- |
@@ -28,6 +28,9 @@ Güncelleme 25 Kasım 2026.
 | Phase 4 | NOT_STARTED | Aktif geliştirme ajanı Antigravity ile sürdürülecektir; kullanıcı başlangıç onayı beklenir. [Phase 4A hazırlığı](PHASE_4A_READINESS.md) |
 | Phase 4A | NOT_STARTED | Orman yangını tarihsel veri edinimi ve bilimsel doğrulama hazırlık raporu hazır; kod/veri edinimi başlatılmadı. [Phase 4A hazırlığı](PHASE_4A_READINESS.md) |
 | Phase 5–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |
+| Flood FL-0 (Modül 03) | ACCEPTED/CLOSED — DOCUMENTED_SCIENTIFIC_LIMITATIONS | Commit `9d441594` + CI `49285764568` (`19/19 PASS`) ile `pnpm-audit` ve `gitleaks` kapatıldı. [FL-0 Kapanış](reports/FL_0_CLOSURE_REPORT.md) · [FL-0 Raporu](reports/FL_0_FOUNDATION_REPORT.md) |
+| Flood FL-1 (Modül 03) | REVIEW_REQUIRED_WITH_LIMITATIONS | 81 il (`780.043,46 km²`), 25 resmî havza metadata, HydroBASINS L6 (`239`) & L8 (`2.416`) (`0` döngü), HydroRIVERS (`49.900`), `438` `EPSG:3035` crosswalk, 4 pilot DEM & `28` HAND/TWI türev GeoTIFF (`322,16 MiB` transfer), PostGIS migration `fl_0001_flood_geography`, `14` `/api/v1/flood/*` uç noktası. [FL-1 Raporu](reports/FL_1_NATIONAL_GEOGRAPHIC_FOUNDATION_REPORT.md) |
+| Flood FL-2..FL-10 | NOT_STARTED | Kullanıcı FL-1 kabulü ve FL-2 açık başlangıç onayı beklenir. [FL-2 Hazırlık](flood/FLOOD_FL2_READINESS_REPORT.md) |
 
 Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript, MapLibre, FastAPI modüler monolit ve bağımsız işçiler, PostgreSQL/PostGIS, Python 3.12, Node.js 24 LTS, Docker Compose ve WSL 2, CPU önceliği, 24/48/72 saat, TR/EN ve proje kapsamlı Graphify. Bilimsel eşikler adaydır. FIRMS erişimi ile meteorolojik arşiv, yayın zamanı ve bilimsel geçerleme riskleri açıktır. [Teslim raporu](reports/PHASE_0_REPORT.md) · [Risk kaydı](RISK_REGISTER.md)
 
