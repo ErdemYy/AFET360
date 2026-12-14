@@ -84,3 +84,15 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - Runtime API (`apps/api/afet360_api/flood/routes.py`) PostGIS tek doğruluk kaynağına bağlandı; `/map/geojson/{layer}`, `/map/tiles/{layer}/{z}/{x}/{y}.mvt` (`ST_AsMVT`), `/{id}/geometry`, `/geography/coverage` ve fail-closed `503`/`422`/`413`/`204` eklendi.
   - CI PostGIS 17-3.6 entegrasyon testi (`tests/flood/test_fl1_postgis_integration.py`) ve izole yerel kalıcılık/restart doğrulama betiği (`scripts/verify_fl1_local_persistence.ps1`) eklendi.
   - Raporlar: [PostGIS Entegrasyon](reports/FL_1_POSTGIS_INTEGRATION_REPORT.md) · [Geometri API](reports/FL_1_GEOMETRY_API_REPORT.md) · [Veri Kalitesi](reports/FL_1_DATA_QUALITY_REPORT.md) · [DB Kalıcılık](reports/FL_1_DATABASE_PERSISTENCE_REPORT.md) · [Kabul Raporu](reports/FL_1_ACCEPTANCE_REPORT.md)
+
+## FLOOD_FL2_HISTORICAL_EVENTS_HANDOFF (2026-12-14)
+
+- **Tarih ve ajan:** 14 Aralık 2026 · Google Antigravity · İzole worktree `AFET360-Flood-FL2` · Dal `antigravity/flood-fl2-historical-events` (taban: PR #10 `7cfd30b`) · Stacked Draft PR #11.
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** *(Altyapı tamamlandı ve test edildi; gerçek tarihsel olay sayısı `0` / `NOT_ACQUIRED`; FL-1 `FL1-OPEN-01 / FL1-R17` yerel Docker restart testi açık bırakıldı; PR #10 ve PR #6–#9 değiştirilmedi).*
+- **Tamamlanan FL-2 Kapsamı:**
+  - Kaynak sicili & tip sözleşmeleri (`apps/api/afet360_api/flood/event_contracts.py`): 10 aday kaynak (`OFFICIAL_NATIONAL`, `OFFICIAL_INTERNATIONAL`, `SCIENTIFIC_RESEARCH`), zaman/konum belirsizliği enum'ları, `NULL` etki semantiği ve `is_synthetic=true -> is_production=false` zorunluluğu.
+  - Eklemeli ve geri alınabilir PostGIS migration `fl_0003_flood_hist_events` (`0013_flood_historical_events.{py,sql}`): 11 yeni `flood.*` tablosu (GiST, `ST_IsValid`, `afet360_app` salt okunur `SELECT`), `scripts/quality_recovery.py` hizalaması.
+  - Adapter tabanlı ingestion, normalizer, 10 kurallı QA validator (`Q01`–`Q10`), conservative deduplicator ve idempotent PostGIS servisi (`apps/api/afet360_api/flood/event_ingestion.py`, `scripts/flood_fl2_seed_sources.py`).
+  - 9 PostGIS API uç noktası (`apps/api/afet360_api/flood/event_routes.py`, `db_utils.py`): `/api/v1/flood/events`, `/events/statistics`, `/events/geojson`, `/events/{id}`, `/events/{id}/{sources,impacts,geometry}`, `/sources`, `/data-quality`.
+  - Testler (`tests/flood/test_fl2_historical_events.py`): 9 yeni unit/contract/dedup/QA testi + CI PostGIS 17-3.6 entegrasyon testi (`195` yerel backend PASS, `0` regresyon).
+  - Raporlar: [Kaynak Araştırması](reports/FL_2_SOURCE_RESEARCH_REPORT.md) · [Veri Modeli](reports/FL_2_HISTORICAL_EVENT_DATA_MODEL.md) · [Ingestion Mimarisi](reports/FL_2_INGESTION_ARCHITECTURE_REPORT.md) · [Veri Kalitesi](reports/FL_2_DATA_QUALITY_REPORT.md) · [API Sözleşmesi](reports/FL_2_API_CONTRACT_REPORT.md) · [Kabul Raporu](reports/FL_2_ACCEPTANCE_REPORT.md)

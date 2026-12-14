@@ -1,0 +1,622 @@
+"""Targeted unit and PostGIS integration tests for FL-2 National Historical Flood Event Catalog.
+
+Covers all 16 FL-2 test groups:
+1. Migration SQL contract & grants
+2. Model & schema contracts
+3. Source registry metadata & license constraints
+4. Event normalization (CSV/JSON/GeoJSON adapters)
+5. Time uncertainty preservation (NULL timestamps, DAY/MONTH/YEAR/UNKNOWN)
+6. Spatial uncertainty preservation (EXACT_POLYGON vs ADMIN_AREA vs UNKNOWN)
+7. Deduplication (CONFIRMED_DUPLICATE, POSSIBLE_DUPLICATE, MANUAL_REVIEW, DISTINCT_EVENT)
+8. 10-rule data quality validation
+9. Impact NULL vs explicit-zero semantics
+10-15. Live PostGIS 17-3.6 (`isolated_database()`) idempotent ingestion, spatial associations,
+       API filtering/pagination, GeoJSON geometry, least-privilege & fail-closed 503/422,
+       and strict synthetic-vs-production isolation.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+
+from afet360_api.config import Settings
+from afet360_api.flood.event_contracts import (
+    HISTORICAL_FLOOD_DATA_SOURCES,
+    DuplicateMatchDecision,
+    FloodEventType,
+    ImpactMetricType,
+    RawEventImpact,
+    RawHistoricalFloodRecord,
+    SourceCategory,
+    SpatialPrecision,
+    TimePrecision,
+    VerificationStatus,
+)
+from afet360_api.flood.event_ingestion import (
+    CsvFloodEventAdapter,
+    FloodEventDeduplicator,
+    FloodEventIngestionService,
+    FloodEventNormalizer,
+    FloodEventValidator,
+    GeoJsonFloodEventAdapter,
+    JsonFloodEventAdapter,
+)
+from afet360_api.flood.routes import router as flood_router
+from afet360_api.main import create_app
+from scripts.operations_test_db import isolated_database
+
+
+# ---------------------------------------------------------------------------
+# 1-3. Migration Contract, Source Registry & Schema Contracts
+# ---------------------------------------------------------------------------
+
+
+def test_fl2_migration_sql_contract_and_grants() -> None:
+    root = Path(__file__).resolve().parents[2]
+    mig_py = (
+        root / "infrastructure/alembic/versions/0013_flood_historical_events.py"
+    ).read_text(encoding="utf-8")
+    mig_sql = (
+        root / "infrastructure/alembic/versions/0013_flood_historical_events.sql"
+    ).read_text(encoding="utf-8")
+
+    assert 'revision = "fl_0003_flood_hist_events"' in mig_py
+    assert 'down_revision = "fl_0002_flood_geo_enrichment"' in mig_py
+    for tbl in (
+        "flood.flood_data_sources",
+        "flood.flood_historical_events",
+        "flood.flood_event_sources",
+        "flood.flood_event_source_records",
+        "flood.flood_event_evidence",
+        "flood.flood_event_provinces",
+        "flood.flood_event_basins",
+        "flood.flood_event_rivers",
+        "flood.flood_event_impacts",
+        "flood.flood_event_duplicates",
+        "flood.flood_event_quality_checks",
+    ):
+        assert f"CREATE TABLE IF NOT EXISTS {tbl}" in mig_sql
+    assert "USING GIST (original_geometry)" in mig_sql
+    assert "USING GIST (normalized_geometry)" in mig_sql
+    assert "NOT (is_synthetic AND is_production)" in mig_sql
+    assert "explicit_zero_confirmed = TRUE" in mig_sql
+    assert "GRANT SELECT ON ALL TABLES IN SCHEMA flood TO afet360_app;" in mig_sql
+
+
+def test_historical_source_registry_categories_and_honest_statuses() -> None:
+    assert len(HISTORICAL_FLOOD_DATA_SOURCES) >= 10
+    ids = [s.source_id for s in HISTORICAL_FLOOD_DATA_SOURCES]
+    assert len(ids) == len(set(ids))
+    cats = {s.category for s in HISTORICAL_FLOOD_DATA_SOURCES}
+    assert SourceCategory.OFFICIAL_NATIONAL in cats
+    assert SourceCategory.OFFICIAL_INTERNATIONAL in cats
+    assert SourceCategory.SCIENTIFIC_RESEARCH in cats
+    by_id = {s.source_id: s for s in HISTORICAL_FLOOD_DATA_SOURCES}
+    assert by_id["tr_afad_tabb"].category == SourceCategory.OFFICIAL_NATIONAL
+    assert (
+        by_id["cred_emdat"].redistribution == "PROHIBITED_NON_COMMERCIAL_ACADEMIC_ONLY"
+    )
+
+
+# ---------------------------------------------------------------------------
+# 4-9. Normalization, Time/Spatial Uncertainty, Impacts, QA & Deduplication
+# ---------------------------------------------------------------------------
+
+
+def test_impact_null_semantics_rejects_unconfirmed_zero() -> None:
+    # Unreported value MUST be None (NULL)
+    imp_null = RawEventImpact(
+        metric_type=ImpactMetricType.FATALITIES,
+        metric_value=None,
+        unit="persons",
+        source_id="cems_rapid_mapping",
+    )
+    assert imp_null.metric_value is None
+
+    # Unconfirmed zero MUST fail validation
+    with pytest.raises(ValidationError):
+        RawEventImpact(
+            metric_type=ImpactMetricType.FATALITIES,
+            metric_value=0,
+            explicit_zero_confirmed=False,
+            unit="persons",
+            source_id="cems_rapid_mapping",
+        )
+
+    # Explicitly confirmed zero is permitted
+    imp_zero = RawEventImpact(
+        metric_type=ImpactMetricType.FATALITIES,
+        metric_value=0,
+        explicit_zero_confirmed=True,
+        unit="persons",
+        source_id="cems_rapid_mapping",
+    )
+    assert imp_zero.metric_value == 0
+
+
+def test_synthetic_fixture_cannot_be_marked_production() -> None:
+    with pytest.raises(ValidationError):
+        RawHistoricalFloodRecord(
+            source_id="cems_rapid_mapping",
+            source_event_id="SYN-BAD",
+            event_name="Invalid Synthetic",
+            is_synthetic=True,
+            is_production=True,
+        )
+
+
+def test_normalizer_preserves_time_and_spatial_uncertainty() -> None:
+    norm = FloodEventNormalizer()
+    # Missing timestamps -> time_precision forced to UNKNOWN (never fabricates date)
+    rec = RawHistoricalFloodRecord(
+        source_id="tr_sygm_basin_plans",
+        source_event_id="SYGM-NO-TIME",
+        event_name="Coarse Basin Event",
+        time_precision=TimePrecision.DAY,
+        spatial_precision=SpatialPrecision.EXACT_POLYGON,  # claimed without geometry!
+        province_codes=["37"],
+        is_synthetic=True,
+        is_production=False,
+    )
+    ev = norm.normalize(rec)
+    assert ev.start_time is None
+    assert ev.end_time is None
+    assert ev.time_precision == TimePrecision.UNKNOWN
+    # Missing geometry downgrades EXACT_POLYGON -> ADMIN_AREA (never invents polygon)
+    assert ev.spatial_precision == SpatialPrecision.ADMIN_AREA
+    assert ev.normalized_geometry is None
+    assert ev.is_synthetic is True and ev.is_production is False
+
+
+def test_adapters_parse_csv_json_and_geojson(tmp_path: Path) -> None:
+    csv_file = tmp_path / "events.csv"
+    csv_file.write_text(
+        "source_event_id,event_name,event_type,start_time,time_precision,spatial_precision,province_codes,is_synthetic,is_production\n"
+        "CSV-1,Test CSV Event,FLASH_FLOOD,2021-08-11T00:00:00+00:00,DAY,ADMIN_AREA,37,true,false\n",
+        encoding="utf-8",
+    )
+    csv_recs = CsvFloodEventAdapter("tr_sygm_basin_plans").load_records(csv_file)
+    assert len(csv_recs) == 1
+    assert csv_recs[0].province_codes == ["37"]
+    assert csv_recs[0].is_synthetic is True
+
+    json_file = tmp_path / "events.json"
+    json_file.write_text(
+        json.dumps(
+            {
+                "events": [
+                    {
+                        "source_event_id": "JSON-1",
+                        "event_name": "Test JSON Event",
+                        "is_synthetic": True,
+                        "is_production": False,
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    json_recs = JsonFloodEventAdapter("dfo_global_flood_db").load_records(json_file)
+    assert len(json_recs) == 1 and json_recs[0].event_type == FloodEventType.UNKNOWN
+
+    gj_file = tmp_path / "events.geojson"
+    gj_file.write_text(
+        json.dumps(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {
+                            "source_event_id": "GJ-1",
+                            "event_name": "Test GeoJSON Footprint",
+                            "spatial_precision": "EXACT_POLYGON",
+                            "is_synthetic": True,
+                            "is_production": False,
+                        },
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [
+                                    [34.0, 41.9],
+                                    [34.1, 41.9],
+                                    [34.1, 42.0],
+                                    [34.0, 42.0],
+                                    [34.0, 41.9],
+                                ]
+                            ],
+                        },
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    gj_recs = GeoJsonFloodEventAdapter("cems_rapid_mapping").load_records(gj_file)
+    assert len(gj_recs) == 1 and gj_recs[0].geometry_geojson is not None
+
+
+def test_ten_rule_validator_detects_end_before_start_and_bad_srid() -> None:
+    norm = FloodEventNormalizer()
+    val = FloodEventValidator()
+    bad_rec = RawHistoricalFloodRecord(
+        source_id="cems_rapid_mapping",
+        source_event_id="BAD-1",
+        event_name="Bad Order & SRID",
+        start_time=datetime(2022, 5, 10, tzinfo=timezone.utc),
+        end_time=datetime(2022, 5, 8, tzinfo=timezone.utc),
+        time_precision=TimePrecision.DAY,
+        spatial_precision=SpatialPrecision.EXACT_POINT,
+        geometry_geojson={"type": "Point", "coordinates": [500.0, 200.0]},
+        is_synthetic=True,
+        is_production=False,
+    )
+    rep = val.validate(norm.normalize(bad_rec), dedup_checked=True)
+    assert len(rep.checks) == 10
+    assert rep.has_blocking_errors is True
+    assert rep.recommended_status == VerificationStatus.REJECTED
+    failed_codes = {c.rule_code for c in rep.checks if not c.passed}
+    assert "Q03_END_TIME_AFTER_START" in failed_codes
+    assert "Q05_SRID_4326" in failed_codes
+
+
+def test_deduplicator_distinguishes_confirmed_manual_review_and_distinct() -> None:
+    norm = FloodEventNormalizer()
+    dedup = FloodEventDeduplicator()
+    poly = {
+        "type": "Polygon",
+        "coordinates": [
+            [[34.0, 41.9], [34.1, 41.9], [34.1, 42.0], [34.0, 42.0], [34.0, 41.9]]
+        ],
+    }
+    ev_a = norm.normalize(
+        RawHistoricalFloodRecord(
+            source_id="cems_rapid_mapping",
+            source_event_id="EMSR-537",
+            event_name="Bozkurt Flash Flood",
+            event_type=FloodEventType.FLASH_FLOOD,
+            start_time=datetime(2021, 8, 11, tzinfo=timezone.utc),
+            time_precision=TimePrecision.DAY,
+            spatial_precision=SpatialPrecision.EXACT_POLYGON,
+            geometry_geojson=poly,
+            province_codes=["37"],
+            is_synthetic=True,
+            is_production=False,
+        )
+    )
+    ev_b_same = norm.normalize(
+        RawHistoricalFloodRecord(
+            source_id="dfo_global_flood_db",
+            source_event_id="DFO-537",
+            event_name="Kastamonu Flood",
+            event_type=FloodEventType.FLASH_FLOOD,
+            start_time=datetime(2021, 8, 11, 6, 0, tzinfo=timezone.utc),
+            time_precision=TimePrecision.DAY,
+            spatial_precision=SpatialPrecision.EXACT_POLYGON,
+            geometry_geojson=poly,
+            province_codes=["37"],
+            is_synthetic=True,
+            is_production=False,
+        )
+    )
+    # Multi-day storm (2 days later in same province) -> MANUAL_REVIEW, never auto-merged!
+    ev_c_multiday = norm.normalize(
+        RawHistoricalFloodRecord(
+            source_id="tr_sygm_basin_plans",
+            source_event_id="SYGM-DAY3",
+            event_name="Kastamonu Follow-up Flood",
+            event_type=FloodEventType.FLASH_FLOOD,
+            start_time=datetime(2021, 8, 13, 12, 0, tzinfo=timezone.utc),
+            time_precision=TimePrecision.DAY,
+            spatial_precision=SpatialPrecision.ADMIN_AREA,
+            province_codes=["37"],
+            is_synthetic=True,
+            is_production=False,
+        )
+    )
+    # 10 days later -> DISTINCT_EVENT
+    ev_d_distinct = norm.normalize(
+        RawHistoricalFloodRecord(
+            source_id="tr_sygm_basin_plans",
+            source_event_id="SYGM-SEP",
+            event_name="Later Event",
+            start_time=datetime(2021, 8, 25, tzinfo=timezone.utc),
+            time_precision=TimePrecision.DAY,
+            province_codes=["37"],
+            is_synthetic=True,
+            is_production=False,
+        )
+    )
+
+    assert (
+        dedup.compare(ev_a, ev_b_same).decision
+        == DuplicateMatchDecision.CONFIRMED_DUPLICATE
+    )
+    assert (
+        dedup.compare(ev_a, ev_c_multiday).decision
+        == DuplicateMatchDecision.MANUAL_REVIEW
+    )
+    assert (
+        dedup.compare(ev_a, ev_d_distinct).decision
+        == DuplicateMatchDecision.DISTINCT_EVENT
+    )
+
+
+def test_fl2_api_fails_closed_503_without_database() -> None:
+    app = FastAPI()
+    app.include_router(flood_router)
+    client = TestClient(app, base_url="http://localhost")
+    for ep in (
+        "/api/v1/flood/events",
+        "/api/v1/flood/events/statistics",
+        "/api/v1/flood/events/geojson",
+        "/api/v1/flood/sources",
+        "/api/v1/flood/data-quality",
+    ):
+        assert client.get(ep).status_code == 503
+
+
+# ---------------------------------------------------------------------------
+# 10-15. Real PostGIS 17-3.6 Integration Tests (CI & Local Opt-In)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(
+    os.environ.get("AFET360_RUN_OPERATIONS_DB_TESTS") != "1",
+    reason="Explicit opt-in for isolated PostGIS integration",
+)
+def test_fl2_postgis_ingestion_spatial_links_api_and_synthetic_isolation() -> None:
+    """Runs against real PostGIS 17-3.6 via isolated_database()."""
+    with isolated_database() as (_, owner, runtime):
+        # Seed minimal FL-1 geography so FK & ST_Intersects links are tested for real
+        with owner.begin() as conn:
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO flood.flood_basin_registry (
+                        basin_id, official_basin_code, basin_name_tr, basin_name_en,
+                        authority_status, geometry_status, transboundary_status,
+                        regulated_basin, source, source_version, provenance_id
+                    ) VALUES (
+                        'tr-basin-13', '13', 'Batı Karadeniz Havzası', 'Western Black Sea Basin',
+                        'OFFICIAL_METADATA_ONLY', 'NOT_AVAILABLE', 'DOMESTIC',
+                        FALSE, 'SYGM', '25-Basin', 'prov-test'
+                    ) ON CONFLICT (basin_id) DO NOTHING
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO flood.flood_provinces (
+                        province_id, province_code, province_name_tr, province_name_en,
+                        source, source_feature_id, source_version, authority_status,
+                        geom, bbox_wgs84, area_km2_geodesic, area_km2_laea,
+                        geometry_quality_status, name_verification_status,
+                        license, checksum, provenance_id
+                    ) VALUES (
+                        'tr-prov-37', '37', 'Kastamonu', 'Kastamonu',
+                        'geoBoundaries', 'TR-37', 'gbOpen', 'NON_AUTHORITATIVE_OPEN',
+                        ST_Multi(ST_GeomFromText('POLYGON((33.5 41.2, 34.6 41.2, 34.6 42.1, 33.5 42.1, 33.5 41.2))', 4326)),
+                        ARRAY[33.5, 41.2, 34.6, 42.1]::DOUBLE PRECISION[],
+                        13064.0, 13064.0, 'VALID', 'VERIFIED_EXACT_MATCH',
+                        'CC BY-SA 2.0', 'chk', 'prov-test'
+                    ) ON CONFLICT (province_id) DO NOTHING
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO flood.flood_basins (
+                        hybas_id, pfaf_id, main_bas, next_down, basin_level,
+                        official_basin_code, authority_status, sub_area_km2, up_area_km2,
+                        geom, source, source_version, provenance_id,
+                        coverage_scope, intersects_turkey, within_turkey, bbox_wgs84
+                    ) VALUES (
+                        2060099999, 211099, 2060099999, 0, 6, '13',
+                        'ALTERNATIVE_GEOMETRY_AVAILABLE', 950.0, 950.0,
+                        ST_Multi(ST_GeomFromText('POLYGON((33.8 41.6, 34.3 41.6, 34.3 42.05, 33.8 42.05, 33.8 41.6))', 4326)),
+                        'HydroBASINS v1c', 'v1c', 'prov-test',
+                        'WITHIN_TURKEY', TRUE, TRUE, ARRAY[33.8, 41.6, 34.3, 42.05]::DOUBLE PRECISION[]
+                    ) ON CONFLICT (hybas_id) DO NOTHING
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO flood.flood_river_reaches (
+                        hyriv_id, next_down, main_riv, strahler_order, length_km, up_area_km2,
+                        geom, source, source_version, provenance_id,
+                        coverage_scope, intersects_turkey, within_turkey, bbox_wgs84
+                    ) VALUES (
+                        20099999, 0, 20099999, 4, 24.0, 320.0,
+                        ST_Multi(ST_GeomFromText('LINESTRING(34.02 41.92, 34.08 41.98)', 4326)),
+                        'HydroRIVERS v10', 'v10', 'prov-test',
+                        'WITHIN_TURKEY', TRUE, TRUE, ARRAY[34.02, 41.92, 34.08, 41.98]::DOUBLE PRECISION[]
+                    ) ON CONFLICT (hyriv_id) DO NOTHING
+                    """
+                )
+            )
+
+        svc = FloodEventIngestionService()
+        fixture_records = [
+            # Synthetic fixture (MUST NOT leak into production API responses!)
+            RawHistoricalFloodRecord(
+                source_id="cems_rapid_mapping",
+                source_event_id="SYN-FIXTURE-01",
+                event_name="Synthetic Test Fixture (Must Be Excluded)",
+                event_type=FloodEventType.FLASH_FLOOD,
+                start_time=datetime(2021, 8, 11, tzinfo=timezone.utc),
+                time_precision=TimePrecision.DAY,
+                spatial_precision=SpatialPrecision.EXACT_POLYGON,
+                geometry_geojson={
+                    "type": "Polygon",
+                    "coordinates": [
+                        [
+                            [34.0, 41.9],
+                            [34.1, 41.9],
+                            [34.1, 42.0],
+                            [34.0, 42.0],
+                            [34.0, 41.9],
+                        ]
+                    ],
+                },
+                official_basin_codes=["13"],
+                is_synthetic=True,
+                is_production=False,
+            ),
+            # Simulated production-mode record solely inside isolated test DB to exercise full API queries
+            RawHistoricalFloodRecord(
+                source_id="cems_rapid_mapping",
+                source_event_id="TEST-PROD-01",
+                event_name="Isolated DB Test Flood Footprint",
+                event_type=FloodEventType.FLASH_FLOOD,
+                start_time=datetime(2021, 8, 11, tzinfo=timezone.utc),
+                end_time=datetime(2021, 8, 12, tzinfo=timezone.utc),
+                time_precision=TimePrecision.DAY,
+                spatial_precision=SpatialPrecision.EXACT_POLYGON,
+                geometry_geojson={
+                    "type": "Polygon",
+                    "coordinates": [
+                        [
+                            [34.0, 41.9],
+                            [34.1, 41.9],
+                            [34.1, 42.0],
+                            [34.0, 42.0],
+                            [34.0, 41.9],
+                        ]
+                    ],
+                },
+                official_basin_codes=["13"],
+                impacts=[
+                    RawEventImpact(
+                        metric_type=ImpactMetricType.FATALITIES,
+                        metric_value=None,  # unreported -> NULL
+                        unit="persons",
+                        source_id="cems_rapid_mapping",
+                    ),
+                    RawEventImpact(
+                        metric_type=ImpactMetricType.AFFECTED_AREA_KM2,
+                        metric_value=12.4,
+                        unit="km2",
+                        source_id="cems_rapid_mapping",
+                    ),
+                ],
+                is_synthetic=False,
+                is_production=True,
+            ),
+        ]
+
+        # Idempotent double ingestion -> 0 duplicates
+        r1 = svc.ingest_records(owner, fixture_records)
+        r2 = svc.ingest_records(owner, fixture_records)
+        assert r1.sources_seeded >= 10
+        assert r1.events_upserted == 2 and r2.events_upserted == 2
+        assert r1.records_rejected == 0
+
+        # Least-privilege check: afet360_app can SELECT, cannot DELETE
+        with pytest.raises(DBAPIError), runtime.begin() as rconn:
+            rconn.execute(text("DELETE FROM flood.flood_historical_events"))
+
+        runtime_url = runtime.url.render_as_string(hide_password=False)
+
+        async def _verify_api() -> None:
+            app = create_app(Settings(database_url=runtime_url))  # type: ignore[call-arg,arg-type]
+            async with app.router.lifespan_context(app):
+                transport = httpx.ASGITransport(app=app)
+                async with httpx.AsyncClient(
+                    transport=transport, base_url="http://localhost"
+                ) as client:
+                    # 1. Sources endpoint returns all seeded candidate sources
+                    r_src = await client.get("/api/v1/flood/sources")
+                    assert r_src.status_code == 200
+                    assert r_src.json()["data"]["total"] >= 10
+
+                    # 2. Events list strictly excludes synthetic fixture (only 1 production record!)
+                    r_list = await client.get(
+                        "/api/v1/flood/events?province_id=37&event_type=FLASH_FLOOD"
+                    )
+                    assert r_list.status_code == 200
+                    assert r_list.json()["data"]["total"] == 1
+                    ev = r_list.json()["data"]["items"][0]
+                    assert ev["is_synthetic"] is False
+                    assert ev["time_precision"] == "DAY"
+                    assert ev["spatial_precision"] == "EXACT_POLYGON"
+                    ev_uid = ev["event_uid"]
+
+                    # 3. Statistics reports synthetic_records_excluded == 1
+                    r_stats = await client.get("/api/v1/flood/events/statistics")
+                    assert r_stats.status_code == 200
+                    assert r_stats.json()["data"]["total_real_events"] == 1
+                    assert r_stats.json()["data"]["synthetic_records_excluded"] == 1
+
+                    # 4. Event detail includes PostGIS spatial province, HydroBASINS, official basin, and river links
+                    r_det = await client.get(f"/api/v1/flood/events/{ev_uid}")
+                    assert r_det.status_code == 200
+                    det = r_det.json()["data"]
+                    assert len(det["provinces"]) == 1
+                    assert (
+                        det["provinces"][0]["relation_method"]
+                        == "POSTGIS_ST_INTERSECTS"
+                    )
+                    assert (
+                        len(det["basins"]) == 2
+                    )  # 1 official metadata + 1 HydroBASINS L6
+                    assert len(det["rivers"]) == 1
+
+                    # 5. Event sources & impacts (preserving NULL fatalities!)
+                    r_esrc = await client.get(f"/api/v1/flood/events/{ev_uid}/sources")
+                    assert r_esrc.status_code == 200
+                    assert len(r_esrc.json()["data"]["sources"]) == 1
+
+                    r_imp = await client.get(f"/api/v1/flood/events/{ev_uid}/impacts")
+                    assert r_imp.status_code == 200
+                    imp_map = {
+                        i["metric_type"]: i["metric_value"]
+                        for i in r_imp.json()["data"]["impacts"]
+                    }
+                    assert imp_map["FATALITIES"] is None
+                    assert imp_map["AFFECTED_AREA_KM2"] == pytest.approx(12.4)
+
+                    # 6. Event GeoJSON & collection GeoJSON
+                    r_g = await client.get(f"/api/v1/flood/events/{ev_uid}/geometry")
+                    assert r_g.status_code == 200
+                    assert r_g.headers["content-type"].startswith(
+                        "application/geo+json"
+                    )
+                    assert r_g.json()["geometry"]["type"] == "Polygon"
+                    assert r_g.json()["properties"]["srid"] == 4326
+
+                    r_fc = await client.get(
+                        "/api/v1/flood/events/geojson?bbox=33.5,41.2,34.6,42.1"
+                    )
+                    assert r_fc.status_code == 200
+                    assert len(r_fc.json()["features"]) == 1
+
+                    # 7. Data quality endpoint
+                    r_qa = await client.get("/api/v1/flood/data-quality")
+                    assert r_qa.status_code == 200
+                    assert len(r_qa.json()["data"]["quality_rules"]) == 10
+
+                    # 8. Invalid date range returns 422
+                    assert (
+                        await client.get(
+                            "/api/v1/flood/events?start_date=2022-05-10T00:00:00Z&end_date=2022-05-01T00:00:00Z"
+                        )
+                    ).status_code == 422
+
+        asyncio.run(_verify_api())

@@ -1,0 +1,443 @@
+"""Typed scientific contracts, uncertainty enums, and candidate source registry for Flood FL-2.
+
+Defines the canonical data model for Türkiye's National Historical Flood Event Catalog.
+Strictly separates observed historical events from forecasting/ML outputs and separates
+synthetic test fixtures (`is_synthetic=True, is_production=False`) from real records.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class SourceCategory(StrEnum):
+    OFFICIAL_NATIONAL = "OFFICIAL_NATIONAL"
+    OFFICIAL_INTERNATIONAL = "OFFICIAL_INTERNATIONAL"
+    SCIENTIFIC_RESEARCH = "SCIENTIFIC_RESEARCH"
+    SECONDARY_REFERENCE = "SECONDARY_REFERENCE"
+    UNVERIFIED = "UNVERIFIED"
+
+
+class SourceIngestionStatus(StrEnum):
+    NOT_ACQUIRED = "NOT_ACQUIRED"
+    METADATA_VERIFIED_ONLY = "METADATA_VERIFIED_ONLY"
+    AUTH_REQUIRED = "AUTH_REQUIRED"
+    RESTRICTED = "RESTRICTED"
+    LICENSE_REVIEW_REQUIRED = "LICENSE_REVIEW_REQUIRED"
+    UNAVAILABLE = "UNAVAILABLE"
+    READY_FOR_APPROVED_INGESTION = "READY_FOR_APPROVED_INGESTION"
+
+
+class FloodEventType(StrEnum):
+    RIVERINE_FLOOD = "RIVERINE_FLOOD"
+    FLASH_FLOOD = "FLASH_FLOOD"
+    PLUVIAL_FLOOD = "PLUVIAL_FLOOD"
+    COASTAL_FLOOD = "COASTAL_FLOOD"
+    DAM_OR_RESERVOIR_RELATED = "DAM_OR_RESERVOIR_RELATED"
+    UNKNOWN = "UNKNOWN"
+
+
+class FloodEventStatus(StrEnum):
+    ACTIVE_RECORD = "ACTIVE_RECORD"
+    MERGED_INTO_CANONICAL = "MERGED_INTO_CANONICAL"
+    SUPERSEDED = "SUPERSEDED"
+    RETRACTED = "RETRACTED"
+
+
+class TimePrecision(StrEnum):
+    EXACT_TIMESTAMP = "EXACT_TIMESTAMP"
+    HOUR = "HOUR"
+    DAY = "DAY"
+    MONTH = "MONTH"
+    YEAR = "YEAR"
+    DATE_RANGE = "DATE_RANGE"
+    UNKNOWN = "UNKNOWN"
+
+
+class SpatialPrecision(StrEnum):
+    EXACT_POLYGON = "EXACT_POLYGON"
+    EXACT_POINT = "EXACT_POINT"
+    ADMIN_AREA = "ADMIN_AREA"
+    BASIN_AREA = "BASIN_AREA"
+    APPROXIMATE_POINT = "APPROXIMATE_POINT"
+    UNKNOWN = "UNKNOWN"
+
+
+class VerificationStatus(StrEnum):
+    UNVERIFIED = "UNVERIFIED"
+    SOURCE_VERIFIED = "SOURCE_VERIFIED"
+    CROSS_SOURCE_VERIFIED = "CROSS_SOURCE_VERIFIED"
+    CONFLICTING = "CONFLICTING"
+    REJECTED = "REJECTED"
+    NEEDS_REVIEW = "NEEDS_REVIEW"
+
+
+class DuplicateMatchDecision(StrEnum):
+    CONFIRMED_DUPLICATE = "CONFIRMED_DUPLICATE"
+    POSSIBLE_DUPLICATE = "POSSIBLE_DUPLICATE"
+    DISTINCT_EVENT = "DISTINCT_EVENT"
+    MANUAL_REVIEW = "MANUAL_REVIEW"
+
+
+class ImpactMetricType(StrEnum):
+    AFFECTED_PEOPLE = "AFFECTED_PEOPLE"
+    FATALITIES = "FATALITIES"
+    INJURIES = "INJURIES"
+    EVACUATED_PEOPLE = "EVACUATED_PEOPLE"
+    AFFECTED_BUILDINGS = "AFFECTED_BUILDINGS"
+    AFFECTED_INFRASTRUCTURE = "AFFECTED_INFRASTRUCTURE"
+    ECONOMIC_LOSS = "ECONOMIC_LOSS"
+    AFFECTED_AREA_KM2 = "AFFECTED_AREA_KM2"
+    WATER_LEVEL_M = "WATER_LEVEL_M"
+    PRECIPITATION_MM = "PRECIPITATION_MM"
+    OTHER = "OTHER"
+
+
+class HistoricalSourceSpec(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    source_id: str
+    organization: str
+    dataset_name: str
+    category: SourceCategory
+    geographic_coverage: str
+    temporal_coverage: str
+    event_types: list[FloodEventType]
+    spatial_precision: str
+    temporal_precision: str
+    access_method: str
+    license: str
+    redistribution: str
+    reliability: str
+    limitations: list[str]
+    ingestion_status: SourceIngestionStatus
+    reference_url: str | None = None
+
+
+# Canonical candidate historical flood event sources for Türkiye (metadata & license verified;
+# ZERO bulk external data acquisition performed in FL-2).
+HISTORICAL_FLOOD_DATA_SOURCES: tuple[HistoricalSourceSpec, ...] = (
+    HistoricalSourceSpec(
+        source_id="tr_afad_tabb",
+        organization="AFAD (Afet ve Acil Durum Yönetimi Başkanlığı)",
+        dataset_name="TABB — Türkiye Afet Bilgi Bankası (Taşkın/Sel Kayıtları)",
+        category=SourceCategory.OFFICIAL_NATIONAL,
+        geographic_coverage="Türkiye (81 il, ilçe/mahalle düzeyinde)",
+        temporal_coverage="1900–günümüz (kapsam dönemlere göre değişken)",
+        event_types=[
+            FloodEventType.RIVERINE_FLOOD,
+            FloodEventType.FLASH_FLOOD,
+            FloodEventType.PLUVIAL_FLOOD,
+            FloodEventType.UNKNOWN,
+        ],
+        spatial_precision="ADMIN_AREA / APPROXIMATE_POINT (çoğunlukla il/ilçe)",
+        temporal_precision="DAY / DATE_RANGE (bazı eski kayıtlar MONTH/YEAR)",
+        access_method="Web portalı (açık belgelenmiş makine API yok; FL-0 probunda TLS issuer hatası)",
+        license="Kamu kurumsal verisi — açık yeniden dağıtım lisansı doğrulanmadı",
+        redistribution="PROHIBITED_WITHOUT_OFFICIAL_PERMISSION",
+        reliability="HIGH (resmî ulusal afet kaydı; ancak bildirim yanlılığı ve eski dönem eksikliği içerir)",
+        limitations=[
+            "FL-0 TLS probunda yerel sertifika zinciri hatası (UNAVAILABLE)",
+            "Kamuya açık standart REST/CSV indirme API'si yok",
+            "Eksik kayıt taşkın yaşanmadığı anlamına gelmez",
+        ],
+        ingestion_status=SourceIngestionStatus.UNAVAILABLE,
+        reference_url="https://tabb.afad.gov.tr/",
+    ),
+    HistoricalSourceSpec(
+        source_id="tr_dsi_flood_records",
+        organization="DSİ (Devlet Su İşleri Genel Müdürlüğü)",
+        dataset_name="DSİ Taşkın Kayıtları ve Akım Gözlem Yıllıkları (AGİ)",
+        category=SourceCategory.OFFICIAL_NATIONAL,
+        geographic_coverage="Türkiye (25 nehir havzası ve akım istasyonları)",
+        temporal_coverage="1950–günümüz (yıllık/rapor bazlı)",
+        event_types=[
+            FloodEventType.RIVERINE_FLOOD,
+            FloodEventType.FLASH_FLOOD,
+            FloodEventType.DAM_OR_RESERVOIR_RELATED,
+        ],
+        spatial_precision="EXACT_POINT (istasyon) / BASIN_AREA / ADMIN_AREA",
+        temporal_precision="DAY / MONTH / YEAR",
+        access_method="Kurumsal başvuru / PDF yıllıkları (açık API yok)",
+        license="Kurumsal kısıtlı — resmî protokol gerektirir",
+        redistribution="PROHIBITED_WITHOUT_OFFICIAL_PERMISSION",
+        reliability="HIGH (birincil hidrolojik kurum verisi)",
+        limitations=[
+            "Makine-okunur açık API yok",
+            "Kurumsal izin olmadan toplu çekim ve yeniden dağıtım yasaktır",
+        ],
+        ingestion_status=SourceIngestionStatus.RESTRICTED,
+        reference_url="https://www.dsi.gov.tr/",
+    ),
+    HistoricalSourceSpec(
+        source_id="tr_mgm_severe_events",
+        organization="MGM (Meteoroloji Genel Müdürlüğü)",
+        dataset_name="MGM Şiddetli Hava Olayları ve Taşkın/Aşırı Yağış Arşivi",
+        category=SourceCategory.OFFICIAL_NATIONAL,
+        geographic_coverage="Türkiye (istasyon ve il bazlı)",
+        temporal_coverage="1960–günümüz (kurumsal arşiv)",
+        event_types=[
+            FloodEventType.FLASH_FLOOD,
+            FloodEventType.PLUVIAL_FLOOD,
+            FloodEventType.UNKNOWN,
+        ],
+        spatial_precision="EXACT_POINT (istasyon) / ADMIN_AREA",
+        temporal_precision="HOUR / DAY",
+        access_method="Kurumsal veri talebi (açık toplu arşiv API yok)",
+        license="Kurumsal kısıtlı — MGM veri politikasına tabi",
+        redistribution="PROHIBITED_WITHOUT_OFFICIAL_PERMISSION",
+        reliability="HIGH (resmî meteoroloji gözlem arşivi)",
+        limitations=[
+            "Ücretli/protokollü kurumsal erişim gerektirir",
+            "Aşırı yağış kaydı tek başına hidrolojik taşkın ispatı değildir",
+        ],
+        ingestion_status=SourceIngestionStatus.RESTRICTED,
+        reference_url="https://www.mgm.gov.tr/",
+    ),
+    HistoricalSourceSpec(
+        source_id="tr_sygm_basin_plans",
+        organization="SYGM (Su Yönetimi Genel Müdürlüğü)",
+        dataset_name="25 Nehir Havzası Taşkın Yönetim Planları (Tarihsel Olay Özetleri)",
+        category=SourceCategory.OFFICIAL_NATIONAL,
+        geographic_coverage="Türkiye (25 resmî nehir havzası)",
+        temporal_coverage="Havza planı dönemine göre değişken (çoğunlukla 1955–2020)",
+        event_types=[
+            FloodEventType.RIVERINE_FLOOD,
+            FloodEventType.FLASH_FLOOD,
+            FloodEventType.PLUVIAL_FLOOD,
+        ],
+        spatial_precision="BASIN_AREA / ADMIN_AREA",
+        temporal_precision="DAY / YEAR / DATE_RANGE",
+        access_method="Kamu PDF raporları (insan doğrulamalı metadata çıkarımı gerektirir)",
+        license="Kamu raporu — alıntı/metadata referansı; ham dijital CBS katmanları açık değil",
+        redistribution="METADATA_AND_CITATIONS_ONLY",
+        reliability="HIGH (resmî havza planlama belgeleri)",
+        limitations=[
+            "Resmî 25 havza dijital poligonları FL-1'de NOT_AVAILABLE",
+            "PDF tablolarından otomatik değil, insan doğrulamalı çıkarım gerektirir",
+        ],
+        ingestion_status=SourceIngestionStatus.METADATA_VERIFIED_ONLY,
+        reference_url="https://www.tarimorman.gov.tr/SYGM",
+    ),
+    HistoricalSourceSpec(
+        source_id="cems_rapid_mapping",
+        organization="Copernicus Emergency Management Service (EC JRC)",
+        dataset_name="CEMS Rapid Mapping Flood Activations (EMSR)",
+        category=SourceCategory.OFFICIAL_INTERNATIONAL,
+        geographic_coverage="Küresel / Avrupa (Türkiye büyük afet aktivasyonları)",
+        temporal_coverage="2012–günümüz",
+        event_types=[
+            FloodEventType.RIVERINE_FLOOD,
+            FloodEventType.FLASH_FLOOD,
+            FloodEventType.COASTAL_FLOOD,
+        ],
+        spatial_precision="EXACT_POLYGON (uydu tabanlı taşkın sınırı vektörleri)",
+        temporal_precision="EXACT_TIMESTAMP / DAY (uydu geçiş zamanı + aktivasyon)",
+        access_method="CEMS Portal / GeoJSON / Shapefile paketleri",
+        license="Copernicus Data and Information Policy (Açık, atıf zorunlu)",
+        redistribution="ALLOWED_WITH_COPERNICUS_ATTRIBUTION",
+        reliability="HIGH (operasyonel uydu haritalaması; yalnız aktive edilen büyük olaylar)",
+        limitations=[
+            "Yalnızca CEMS aktivasyonu açılan büyük afetleri içerir — ağır seçim yanlılığı",
+            "Aktivasyon olmaması taşkın yaşanmadığı anlamına gelmez",
+        ],
+        ingestion_status=SourceIngestionStatus.METADATA_VERIFIED_ONLY,
+        reference_url="https://mapping.emergency.copernicus.eu/",
+    ),
+    HistoricalSourceSpec(
+        source_id="copernicus_efas",
+        organization="Copernicus Emergency Management Service (EFAS / ECMWF)",
+        dataset_name="EFAS Flood Notifications & Historical Reanalysis/Reports",
+        category=SourceCategory.OFFICIAL_INTERNATIONAL,
+        geographic_coverage="Avrupa ve kısmi sınır aşan Türkiye havzaları (Meriç, Karadeniz vb.)",
+        temporal_coverage="2012–günümüz (kapsam havzaya göre kısmi)",
+        event_types=[FloodEventType.RIVERINE_FLOOD, FloodEventType.FLASH_FLOOD],
+        spatial_precision="BASIN_AREA / APPROXIMATE_POINT (1 arcmin / istasyon)",
+        temporal_precision="HOUR / DAY",
+        access_method="EWDS / CDS API (hesap ve lisans onayı gerekir)",
+        license="Copernicus Licence",
+        redistribution="RESTRICTED_BY_EFAS_TERMS",
+        reliability="MEDIUM_HIGH (model/bildirim tabanlı; Türkiye'nin tüm 25 havzasını kapsamaz)",
+        limitations=[
+            "Türkiye kapsamı kısmi (özellikle doğu/güney havzaları eksik)",
+            "Bildirim/reanaliz çıktısı saha gözlemi yerine geçmez",
+        ],
+        ingestion_status=SourceIngestionStatus.AUTH_REQUIRED,
+        reference_url="https://www.efas.eu/",
+    ),
+    HistoricalSourceSpec(
+        source_id="gdacs_flood_alerts",
+        organization="GDACS (UN OCHA & European Commission JRC)",
+        dataset_name="GDACS Global Flood Event Alerts Archive",
+        category=SourceCategory.OFFICIAL_INTERNATIONAL,
+        geographic_coverage="Küresel (Türkiye dahil, yüksek etkili olaylar)",
+        temporal_coverage="2004–günümüz",
+        event_types=[
+            FloodEventType.RIVERINE_FLOOD,
+            FloodEventType.FLASH_FLOOD,
+            FloodEventType.UNKNOWN,
+        ],
+        spatial_precision="APPROXIMATE_POINT / BASIN_AREA",
+        temporal_precision="DAY / DATE_RANGE",
+        access_method="GDACS REST/GeoJSON/RSS API",
+        license="GDACS kullanım koşulları — yeniden dağıtım incelemesi gerekir",
+        redistribution="LICENSE_REVIEW_REQUIRED",
+        reliability="MEDIUM (otomatik erken uyarı/etki eşiği tabanlı; küçük/orta olayları kaçırır)",
+        limitations=[
+            "Yüksek etki eşiği nedeniyle yerel ani sellerin çoğu yoktur",
+            "Konumlar genellikle kaba merkez noktası veya geniş etki kutusudur",
+        ],
+        ingestion_status=SourceIngestionStatus.LICENSE_REVIEW_REQUIRED,
+        reference_url="https://www.gdacs.org/",
+    ),
+    HistoricalSourceSpec(
+        source_id="dfo_global_flood_db",
+        organization="Dartmouth Flood Observatory / Cloud to Street",
+        dataset_name="Global Flood Database v1 (2000–2018) & DFO Active Archive",
+        category=SourceCategory.SCIENTIFIC_RESEARCH,
+        geographic_coverage="Küresel (Türkiye MODIS 250 m olay alt kümesi)",
+        temporal_coverage="2000–2018 (GFD v1) / 1985–2021 (DFO arşivi)",
+        event_types=[
+            FloodEventType.RIVERINE_FLOOD,
+            FloodEventType.FLASH_FLOOD,
+            FloodEventType.UNKNOWN,
+        ],
+        spatial_precision="EXACT_POLYGON (250 m MODIS uydu izi) / APPROXIMATE_POINT (DFO tablo)",
+        temporal_precision="DAY / DATE_RANGE",
+        access_method="Google Earth Engine / Cloud to Street portalı / CSV",
+        license="CC BY 4.0 (Global Flood Database v1)",
+        redistribution="ALLOWED_WITH_ATTRIBUTION_GFD_V1",
+        reliability="MEDIUM_HIGH (hakemli Nature 2021; ancak 250 m MODIS bulut ve dar vadi körlüğü taşır)",
+        limitations=[
+            "250 m çözünürlük dar vadi ani sellerini (örn. Bozkurt tipi) kaçırabilir",
+            "Bulut örtüsü altında taşkın alanı eksik tespit edilir; 2018 sonrası GFD v1'de yok",
+        ],
+        ingestion_status=SourceIngestionStatus.METADATA_VERIFIED_ONLY,
+        reference_url="https://global-flood-database.cloudtostreet.ai/",
+    ),
+    HistoricalSourceSpec(
+        source_id="cred_emdat",
+        organization="CRED — Université catholique de Louvain",
+        dataset_name="EM-DAT International Disaster Database (Flood Subset)",
+        category=SourceCategory.SCIENTIFIC_RESEARCH,
+        geographic_coverage="Küresel (Türkiye ülke/il düzeyinde büyük afetler)",
+        temporal_coverage="1900–günümüz",
+        event_types=[
+            FloodEventType.RIVERINE_FLOOD,
+            FloodEventType.FLASH_FLOOD,
+            FloodEventType.COASTAL_FLOOD,
+            FloodEventType.UNKNOWN,
+        ],
+        spatial_precision="ADMIN_AREA (il/bölge metin listesi; poligon yok)",
+        temporal_precision="DAY / MONTH / YEAR",
+        access_method="Kayıtlı akademik hesap ile XLSX/CSV indirme (açık anonim API yok)",
+        license="EM-DAT Non-Commercial Academic Licence — üçüncü tarafa yeniden dağıtım yasaktır",
+        redistribution="PROHIBITED_NON_COMMERCIAL_ACADEMIC_ONLY",
+        reliability="HIGH (standartlaştırılmış küresel afet kaydı; ancak yüksek giriş eşiği >=10 ölüm veya >=100 etkilenen)",
+        limitations=[
+            "Kayıt eşiği nedeniyle küçük ve orta ölçekli taşkınlar yer almaz",
+            "Yeniden dağıtım yasaktır; yalnız izinli yerel analiz ve atıflı metadata saklanabilir",
+        ],
+        ingestion_status=SourceIngestionStatus.AUTH_REQUIRED,
+        reference_url="https://www.emdat.be/",
+    ),
+    HistoricalSourceSpec(
+        source_id="peer_reviewed_tr_flood_lit",
+        organization="Hakemli Akademik Literatür (Koç & Thieken 2018; Haltas vd. 2020; Baycan & Boyraz 2025)",
+        dataset_name="Türkiye Tarihsel Taşkın Envanteri ve Vaka Çalışmaları (Crossref Doğrulamalı)",
+        category=SourceCategory.SCIENTIFIC_RESEARCH,
+        geographic_coverage="Türkiye (ulusal istatistik + pilot havza vaka çalışmaları)",
+        temporal_coverage="1960–2024 (yayın bazlı)",
+        event_types=[
+            FloodEventType.RIVERINE_FLOOD,
+            FloodEventType.FLASH_FLOOD,
+            FloodEventType.PLUVIAL_FLOOD,
+        ],
+        spatial_precision="ADMIN_AREA / BASIN_AREA / EXACT_POINT (vaka çalışmasına bağlı)",
+        temporal_precision="DAY / MONTH / YEAR",
+        access_method="DOI tabanlı insan doğrulamalı yapılandırılmış metadata",
+        license="Yayıncı telif haklarına tabi — tam metin yeniden yayımlanmaz; yalnız bibliyografik olgu/metadata",
+        redistribution="METADATA_AND_CITATIONS_ONLY",
+        reliability="HIGH (hakemli bilimsel yayınlar; kapsam çalışmaya göre sınırlı)",
+        limitations=[
+            "Tam metin/ek tablolar telif izni olmadan yeniden dağıtılamaz",
+            "Ulusal tam kapsam sağlamaz; doğrulama ve vaka çapraz kontrolü içindir",
+        ],
+        ingestion_status=SourceIngestionStatus.METADATA_VERIFIED_ONLY,
+        reference_url="https://doi.org/10.5194/nhess-18-1799-2018",
+    ),
+)
+
+HISTORICAL_SOURCE_BY_ID: dict[str, HistoricalSourceSpec] = {
+    s.source_id: s for s in HISTORICAL_FLOOD_DATA_SOURCES
+}
+
+
+class RawEventImpact(BaseModel):
+    """Source-reported impact metric with strict NULL vs explicit-zero semantics."""
+
+    metric_type: ImpactMetricType
+    metric_value: float | None = None
+    explicit_zero_confirmed: bool = False
+    unit: str
+    source_id: str
+    reported_period: str | None = None
+    verification_status: VerificationStatus = VerificationStatus.UNVERIFIED
+    uncertainty_note: str | None = None
+    estimation_method: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_zero_semantics(self) -> RawEventImpact:
+        if self.metric_value is not None and self.metric_value < 0:
+            raise ValueError("Impact metric_value cannot be negative")
+        if self.metric_value == 0 and not self.explicit_zero_confirmed:
+            raise ValueError(
+                "Zero impact value requires explicit_zero_confirmed=True; use None (NULL) for unreported values."
+            )
+        return self
+
+
+class RawHistoricalFloodRecord(BaseModel):
+    """Adapter output contract before normalization, validation, and deduplication."""
+
+    source_id: str
+    source_event_id: str
+    event_name: str
+    event_type: FloodEventType = FloodEventType.UNKNOWN
+    event_subtype: str | None = None
+    description: str | None = None
+    start_time: datetime | None = None
+    end_time: datetime | None = None
+    time_precision: TimePrecision = TimePrecision.UNKNOWN
+    time_zone: str = "UTC"
+    time_confidence: str = "UNKNOWN"
+    severity: str | None = None
+    severity_source: str | None = None
+    spatial_precision: SpatialPrecision = SpatialPrecision.UNKNOWN
+    geometry_source: str | None = None
+    geometry_confidence: str = "UNKNOWN"
+    location_description: str | None = None
+    location_uncertainty_m: float | None = Field(default=None, ge=0.0)
+    geometry_geojson: dict[str, Any] | None = None
+    province_codes: list[str] = Field(default_factory=list)
+    official_basin_codes: list[str] = Field(default_factory=list)
+    source_url_or_ref: str | None = None
+    published_at: datetime | None = None
+    accessed_at: datetime | None = None
+    source_version: str = "unversioned"
+    license: str | None = None
+    raw_metadata: dict[str, Any] = Field(default_factory=dict)
+    impacts: list[RawEventImpact] = Field(default_factory=list)
+    evidence_items: list[dict[str, Any]] = Field(default_factory=list)
+    is_synthetic: bool = False
+    is_production: bool = True
+
+    @model_validator(mode="after")
+    def _enforce_synthetic_isolation(self) -> RawHistoricalFloodRecord:
+        if self.is_synthetic and self.is_production:
+            raise ValueError("Synthetic test fixtures MUST set is_production=False.")
+        return self
