@@ -9,7 +9,7 @@
 
 ## 1. Şema ve Migration Mimarisi
 
-Mevcut `fl_0001_flood_geography` (`0011_flood_geography.py`) geriye dönük bozulmadan korundu ve üzerine eklemeli (additive) **`fl_0002_flood_geography_enrichment`** (`0012_flood_geography_enrichment.py` + `0012_flood_geography_enrichment.sql`) migration'ı eklendi.
+Mevcut `fl_0001_flood_geography` (`0011_flood_geography.py`) geriye dönük bozulmadan korundu ve üzerine eklemeli (additive) **`fl_0002_flood_geo_enrichment`** (`0012_flood_geography_enrichment.py` + `0012_flood_geography_enrichment.sql`) migration'ı eklendi.
 
 | Tablo | Amaç | Geometri / SRID | Mekânsal İndeks | Yetki (`afet360_app`) |
 | --- | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ Mevcut `fl_0001_flood_geography` (`0011_flood_geography.py`) geriye dönük bozu
 | `flood.flood_coverage_metrics` | PostGIS `ST_Intersects`/`ST_Within`/`ST_Intersection` kapsam sayıları | Referans FK | — | `SELECT` |
 | `flood.flood_geographic_ingestion_runs` | Aktarım çalışma defteri (checksum, boyut, detay) | — | — | `SELECT` |
 
-`scripts/quality_recovery.py` içindeki `REQUIRED_HEAD` değeri `"fl_0002_flood_geography_enrichment"` olarak hizalandı.
+`scripts/quality_recovery.py` içindeki `REQUIRED_HEAD` değeri `"fl_0002_flood_geo_enrichment"` olarak hizalandı.
 
 ---
 

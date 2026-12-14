@@ -78,7 +78,7 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** *(Yerel Docker Desktop kapalı olduğundan `FL1-R17` yerel kalıcı DB restart testi `BLOCKED`; PR draft bırakıldı, merge yapılmadı, diğer worktree ve PR #6–#9 dokunulmadan korundu).*
 - **Tamamlanan Düzeltmeler:**
   - Doğrulanmış 81 il Türkçe/İngilizce referans tablosu (`apps/api/afet360_api/flood/provinces_ref.py`).
-  - Eklemeli PostGIS migration `fl_0002_flood_geography_enrichment` (`0012_flood_geography_enrichment.{py,sql}`: `flood_national_boundary`, `flood_coverage_metrics`, `geometry_status='NOT_AVAILABLE'`, GiST indeksleri) + `scripts/quality_recovery.py` hizalaması.
+  - Eklemeli PostGIS migration `fl_0002_flood_geo_enrichment` (`0012_flood_geography_enrichment.{py,sql}`: `flood_national_boundary`, `flood_coverage_metrics`, `geometry_status='NOT_AVAILABLE'`, GiST indeksleri) + `scripts/quality_recovery.py` hizalaması.
   - Tek transaction idempotent PostGIS aktarım motoru (`apps/api/afet360_api/flood/ingestion.py`, `scripts/flood_fl1_ingest.py`) + 4 JSON manifest (`data_sources_manifest`, `data_license_manifest`, `data_lineage`, `data_quality_report`).
   - Gerçek Türkiye içi vs. bölgesel bbox ayrımı: HydroBASINS L6 `239` bbox → **`115`** Türkiye kesişim (`59` içi), L8 `2.416` bbox → **`1.206`** kesişim (`918` içi), HydroRIVERS `938.544` kaynak / `49.900` bbox → **`40.424`** kesişim (`39.708` içi, `9.978` ana kol `Strahler>=3`).
   - Runtime API (`apps/api/afet360_api/flood/routes.py`) PostGIS tek doğruluk kaynağına bağlandı; `/map/geojson/{layer}`, `/map/tiles/{layer}/{z}/{x}/{y}.mvt` (`ST_AsMVT`), `/{id}/geometry`, `/geography/coverage` ve fail-closed `503`/`422`/`413`/`204` eklendi.

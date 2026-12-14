@@ -319,7 +319,7 @@ def test_flood_migration_sql_contract_and_security_grants() -> None:
 
     assert 'revision = "fl_0001_flood_geography"' in mig1_py
     assert 'down_revision = "0010_terrain_raster_foundation"' in mig1_py
-    assert 'revision = "fl_0002_flood_geography_enrichment"' in mig2_py
+    assert 'revision = "fl_0002_flood_geo_enrichment"' in mig2_py
     assert 'down_revision = "fl_0001_flood_geography"' in mig2_py
     for tbl in (
         "flood.flood_geographic_ingestion_runs",

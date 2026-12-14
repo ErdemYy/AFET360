@@ -5,7 +5,7 @@ from pathlib import Path
 from alembic import op
 from sqlalchemy import text
 
-revision = "fl_0002_flood_geography_enrichment"
+revision = "fl_0002_flood_geo_enrichment"
 down_revision = "fl_0001_flood_geography"
 branch_labels = None
 depends_on = None

@@ -19,7 +19,7 @@
 
 | # | Kontrol | Yerel Kalıcı DB | CI PostGIS 17-3.6 (`isolated_database`) | Kanıt / Açıklama |
 | --- | --- | --- | --- | --- |
-| 1 | Temiz DB'de migration (`fl_0002_flood_geography_enrichment`) | `BLOCKED` | CI'da çalıştırılır | `scripts/quality_recovery.py` + `0012_flood_geography_enrichment.py` |
+| 1 | Temiz DB'de migration (`fl_0002_flood_geo_enrichment`) | `BLOCKED` | CI'da çalıştırılır | `scripts/quality_recovery.py` + `0012_flood_geography_enrichment.py` |
 | 2 | PostGIS extension doğrulaması (`PostGIS_Full_Version()`) | `BLOCKED` | CI'da çalıştırılır | `test_fl1_isolated_postgis_migration_idempotency_geojson_mvt_and_grants` |
 | 3 | Gerçek geometri aktarımı (`flood_fl1_ingest.py`) | `BLOCKED` | CI'da çalıştırılır | `ingest_fl1_to_postgis` (WKB SRID 4326, tek transaction) |
 | 4 | İdempotency testi (2. koşuda `0` mükerrer kayıt) | `BLOCKED` | CI'da çalıştırılır | `ON CONFLICT DO UPDATE` + çift çalışma testi |
@@ -50,7 +50,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\verify_fl1_local_persistence.
 Bu betik izole `afet360_fl1_verify_pgdata` volume'u ve `127.0.0.1:55439` portu üzerinde:
 1. PostGIS 17-3.6 konteynerini başlatır,
 2. `afet360_app` salt okunur rolünü oluşturur,
-3. Alembic migration'larını `fl_0002_flood_geography_enrichment` sürümüne yükseltir,
+3. Alembic migration'larını `fl_0002_flood_geo_enrichment` sürümüne yükseltir,
 4. `scripts/flood_fl1_ingest.py` betiğini **iki kez** (idempotency) çalıştırır,
 5. `pytest tests/flood/test_fl1_postgis_integration.py -v` koşar,
 6. `docker restart afet360_fl1_postgis_verify` sonrasında aynı testleri yeniden çalıştırarak veri kalıcılığını kanıtlar.

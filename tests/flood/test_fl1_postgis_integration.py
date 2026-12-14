@@ -2,7 +2,7 @@
 
 Includes:
 1. Automated CI/isolated-DB PostGIS test (`AFET360_RUN_OPERATIONS_DB_TESTS=1`) using `isolated_database()`
-   to verify migration `fl_0002_flood_geography_enrichment`, GiST indexes, `afet360_app` read-only grants,
+   to verify migration `fl_0002_flood_geo_enrichment`, GiST indexes, `afet360_app` read-only grants,
    idempotent upserts, PostGIS `ST_Intersects`/`ST_Within` coverage separation, `ST_AsGeoJSON`, and `ST_AsMVT`.
 2. Full national dataset verification test (`AFET360_FL1_TEST_DATABASE_URL`) against a populated local
    persistent PostGIS database containing all 81 provinces, 239 L6, 2,416 L8, 49,900 HydroRIVERS, and 28 terrain assets.

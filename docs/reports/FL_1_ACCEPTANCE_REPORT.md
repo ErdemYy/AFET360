@@ -10,12 +10,12 @@
 ## A. Gerçekleştirilen İşler
 
 - **Doğrulanmış 81 İl Referansı:** `apps/api/afet360_api/flood/provinces_ref.py` (`TURKEY_PROVINCES_81`, `resolve_canonical_province`) — 81 plaka kodu, Türkçe karakterleri koruyan resmî Türkçe adlar ve bağımsız doğrulanmış İngilizce adlar.
-- **Eklemeli PostGIS Migration (`fl_0002_flood_geography_enrichment`):**
+- **Eklemeli PostGIS Migration (`fl_0002_flood_geo_enrichment`):**
   - `infrastructure/alembic/versions/0012_flood_geography_enrichment.py`
   - `infrastructure/alembic/versions/0012_flood_geography_enrichment.sql`
   - Yeni tablolar: `flood.flood_national_boundary`, `flood.flood_coverage_metrics`
   - Zenginleştirilen tablolar: `flood_provinces`, `flood_basin_registry` (`geometry_status='NOT_AVAILABLE'`), `flood_basins`, `flood_river_reaches`, `flood_terrain_assets`
-  - `scripts/quality_recovery.py` → `REQUIRED_HEAD = "fl_0002_flood_geography_enrichment"`
+  - `scripts/quality_recovery.py` → `REQUIRED_HEAD = "fl_0002_flood_geo_enrichment"`
 - **İdempotent PostGIS Aktarım Motoru ve CLI:**
   - `apps/api/afet360_api/flood/ingestion.py` (`ingest_fl1_to_postgis`, tek transaction, WKB SRID 4326, `ON CONFLICT DO UPDATE`, PostGIS `ST_Intersects`/`ST_Within`/`ST_Intersection` kapsam hesabı)
   - `scripts/flood_fl1_ingest.py` + manifest üreticisi (`data_sources_manifest.json`, `data_license_manifest.json`, `data_lineage.json`, `data_quality_report.json`)

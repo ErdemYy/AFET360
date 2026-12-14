@@ -52,7 +52,7 @@ docker exec $Container psql -U afet360_admin -d $DbName -v ON_ERROR_STOP=1 -c "D
 $AdminUrl = "postgresql+psycopg://afet360_admin:${AdminPass}@127.0.0.1:${Port}/${DbName}"
 $AppUrl = "postgresql+psycopg://afet360_app:${AppPass}@127.0.0.1:${Port}/${DbName}"
 
-Write-Host "[3/6] Running Alembic migrations to fl_0002_flood_geography_enrichment..."
+Write-Host "[3/6] Running Alembic migrations to fl_0002_flood_geo_enrichment..."
 Push-Location $RepoRoot
 $env:AFET360_ADMIN_DATABASE_URL = $AdminUrl
 $env:DATABASE_URL = $AdminUrl
