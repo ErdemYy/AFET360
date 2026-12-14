@@ -96,3 +96,10 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - 9 PostGIS API uç noktası (`apps/api/afet360_api/flood/event_routes.py`, `db_utils.py`): `/api/v1/flood/events`, `/events/statistics`, `/events/geojson`, `/events/{id}`, `/events/{id}/{sources,impacts,geometry}`, `/sources`, `/data-quality`.
   - Testler (`tests/flood/test_fl2_historical_events.py`): 9 yeni unit/contract/dedup/QA testi + CI PostGIS 17-3.6 entegrasyon testi (`195` yerel backend PASS, `0` regresyon).
   - Raporlar: [Kaynak Araştırması](reports/FL_2_SOURCE_RESEARCH_REPORT.md) · [Veri Modeli](reports/FL_2_HISTORICAL_EVENT_DATA_MODEL.md) · [Ingestion Mimarisi](reports/FL_2_INGESTION_ARCHITECTURE_REPORT.md) · [Veri Kalitesi](reports/FL_2_DATA_QUALITY_REPORT.md) · [API Sözleşmesi](reports/FL_2_API_CONTRACT_REPORT.md) · [Kabul Raporu](reports/FL_2_ACCEPTANCE_REPORT.md)
+
+## FLOOD_FL2R_FL2A_FL2B_HANDOFF (2026-12-14)
+
+- **Tarih ve ajan:** 14 Aralık 2026 · Google Antigravity · Dal `antigravity/flood-fl2-historical-events` · Draft PR #11.
+- **Durumlar:** FL-2R **`READY_FOR_REVIEW`** · FL-2A **`REVIEW_REQUIRED_WITH_LIMITATIONS` (`PARTIALLY_ACQUIRED`)** · FL-2B **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · FL-1 `FL1-OPEN-01 / FL1-R17` açık bırakıldı.
+- **Gerçek Edinim & Doğrulama:** DFO Global Flood Records v0.9.0 (`CC0 1.0 Universal` `LICENSE.txt` doğrulamalı; `5.503` küresel → **`61` Türkiye** + `31` sınır aşan komşu) + Copernicus EMS Rapid Mapping (`1.073` kamu aktivasyonu tarandı → **`2` Türkiye taşkın aktivasyonu** / `6` ürün) + Global Flood Database v1 (`CC BY-NC 4.0`, `README_GFD.pdf`; GEE `AUTH_REQUIRED`). Toplam `63` gerçek Türkiye kaynağı kaydı (`1988–2023`, `19/25` resmî havza, `63/63` HydroBASINS L6, `Q01–Q09` 63/63 PASS, `Q10` 2 gerçek çelişki / `1` `MANUAL_REVIEW`, `50` pozitif / `13` `NULL` can kaybı, `0` sentetik).
+- **Raporlar:** `FL_2R_{CORRECTION,LICENSE_AND_SOURCE_POLICY,QA_DEDUP_CONFLICT}_REPORT.md`, `FL_2A_{ACQUISITION_REPORT,SOURCE_ATTRIBUTION_AND_PROVENANCE,RAW_ASSET_MANIFEST}.md`, `FL_2B_{REAL_EVENT_CATALOG,SPATIOTEMPORAL_COVERAGE,DATA_QUALITY_AND_CONFLICT,ACCEPTANCE}_REPORT.md`.
