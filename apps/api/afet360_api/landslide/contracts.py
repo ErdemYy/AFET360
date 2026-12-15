@@ -208,7 +208,9 @@ class CanonicalLandslideEvent(Contract):
     event_id: Text
     source_record_ids: tuple[Text, ...] = Field(min_length=1)
     duplicate_relation_ids: tuple[Text, ...] = ()
-    deduplication_method: Text = "EXPLICIT_SOURCE_RECONCILIATION_V1"
+    deduplication_method: Text = "UNVERIFIED_DEFAULT"
+    deduplication_verified: bool = False
+    confirmed_independent_event: bool = False
     source_record_count_equals_event_count: Literal[False] = False
     data_origin: DataOrigin
     concept_class: Literal[
@@ -226,6 +228,7 @@ class CanonicalLandslideEvent(Contract):
     is_exact_timestamp: bool = False
     geometry_precision: GeometryPrecision = GeometryPrecision.UNKNOWN
     geometry_sha256: Digest | None = None
+    geometry_verified: bool = False
     verification_evidence: VerificationEvidenceClass = (
         VerificationEvidenceClass.UNVERIFIED
     )
@@ -269,19 +272,23 @@ class CanonicalLandslideEvent(Contract):
             raise ValueError(
                 "Undated inventory polygons must use LANDSLIDE_INVENTORY_GEOMETRY, not dated HISTORICAL_LANDSLIDE_OBSERVATION"
             )
-        if (
-            self.geometry_precision == GeometryPrecision.EXACT_FOOTPRINT
-            and self.geometry_sha256 is None
+        if self.geometry_precision == GeometryPrecision.EXACT_FOOTPRINT:
+            if self.geometry_sha256 is None or not self.geometry_verified:
+                raise ValueError(
+                    "EXACT_FOOTPRINT canonical event requires both geometry_sha256 and geometry_verified=True"
+                )
+        if self.geometry_precision == GeometryPrecision.UNKNOWN and (
+            self.geometry_sha256 is not None or self.geometry_verified
         ):
             raise ValueError(
-                "EXACT_FOOTPRINT canonical event requires a verified geometry_sha256 digest"
+                "UNKNOWN geometry_precision canonical event cannot carry geometry_sha256 or geometry_verified=True"
             )
-        if (
-            self.geometry_precision == GeometryPrecision.UNKNOWN
-            and self.geometry_sha256 is not None
+        if self.confirmed_independent_event and (
+            not self.deduplication_verified
+            or self.deduplication_method == "UNVERIFIED_DEFAULT"
         ):
             raise ValueError(
-                "UNKNOWN geometry_precision canonical event cannot carry geometry_sha256"
+                "confirmed_independent_event=True requires deduplication_verified=True and an explicit non-default deduplication_method"
             )
         return self
 
@@ -334,7 +341,7 @@ class LandslideEnvelope(Contract):
 
     contract_version: Literal["landslide-ls0.v1"] = "landslide-ls0.v1"
     module: Literal["landslide"] = "landslide"
-    phase: Literal["LS-0"] = "LS-0"
+    phase: Literal["LS-0", "LS-1", "LS-2"] = "LS-0"
     hazard_type: Literal[HazardType.LANDSLIDE] = HazardType.LANDSLIDE
     data_origin: DataOrigin
     concept_class: LandslideConceptClass

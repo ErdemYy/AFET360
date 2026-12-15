@@ -1,25 +1,33 @@
-"""LS-1 Read-only national geographic API routes for AFET360 Landslide Intelligence.
+"""LS-1 / LS-1R Read-only national geographic API routes for AFET360 Landslide Intelligence.
 
 Endpoints:
 - GET /api/v1/landslide/geography/provinces
 - GET /api/v1/landslide/geography/provinces/{province_id}
-- GET /api/v1/landslide/geography/provinces/{province_id}/geometry
-- GET /api/v1/landslide/geography/coverage
+- GET /api/v1/landslide/geography/provinces/{province_id}/geometry  (PostGIS-backed)
+- GET /api/v1/landslide/geography/coverage                           (PostGIS-aware)
 - GET /api/v1/landslide/geography/pilot-areas
 - GET /api/v1/landslide/geography/crs-zones
-- GET /api/v1/landslide/geography/crosswalk
+- GET /api/v1/landslide/geography/crosswalk                          (PostGIS-backed)
 - GET /api/v1/landslide/map/layers
 
-Never fabricates geometries or database records: when PostGIS or local verified
-GeoJSON is unavailable, returns honest METADATA_ONLY or NOT_AVAILABLE envelopes.
+Distinguishes strictly between:
+- Connected & populated PostGIS (real geometries / crosswalk links)
+- Connected & empty PostGIS (honest NOT_AVAILABLE / CONNECTED_EMPTY)
+- Unavailable database (HTTP 503 on DB-backed endpoints; UNAVAILABLE flag on coverage)
+Never presents static metadata fallback as live database records.
 """
 
 from __future__ import annotations
 
+import json
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from ..science.common import Contract, DataOrigin
 from .capabilities import SCIENTIFIC_BOUNDARIES
@@ -40,10 +48,30 @@ from .provinces_ref import (
 geo_router = APIRouter(tags=["landslide-geography"])
 
 MAX_LIMIT = 100
+MAX_CROSSWALK_LIMIT = 200
 
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+async def landslide_connection(request: Request) -> AsyncIterator[AsyncConnection]:
+    engine = getattr(request.app.state, "engine", None)
+    if engine is None:
+        raise HTTPException(
+            status_code=503, detail="Landslide geospatial database unavailable"
+        )
+    try:
+        async with engine.connect() as connection:
+            await connection.execute(text("SET LOCAL statement_timeout = '3000ms'"))
+            yield connection
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=503, detail="Landslide geospatial database unavailable"
+        ) from None
+
+
+LandslideDatabase = Annotated[AsyncConnection, Depends(landslide_connection)]
 
 
 def _parse_bbox(
@@ -127,10 +155,10 @@ LANDSLIDE_MAP_LAYERS: tuple[MapLayerSpec, ...] = (
     ),
     MapLayerSpec(
         layer_id="landslide-soilgrids-250m-feasibility",
-        title_tr="SoilGrids 2.0 (250 m) Toprak Tekstürü Fizibilitesi",
-        title_en="SoilGrids 2.0 (250 m) Soil Texture Feasibility",
+        title_tr="SoilGrids 2.0 (250 m) Toprak Tekstürü Pilotu",
+        title_en="SoilGrids 2.0 (250 m) Soil Texture Pilot",
         geometry_type="Raster (250 m WCS)",
-        capability_state=CapabilityState.NOT_AVAILABLE,
+        capability_state=CapabilityState.RESEARCH_ONLY,
         source="ISRIC SoilGrids 2.0",
         license="CC BY 4.0",
         attribution="Poggio et al. (2021), ISRIC",
@@ -177,6 +205,7 @@ async def list_provinces(
 
     sliced = items[offset : offset + limit]
     return LandslideEnvelope(
+        phase="LS-1",
         data_origin=DataOrigin.DERIVED,
         concept_class=LandslideConceptClass.METADATA_FOUNDATION,
         capability_state=CapabilityState.AVAILABLE,
@@ -203,6 +232,7 @@ async def get_province_detail(province_id: str) -> LandslideEnvelope:
     if province is None:
         raise HTTPException(status_code=404, detail="Province not found")
     return LandslideEnvelope(
+        phase="LS-1",
         data_origin=DataOrigin.DERIVED,
         concept_class=LandslideConceptClass.METADATA_FOUNDATION,
         capability_state=CapabilityState.AVAILABLE,
@@ -217,50 +247,175 @@ async def get_province_detail(province_id: str) -> LandslideEnvelope:
 
 
 @geo_router.get(
-    "/geography/provinces/{province_id}/geometry", response_model=LandslideEnvelope
+    "/geography/provinces/{province_id}/geometry",
+    response_model=LandslideEnvelope,
+    responses={503: {"description": "Landslide geospatial database unavailable"}},
 )
-async def get_province_geometry(province_id: str) -> LandslideEnvelope:
+async def get_province_geometry(
+    province_id: str, conn: LandslideDatabase
+) -> LandslideEnvelope:
     province = lookup_province(province_id)
     if province is None:
         raise HTTPException(status_code=404, detail="Province not found")
+
+    try:
+        row = (
+            (
+                await conn.execute(
+                    text(
+                        """
+                    SELECT
+                        p.province_id,
+                        p.area_km2_geodesic,
+                        p.authority_status,
+                        p.license_text,
+                        p.source_revision_id::text AS source_revision_id,
+                        ST_AsGeoJSON(p.geom, 6) AS geom_json,
+                        ST_IsValid(p.geom) AS geom_valid
+                    FROM landslide.landslide_provinces p
+                    WHERE p.province_id = :pid
+                    """
+                    ),
+                    {"pid": province.province_id},
+                )
+            )
+            .mappings()
+            .first()
+        )
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=503, detail="Landslide geospatial database unavailable"
+        ) from None
+
+    if row is None or row["geom_json"] is None or not row["geom_valid"]:
+        return LandslideEnvelope(
+            phase="LS-1",
+            data_origin=DataOrigin.DERIVED,
+            concept_class=LandslideConceptClass.METADATA_FOUNDATION,
+            capability_state=CapabilityState.NOT_AVAILABLE,
+            generated_at=_now(),
+            limitations=(
+                "PostGIS is reachable, but `landslide.landslide_provinces` does not yet hold a valid persisted MultiPolygon for this province.",
+                "Static bbox metadata is not presented as a live PostGIS geometry.",
+            ),
+            record_count=0,
+            data={
+                "province_id": province.province_id,
+                "database_status": "CONNECTED_EMPTY",
+                "geometry_available": False,
+                "bbox_wgs84": province.bbox_wgs84,
+                "expected_source_sha256": GEOBOUNDARIES_TUR_ADM1_SHA256,
+            },
+        )
+
     return LandslideEnvelope(
-        data_origin=DataOrigin.DERIVED,
+        phase="LS-1",
+        data_origin=DataOrigin.OBSERVED,
         concept_class=LandslideConceptClass.METADATA_FOUNDATION,
-        capability_state=CapabilityState.NOT_AVAILABLE,
+        capability_state=CapabilityState.AVAILABLE,
         generated_at=_now(),
         limitations=(
-            "Raw province MultiPolygon geometry is not embedded in API source control or fabricated when PostGIS table `landslide.landslide_provinces` is unpopulated.",
-            "Bounding box and geodesic area metadata are provided honestly; full vector geometry requires populated PostGIS LS-1 table.",
+            "Persisted PostGIS MultiPolygon (SRID 4326) from geoBoundaries gbOpen TUR ADM1 (CC BY-SA 2.0).",
+            "NON_AUTHORITATIVE_OPEN administrative boundary; not an official legal border.",
         ),
-        record_count=0,
+        record_count=1,
         data={
-            "province_id": province.province_id,
-            "geometry_available": False,
-            "status": "METADATA_ONLY_NO_POPULATED_GEOMETRY",
-            "bbox_wgs84": province.bbox_wgs84,
-            "area_km2_geodesic": province.area_km2_geodesic,
-            "expected_source_sha256": GEOBOUNDARIES_TUR_ADM1_SHA256,
+            "province_id": row["province_id"],
+            "database_status": "CONNECTED_POPULATED",
+            "geometry_available": True,
+            "area_km2_geodesic": row["area_km2_geodesic"],
+            "authority_status": row["authority_status"],
+            "license": row["license_text"],
+            "source_revision_id": row["source_revision_id"],
+            "geometry": json.loads(row["geom_json"]),
         },
     )
 
 
 @geo_router.get("/geography/coverage", response_model=LandslideEnvelope)
-async def get_geography_coverage() -> LandslideEnvelope:
+async def get_geography_coverage(request: Request) -> LandslideEnvelope:
     total_area = round(sum(p.area_km2_geodesic for p in TURKEY_PROVINCES_81), 2)
     by_region: dict[str, int] = {}
     by_utm: dict[str, int] = {}
     for p in TURKEY_PROVINCES_81:
         by_region[p.region] = by_region.get(p.region, 0) + 1
         by_utm[p.utm_crs] = by_utm.get(p.utm_crs, 0) + 1
+
+    db_available = False
+    persisted_provinces: int | None = None
+    valid_geoms: int | None = None
+    missing_geoms: int | None = None
+    persisted_crosswalk: int | None = None
+    source_revisions: list[str] = []
+
+    engine = getattr(request.app.state, "engine", None)
+    if engine is not None:
+        try:
+            async with engine.connect() as conn:
+                await conn.execute(text("SET LOCAL statement_timeout = '3000ms'"))
+                prov_row = (
+                    (
+                        await conn.execute(
+                            text(
+                                """
+                            SELECT
+                                count(*)::int AS total_rows,
+                                count(*) FILTER (WHERE geom IS NOT NULL AND ST_IsValid(geom))::int AS valid_geoms,
+                                count(*) FILTER (WHERE geom IS NULL OR NOT ST_IsValid(geom))::int AS missing_geoms
+                            FROM landslide.landslide_provinces
+                            """
+                            )
+                        )
+                    )
+                    .mappings()
+                    .one()
+                )
+                cw_count = (
+                    await conn.execute(
+                        text(
+                            "SELECT count(*)::int FROM landslide.landslide_province_basin_crosswalk"
+                        )
+                    )
+                ).scalar_one()
+                revs = (
+                    (
+                        await conn.execute(
+                            text(
+                                "SELECT DISTINCT version_label FROM landslide.landslide_source_revisions ORDER BY 1"
+                            )
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                db_available = True
+                persisted_provinces = int(prov_row["total_rows"])
+                valid_geoms = int(prov_row["valid_geoms"])
+                missing_geoms = int(prov_row["missing_geoms"])
+                persisted_crosswalk = int(cw_count)
+                source_revisions = [str(r) for r in revs]
+        except SQLAlchemyError:
+            db_available = False
+
     return LandslideEnvelope(
+        phase="LS-1",
         data_origin=DataOrigin.DERIVED,
         concept_class=LandslideConceptClass.METADATA_FOUNDATION,
-        capability_state=CapabilityState.PARTIAL,
+        capability_state=CapabilityState.AVAILABLE
+        if (db_available and valid_geoms == 81)
+        else CapabilityState.PARTIAL,
         generated_at=_now(),
         limitations=SCIENTIFIC_BOUNDARIES,
         record_count=81,
         data={
-            "national_provinces_registered": len(TURKEY_PROVINCES_81),
+            "reference_provinces_registered": len(TURKEY_PROVINCES_81),
+            "persisted_province_records": persisted_provinces,
+            "valid_persisted_geometries": valid_geoms,
+            "missing_geometries": missing_geoms,
+            "persisted_crosswalk_relations": persisted_crosswalk,
+            "source_revision": source_revisions,
+            "assessment_scope": "NATIONAL_81_PROVINCE_GEOGRAPHIC_FOUNDATION",
+            "database_availability": "AVAILABLE" if db_available else "UNAVAILABLE",
             "total_geodesic_area_km2": total_area,
             "provinces_by_region": by_region,
             "provinces_by_utm_zone": by_utm,
@@ -270,7 +425,7 @@ async def get_geography_coverage() -> LandslideEnvelope:
             },
             "validated_model_coverage": "NONE_LS1_GEOGRAPHY_ONLY",
             "lithology_status": "PURCHASE_REQUIRED_NO_FABRICATED_LITHOLOGY",
-            "soilgrids_250m_status": "FEASIBILITY_ONLY_NOT_GEOTECHNICAL_PARAMETERS",
+            "soilgrids_250m_status": "PILOT_ONLY_NOT_GEOTECHNICAL_PARAMETERS",
         },
     )
 
@@ -278,6 +433,7 @@ async def get_geography_coverage() -> LandslideEnvelope:
 @geo_router.get("/geography/pilot-areas", response_model=LandslideEnvelope)
 async def get_pilot_areas() -> LandslideEnvelope:
     return LandslideEnvelope(
+        phase="LS-1",
         data_origin=DataOrigin.DERIVED,
         concept_class=LandslideConceptClass.METADATA_FOUNDATION,
         capability_state=CapabilityState.RESEARCH_ONLY,
@@ -301,6 +457,7 @@ async def get_pilot_areas() -> LandslideEnvelope:
 async def get_crs_zones() -> LandslideEnvelope:
     report = compute_crs_comparison_report()
     return LandslideEnvelope(
+        phase="LS-1",
         data_origin=DataOrigin.DERIVED,
         concept_class=LandslideConceptClass.METADATA_FOUNDATION,
         capability_state=CapabilityState.AVAILABLE,
@@ -314,40 +471,111 @@ async def get_crs_zones() -> LandslideEnvelope:
     )
 
 
-@geo_router.get("/geography/crosswalk", response_model=LandslideEnvelope)
+@geo_router.get(
+    "/geography/crosswalk",
+    response_model=LandslideEnvelope,
+    responses={503: {"description": "Landslide geospatial database unavailable"}},
+)
 async def get_province_basin_crosswalk(
+    conn: LandslideDatabase,
     province_id: Annotated[
         str | None, Query(description="Optional province filter e.g. TR-53")
     ] = None,
+    include_slivers: Annotated[bool, Query()] = False,
+    limit: Annotated[int, Query(ge=1, le=MAX_CROSSWALK_LIMIT)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> LandslideEnvelope:
-    if province_id is not None and lookup_province(province_id) is None:
-        raise HTTPException(status_code=404, detail="Province not found")
-    payload: dict[str, Any] = {
-        "crosswalk_type": "PROVINCE_TO_HYDROBASINS_L6",
-        "authority_status": "ALTERNATIVE_GEOMETRY_AVAILABLE_LOCAL_ONLY",
-        "license": "HydroSHEDS Academic/Research Licence (WWF) — no public redistribution",
-        "source_sha256": HYDROBASINS_EU_L6_SHA256,
-        "database_populated": False,
-        "province_filter": province_id,
-        "links": [],
-    }
+    resolved_pid: str | None = None
+    if province_id is not None:
+        prov = lookup_province(province_id)
+        if prov is None:
+            raise HTTPException(status_code=404, detail="Province not found")
+        resolved_pid = prov.province_id
+
+    where_clauses = []
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    if resolved_pid is not None:
+        where_clauses.append("province_id = :pid")
+        params["pid"] = resolved_pid
+    if not include_slivers:
+        where_clauses.append("is_sliver = FALSE")
+    where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+
+    try:
+        total = (
+            await conn.execute(
+                text(
+                    f"SELECT count(*)::int FROM landslide.landslide_province_basin_crosswalk {where_sql}"
+                ),
+                params,
+            )
+        ).scalar_one()
+        rows = (
+            (
+                await conn.execute(
+                    text(
+                        f"""
+                    SELECT
+                        province_id,
+                        hybas_id,
+                        hybas_level,
+                        overlap_area_km2,
+                        province_share_pct,
+                        is_sliver,
+                        authority_status,
+                        source_revision_id::text AS source_revision_id
+                    FROM landslide.landslide_province_basin_crosswalk
+                    {where_sql}
+                    ORDER BY province_id, overlap_area_km2 DESC
+                    LIMIT :limit OFFSET :offset
+                    """
+                    ),
+                    params,
+                )
+            )
+            .mappings()
+            .all()
+        )
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=503, detail="Landslide geospatial database unavailable"
+        ) from None
+
+    links = [dict(r) for r in rows]
+    populated = int(total) > 0
     return LandslideEnvelope(
+        phase="LS-1",
         data_origin=DataOrigin.DERIVED,
         concept_class=LandslideConceptClass.METADATA_FOUNDATION,
-        capability_state=CapabilityState.NOT_AVAILABLE,
+        capability_state=CapabilityState.AVAILABLE
+        if populated
+        else CapabilityState.NOT_AVAILABLE,
         generated_at=_now(),
         limitations=(
-            "Crosswalk rows are served only when `landslide.landslide_province_basin_crosswalk` is populated in PostGIS; never fabricated.",
+            "Alternative research catchment linkage (HydroBASINS L6); NOT an official SYGM basin boundary.",
             "HydroSHEDS v1.c is restricted to academic/research use without public redistribution.",
         ),
-        record_count=0,
-        data=payload,
+        record_count=len(links),
+        data={
+            "crosswalk_type": "PROVINCE_TO_HYDROBASINS_L6",
+            "database_status": "CONNECTED_POPULATED"
+            if populated
+            else "CONNECTED_EMPTY",
+            "total_matching": int(total),
+            "limit": limit,
+            "offset": offset,
+            "include_slivers": include_slivers,
+            "license": "HydroSHEDS Academic/Research Licence (WWF) — no public redistribution",
+            "source_sha256": HYDROBASINS_EU_L6_SHA256,
+            "links": links,
+        },
     )
 
 
 @geo_router.get("/map/layers", response_model=LandslideEnvelope)
 async def get_landslide_map_layers() -> LandslideEnvelope:
     return LandslideEnvelope(
+        phase="LS-1",
         data_origin=DataOrigin.DERIVED,
         concept_class=LandslideConceptClass.METADATA_FOUNDATION,
         capability_state=CapabilityState.RESEARCH_ONLY,
