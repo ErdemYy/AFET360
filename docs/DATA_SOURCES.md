@@ -91,3 +91,7 @@ AFAD için TLS metadata probu, USGS için izinli ve sınırlı gerçek NEIC pilo
 ## Kabul edilen Muğla referans katmanı
 
 OSM relation 223136 sürüm 78, ISO TR-48 ve ODbL 1.0 akademik pilot referansı olarak kabul edildi. Sadeleştirilmiş WGS84 GeoJSON ve önceki response özeti ayrı sabitlendi. [Muğla kabul kaydı](MUGLA_PILOT_BOUNDARY.md)
+
+## Phase 8 — Heyelan LS-0 Ulusal ve Uluslararası Kaynak Sicili (15 Aralık 2026)
+
+LS-0 kapsamında 19 ulusal ve uluslararası heyelan veri kaynağı fail-closed lisans ve erişim durumlarıyla sicile eklendi (`GET /api/v1/landslide/sources`). MTA (`PURCHASE_REQUIRED`), AFAD (`LICENSE_REVIEW_REQUIRED`), MGM MEVBİS (`PURCHASE_REQUIRED`) ve Türkiye operasyonel kapsamı bulunmayan Copernicus EGMS (`NO_TURKEY_COVERAGE`) üretime kapalıdır. Sınırlı metadata problarında toplam `191.131 B` (`186,65 KiB`) transfer yapıldı; kalıcı ham veri arşivine `0 B` yazıldı. [Heyelan Veri Kaynağı Sicili](landslide/LANDSLIDE_DATA_SOURCE_REGISTRY.md)

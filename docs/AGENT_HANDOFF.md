@@ -58,3 +58,15 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **Aktif geliştirme ajanı (Plan değişikliği — 25 Kasım 2026):** Kullanıcı şimdilik Codex'e geçilmemesine karar vermiştir. **Google Antigravity** aktif geliştirme ajanı olarak kalacaktır ve Phase 4 bilimsel geliştirme alanlarını (tarihsel veri edinimi, veri kalitesi, meteorolojik veri hazırlığı, uydu gözlem kapsamı araştırması, bilimsel etiketleme, feature engineering, Fire Weather Index, referans modeller, makine öğrenmesi, kalibrasyon, belirsizlik analizi, mekânsal-zamansal doğrulama) yürütecektir.
 - **Ortak ajan protokolünün korunumu:** Mevcut ortak Graphify grafı ve ajan devir teslim kuralları korunur; kullanıcı ileride talep ederse Codex bağımsız kod denetimi veya frontend geliştirmesi için yeniden devreye alınabilir.
 - **Sonraki aşama:** Phase 4 ve Phase 4A **`NOT_STARTED`** (kullanıcı açık başlangıç onayı beklenir). [Phase 3 nihai kabulü](reports/PHASE_3_FINAL_ACCEPTANCE.md) · [Phase 3C nihai kabulü](reports/PHASE_3C_FINAL_ACCEPTANCE.md) · [Phase 4A hazırlığı](PHASE_4A_READINESS.md)
+
+## LANDSLIDE_LS0_FOUNDATION_HANDOFF (2026-12-15)
+
+- **Tarih ve ajan:** 15 Aralık 2026 · Google Antigravity · İzole dal `antigravity/landslide-ls0-foundation` (`main` `01c7b99` tabanlı, worktree `AFET360-Landslide`).
+- **Durum:** **LS-0 (`REVIEW_REQUIRED_WITH_LIMITATIONS`)** · `MODEL_NOT_TRAINED`, `forecast_active=false`, `official_warning=false`.
+- **Tamamlanan kapsam:**
+  - Backend foundation (`apps/api/afet360_api/landslide/{__init__,taxonomy,contracts,source_registry,geography,capabilities,routes}.py`) ve minimum router kaydı (`main.py`).
+  - 6 salt okunur endpoint (`/api/v1/landslide/{capabilities,sources,taxonomy,scientific-readiness,geography/overview,model-status}`).
+  - 12 zorunlu doküman (`docs/landslide/*.md`, `docs/reports/LS_0_{FOUNDATION_REPORT,ACCEPTANCE_MATRIX}.md`) ve ortak dokümanlarda hedefli LS-0 güncellemeleri.
+  - Sınırlı metadata probları (`191.131 B` / `186,65 KiB` toplam; `0 B` kalıcı ham arşiv). Copernicus EGMS `NO_TURKEY_COVERAGE`, MTA/MGM `PURCHASE_REQUIRED`, AFAD `LICENSE_REVIEW_REQUIRED`.
+  - Alembic head `0010_terrain_raster_foundation` korundu (Flood PR #10–#12 `0011..0014` ile sıfır çakışma); `apps/web/` **0 değişiklik**.
+- **Sonraki aşama:** Kullanıcı LS-0 kabulü, pilot bölge / mekânsal birim / çözünürlük onayı ve LS-1 başlangıç onayı beklenir. [LS-0 Raporu](reports/LS_0_FOUNDATION_REPORT.md) · [Frontend Handoff](landslide/LANDSLIDE_FRONTEND_HANDOFF.md)
