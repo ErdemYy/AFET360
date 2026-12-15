@@ -1,15 +1,18 @@
-"""FL-3R Precision-Aware Spatiotemporal Flood Analysis, Data Adequacy & Model Readiness Guards.
+"""FL-3R-FINAL-QA Precision-Aware Spatiotemporal Flood Analysis, Canonical Accounting & Adequacy Guards.
 
 Scientific guardrails:
-- Absence of a historical flood record is NEVER treated as a negative label (`no flood`).
-- Point clustering (Haversine DBSCAN) strictly separates `EXACT_POINT` and `APPROXIMATE_POINT`
-  cohorts and EXCLUDES `COARSE_REGION`, `BASIN_AREA`, `ADMIN_AREA`, `EXACT_POLYGON`,
-  `ACTIVATION_AOI`, and missing/`UNKNOWN` spatial precision records.
-- `ST_PointOnSurface` / centroid conversion NEVER upgrades a coarse polygon's precision class.
-- When precise point count < `min_samples`, clustering returns `CLUSTERING_NOT_RUN` with
-  reason `INSUFFICIENT_PRECISE_LOCATIONS` (never artificially lowers `min_samples`).
-- Pre-registered data adequacy gates (`FL3-ADEQ-01..05`) remain fixed; when unmet,
-  `supervised_training_permitted=False` and `MODEL_NOT_TRAINED` is enforced.
+- Missing coordinates (`None`), NULL/empty geometry, non-point geometry with point precision,
+  non-finite (`NaN`/`Inf`), out-of-range WGS84 coordinates, missing/`UNKNOWN` precision, and
+  coarse/AOI geometry roles are fail-closed excluded (NEVER coerced to `0.0` sentinel!).
+- Real valid `(0.0, 0.0)` point coordinates are distinct from missing coordinates.
+- Eligibility and exclusion accounting derive from ONE unified validator (`classify_point_eligibility`)
+  guaranteeing `analyzed_count == eligible_count + excluded_count` and
+  `excluded_count == sum(exclusion_reasons.values())`.
+- Zero unresolved duplicate rows does NOT prove canonical physical event independence without
+  explicit verification evidence.
+- `EXACT_POINT` and `APPROXIMATE_POINT` cohorts are never mixed; lowering `min_samples` below
+  preregistered baseline (`3`) is explicitly flagged as an exploratory override and NEVER creates
+  physical flood hotspots or changes model readiness / adequacy gates.
 """
 
 from __future__ import annotations
@@ -46,10 +49,13 @@ class PrecisionCohort(StrEnum):
     APPROXIMATE_POINT = "APPROXIMATE_POINT"
 
 
-# Pre-written, fixed adequacy thresholds (never altered post-hoc)
+# Pre-written, fixed adequacy & baseline clustering thresholds (never altered post-hoc)
 MIN_EVENTS_FOR_SUPERVISED_MODEL = 300
 MIN_EXACT_GEOM_SHARE = 0.50
 MIN_CROSS_SOURCE_VERIFIED_SHARE = 0.25
+PREREGISTERED_BASELINE_EPS_KM = 120.0
+PREREGISTERED_BASELINE_MIN_SAMPLES = 3
+ANALYSIS_ROW_LIMIT = 2000
 
 EXCLUDED_POINT_CLUSTERING_ROLES: frozenset[str] = frozenset(
     {
@@ -80,10 +86,15 @@ class DataAdequacyReport:
     criteria: list[AdequacyCriterion]
     unmet_reasons: list[str]
     recommended_next_methods: list[str]
+    assessment_scope: str = "UNSPECIFIED"
+    persisted_historical_event_rows: int = 0
+    persisted_production_source_records: int = 0
     source_record_count: int = 0
     confirmed_independent_events: int | None = None
+    canonical_assessment_status: str = "UNASSESSED"
     canonical_event_ambiguity_status: str = "UNASSESSED"
     unresolved_duplicate_count: int = 0
+    cross_scope_license_blocked_duplicate_links: int = 0
     negative_label_policy: str = (
         "Absence of a flood record is NOT a verified negative label; "
         "random synthetic negatives are prohibited."
@@ -98,40 +109,84 @@ def evaluate_data_adequacy(
     verified_negative_labels: int = 0,
     hydromet_covariates_aligned: bool = False,
     source_record_count: int | None = None,
+    persisted_historical_event_rows: int | None = None,
+    persisted_production_source_records: int | None = None,
     confirmed_independent_events: int | None = None,
-    canonical_event_ambiguity_status: str = "UNASSESSED",
+    canonical_event_ambiguity_status: str | None = None,
     unresolved_duplicate_count: int = 0,
+    cross_scope_license_blocked_duplicate_links: int = 0,
+    assessment_scope: str = "UNSPECIFIED",
 ) -> DataAdequacyReport:
-    """Evaluate pre-specified scientific adequacy criteria before any ML training."""
-    eff_source_records = (
-        source_record_count if source_record_count is not None else total_real_events
+    """Evaluate pre-specified scientific adequacy criteria before any ML training.
+
+    NEVER infers `confirmed_independent_events = total_real_events` solely because
+    `unresolved_duplicate_count == 0`. Confirmed independence requires explicit verification.
+    """
+    eff_event_rows = (
+        persisted_historical_event_rows
+        if persisted_historical_event_rows is not None
+        else total_real_events
     )
-    if (
-        confirmed_independent_events is None
-        and unresolved_duplicate_count == 0
-        and canonical_event_ambiguity_status != "UNRESOLVED_MANUAL_REVIEW"
+    eff_source_records = (
+        source_record_count
+        if source_record_count is not None
+        else (
+            persisted_production_source_records
+            if persisted_production_source_records is not None
+            else total_real_events
+        )
+    )
+    eff_prod_source_records = (
+        persisted_production_source_records
+        if persisted_production_source_records is not None
+        else eff_source_records
+    )
+
+    # Canonical status: zero unresolved duplicates does NOT prove canonical independence!
+    if canonical_event_ambiguity_status is not None:
+        eff_canonical_status = canonical_event_ambiguity_status
+    elif eff_event_rows == 0 and eff_source_records == 0:
+        eff_canonical_status = "UNASSESSED"
+    elif (
+        unresolved_duplicate_count > 0
+        or cross_scope_license_blocked_duplicate_links > 0
     ):
-        eff_confirmed: int | None = total_real_events
+        eff_canonical_status = "UNRESOLVED_MANUAL_REVIEW"
+    elif confirmed_independent_events is not None:
+        eff_canonical_status = "EXPLICITLY_VERIFIED"
     else:
-        eff_confirmed = confirmed_independent_events
+        eff_canonical_status = "UNVERIFIED_CANONICAL_INDEPENDENCE"
+
+    eff_confirmed: int | None = confirmed_independent_events
+    if eff_canonical_status in (
+        "UNRESOLVED_MANUAL_REVIEW",
+        "UNASSESSED",
+        "UNVERIFIED_CANONICAL_INDEPENDENCE",
+    ):
+        eff_confirmed = None
 
     denom = (
         eff_confirmed
         if (eff_confirmed is not None and eff_confirmed > 0)
-        else eff_source_records
+        else max(eff_event_rows, eff_source_records)
     )
     exact_share = exact_geometry_events / denom if denom > 0 else 0.0
     cross_share = cross_source_verified_events / denom if denom > 0 else 0.0
 
     if eff_confirmed is None:
         adeq_01_obs = (
-            f"AMBIGUOUS (source_records={eff_source_records}, "
-            f"unresolved_manual_review={unresolved_duplicate_count}, "
-            f"confirmed_independent=UNKNOWN)"
+            f"{eff_canonical_status} (event_rows={eff_event_rows}, "
+            f"source_records={eff_source_records}, "
+            f"unresolved_duplicates={unresolved_duplicate_count}, "
+            f"cross_scope_blocked_links={cross_scope_license_blocked_duplicate_links}, "
+            f"confirmed_independent=NULL)"
         )
         adeq_01_pass = False
     else:
-        adeq_01_obs = f"{eff_confirmed} confirmed independent (source_records={eff_source_records})"
+        adeq_01_obs = (
+            f"{eff_confirmed} confirmed independent "
+            f"(event_rows={eff_event_rows}, source_records={eff_source_records})"
+        )
         adeq_01_pass = eff_confirmed >= MIN_EVENTS_FOR_SUPERVISED_MODEL
 
     criteria = [
@@ -181,18 +236,23 @@ def evaluate_data_adequacy(
     return DataAdequacyReport(
         output_class=AnalysisOutputClass.DESCRIPTIVE_SPATIOTEMPORAL_ANALYSIS,
         model_readiness=ModelReadinessState.EXPLORATORY_ONLY
-        if not permitted and eff_source_records > 0
+        if not permitted and max(eff_event_rows, eff_source_records) > 0
         else (
             ModelReadinessState.MODEL_NOT_TRAINED
             if not permitted
             else ModelReadinessState.TRAINED_AND_VALIDATED
         ),
         supervised_training_permitted=permitted,
-        total_real_events=eff_source_records,
+        total_real_events=eff_event_rows,
+        assessment_scope=assessment_scope,
+        persisted_historical_event_rows=eff_event_rows,
+        persisted_production_source_records=eff_prod_source_records,
         source_record_count=eff_source_records,
         confirmed_independent_events=eff_confirmed,
-        canonical_event_ambiguity_status=canonical_event_ambiguity_status,
+        canonical_assessment_status=eff_canonical_status,
+        canonical_event_ambiguity_status=eff_canonical_status,
         unresolved_duplicate_count=unresolved_duplicate_count,
+        cross_scope_license_blocked_duplicate_links=cross_scope_license_blocked_duplicate_links,
         criteria=criteria,
         unmet_reasons=unmet,
         recommended_next_methods=[
@@ -217,14 +277,17 @@ def haversine_km(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
 @dataclass(frozen=True)
 class GeoEventPoint:
     event_uid: str
-    lon: float
-    lat: float
+    lon: float | None
+    lat: float | None
     start_time: datetime | None
     event_type: str
     spatial_precision: str
     basin_code: str | None = None
     geometry_role: str = "UNKNOWN"
     source_id: str = "unknown"
+    geometry_type: str | None = None
+    has_geometry: bool = True
+    is_empty_geometry: bool = False
 
 
 @dataclass
@@ -240,24 +303,46 @@ class ExploratoryClusterSummary:
     analysis_status: str = ClusteringAnalysisStatus.COMPLETED.value
     status_reason: str | None = None
     precision_filter: str = PrecisionCohort.EXACT_POINT.value
+    cohort_classification: str = "EXPLORATORY_EXACT_POINT_COHORT"
     eligible_count: int = 0
     excluded_count: int = 0
     exclusion_reasons: dict[str, int] = field(default_factory=dict)
     spatial_precision_distribution: dict[str, int] = field(default_factory=dict)
+    preregistered_baseline: dict[str, Any] = field(
+        default_factory=lambda: {
+            "eps_km": PREREGISTERED_BASELINE_EPS_KM,
+            "min_samples": PREREGISTERED_BASELINE_MIN_SAMPLES,
+        }
+    )
+    exploratory_parameter_override: bool = False
+    override_warning: str | None = None
     disclaimer: str = (
-        "Precision-aware exploratory historical clustering only — strictly excludes coarse polygons "
-        "(COARSE_REGION/BASIN_AREA/ADMIN_AREA/ACTIVATION_AOI); reflects reported event density "
-        "subject to reporting bias, NOT physical flood probability or forecast."
+        "Precision-aware exploratory historical clustering only — strictly excludes missing/invalid "
+        "coordinates and coarse polygons (COARSE_REGION/BASIN_AREA/ADMIN_AREA/ACTIVATION_AOI); "
+        "reflects reported event density subject to reporting bias, NOT physical flood probability or forecast."
     )
 
 
-def _classify_point_eligibility(
-    pt: GeoEventPoint, cohort: PrecisionCohort
+def classify_point_eligibility(
+    pt: GeoEventPoint, cohort: PrecisionCohort | None = None
 ) -> tuple[bool, str | None]:
+    """Single canonical fail-closed validator returning mutually exclusive primary exclusion reason.
+
+    When `cohort` is provided, also enforces cohort match (`EXACT_POINT` vs `APPROXIMATE_POINT`).
+    When `cohort` is `None`, checks whether the record is eligible for EITHER isolated point cohort.
+    Real valid `(0.0, 0.0)` point coordinates are accepted; `None`, `NaN`, `Inf`, missing/empty
+    geometry, and non-point geometry with point precision are fail-closed excluded.
+    """
     sp = (pt.spatial_precision or "").strip().upper()
     role = (pt.geometry_role or "UNKNOWN").strip().upper()
+    gtype = (pt.geometry_type or "").strip().upper()
+
     if not sp or sp == "UNKNOWN":
         return False, "MISSING_OR_UNKNOWN_PRECISION_FAIL_CLOSED"
+    if not pt.has_geometry:
+        return False, "MISSING_GEOMETRY"
+    if pt.is_empty_geometry:
+        return False, "EMPTY_GEOMETRY"
     if role in EXCLUDED_POINT_CLUSTERING_ROLES:
         return False, f"EXCLUDED_GEOMETRY_ROLE_{role}"
     if sp == "COARSE_REGION":
@@ -273,43 +358,117 @@ def _classify_point_eligibility(
         PrecisionCohort.APPROXIMATE_POINT.value,
     ):
         return False, f"UNSUPPORTED_PRECISION_{sp}"
-    if sp != cohort.value:
-        return False, f"COHORT_MISMATCH_EXPECTED_{cohort.value}_GOT_{sp}"
+    if gtype and gtype != "POINT":
+        return False, "NON_POINT_GEOMETRY_WITH_POINT_PRECISION"
+    if sp == PrecisionCohort.EXACT_POINT.value and role == "ACTIVATION_CENTROID":
+        return False, "GEOMETRY_ROLE_PRECISION_MISMATCH"
+    if pt.lon is None or pt.lat is None:
+        return False, "MISSING_COORDINATES"
+    if not (math.isfinite(pt.lon) and math.isfinite(pt.lat)):
+        return False, "NON_FINITE_COORDINATES"
     if not (-180.0 <= pt.lon <= 180.0 and -90.0 <= pt.lat <= 90.0):
         return False, "INVALID_WGS84_COORDINATES"
+    if cohort is not None and sp != cohort.value:
+        return False, f"COHORT_MISMATCH_EXPECTED_{cohort.value}_GOT_{sp}"
     return True, None
+
+
+def assess_point_clustering_scope(points: list[GeoEventPoint]) -> dict[str, Any]:
+    """Compute exact, mutually exclusive eligibility & exclusion accounting across all analyzed records."""
+    eligible_exact = 0
+    eligible_approx = 0
+    exclusion_reasons: Counter[str] = Counter()
+    precision_dist: Counter[str] = Counter()
+
+    for pt in points:
+        precision_dist[
+            (pt.spatial_precision or "UNKNOWN").strip().upper() or "UNKNOWN"
+        ] += 1
+        ok, reason = classify_point_eligibility(pt, cohort=None)
+        if ok:
+            if (
+                pt.spatial_precision.strip().upper()
+                == PrecisionCohort.EXACT_POINT.value
+            ):
+                eligible_exact += 1
+            else:
+                eligible_approx += 1
+        elif reason:
+            exclusion_reasons[reason] += 1
+
+    eligible_total = eligible_exact + eligible_approx
+    excluded_total = len(points) - eligible_total
+    return {
+        "analyzed_count": len(points),
+        "eligible_count": eligible_total,
+        "eligible_exact_point_count": eligible_exact,
+        "eligible_approximate_point_count": eligible_approx,
+        "excluded_count": excluded_total,
+        "exclusion_reasons": dict(sorted(exclusion_reasons.items())),
+        "spatial_precision_distribution": dict(sorted(precision_dist.items())),
+    }
 
 
 def run_haversine_dbscan(
     points: list[GeoEventPoint],
     *,
-    eps_km: float = 120.0,
-    min_samples: int = 3,
+    eps_km: float = PREREGISTERED_BASELINE_EPS_KM,
+    min_samples: int = PREREGISTERED_BASELINE_MIN_SAMPLES,
     cohort: PrecisionCohort = PrecisionCohort.EXACT_POINT,
 ) -> ExploratoryClusterSummary:
-    """Deterministic, precision-aware Haversine DBSCAN for a single isolated point cohort.
-
-    NEVER mixes `EXACT_POINT` and `APPROXIMATE_POINT`, and NEVER accepts `COARSE_REGION`,
-    `BASIN_AREA`, `ADMIN_AREA`, `ACTIVATION_AOI`, or missing/`UNKNOWN` precision records.
-    Returns `CLUSTERING_NOT_RUN` (`INSUFFICIENT_PRECISE_LOCATIONS`) when eligible < `min_samples`.
-    """
+    """Deterministic, precision-aware Haversine DBSCAN for a single isolated point cohort."""
     precision_dist = dict(
-        sorted(Counter((p.spatial_precision or "UNKNOWN") for p in points).items())
+        sorted(
+            Counter(
+                (p.spatial_precision or "UNKNOWN").strip().upper() or "UNKNOWN"
+                for p in points
+            ).items()
+        )
     )
     eligible: list[GeoEventPoint] = []
     exclusion_reasons: Counter[str] = Counter()
 
     for pt in points:
-        ok, reason = _classify_point_eligibility(pt, cohort)
+        ok, reason = classify_point_eligibility(pt, cohort=cohort)
         if ok:
             eligible.append(pt)
         elif reason:
             exclusion_reasons[reason] += 1
 
-    # Deterministic ordering independent of input order
-    eligible.sort(key=lambda p: (p.event_uid, round(p.lon, 6), round(p.lat, 6)))
+    # Deterministic ordering independent of input order (lon/lat guaranteed finite floats here)
+    eligible.sort(
+        key=lambda p: (
+            p.event_uid,
+            round(float(p.lon), 6) if p.lon is not None else 0.0,
+            round(float(p.lat), 6) if p.lat is not None else 0.0,
+        )
+    )
     n = len(eligible)
     excluded_count = len(points) - n
+
+    is_override = (
+        min_samples != PREREGISTERED_BASELINE_MIN_SAMPLES
+        or abs(eps_km - PREREGISTERED_BASELINE_EPS_KM) > 1e-9
+    )
+    override_warning: str | None = None
+    if min_samples < PREREGISTERED_BASELINE_MIN_SAMPLES:
+        override_warning = (
+            f"EXPLORATORY_PARAMETER_OVERRIDE: min_samples={min_samples} is below preregistered baseline "
+            f"({PREREGISTERED_BASELINE_MIN_SAMPLES}); output is strictly exploratory, NOT a physical flood "
+            f"hotspot, and does NOT alter model readiness or FL3-ADEQ adequacy gates."
+        )
+    elif is_override:
+        override_warning = (
+            f"EXPLORATORY_PARAMETER_OVERRIDE: parameters (eps_km={eps_km}, min_samples={min_samples}) differ "
+            f"from preregistered baseline (eps_km={PREREGISTERED_BASELINE_EPS_KM}, "
+            f"min_samples={PREREGISTERED_BASELINE_MIN_SAMPLES}); exploratory-only."
+        )
+
+    cohort_cls = (
+        "EXPLORATORY_EXACT_POINT_COHORT"
+        if cohort == PrecisionCohort.EXACT_POINT
+        else "EXPLORATORY_APPROXIMATE_CENTROID_ONLY_NOT_PHYSICAL_HOTSPOT"
+    )
 
     if n < min_samples:
         return ExploratoryClusterSummary(
@@ -324,20 +483,26 @@ def run_haversine_dbscan(
             analysis_status=ClusteringAnalysisStatus.CLUSTERING_NOT_RUN.value,
             status_reason="INSUFFICIENT_PRECISE_LOCATIONS",
             precision_filter=cohort.value,
+            cohort_classification=cohort_cls,
             eligible_count=n,
             excluded_count=excluded_count,
             exclusion_reasons=dict(sorted(exclusion_reasons.items())),
             spatial_precision_distribution=precision_dist,
+            exploratory_parameter_override=is_override,
+            override_warning=override_warning,
         )
 
     labels = [-2] * n  # -2 unvisited, -1 noise, >=0 cluster id
 
     def _neighbors(idx: int) -> list[int]:
         p = eligible[idx]
+        assert p.lon is not None and p.lat is not None
         return [
             j
             for j, q in enumerate(eligible)
-            if haversine_km(p.lon, p.lat, q.lon, q.lat) <= eps_km
+            if q.lon is not None
+            and q.lat is not None
+            and haversine_km(p.lon, p.lat, q.lon, q.lat) <= eps_km
         ]
 
     cluster_id = 0
@@ -367,14 +532,20 @@ def run_haversine_dbscan(
     clusters: list[dict[str, Any]] = []
     for cid in range(cluster_id):
         members = [eligible[i] for i in range(n) if labels[i] == cid]
-        mean_lon = round(sum(m.lon for m in members) / len(members), 4)
-        mean_lat = round(sum(m.lat for m in members) / len(members), 4)
+        mean_lon = round(
+            sum(float(m.lon) for m in members if m.lon is not None) / len(members), 4
+        )
+        mean_lat = round(
+            sum(float(m.lat) for m in members if m.lat is not None) / len(members), 4
+        )
         years = sorted(m.start_time.year for m in members if m.start_time is not None)
         types = dict(sorted(Counter(m.event_type for m in members).items()))
         clusters.append(
             {
                 "cluster_id": cid,
                 "cohort": cohort.value,
+                "cohort_classification": cohort_cls,
+                "is_physical_flood_hotspot": False,
                 "event_count": len(members),
                 "centroid_wgs84": [mean_lon, mean_lat],
                 "year_range": [years[0], years[-1]] if years else None,
@@ -395,17 +566,24 @@ def run_haversine_dbscan(
         analysis_status=ClusteringAnalysisStatus.COMPLETED.value,
         status_reason=None,
         precision_filter=cohort.value,
+        cohort_classification=cohort_cls,
         eligible_count=n,
         excluded_count=excluded_count,
         exclusion_reasons=dict(sorted(exclusion_reasons.items())),
         spatial_precision_distribution=precision_dist,
+        exploratory_parameter_override=is_override,
+        override_warning=override_warning,
     )
 
 
 def run_precision_aware_point_clustering(
-    points: list[GeoEventPoint], *, eps_km: float = 120.0, min_samples: int = 3
+    points: list[GeoEventPoint],
+    *,
+    eps_km: float = PREREGISTERED_BASELINE_EPS_KM,
+    min_samples: int = PREREGISTERED_BASELINE_MIN_SAMPLES,
 ) -> dict[str, Any]:
     """Run isolated EXACT_POINT and APPROXIMATE_POINT DBSCAN cohorts without ever mixing them."""
+    scope = assess_point_clustering_scope(points)
     exact_res = run_haversine_dbscan(
         points,
         eps_km=eps_km,
@@ -431,13 +609,21 @@ def run_precision_aware_point_clustering(
         if overall_status == ClusteringAnalysisStatus.COMPLETED.value
         else "INSUFFICIENT_PRECISE_LOCATIONS"
     )
+    is_override = exact_res.exploratory_parameter_override
     return {
         "analysis_status": overall_status,
         "status_reason": overall_reason,
         "precision_filter": "SEPARATED_COHORTS_EXACT_POINT_AND_APPROXIMATE_POINT_ONLY",
         "eps_km": eps_km,
         "min_samples": min_samples,
-        "spatial_precision_distribution": exact_res.spatial_precision_distribution,
+        "preregistered_baseline": {
+            "eps_km": PREREGISTERED_BASELINE_EPS_KM,
+            "min_samples": PREREGISTERED_BASELINE_MIN_SAMPLES,
+        },
+        "exploratory_parameter_override": is_override,
+        "override_warning": exact_res.override_warning,
+        "scope_accounting": scope,
+        "spatial_precision_distribution": scope["spatial_precision_distribution"],
         "exact_point_cohort": exact_res,
         "approximate_point_cohort": approx_res,
         "superseded_legacy_artifact_note": (
@@ -455,6 +641,7 @@ def run_coarse_region_descriptive_analysis(
     role_dist: Counter[str] = Counter()
     source_dist: Counter[str] = Counter()
     year_dist: Counter[str] = Counter()
+    missing_event_time_count = 0
     candidate_provs: Counter[str] = Counter()
     hybas_l6_candidates: set[int] = set()
     exclusion_reasons: Counter[str] = Counter()
@@ -472,6 +659,8 @@ def run_coarse_region_descriptive_analysis(
             year_dist[st[:4]] += 1
         elif isinstance(st, datetime):
             year_dist[str(st.year)] += 1
+        else:
+            missing_event_time_count += 1
 
         if sp in ("COARSE_REGION", "BASIN_AREA", "ADMIN_AREA"):
             eligible_count += 1
@@ -496,6 +685,7 @@ def run_coarse_region_descriptive_analysis(
         "geometry_role_distribution": dict(sorted(role_dist.items())),
         "source_distribution": dict(sorted(source_dist.items())),
         "temporal_record_distribution_by_year": dict(sorted(year_dist.items())),
+        "missing_event_time_count": missing_event_time_count,
         "candidate_province_intersections": {
             "relation_method": "COARSE_REGION_INTERSECTION_CANDIDATE",
             "distinct_candidate_provinces": len(candidate_provs),

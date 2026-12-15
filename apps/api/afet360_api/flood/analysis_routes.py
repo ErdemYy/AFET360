@@ -1,9 +1,16 @@
-"""PostGIS-backed read-only FastAPI endpoints for FL-3R Spatiotemporal Analysis & Model Readiness.
+"""PostGIS-backed read-only FastAPI endpoints for FL-3R-FINAL-QA Spatiotemporal Analysis & Model Readiness.
 
-Strictly separates `DESCRIPTIVE_SPATIOTEMPORAL_ANALYSIS` and `EXPLORATORY_CLUSTERING` from
-`MODEL_OUTPUT` and `FORECAST`. Never uses `ST_PointOnSurface` on coarse polygons for point
-clustering, never mixes EXACT_POINT and APPROXIMATE_POINT cohorts, and fails closed (503) when
-PostGIS is unavailable.
+Hardened scientific invariants:
+- Missing coordinates remain `None` (NEVER coerced to `0.0` sentinel!).
+- `ST_PointOnSurface` is NEVER used to upgrade coarse polygons into point-clustering coordinates.
+- Canonical event accounting distinguishes `persisted_historical_event_rows`,
+  `persisted_production_source_records`, `unresolved_duplicate_relations`, and
+  `cross_scope_license_blocked_duplicate_links` (aggregate count only; no blocked payload leaks).
+- Zero unresolved duplicate rows does NOT prove canonical independence (`confirmed_independent_events = None`).
+- Truncation (`LIMIT 2000`) is accounted explicitly (`total_records_in_requested_scope == analyzed_records + unanalyzed_records`).
+- Temporal aggregates (`annual_counts`, `monthly_seasonality`, `missing_event_time_count`) and
+  precision/clustering metrics share the exact same analyzed scope.
+- Database unavailable fails closed with HTTP `503`.
 """
 
 from __future__ import annotations
@@ -15,6 +22,9 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Query
 
 from .analysis import (
+    ANALYSIS_ROW_LIMIT,
+    PREREGISTERED_BASELINE_EPS_KM,
+    PREREGISTERED_BASELINE_MIN_SAMPLES,
     AnalysisOutputClass,
     GeoEventPoint,
     ModelReadinessState,
@@ -31,14 +41,14 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-@analysis_router.get("/adequacy", response_model=FloodEnvelope)
-async def get_fl3_data_adequacy(conn: FloodDatabase) -> FloodEnvelope:
-    row = (
+async def _fetch_canonical_scope_counts(conn: FloodDatabase) -> dict[str, int]:
+    """Fetch separated event rows, persisted production source records, and cross-scope duplicate counts."""
+    ev_row = (
         await fetch_all(
             conn,
             """
             SELECT
-                count(*) FILTER (WHERE is_production = TRUE AND is_synthetic = FALSE) AS total_real,
+                count(*) FILTER (WHERE is_production = TRUE AND is_synthetic = FALSE) AS persisted_event_rows,
                 count(*) FILTER (
                     WHERE is_production = TRUE AND is_synthetic = FALSE
                       AND spatial_precision IN ('EXACT_POLYGON', 'EXACT_POINT')
@@ -51,56 +61,103 @@ async def get_fl3_data_adequacy(conn: FloodDatabase) -> FloodEnvelope:
             """,
         )
     )[0]
-    unresolved_dups = int(
+    persisted_prod_source_records = int(
         await fetch_scalar(
             conn,
             """
             SELECT count(*)
+            FROM flood.flood_event_source_records sr
+            JOIN flood.flood_historical_events e ON e.id = sr.event_id
+            WHERE e.is_production = TRUE AND e.is_synthetic = FALSE
+            """,
+        )
+    )
+    dup_row = (
+        await fetch_all(
+            conn,
+            """
+            SELECT
+                count(*) FILTER (
+                    WHERE (ea.is_production = TRUE OR eb.is_production = TRUE)
+                ) AS unresolved_total,
+                count(*) FILTER (
+                    WHERE (ea.is_production = TRUE AND eb.is_production = FALSE)
+                       OR (ea.is_production = FALSE AND eb.is_production = TRUE)
+                ) AS cross_scope_non_prod_links
             FROM flood.flood_event_duplicates d
             JOIN flood.flood_historical_events ea ON ea.id = d.event_id_a
             JOIN flood.flood_historical_events eb ON eb.id = d.event_id_b
-            WHERE ea.is_production = TRUE AND ea.is_synthetic = FALSE
-              AND eb.is_production = TRUE AND eb.is_synthetic = FALSE
+            WHERE ea.is_synthetic = FALSE
+              AND eb.is_synthetic = FALSE
               AND d.decision IN ('MANUAL_REVIEW', 'POSSIBLE_DUPLICATE')
               AND d.reviewed_at IS NULL
             """,
         )
-    )
-    total_src = int(row["total_real"])
-    ambiguity_status = (
-        "UNRESOLVED_MANUAL_REVIEW"
-        if unresolved_dups > 0
-        else ("RESOLVED" if total_src > 0 else "UNASSESSED")
-    )
-    confirmed_independent: int | None = None if unresolved_dups > 0 else total_src
+    )[0]
+    return {
+        "persisted_event_rows": int(ev_row["persisted_event_rows"]),
+        "persisted_prod_source_records": persisted_prod_source_records,
+        "exact_geom": int(ev_row["exact_geom"]),
+        "cross_verified": int(ev_row["cross_verified"]),
+        "unresolved_dups": int(dup_row["unresolved_total"]),
+        "cross_scope_non_prod_links": int(dup_row["cross_scope_non_prod_links"]),
+    }
 
+
+def _canonical_status_from_counts(
+    persisted_event_rows: int,
+    unresolved_dups: int,
+    cross_scope_non_prod_links: int,
+) -> str:
+    if persisted_event_rows == 0:
+        return "UNASSESSED"
+    if unresolved_dups > 0 or cross_scope_non_prod_links > 0:
+        return "UNRESOLVED_MANUAL_REVIEW"
+    # Zero unresolved duplicate rows NEVER proves canonical independence without explicit verification!
+    return "UNVERIFIED_CANONICAL_INDEPENDENCE"
+
+
+@analysis_router.get("/adequacy", response_model=FloodEnvelope)
+async def get_fl3_data_adequacy(conn: FloodDatabase) -> FloodEnvelope:
+    c = await _fetch_canonical_scope_counts(conn)
+    canonical_status = _canonical_status_from_counts(
+        c["persisted_event_rows"],
+        c["unresolved_dups"],
+        c["cross_scope_non_prod_links"],
+    )
     report = evaluate_data_adequacy(
-        total_real_events=total_src,
-        source_record_count=total_src,
-        confirmed_independent_events=confirmed_independent,
-        canonical_event_ambiguity_status=ambiguity_status,
-        unresolved_duplicate_count=unresolved_dups,
-        exact_geometry_events=int(row["exact_geom"]),
-        cross_source_verified_events=int(row["cross_verified"]),
+        total_real_events=c["persisted_event_rows"],
+        persisted_historical_event_rows=c["persisted_event_rows"],
+        persisted_production_source_records=c["persisted_prod_source_records"],
+        source_record_count=c["persisted_prod_source_records"],
+        confirmed_independent_events=None,
+        canonical_event_ambiguity_status=canonical_status,
+        unresolved_duplicate_count=c["unresolved_dups"],
+        cross_scope_license_blocked_duplicate_links=c["cross_scope_non_prod_links"],
+        exact_geometry_events=c["exact_geom"],
+        cross_source_verified_events=c["cross_verified"],
         verified_negative_labels=0,
         hydromet_covariates_aligned=False,
+        assessment_scope="LIVE_POSTGIS_PRODUCTION_SCOPE",
     )
     return FloodEnvelope(
         phase="FL-3R",
         capability_state=CapabilityState.PARTIAL,
         output_class=OutputClass.HISTORICAL_OBSERVATION,
         data_origin=DataOrigin.OBSERVED
-        if report.source_record_count > 0
+        if report.persisted_historical_event_rows > 0
         else DataOrigin.METADATA_ONLY,
         generated_at=_now(),
         provenance={
             "data_source": "POSTGIS",
+            "assessment_scope": "LIVE_POSTGIS_PRODUCTION_SCOPE",
             "output_classification": report.output_class.value,
             "model_status": ModelReadinessState.MODEL_NOT_TRAINED.value,
         },
         limitations=[
             report.negative_label_policy,
-            "Source record count is NOT equated to confirmed independent canonical flood events when unresolved MANUAL_REVIEW pairs exist.",
+            "Assessment scope is LIVE_POSTGIS_PRODUCTION_SCOPE (distinct from offline acquired research inventory where license-blocked DFO records reside).",
+            "Absence of unresolved duplicate rows does NOT prove canonical physical event independence without explicit verification.",
             "Model training is NOT performed unless all 5 pre-registered FL3-ADEQ-01..05 criteria pass.",
         ],
         data=asdict(report),
@@ -110,10 +167,14 @@ async def get_fl3_data_adequacy(conn: FloodDatabase) -> FloodEnvelope:
 @analysis_router.get("/spatiotemporal", response_model=FloodEnvelope)
 async def get_fl3_spatiotemporal_analysis(
     conn: FloodDatabase,
-    eps_km: float = Query(default=120.0, ge=10.0, le=500.0),
-    min_samples: int = Query(default=3, ge=2, le=20),
+    eps_km: float = Query(default=PREREGISTERED_BASELINE_EPS_KM, ge=10.0, le=500.0),
+    min_samples: int = Query(default=PREREGISTERED_BASELINE_MIN_SAMPLES, ge=2, le=20),
 ) -> FloodEnvelope:
-    # NEVER convert coarse polygons via ST_PointOnSurface into point-clustering coordinates!
+    c = await _fetch_canonical_scope_counts(conn)
+    total_scope_count = c["persisted_event_rows"]
+    row_limit = ANALYSIS_ROW_LIMIT
+
+    # NEVER convert coarse polygons via ST_PointOnSurface and NEVER coerce NULL coords to 0.0!
     rows = await fetch_all(
         conn,
         """
@@ -123,17 +184,26 @@ async def get_fl3_spatiotemporal_analysis(
             e.event_type,
             e.spatial_precision,
             e.geometry_role,
+            (e.normalized_geometry IS NOT NULL) AS has_geometry,
+            CASE
+                WHEN e.normalized_geometry IS NOT NULL THEN ST_IsEmpty(e.normalized_geometry)
+                ELSE FALSE
+            END AS is_empty_geometry,
+            CASE
+                WHEN e.normalized_geometry IS NOT NULL THEN UPPER(GeometryType(e.normalized_geometry))
+                ELSE NULL
+            END AS geometry_type,
             CASE
                 WHEN e.normalized_geometry IS NOT NULL
-                 AND GeometryType(e.normalized_geometry) = 'POINT'
-                 AND e.spatial_precision IN ('EXACT_POINT', 'APPROXIMATE_POINT')
+                 AND NOT ST_IsEmpty(e.normalized_geometry)
+                 AND UPPER(GeometryType(e.normalized_geometry)) = 'POINT'
                 THEN ST_X(e.normalized_geometry)
                 ELSE NULL
             END AS lon,
             CASE
                 WHEN e.normalized_geometry IS NOT NULL
-                 AND GeometryType(e.normalized_geometry) = 'POINT'
-                 AND e.spatial_precision IN ('EXACT_POINT', 'APPROXIMATE_POINT')
+                 AND NOT ST_IsEmpty(e.normalized_geometry)
+                 AND UPPER(GeometryType(e.normalized_geometry)) = 'POINT'
                 THEN ST_Y(e.normalized_geometry)
                 ELSE NULL
             END AS lat
@@ -141,92 +211,93 @@ async def get_fl3_spatiotemporal_analysis(
         WHERE e.is_production = TRUE
           AND e.is_synthetic = FALSE
         ORDER BY e.start_time NULLS LAST, e.id
-        LIMIT 2000
+        LIMIT :row_limit
         """,
+        {"row_limit": row_limit},
     )
-    unresolved_dups = int(
-        await fetch_scalar(
-            conn,
-            """
-            SELECT count(*)
-            FROM flood.flood_event_duplicates d
-            JOIN flood.flood_historical_events ea ON ea.id = d.event_id_a
-            JOIN flood.flood_historical_events eb ON eb.id = d.event_id_b
-            WHERE ea.is_production = TRUE AND ea.is_synthetic = FALSE
-              AND eb.is_production = TRUE AND eb.is_synthetic = FALSE
-              AND d.decision IN ('MANUAL_REVIEW', 'POSSIBLE_DUPLICATE')
-              AND d.reviewed_at IS NULL
-            """,
-        )
-    )
+
+    returned_records = len(rows)
+    analyzed_records = returned_records
+    unanalyzed_records = max(total_scope_count - analyzed_records, 0)
+    is_truncated = total_scope_count > row_limit
+
     pts = [
         GeoEventPoint(
             event_uid=str(r["event_uid"]),
-            lon=float(r["lon"]) if r["lon"] is not None else 0.0,
-            lat=float(r["lat"]) if r["lat"] is not None else 0.0,
+            lon=float(r["lon"]) if r["lon"] is not None else None,
+            lat=float(r["lat"]) if r["lat"] is not None else None,
             start_time=r["start_time"],
             event_type=str(r["event_type"]),
             spatial_precision=str(r["spatial_precision"] or "UNKNOWN"),
             geometry_role=str(r["geometry_role"] or "UNKNOWN"),
+            geometry_type=str(r["geometry_type"]) if r["geometry_type"] else None,
+            has_geometry=bool(r["has_geometry"]),
+            is_empty_geometry=bool(r["is_empty_geometry"]),
         )
         for r in rows
     ]
     clustering_bundle = run_precision_aware_point_clustering(
         pts, eps_km=eps_km, min_samples=min_samples
     )
+    scope_acc = clustering_bundle["scope_accounting"]
     exact_cohort = clustering_bundle["exact_point_cohort"]
     approx_cohort = clustering_bundle["approximate_point_cohort"]
 
-    # Combined point-clustering eligibility across the two isolated point cohorts
-    eligible_total = exact_cohort.eligible_count + approx_cohort.eligible_count
-    excluded_total = len(rows) - eligible_total
-    exclusion_breakdown: Counter[str] = Counter()
+    # Temporal aggregates computed over the EXACT SAME analyzed `rows` scope!
+    annual_counts: Counter[str] = Counter()
+    monthly_counts: Counter[str] = Counter()
+    missing_event_time_count = 0
     for r in rows:
-        sp = str(r["spatial_precision"] or "UNKNOWN")
-        if sp not in ("EXACT_POINT", "APPROXIMATE_POINT"):
-            exclusion_breakdown[f"{sp}_EXCLUDED_FROM_POINT_CLUSTERING"] += 1
+        st = r["start_time"]
+        if st is not None:
+            annual_counts[str(st.year)] += 1
+            monthly_counts[f"{st.month:02d}"] += 1
+        else:
+            missing_event_time_count += 1
+    temporal_analyzed_records = analyzed_records - missing_event_time_count
 
-    by_year = await fetch_all(
-        conn,
-        """
-        SELECT EXTRACT(YEAR FROM start_time)::int AS year, count(*) AS count
-        FROM flood.flood_historical_events
-        WHERE is_production = TRUE AND is_synthetic = FALSE AND start_time IS NOT NULL
-        GROUP BY 1 ORDER BY 1
-        """,
+    canonical_status = _canonical_status_from_counts(
+        total_scope_count,
+        c["unresolved_dups"],
+        c["cross_scope_non_prod_links"],
     )
-    by_month = await fetch_all(
-        conn,
-        """
-        SELECT EXTRACT(MONTH FROM start_time)::int AS month, count(*) AS count
-        FROM flood.flood_historical_events
-        WHERE is_production = TRUE AND is_synthetic = FALSE AND start_time IS NOT NULL
-        GROUP BY 1 ORDER BY 1
-        """,
-    )
-    total_src = len(rows)
-    canonical_status = (
-        "UNRESOLVED_MANUAL_REVIEW"
-        if unresolved_dups > 0
-        else ("RESOLVED" if total_src > 0 else "UNASSESSED")
+    analysis_scope_label = (
+        "LIVE_POSTGIS_PRODUCTION_SCOPE_TRUNCATED"
+        if is_truncated
+        else "LIVE_POSTGIS_PRODUCTION_SCOPE_COMPLETE"
     )
     limitations = [
-        "Coarse regional polygons (COARSE_REGION, BASIN_AREA, ADMIN_AREA, ACTIVATION_AOI) are strictly excluded from point clustering; ST_PointOnSurface does NOT upgrade spatial precision.",
-        "EXACT_POINT and APPROXIMATE_POINT cohorts are never mixed.",
+        "Missing coordinates, NULL/empty geometry, non-point geometry with point precision, non-finite coordinates, and coarse polygons are fail-closed excluded (never coerced to 0.0).",
+        "EXACT_POINT and APPROXIMATE_POINT cohorts are strictly separated and never mixed.",
+        "Zero unresolved duplicate rows does NOT prove canonical physical event independence without explicit verification.",
         "Zero events in a province or basin does NOT indicate zero flood hazard.",
-        "Descriptive spatiotemporal summaries are NOT flood probabilities, forecasts, or physical flood hotspots.",
+        "Descriptive spatiotemporal summaries and approximate activation centroids are NOT physical flood hotspots, probabilities, or forecasts.",
     ]
+    if is_truncated:
+        limitations.append(
+            f"TRUNCATED_SCOPE: {total_scope_count} production event rows exist; only the first {analyzed_records} rows were analyzed (unanalyzed={unanalyzed_records})."
+        )
+    if clustering_bundle["override_warning"]:
+        limitations.append(clustering_bundle["override_warning"])
+
     return FloodEnvelope(
         phase="FL-3R",
         capability_state=CapabilityState.AVAILABLE
-        if total_src > 0
+        if total_scope_count > 0
         else CapabilityState.PARTIAL,
         output_class=OutputClass.HISTORICAL_OBSERVATION,
-        data_origin=DataOrigin.OBSERVED if total_src > 0 else DataOrigin.METADATA_ONLY,
+        data_origin=DataOrigin.OBSERVED
+        if total_scope_count > 0
+        else DataOrigin.METADATA_ONLY,
         generated_at=_now(),
         provenance={
             "data_source": "POSTGIS",
-            "table": "flood.flood_historical_events",
+            "tables": [
+                "flood.flood_historical_events",
+                "flood.flood_event_source_records",
+                "flood.flood_event_duplicates",
+            ],
+            "assessment_scope": analysis_scope_label,
             "output_classification": AnalysisOutputClass.DESCRIPTIVE_SPATIOTEMPORAL_ANALYSIS.value,
             "model_status": ModelReadinessState.MODEL_NOT_TRAINED.value,
         },
@@ -236,22 +307,37 @@ async def get_fl3_spatiotemporal_analysis(
             "analysis_status": clustering_bundle["analysis_status"],
             "status_reason": clustering_bundle["status_reason"],
             "precision_filter": clustering_bundle["precision_filter"],
-            "spatial_precision_distribution": clustering_bundle[
+            "spatial_precision_distribution": scope_acc[
                 "spatial_precision_distribution"
             ],
-            "eligible_count": eligible_total,
-            "excluded_count": excluded_total,
-            "exclusion_reasons": dict(sorted(exclusion_breakdown.items())),
-            "source_record_count": total_src,
+            # Scope & pagination accounting invariants
+            "analysis_scope": analysis_scope_label,
+            "total_records_in_requested_scope": total_scope_count,
+            "returned_records": returned_records,
+            "analyzed_records": analyzed_records,
+            "unanalyzed_records": unanalyzed_records,
+            "is_truncated": is_truncated,
+            "analysis_row_limit": row_limit,
+            "eligible_count": scope_acc["eligible_count"],
+            "excluded_count": scope_acc["excluded_count"],
+            "exclusion_reasons": scope_acc["exclusion_reasons"],
+            # Canonical & source accounting (separated from event row count!)
+            "persisted_historical_event_rows": total_scope_count,
+            "persisted_production_source_records": c["persisted_prod_source_records"],
+            "source_record_count": c["persisted_prod_source_records"],
             "canonical_event_status": {
+                "assessment_scope": "LIVE_POSTGIS_PRODUCTION_SCOPE",
+                "canonical_assessment_status": canonical_status,
                 "ambiguity_status": canonical_status,
-                "unresolved_duplicate_count": unresolved_dups,
-                "confirmed_independent_physical_event_count": None
-                if unresolved_dups > 0
-                else total_src,
+                "unresolved_duplicate_count": c["unresolved_dups"],
+                "cross_scope_license_blocked_duplicate_links": c[
+                    "cross_scope_non_prod_links"
+                ],
+                "confirmed_independent_physical_event_count": None,
             },
             "source_provenance": {
                 "data_source": "POSTGIS",
+                "assessment_scope": analysis_scope_label,
                 "synthetic_excluded": True,
                 "official_basin_geometry_status": "NOT_AVAILABLE",
             },
@@ -264,15 +350,28 @@ async def get_fl3_spatiotemporal_analysis(
                 "algorithm": "HAVERSINE_DBSCAN_PRECISION_AWARE",
                 "eps_km": eps_km,
                 "min_samples": min_samples,
+                "preregistered_baseline": clustering_bundle["preregistered_baseline"],
+                "exploratory_parameter_override": clustering_bundle[
+                    "exploratory_parameter_override"
+                ],
+                "override_warning": clustering_bundle["override_warning"],
                 "deterministic_sort_key": "event_uid,lon,lat",
             },
-            "annual_counts": {str(r["year"]): int(r["count"]) for r in by_year},
-            "monthly_seasonality": {
-                f"{int(r['month']):02d}": int(r["count"]) for r in by_month
+            "temporal_scope": {
+                "analyzed_records": analyzed_records,
+                "temporal_analyzed_records": temporal_analyzed_records,
+                "missing_event_time_count": missing_event_time_count,
             },
+            "annual_counts": dict(sorted(annual_counts.items())),
+            "monthly_seasonality": dict(sorted(monthly_counts.items())),
             "exploratory_clustering": {
                 "analysis_status": clustering_bundle["analysis_status"],
                 "status_reason": clustering_bundle["status_reason"],
+                "preregistered_baseline": clustering_bundle["preregistered_baseline"],
+                "exploratory_parameter_override": clustering_bundle[
+                    "exploratory_parameter_override"
+                ],
+                "override_warning": clustering_bundle["override_warning"],
                 "exact_point_cohort": asdict(exact_cohort),
                 "approximate_point_cohort": asdict(approx_cohort),
                 "superseded_legacy_artifact_note": clustering_bundle[
@@ -294,11 +393,13 @@ async def get_fl3_model_status(conn: FloodDatabase) -> FloodEnvelope:
         generated_at=_now(),
         provenance={
             "data_source": "POSTGIS",
+            "assessment_scope": "LIVE_POSTGIS_PRODUCTION_SCOPE",
             "output_classification": AnalysisOutputClass.DESCRIPTIVE_SPATIOTEMPORAL_ANALYSIS.value,
         },
         limitations=[
             "Supervised flood susceptibility or forecast model is MODEL_NOT_TRAINED in FL-3R.",
             "No real-time forecast, water-level prediction, or public warning is produced.",
+            "Exploratory parameter overrides (e.g., min_samples < 3) NEVER alter model readiness.",
         ],
         data={
             "model_status": ModelReadinessState.MODEL_NOT_TRAINED.value,

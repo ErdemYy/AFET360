@@ -120,3 +120,9 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **Çalışma Alanı:** `antigravity/flood-fl3-analysis-modeling` (Draft PR #12, PR #11 `147084a` non-destructive merge ile senkronize).
 - **Yapılanlar:** Hassasiyet-duyarlı DBSCAN (`EXACT_POINT` vs `APPROXIMATE_POINT` ayrı kohortlar; `COARSE_REGION`/`BASIN_AREA`/`ADMIN_AREA`/`ACTIVATION_AOI`/`UNKNOWN` fail-closed dışlandı; `CLUSTERING_NOT_RUN / INSUFFICIENT_PRECISE_LOCATIONS`), kaba bölge betimleyici analizi (`run_coarse_region_descriptive_analysis`), `ST_PointOnSurface` kaldırılmış FL-3R API (`analysis_routes.py`), taşınabilir `scripts/flood_fl3_analyze.py`, kanonik belirsizlik duyarlı 5/5 `FL3-ADEQ` kapısı (`MODEL_NOT_TRAINED`), 208/208 yerel test ve FL-3R raporları.
 - **Açık Kalanlar:** DFO v0.9.0 lisans hukuki incelemesi, `DFO-4764 / EMSR364` insan incelemesi, `FL1-OPEN-01 / FL1-R17` yerel kalıcı DB restart testi, yüksek hassasiyetli ulusal olay + doğrulanmış negatif etiket + hidrometeorolojik veri edinimi.
+
+
+## FL-3R-FINAL-QA Oturum Devir Notu (2026-12-15 — Antigravity)
+- **PR #11:** `439ecd0bc73b611b39b962ea1a0b576010254a76` (CI `49542563460` PASS; OPEN / DRAFT).
+- **PR #12:** PR #11 non-destructive merge ile senkronize; eksik koordinat `0.0` sentinel kaldırıldı, tekil `classify_point_eligibility` + `assess_point_clustering_scope` eklendi, kanonik muhasebe ve çapraz kapsamlı mükerrerlik görünürlüğü sertleştirildi, `LIMIT 2000` truncation ve temporal scope invariant'ları + keşifsel `min_samples` override uyarıları eklendi, `docs/reports/FL_3R_FINAL_SCIENTIFIC_QA_REPORT.md` yazıldı.
+- **Açık Engeller (Korundu):** DFO v0.9.0 `LICENSE_REVIEW_REQUIRED`, `DFO-4764 / EMSR364` `MANUAL_REVIEW`, `FL1-OPEN-01 / FL1-R17`, `MODEL_NOT_TRAINED`.
