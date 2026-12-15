@@ -52,3 +52,14 @@
 **`REVIEW_REQUIRED_WITH_LIMITATIONS`**
 
 FL-2 Tarihsel Taşkın Olayları Kataloğu'nun veri modeli, 10 kaynaklı sicili, zaman/konum belirsizliği, `NULL` etki semantiği, 10 kurallı kalite sistemi, mükerrerlik motoru, idempotent PostGIS ingestion servisi ve 9 PostGIS API uç noktası tamamlanmış ve test edilmiştir. Gerçek tarihsel veri edinimi bu fazda kapsam dışı bırakıldığından gerçek olay sayısı `0`'dır ve FL-1 `FL1-R17` yerel kalıcı DB restart testi açık kalmaya devam etmektedir.
+
+
+---
+
+## FL-2C Güncellemesi (2026-12-15)
+
+- **Yeni Migration:** `fl_0004_flood_fl2c_semantics` (`0014_flood_fl2c_semantics.{py,sql}`).
+- **DFO Lisans Kapısı:** `dfo_global_flood_records_2026` → `LICENSE_REVIEW_REQUIRED` (`production_ingest_allowed = False`, dry-run'da `61` kayıt `license_blocked`, `2` CEMS kaydı `production_eligible`).
+- **Kanonik Muhasebe:** `63` kaynak kaydı, `6` CEMS ürünü, `31` komşu ülke DFO kaydı, `1` `MANUAL_REVIEW` çifti (`DFO-4764 / EMSR364`), `canonical_event_count = NULL` (`UNRESOLVED_MANUAL_REVIEW`), `0` çapraz kaynak doğrulanmış olay.
+- **Testler:** Yerel `201 passed, 34 skipped, 0 failed`; `ruff` ve `mypy` 0 hata; yerel kalıcı DB yazımı / `FL1-OPEN-01 / FL1-R17` açık bırakıldı.
+- **Nihai Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (PR #11 OPEN / DRAFT).

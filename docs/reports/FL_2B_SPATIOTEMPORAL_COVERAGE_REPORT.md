@@ -21,3 +21,12 @@
 - **HydroBASINS L6 Alternatif Geometri Kesişimi:** **63 / 63** kayıt HydroBASINS L6 ile kesişmektedir.
 - **Konum Hassasiyeti:** `BASIN_AREA`: **61**, `APPROXIMATE_POINT`: **2**, `EXACT_POLYGON`: **0** *(uyarı: DFO poligonları kaba etki alanlarıdır, kesin su basma sınırı değildir)*.
 - **Olay Türü:** `RIVERINE_FLOOD`: **39**, `FLASH_FLOOD`: **24**.
+
+
+---
+
+> [!IMPORTANT]
+> **FL-2C Düzeltme Notu (2026-12-15, Revizyon `FL-2C-v1`):**
+> - Önceki `19/25 resmî havza` (nearest-centroid) ve `81 il kapsama` yorumları **SUPERSEDED** edilmiştir.
+> - Düzeltilmiş kapsam: `authoritative_official_basins_assigned = 0` (SYGM poligonları `NOT_AVAILABLE`), `hydrobasins_l6_candidate_intersecting_records = 63` (`HYDROBASINS_L6_CANDIDATE_INTERSECTION`), `candidate_provinces_intersected = 81` (`COARSE_REGION_INTERSECTION_CANDIDATE`), `verified_affected_provinces = 0`.
+> - Ayrıntılar: `docs/reports/FL_2C_SPATIAL_AND_EVENT_TYPE_SEMANTICS_REPORT.md`.

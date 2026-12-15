@@ -106,7 +106,49 @@ async def get_historical_event_statistics(conn: FloodDatabase) -> FloodEnvelope:
         ORDER BY time_precision
         """,
     )
+    by_geom_role = await _fetch_all(
+        conn,
+        """
+        SELECT geometry_role, count(*) AS count
+        FROM flood.flood_historical_events
+        WHERE is_production = TRUE AND is_synthetic = FALSE
+        GROUP BY geometry_role
+        ORDER BY geometry_role
+        """,
+    )
+    unresolved_dups = int(
+        await _fetch_scalar(
+            conn,
+            """
+            SELECT count(*)
+            FROM flood.flood_event_duplicates d
+            JOIN flood.flood_historical_events ea ON ea.id = d.event_id_a
+            JOIN flood.flood_historical_events eb ON eb.id = d.event_id_b
+            WHERE ea.is_production = TRUE AND ea.is_synthetic = FALSE
+              AND eb.is_production = TRUE AND eb.is_synthetic = FALSE
+              AND d.decision IN ('MANUAL_REVIEW', 'POSSIBLE_DUPLICATE')
+              AND d.reviewed_at IS NULL
+            """,
+        )
+    )
+    cross_source_verified = int(
+        await _fetch_scalar(
+            conn,
+            """
+            SELECT count(*)
+            FROM flood.flood_historical_events
+            WHERE is_production = TRUE AND is_synthetic = FALSE
+              AND verification_status = 'CROSS_SOURCE_VERIFIED'
+            """,
+        )
+    )
     real_total = int(counts["real_events"])
+    ambiguity_status = (
+        "UNRESOLVED_MANUAL_REVIEW"
+        if unresolved_dups > 0
+        else ("RESOLVED" if real_total > 0 else "UNASSESSED")
+    )
+    canonical_count: int | None = None if unresolved_dups > 0 else real_total
     return FloodEnvelope(
         phase="FL-2",
         capability_state=CapabilityState.AVAILABLE
@@ -121,13 +163,21 @@ async def get_historical_event_statistics(conn: FloodDatabase) -> FloodEnvelope:
             "synthetic_excluded": True,
         },
         limitations=[
-            "Real historical flood event acquisition has not been executed yet; total_real_events=0 reflects true catalog state."
+            "Real historical flood event acquisition has not been committed to this database yet; total_real_events=0 reflects true catalog state."
             if real_total == 0
-            else "Historical observations are subject to reporting bias; absence of a record does not imply absence of flooding.",
+            else "Source records are NOT automatically equivalent to confirmed independent physical flood events when unresolved MANUAL_REVIEW duplicate candidates exist.",
+            "Historical observations are subject to reporting bias; absence of a record does not imply absence of flooding.",
             "Synthetic test fixtures are strictly excluded from production statistics.",
         ],
         data={
             "total_real_events": real_total,
+            "source_record_count": real_total,
+            "candidate_event_count": real_total,
+            "canonical_event_count": canonical_count,
+            "confirmed_independent_physical_event_count": canonical_count,
+            "unresolved_duplicate_count": unresolved_dups,
+            "cross_source_verified_count": cross_source_verified,
+            "canonical_event_ambiguity_status": ambiguity_status,
             "synthetic_records_excluded": int(counts["synthetic_excluded"]),
             "by_event_type": {r["event_type"]: int(r["count"]) for r in by_type},
             "by_verification_status": {
@@ -135,6 +185,9 @@ async def get_historical_event_statistics(conn: FloodDatabase) -> FloodEnvelope:
             },
             "by_spatial_precision": {
                 r["spatial_precision"]: int(r["count"]) for r in by_spatial
+            },
+            "by_geometry_role": {
+                r["geometry_role"]: int(r["count"]) for r in by_geom_role
             },
             "by_time_precision": {
                 r["time_precision"]: int(r["count"]) for r in by_time
@@ -185,8 +238,10 @@ async def get_historical_events_geojson(
         conn,
         f"""
         SELECT e.event_uid AS id, e.id AS numeric_id, e.event_name, e.event_type,
-               e.start_time, e.end_time, e.time_precision, e.time_confidence,
-               e.spatial_precision, e.geometry_source, e.geometry_confidence,
+               e.trigger_cause_raw, e.classification_basis, e.classification_confidence,
+               e.start_time, e.end_time, e.activation_time, e.source_last_updated_at,
+               e.time_precision, e.time_confidence,
+               e.spatial_precision, e.geometry_role, e.geometry_source, e.geometry_confidence,
                e.location_uncertainty_m, e.verification_status, e.severity,
                ST_AsGeoJSON(e.normalized_geometry, 5)::jsonb AS geometry
         FROM flood.flood_historical_events e
@@ -320,9 +375,11 @@ async def list_historical_events(
         conn,
         f"""
         SELECT e.id, e.event_uid, e.source_event_id, e.event_name, e.event_type,
-               e.event_subtype, e.event_status, e.description,
-               e.start_time, e.end_time, e.time_precision, e.time_zone, e.time_confidence,
-               e.severity, e.severity_source, e.spatial_precision,
+               e.event_subtype, e.trigger_cause_raw, e.classification_basis,
+               e.classification_confidence, e.event_status, e.description,
+               e.start_time, e.end_time, e.activation_time, e.source_last_updated_at,
+               e.time_precision, e.time_zone, e.time_confidence,
+               e.severity, e.severity_source, e.spatial_precision, e.geometry_role,
                e.geometry_source, e.geometry_confidence, e.location_description,
                e.location_uncertainty_m,
                (e.normalized_geometry IS NOT NULL) AS has_geometry,
@@ -365,9 +422,11 @@ async def get_historical_event_detail(
         conn,
         f"""
         SELECT e.id, e.event_uid, e.source_event_id, e.event_name, e.event_type,
-               e.event_subtype, e.event_status, e.description,
-               e.start_time, e.end_time, e.time_precision, e.time_zone, e.time_confidence,
-               e.severity, e.severity_source, e.spatial_precision,
+               e.event_subtype, e.trigger_cause_raw, e.classification_basis,
+               e.classification_confidence, e.event_status, e.description,
+               e.start_time, e.end_time, e.activation_time, e.source_last_updated_at,
+               e.time_precision, e.time_zone, e.time_confidence,
+               e.severity, e.severity_source, e.spatial_precision, e.geometry_role,
                e.geometry_source, e.geometry_confidence, e.location_description,
                e.location_uncertainty_m,
                (e.normalized_geometry IS NOT NULL) AS has_geometry,
@@ -387,7 +446,8 @@ async def get_historical_event_detail(
         conn,
         """
         SELECT ep.province_id, p.province_code, p.province_name_tr, p.province_name_en,
-               ep.relation_method, ep.spatial_precision, ep.overlap_area_km2
+               ep.relation_method, ep.spatial_precision, ep.overlap_area_km2,
+               ep.confidence, ep.evidence_note
         FROM flood.flood_event_provinces ep
         JOIN flood.flood_provinces p ON p.province_id = ep.province_id
         WHERE ep.event_id = :eid
@@ -399,7 +459,7 @@ async def get_historical_event_detail(
         conn,
         """
         SELECT official_basin_code, hybas_id, authority_status,
-               relation_method, overlap_area_km2
+               relation_method, overlap_area_km2, confidence, evidence_note
         FROM flood.flood_event_basins
         WHERE event_id = :eid
         ORDER BY official_basin_code NULLS LAST, hybas_id NULLS LAST
@@ -537,9 +597,11 @@ async def get_historical_event_geometry(
     rows = await _fetch_all(
         conn,
         f"""
-        SELECT e.event_uid, e.event_name, e.event_type, e.spatial_precision,
+        SELECT e.event_uid, e.event_name, e.event_type, e.trigger_cause_raw,
+               e.classification_basis, e.spatial_precision, e.geometry_role,
                e.geometry_source, e.geometry_confidence, e.location_description,
-               e.location_uncertainty_m, e.verification_status,
+               e.location_uncertainty_m, e.start_time, e.activation_time,
+               e.time_precision, e.verification_status,
                CASE WHEN e.normalized_geometry IS NOT NULL THEN ST_SRID(e.normalized_geometry) END AS srid,
                CASE WHEN e.normalized_geometry IS NOT NULL THEN ST_AsGeoJSON(e.normalized_geometry, 6)::jsonb END AS geometry
         FROM flood.flood_historical_events e

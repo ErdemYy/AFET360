@@ -61,3 +61,9 @@
 1. **Reanaliz vs. Tarihsel Tahmin Ayrımı:** `open_meteo_era5_archive`, `cds_era5_land` ve `ewds_glofas_historical` geriye dönük reanalizdir; kesinlikle operasyonel tarihsel tahmin olarak etiketlenmez (`as_of_eligible = false`).
 2. **Lisans İncelemesi Gerekenler:** `merit_hydro_v1` ticari olmayan (`CC BY-NC 4.0`) lisans taşır ve `http://` üzerinden sunulur; bu nedenle akademik araştırma kapsamı dışına (ticari üretim) lisans onayı olmadan taşınmaz. `hydrosheds_basins_rivers` akademik kullanım için açıktır ancak yeniden dağıtım sınırları FL-1 öncesi teyit edilmelidir.
 3. **Tüm 29 kaynağın ayrıntılı şema uyumlu kayıtları** [flood_data_source_registry.json](contracts/flood_data_source_registry.json) dosyasındadır.
+
+
+## FL-2C Kaynak Sicili ve Lisans Düzeltmesi (2026-12-15)
+- `dfo_global_flood_records_2026` (Version DOI `10.5281/zenodo.19288171`, Concept DOI `10.5281/zenodo.19288170`, v0.9.0): Zenodo API `cc-by-4.0` ile paket içi `LICENSE.txt`/`CITATION.cff` (`CC0 1.0 Universal`) çelişkisi nedeniyle fail-closed **`LICENSE_REVIEW_REQUIRED`**, `production_ingest_allowed = False`.
+- `dfo_global_flood_db` (Global Flood Database v1, MODIS 250 m, 2000–2018): **`CC BY-NC 4.0`**, Google Earth Engine **`AUTH_REQUIRED`**, `production_ingest_allowed = False`.
+- `cems_rapid_mapping`: **`READY_FOR_APPROVED_INGESTION`**, `production_ingest_allowed = True` (yalnız kamu aktivasyonları; `sensitive=true` dışlanır; `eventTime` ile `activationTime` ayrıdır).

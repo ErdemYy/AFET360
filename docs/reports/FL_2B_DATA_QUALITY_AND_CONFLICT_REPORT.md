@@ -20,3 +20,12 @@
 - **Kaynaklar Arası Çelişki Alanları:** `start_time` (1), `event_type` (1), `geometry` (1). İki kaynak değeri de silinmeden korundu; doğrulama statüsü `CONFLICTING` olarak işaretlendi (`SOURCE_VERIFIED`: **61**, `CONFLICTING`: **2**).
 - **Can Kaybı `NULL` Semantiği:** **50 / 63** (%79,4) kayıtta pozitif can kaybı raporlandı; **13 / 63** (%20,6) kayıtta raporlanmayan/doğrulanmamış değer **`NULL`** olarak korundu (asla `0` yapılmadı).
 - **Eksik Başlangıç Tarihi / Geometri:** `0 / 63` (%0).
+
+
+---
+
+> [!IMPORTANT]
+> **FL-2C Düzeltme Notu (2026-12-15, Revizyon `FL-2C-v1`):**
+> - Q09 artık `batch_comparison_status = ASSESSED` (63 aday, 1.953 çift, 1 `MANUAL_REVIEW`) ile `database_comparison_status = NOT_RUN` durumunu kesin olarak ayırır.
+> - Q10: `61 NOT_APPLICABLE`, `2 CONFLICTS_FOUND` (`DFO-4764 / EMSR364` geometri uyuşmazlığı; `eventTime=NULL` ve `event_type=UNKNOWN` düzeltmesiyle yapay tarih/tür çelişkileri kalktı).
+> - Ayrıntılar: `docs/reports/FL_2C_CANONICAL_EVENT_AND_QA_REPORT.md`.

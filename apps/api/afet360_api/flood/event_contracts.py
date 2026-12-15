@@ -63,8 +63,33 @@ class SpatialPrecision(StrEnum):
     EXACT_POINT = "EXACT_POINT"
     ADMIN_AREA = "ADMIN_AREA"
     BASIN_AREA = "BASIN_AREA"
+    COARSE_REGION = "COARSE_REGION"
     APPROXIMATE_POINT = "APPROXIMATE_POINT"
     UNKNOWN = "UNKNOWN"
+
+
+class GeometryRole(StrEnum):
+    VERIFIED_FLOOD_FOOTPRINT = "VERIFIED_FLOOD_FOOTPRINT"
+    PRODUCT_DELINEATION = "PRODUCT_DELINEATION"
+    ACTIVATION_EXTENT = "ACTIVATION_EXTENT"
+    ACTIVATION_AOI = "ACTIVATION_AOI"
+    ACTIVATION_CENTROID = "ACTIVATION_CENTROID"
+    COARSE_REGION_POLYGON = "COARSE_REGION_POLYGON"
+    ADMIN_BOUNDARY = "ADMIN_BOUNDARY"
+    POINT_ESTIMATE = "POINT_ESTIMATE"
+    UNKNOWN = "UNKNOWN"
+
+
+class DedupComparisonStatus(StrEnum):
+    ASSESSED = "ASSESSED"
+    NOT_RUN = "NOT_RUN"
+    NOT_ASSESSED = "NOT_ASSESSED"
+
+
+class CanonicalEventAmbiguityStatus(StrEnum):
+    RESOLVED = "RESOLVED"
+    UNRESOLVED_MANUAL_REVIEW = "UNRESOLVED_MANUAL_REVIEW"
+    UNASSESSED = "UNASSESSED"
 
 
 class VerificationStatus(StrEnum):
@@ -93,6 +118,7 @@ class ConflictAssessmentStatus(StrEnum):
 BLOCKED_PRODUCTION_INGEST_STATUSES: frozenset[SourceIngestionStatus] = frozenset(
     {
         SourceIngestionStatus.NOT_ACQUIRED,
+        SourceIngestionStatus.METADATA_VERIFIED_ONLY,
         SourceIngestionStatus.AUTH_REQUIRED,
         SourceIngestionStatus.RESTRICTED,
         SourceIngestionStatus.LICENSE_REVIEW_REQUIRED,
@@ -103,7 +129,6 @@ BLOCKED_PRODUCTION_INGEST_STATUSES: frozenset[SourceIngestionStatus] = frozenset
 ALLOWED_PRODUCTION_INGEST_STATUSES: frozenset[SourceIngestionStatus] = frozenset(
     {
         SourceIngestionStatus.READY_FOR_APPROVED_INGESTION,
-        SourceIngestionStatus.METADATA_VERIFIED_ONLY,
     }
 )
 
@@ -141,6 +166,10 @@ class HistoricalSourceSpec(BaseModel):
     limitations: list[str]
     ingestion_status: SourceIngestionStatus
     reference_url: str | None = None
+    production_ingest_allowed: bool = False
+    concept_doi: str | None = None
+    version_doi: str | None = None
+    license_evidence: str | None = None
 
 
 # Canonical candidate historical flood event sources for Türkiye (metadata & license verified;
@@ -260,20 +289,23 @@ HISTORICAL_FLOOD_DATA_SOURCES: tuple[HistoricalSourceSpec, ...] = (
             FloodEventType.FLASH_FLOOD,
             FloodEventType.COASTAL_FLOOD,
         ],
-        spatial_precision="EXACT_POLYGON (uydu tabanlı delineation/grading vektörleri)",
-        temporal_precision="EXACT_TIMESTAMP / DAY (aktivasyon, uydu gözlem, ürün ve güncelleme zamanları ayrı)",
+        spatial_precision="ACTIVATION_CENTROID (APPROXIMATE_POINT) / ACTIVATION_AOI / PRODUCT_DELINEATION (footprint only when product metadata confirms flood extent)",
+        temporal_precision="eventTime separated from activationTime and lastUpdate; missing eventTime remains NULL/UNKNOWN",
         access_method="CEMS Resmî Kamu API (/activations/api/activations/ & /backend/dashboard-api/public-activations-info/)",
         license="Copernicus EMS On-Demand Mapping Terms & Conditions (ücretsiz erişim/uyarlama/dağıtım, kaynak atfı zorunlu; kısıtlı aktivasyonlar hariç)",
         redistribution="ALLOWED_PUBLIC_ACTIVATIONS_WITH_COPERNICUS_ATTRIBUTION",
         reliability="HIGH (operasyonel uydu haritalaması; yalnız herkese açık aktive edilen büyük olaylar; birden çok ürün tek aktivasyona aittir)",
         limitations=[
             "Yalnızca herkese açık CEMS aktivasyonu açılan büyük afetleri içerir — ağır seçim yanlılığı",
-            "Hassas veya kısıtlı aktivasyonlara erişilmez; aktivasyon olmaması taşkın yaşanmadığı anlamına gelmez",
+            "Hassas veya kısıtlı aktivasyonlara (sensitive=true) erişilmez; aktivasyon olmaması taşkın yaşanmadığı anlamına gelmez",
             "Bir aktivasyonun birden fazla delineation/grading/reference ürünü ayrı bağımsız olay olarak sayılmaz",
-            "CEMS ürünü tek başına saha ölçümü veya eksiksiz taşkın sınırı değildir",
+            "eventTime eksikse activationTime olay başlangıcı olarak ikame edilmez; start_time=NULL ve time_precision=UNKNOWN kalır",
+            "Aktivasyon centroid veya AOI tek başına doğrulanmış taşkın sınırı (flood footprint) değildir",
         ],
         ingestion_status=SourceIngestionStatus.READY_FOR_APPROVED_INGESTION,
         reference_url="https://mapping.emergency.copernicus.eu/terms-and-conditions/",
+        production_ingest_allowed=True,
+        license_evidence="Copernicus EMS On-Demand Mapping Terms & Conditions (public activations only; sensitive=true excluded)",
     ),
     HistoricalSourceSpec(
         source_id="copernicus_efas",
@@ -344,36 +376,40 @@ HISTORICAL_FLOOD_DATA_SOURCES: tuple[HistoricalSourceSpec, ...] = (
             "250 m çözünürlük dar vadi ani sellerini (örn. Bozkurt tipi) ve kısa süreli taşkınları kaçırabilir",
             "Bulut örtüsü altında taşkın alanı eksik tespit edilir; yalnızca 2000–2018 dönemini (913 olay) kapsar",
         ],
-        ingestion_status=SourceIngestionStatus.METADATA_VERIFIED_ONLY,
+        ingestion_status=SourceIngestionStatus.AUTH_REQUIRED,
         reference_url="https://developers.google.com/earth-engine/datasets/catalog/GLOBAL_FLOOD_DB_MODIS_EVENTS_V1",
+        production_ingest_allowed=False,
+        license_evidence="CC BY-NC 4.0 (Tellman et al., 2021, Nature 596, 80-86); Google Earth Engine catalog access requires authenticated account (AUTH_REQUIRED)",
     ),
     HistoricalSourceSpec(
         source_id="dfo_global_flood_records_2026",
         organization="Dartmouth Flood Observatory (DFO) — Global Flood Records",
-        dataset_name="Global Flood Records v0.9.0 (DOI: 10.5281/zenodo.19288171, yayın: 28 Mart 2026)",
+        dataset_name="Global Flood Records v0.9.0 (Version DOI: 10.5281/zenodo.19288171, Concept DOI: 10.5281/zenodo.19288170, yayın: 28 Mart 2026)",
         category=SourceCategory.SCIENTIFIC_RESEARCH,
-        geographic_coverage="Küresel (Türkiye ülke/geometri filtresi ve sınır aşan havza ayrımı uygulanır)",
+        geographic_coverage="Küresel (Türkiye ülke/geometri filtresi ve sınır aşan komşu ülke kayıtları ayrı tutulur)",
         temporal_coverage="1985-01 – 2023-12",
         event_types=[
-            FloodEventType.RIVERINE_FLOOD,
-            FloodEventType.FLASH_FLOOD,
-            FloodEventType.COASTAL_FLOOD,
-            FloodEventType.DAM_OR_RESERVOIR_RELATED,
             FloodEventType.UNKNOWN,
         ],
-        spatial_precision="EXACT_POLYGON / APPROXIMATE_POINT / ADMIN_AREA (kayıt bazlı, GPKG vs CSV karşılaştırmalı)",
+        spatial_precision="COARSE_REGION (geniş bölgesel çokgenler; doğrulanmış havza sınırı veya taşkın ayak izi değildir)",
         temporal_precision="DAY / DATE_RANGE",
         access_method="Zenodo açık kayıt (Global_Flood_Records.csv, Global_Flood_Records.gpkg, LICENSE.txt, CITATION.cff)",
-        license="CC0 1.0 Universal (LICENSE.txt ve CITATION.cff ile doğrulandı; bilimsel atıf: DFO Global Flood Records v0.9.0, DOI 10.5281/zenodo.19288171)",
-        redistribution="ALLOWED_CC0_1_0_UNIVERSAL_WITH_CITATION",
-        reliability="MEDIUM_HIGH (DFO küresel tarihsel arşiv v0.9.0; 5.503 küresel kayıt; dfo_global_flood_db'den ayrı kaynaktır)",
+        license="AMBIGUOUS — LICENSE_REVIEW_REQUIRED: Zenodo record metadata (10.5281/zenodo.19288171) lists CC BY 4.0 while bundled LICENSE.txt & CITATION.cff state CC0 1.0 Universal",
+        redistribution="LICENSE_REVIEW_REQUIRED_FAIL_CLOSED",
+        reliability="MEDIUM_HIGH (DFO küresel tarihsel arşiv v0.9.0; 5.503 küresel kayıt; dfo_global_flood_db'den ayrı kaynaktır; lisans çelişkisi çözülmeden üretim aktarımı kapalıdır)",
         limitations=[
+            "Zenodo metadata (cc-by-4.0) ile paket içi LICENSE.txt / CITATION.cff (CC0 1.0 Universal) arasında çözülmemiş lisans çelişkisi vardır — fail-closed LICENSE_REVIEW_REQUIRED",
             "dfo_global_flood_db (MODIS 2000–2018) ile karıştırılmamalıdır; ayrı kaynak kimliğidir",
-            "Küresel kayıtlar Türkiye filtresi uygulanmadan aktarılamaz; sınır aşan olaylar ayrı sınıflandırılır",
-            "Küresel medya/kurumsal derleme olduğundan küçük yerel taşkınlarda bildirim yanlılığı içerir",
+            "Geniş bölgesel çokgenler COARSE_REGION sınıfındadır; doğrulanmış havza veya taşkın ayak izi değildir",
+            "MainCause alanı meteorolojik/hidrolojik tetikleyici nedendir; gözlenmiş taşkın alt türü yerine ikame edilmez",
+            "Küresel kayıtlar Türkiye filtresi uygulanmadan aktarılamaz; 31 komşu ülke/sınır aşan kayıt ayrı sınıflandırılır",
         ],
-        ingestion_status=SourceIngestionStatus.READY_FOR_APPROVED_INGESTION,
+        ingestion_status=SourceIngestionStatus.LICENSE_REVIEW_REQUIRED,
         reference_url="https://zenodo.org/records/19288171",
+        production_ingest_allowed=False,
+        concept_doi="10.5281/zenodo.19288170",
+        version_doi="10.5281/zenodo.19288171",
+        license_evidence="Zenodo record 19288171 metadata.license.id='cc-by-4.0' conflicts with bundled LICENSE.txt (CC0 1.0 Universal) and CITATION.cff (license: CC-0, date-released: 2025-03-28)",
     ),
     HistoricalSourceSpec(
         source_id="cred_emdat",
@@ -468,14 +504,20 @@ class RawHistoricalFloodRecord(BaseModel):
     description: str | None = None
     start_time: datetime | None = None
     end_time: datetime | None = None
+    activation_time: datetime | None = None
+    source_last_updated_at: datetime | None = None
     time_precision: TimePrecision = TimePrecision.UNKNOWN
     time_zone: str = "UTC"
     time_confidence: str = "UNKNOWN"
     severity: str | None = None
     severity_source: str | None = None
     spatial_precision: SpatialPrecision = SpatialPrecision.UNKNOWN
+    geometry_role: GeometryRole = GeometryRole.UNKNOWN
     geometry_source: str | None = None
     geometry_confidence: str = "UNKNOWN"
+    trigger_cause_raw: str | None = None
+    classification_basis: str = "UNCLASSIFIED"
+    classification_confidence: str = "UNKNOWN"
     location_description: str | None = None
     location_uncertainty_m: float | None = Field(default=None, ge=0.0)
     geometry_geojson: dict[str, Any] | None = None
@@ -489,6 +531,7 @@ class RawHistoricalFloodRecord(BaseModel):
     raw_metadata: dict[str, Any] = Field(default_factory=dict)
     impacts: list[RawEventImpact] = Field(default_factory=list)
     evidence_items: list[dict[str, Any]] = Field(default_factory=list)
+    is_sensitive: bool = False
     is_synthetic: bool = False
     is_production: bool = False
 

@@ -57,3 +57,9 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
 [Muğla pilot referansı kabulü](MUGLA_PILOT_BOUNDARY.md). Phase 2 kapanış kayıtları PR #1 merge ve main kalite koşusunun başarısıyla yürürlüğe girer.
 
 [Phase 3A teslimi](reports/PHASE_3A_REPORT.md) · [90 maddelik kabul kaydı](reports/PHASE_3A_ACCEPTANCE.md) · [Phase 3B nihai kabulü](reports/PHASE_3B_FINAL_ACCEPTANCE.md) · [Phase 3C hazırlığı](PHASE_3_READINESS.md)
+
+
+## FL-2C Durum Güncellemesi (2026-12-15)
+- **Dal / PR:** `antigravity/flood-fl2-historical-events` (Draft PR #11 — OPEN / DRAFT, merge edilmedi).
+- **Alembic Head:** `fl_0004_flood_fl2c_semantics`.
+- **Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (yerel `201 passed, 34 skipped`; `dfo_global_flood_records_2026` `LICENSE_REVIEW_REQUIRED`; `DFO-4764 / EMSR364` `MANUAL_REVIEW`; yerel kalıcı DB / `FL1-OPEN-01 / FL1-R17` açık).
