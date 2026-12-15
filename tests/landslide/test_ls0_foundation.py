@@ -423,3 +423,41 @@ def test_existing_system_endpoints_regression(client: TestClient) -> None:
     caps = client.get("/api/v1/system/capabilities")
     assert caps.status_code == 200
     assert any(item["id"] == "landslide_analysis" for item in caps.json())
+
+
+def test_security_false_positive_filter_rejects_appended_suspicious_content(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pathlib import Path
+
+    from scripts import quality_security
+
+    exact_line = (
+        'BLOCKED = {{"cdsapi", "rasterio", "afet360_api.wildfire.cds_client", '
+        '"afet360_api.wildfire.gfs_pilot", "afet360_api.wildfire.vegetation_aoi", '
+        '"afet360_api.wildfire.meteorology_archive"}}'
+    )
+    target_file = Path("tests/wildfire/test_wf_4a_cloud_real_pilot.py")
+    finding: dict[str, object] = {
+        "RuleID": "generic-api-key",
+        "Commit": "f8c81f1305c4d5b2dc50f2546fdcdb3089395b70",
+        "StartLine": 1077,
+    }
+
+    monkeypatch.setattr(
+        quality_security, "_read_finding_line", lambda *_args, **_kwargs: exact_line
+    )
+    assert (
+        quality_security.verified_false_positive_finding(finding, target_file, "git")
+        is True
+    )
+
+    # Appending suspicious content to the same line MUST NOT be exempted
+    tampered_line = exact_line + "  # appended_extra_content"
+    monkeypatch.setattr(
+        quality_security, "_read_finding_line", lambda *_args, **_kwargs: tampered_line
+    )
+    assert (
+        quality_security.verified_false_positive_finding(finding, target_file, "git")
+        is False
+    )
