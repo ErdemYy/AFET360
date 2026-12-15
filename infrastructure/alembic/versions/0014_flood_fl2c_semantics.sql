@@ -18,9 +18,9 @@ BEGIN
         FROM pg_constraint
         WHERE conrelid = 'flood.flood_historical_events'::regclass
           AND contype = 'c'
-          AND pg_get_constraintdef(oid) LIKE '%spatial_precision%'
+          AND position('spatial_precision' in pg_get_constraintdef(oid)) > 0
     LOOP
-        EXECUTE format('ALTER TABLE flood.flood_historical_events DROP CONSTRAINT %I', c_name);
+        EXECUTE 'ALTER TABLE flood.flood_historical_events DROP CONSTRAINT ' || quote_ident(c_name);
     END LOOP;
 END $$;
 
