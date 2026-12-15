@@ -70,3 +70,14 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - Sınırlı metadata probları (`191.131 B` / `186,65 KiB` toplam; `0 B` kalıcı ham arşiv). Copernicus EGMS `NO_TURKEY_COVERAGE`, MTA/MGM `PURCHASE_REQUIRED`, AFAD `LICENSE_REVIEW_REQUIRED`.
   - Alembic head `0010_terrain_raster_foundation` korundu (Flood PR #10–#12 `0011..0014` ile sıfır çakışma); `apps/web/` **0 değişiklik**.
 - **Sonraki aşama:** Kullanıcı LS-0 kabulü, pilot bölge / mekânsal birim / çözünürlük onayı ve LS-1 başlangıç onayı beklenir. [LS-0 Raporu](reports/LS_0_FOUNDATION_REPORT.md) · [Frontend Handoff](landslide/LANDSLIDE_FRONTEND_HANDOFF.md)
+
+## LANDSLIDE_LS0R_AND_LS1_HANDOFF (2026-12-15)
+
+- **Tarih ve ajan:** 15 Aralık 2026 · Google Antigravity.
+- **LS-0R (PR #14, `antigravity/landslide-ls0-foundation`):** HEAD `79631052809b5a8af96b049d58ac2bd17241472f`, CI `49593835636` **`19/19 PASS`** (kullanıcı onaylı minimum güvenlik yaması: `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `scripts/quality_security.py`; `CanonicalLandslideEvent` tarih/geometri sertleştirmesi; Zenodo `15017591` CC BY 4.0 vs `18532071`/`17662343` `LICENSE_REVIEW_REQUIRED`).
+- **LS-1 (Stacked Dal `antigravity/landslide-ls1-national-geography`, worktree `AFET360-Landslide-LS1`):**
+  - 81 il ulusal referans sicili (`provinces_ref.py`) — Flood raw artifact'ları SHA-256 doğrulamasıyla read-only yeniden kullanıldı (`0 B` gereksiz indirme).
+  - Canlı `pyproj` WGS84 geodezik vs `EPSG:3035` / `TR-LAEA` / UTM 35N–38N alan hata analizi (`crs_analysis.py`).
+  - İzole additive migration `ls_0001_landslide_foundation` (`landslide` şeması, 4 tablo, `afet360_app` yalnız `SELECT`, DB-düzeyi fail-closed lisans CHECK).
+  - 8 yeni salt okunur coğrafi endpoint (`geography_routes.py`) + 6 LS-0 endpoint regresyonu; `apps/web/` **0 değişiklik**.
+- **Sonraki aşama:** Kullanıcı LS-0R + LS-1 kabulü ve LS-2 kontrollü envanter edinim onayı beklenir. [LS-1 Raporu](reports/LS_1_NATIONAL_GEOGRAPHY_REPORT.md) · [LS-2 Edinim Planı](landslide/LANDSLIDE_LS2_ACQUISITION_PLAN.md)

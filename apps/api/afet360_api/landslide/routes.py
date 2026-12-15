@@ -26,10 +26,12 @@ from .contracts import (
     LandslideEnvelope,
 )
 from .geography import get_national_geography_overview
+from .geography_routes import geo_router
 from .source_registry import list_landslide_sources
 from .taxonomy import get_landslide_taxonomy
 
 router = APIRouter(prefix="/api/v1/landslide", tags=["landslide"])
+router.include_router(geo_router, prefix="")
 
 
 def _now() -> datetime:

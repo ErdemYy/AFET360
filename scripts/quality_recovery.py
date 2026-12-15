@@ -28,7 +28,7 @@ from .science_db import database_engine, identity, migration_config
 from .quality_security import Blocked, ROOT
 
 
-REQUIRED_HEAD = "0010_terrain_raster_foundation"
+REQUIRED_HEAD = "ls_0002_license_allowlist"
 PREVIOUS_HEAD = "0002_scientific_integrity"
 ISOLATED = re.compile(r"afet360_test_[0-9a-f]{32}\Z")
 
@@ -87,7 +87,7 @@ def fingerprint(
     table_rows: dict[str, object] = {}
     relations = connection.execute(
         text("""
-        SELECT schemaname, tablename FROM pg_tables WHERE schemaname IN ('science','operational')
+        SELECT schemaname, tablename FROM pg_tables WHERE schemaname IN ('science','operational','landslide')
         ORDER BY 1,2
     """)
     )

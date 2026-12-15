@@ -222,6 +222,7 @@ def test_source_record_vs_canonical_event_and_no_negative_observation() -> None:
         occurrence_date_precision=DatePrecision.UNKNOWN,
         geometry_precision=GeometryPrecision.EXACT_FOOTPRINT,
         geometry_sha256=valid_digest,
+        geometry_verified=True,
     )
     assert len(poly_event.source_record_ids) == 2
     assert poly_event.source_record_count_equals_event_count is False
