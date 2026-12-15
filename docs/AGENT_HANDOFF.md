@@ -104,8 +104,25 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **Gerçek Edinim & Doğrulama:** DFO Global Flood Records v0.9.0 (`CC0 1.0 Universal` `LICENSE.txt` doğrulamalı; `5.503` küresel → **`61` Türkiye** + `31` sınır aşan komşu) + Copernicus EMS Rapid Mapping (`1.073` kamu aktivasyonu tarandı → **`2` Türkiye taşkın aktivasyonu** / `6` ürün) + Global Flood Database v1 (`CC BY-NC 4.0`, `README_GFD.pdf`; GEE `AUTH_REQUIRED`). Toplam `63` gerçek Türkiye kaynağı kaydı (`1988–2023`, `19/25` resmî havza, `63/63` HydroBASINS L6, `Q01–Q09` 63/63 PASS, `Q10` 2 gerçek çelişki / `1` `MANUAL_REVIEW`, `50` pozitif / `13` `NULL` can kaybı, `0` sentetik).
 - **Raporlar:** `FL_2R_{CORRECTION,LICENSE_AND_SOURCE_POLICY,QA_DEDUP_CONFLICT}_REPORT.md`, `FL_2A_{ACQUISITION_REPORT,SOURCE_ATTRIBUTION_AND_PROVENANCE,RAW_ASSET_MANIFEST}.md`, `FL_2B_{REAL_EVENT_CATALOG,SPATIOTEMPORAL_COVERAGE,DATA_QUALITY_AND_CONFLICT,ACCEPTANCE}_REPORT.md`.
 
+## FLOOD_FL3_ANALYSIS_AND_MODEL_READINESS_HANDOFF (2026-12-14)
+
+- **Tarih ve ajan:** 14 Aralık 2026 · Google Antigravity · İzole worktree `AFET360-Flood-FL3` · Dal `antigravity/flood-fl3-analysis-modeling` (taban: FL-2 `cdc9b3e`) · Stacked Draft PR #12.
+- **Durumlar:** FL-3 **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · Model **`MODEL_NOT_TRAINED` (`EXPLORATORY_ONLY`)** · FL-1 `FL1-OPEN-01 / FL1-R17` açık bırakıldı.
+- **Not (FL-3R Düzeltmesi):** Bu oturumdaki eski `7` küme çıktısı ve `63` bağımsız olay ifadesi FL-2C + FL-3R ile **SUPERSEDED** edilmiştir.
 
 ## FL-2C Oturum Devir Notu (2026-12-15 — Antigravity)
-- **Çalışma Alanı:** `antigravity/flood-fl2-historical-events` (Draft PR #11).
+- **Çalışma Alanı:** `antigravity/flood-fl2-historical-events` (Draft PR #11, HEAD `147084a`, CI run `49538428552` PASS).
 - **Yapılanlar:** CEMS `eventTime`/`activationTime`/`lastUpdate` ayrımı, `sensitive=true` fail-closed, DFO v0.9.0 Zenodo `cc-by-4.0` vs `LICENSE.txt` `CC0` çelişkisinin `LICENSE_REVIEW_REQUIRED` (`production_ingest_allowed=False`) olarak kilitlenmesi, `COARSE_REGION` & `GeometryRole`, `assign_nearest_official_basin()` kaldırılması, `trigger_cause_raw` vs `event_type=UNKNOWN`, Q09 batch/DB ayrımı, Q10 4 statü doğrulaması, `fl_0004_flood_fl2c_semantics` additive migration, API ve 201/201 yerel test.
 - **Açık Kalanlar:** `dfo_global_flood_records_2026` lisans hukuki incelemesi, `DFO-4764 / EMSR364` insan incelemesi, `FL1-OPEN-01 / FL1-R17` yerel kalıcı DB restart testi (kapsam dışı).
+
+
+## FL-3R Oturum Devir Notu (2026-12-15 — Antigravity)
+- **Çalışma Alanı:** `antigravity/flood-fl3-analysis-modeling` (Draft PR #12, PR #11 `147084a` non-destructive merge ile senkronize).
+- **Yapılanlar:** Hassasiyet-duyarlı DBSCAN (`EXACT_POINT` vs `APPROXIMATE_POINT` ayrı kohortlar; `COARSE_REGION`/`BASIN_AREA`/`ADMIN_AREA`/`ACTIVATION_AOI`/`UNKNOWN` fail-closed dışlandı; `CLUSTERING_NOT_RUN / INSUFFICIENT_PRECISE_LOCATIONS`), kaba bölge betimleyici analizi (`run_coarse_region_descriptive_analysis`), `ST_PointOnSurface` kaldırılmış FL-3R API (`analysis_routes.py`), taşınabilir `scripts/flood_fl3_analyze.py`, kanonik belirsizlik duyarlı 5/5 `FL3-ADEQ` kapısı (`MODEL_NOT_TRAINED`), 208/208 yerel test ve FL-3R raporları.
+- **Açık Kalanlar:** DFO v0.9.0 lisans hukuki incelemesi, `DFO-4764 / EMSR364` insan incelemesi, `FL1-OPEN-01 / FL1-R17` yerel kalıcı DB restart testi, yüksek hassasiyetli ulusal olay + doğrulanmış negatif etiket + hidrometeorolojik veri edinimi.
+
+
+## FL-3R-FINAL-QA Oturum Devir Notu (2026-12-15 — Antigravity)
+- **PR #11:** `439ecd0bc73b611b39b962ea1a0b576010254a76` (CI `49542563460` PASS; OPEN / DRAFT).
+- **PR #12:** PR #11 non-destructive merge ile senkronize; eksik koordinat `0.0` sentinel kaldırıldı, tekil `classify_point_eligibility` + `assess_point_clustering_scope` eklendi, kanonik muhasebe ve çapraz kapsamlı mükerrerlik görünürlüğü sertleştirildi, `LIMIT 2000` truncation ve temporal scope invariant'ları + keşifsel `min_samples` override uyarıları eklendi, `docs/reports/FL_3R_FINAL_SCIENTIFIC_QA_REPORT.md` yazıldı.
+- **Açık Engeller (Korundu):** DFO v0.9.0 `LICENSE_REVIEW_REQUIRED`, `DFO-4764 / EMSR364` `MANUAL_REVIEW`, `FL1-OPEN-01 / FL1-R17`, `MODEL_NOT_TRAINED`.
