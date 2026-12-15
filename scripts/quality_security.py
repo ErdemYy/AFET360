@@ -187,6 +187,11 @@ def verified_false_positive_finding(
             sha256(stripped.encode("utf-8")).hexdigest()
             == "c521f43e830df1d660fec13d685f5be104f18e5162fd6db01d27d9315ef45838"
         )
+    if mode == "git" and relative == "tests/landslide/test_ls0_foundation.py":
+        return (
+            sha256(stripped.encode("utf-8")).hexdigest()
+            == "f5470a0637cb03d027e3b3e74df8ded9beec81aeb937485a146e944535a31e49"
+        )
     if mode == "git" and relative == "apps/api/afet360_api/flood/routes.py":
         return bool(re.fullmatch(r'"layer_key":\s*"hydrobasins_l[68]",?', stripped))
     return False

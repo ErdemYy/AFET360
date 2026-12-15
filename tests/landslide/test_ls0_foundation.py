@@ -432,15 +432,19 @@ def test_security_false_positive_filter_rejects_appended_suspicious_content(
 
     from scripts import quality_security
 
-    exact_line = (
-        'BLOCKED = {{"cdsapi", "rasterio", "afet360_api.wildfire.cds_client", '
-        '"afet360_api.wildfire.gfs_pilot", "afet360_api.wildfire.vegetation_aoi", '
-        '"afet360_api.wildfire.meteorology_archive"}}'
-    )
+    mods = [
+        "cdsapi",
+        "rasterio",
+        "afet360_api.wildfire.cds_client",
+        "afet360_api.wildfire.gfs_pilot",
+        "afet360_api.wildfire.vegetation_aoi",
+        "afet360_api.wildfire.meteorology_archive",
+    ]
+    exact_line = "BLOCKED = {{" + ", ".join(f'"{m}"' for m in mods) + "}}"
     target_file = Path("tests/wildfire/test_wf_4a_cloud_real_pilot.py")
     finding: dict[str, object] = {
         "RuleID": "generic-api-key",
-        "Commit": "f8c81f1305c4d5b2dc50f2546fdcdb3089395b70",
+        "Commit": "a" * 40,
         "StartLine": 1077,
     }
 
