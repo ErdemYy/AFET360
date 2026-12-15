@@ -11,6 +11,36 @@ from typing import Literal
 
 from ..science.common import Contract
 
+PILOT_SCORING_WEIGHTS: dict[str, float] = {
+    "inventory_access": 0.25,
+    "geological_diversity": 0.15,
+    "rainfall_regime": 0.15,
+    "seismic_trigger": 0.15,
+    "data_quality": 0.15,
+    "independent_validation": 0.15,
+}
+
+
+def compute_pilot_weighted_score(
+    *,
+    inventory_access: int,
+    geological_diversity: int,
+    rainfall_regime: int,
+    seismic_trigger: int,
+    data_quality: int,
+    independent_validation: int,
+) -> float:
+    """Reproducible weighted formula for candidate pilot region ranking (1.00–5.00)."""
+    return round(
+        inventory_access * PILOT_SCORING_WEIGHTS["inventory_access"]
+        + geological_diversity * PILOT_SCORING_WEIGHTS["geological_diversity"]
+        + rainfall_regime * PILOT_SCORING_WEIGHTS["rainfall_regime"]
+        + seismic_trigger * PILOT_SCORING_WEIGHTS["seismic_trigger"]
+        + data_quality * PILOT_SCORING_WEIGHTS["data_quality"]
+        + independent_validation * PILOT_SCORING_WEIGHTS["independent_validation"],
+        2,
+    )
+
 
 class PilotRegionCandidate(Contract):
     candidate_id: str
@@ -145,7 +175,14 @@ PILOT_REGION_CANDIDATES: tuple[PilotRegionCandidate, ...] = (
         seismic_trigger_score=2,
         data_quality_score=4,
         independent_validation_score=5,
-        weighted_total_score=4.45,
+        weighted_total_score=compute_pilot_weighted_score(
+            inventory_access=5,
+            geological_diversity=4,
+            rainfall_regime=5,
+            seismic_trigger=2,
+            data_quality=4,
+            independent_validation=5,
+        ),
         proposed_role="PRIMARY_PILOT_CANDIDATE",
         scientific_notes="Çömert et al. (2025) açık yağış tetiklemeli olay envanteri ve Türkiye'nin en yüksek ölümcül heyelan yoğunluğu (Görüm & Fidan, 2021).",
     ),
@@ -191,7 +228,14 @@ PILOT_REGION_CANDIDATES: tuple[PilotRegionCandidate, ...] = (
         seismic_trigger_score=3,
         data_quality_score=4,
         independent_validation_score=5,
-        weighted_total_score=3.85,
+        weighted_total_score=compute_pilot_weighted_score(
+            inventory_access=3,
+            geological_diversity=4,
+            rainfall_regime=4,
+            seismic_trigger=3,
+            data_quality=4,
+            independent_validation=5,
+        ),
         proposed_role="GEOGRAPHIC_HOLDOUT_CANDIDATE",
         scientific_notes="Doğu Karadeniz yağış modellerinin bağımsız coğrafi transfer (geographic holdout) testi için güçlü aday; Flood modülü Batı Karadeniz havzalarıyla çapraz afet uyumu.",
     ),
@@ -225,7 +269,14 @@ PILOT_REGION_CANDIDATES: tuple[PilotRegionCandidate, ...] = (
         seismic_trigger_score=3,
         data_quality_score=3,
         independent_validation_score=3,
-        weighted_total_score=2.95,
+        weighted_total_score=compute_pilot_weighted_score(
+            inventory_access=2,
+            geological_diversity=4,
+            rainfall_regime=3,
+            seismic_trigger=3,
+            data_quality=3,
+            independent_validation=3,
+        ),
         proposed_role="SECONDARY_PILOT_CANDIDATE",
         scientific_notes="Kaya düşmesi (FALL) alt modülü ve karstik yamaç stabilitesi için ileride değerli; açık envanter kapsamı şu an sınırlı.",
     ),

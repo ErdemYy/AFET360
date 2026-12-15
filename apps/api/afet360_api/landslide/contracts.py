@@ -21,6 +21,7 @@ from pydantic import Field, StrictInt, model_validator
 from ..science.common import (
     Contract,
     DataOrigin,
+    Digest,
     EvidenceClassification,
     HazardType,
     ScientificNumber,
@@ -135,11 +136,15 @@ class LandslideSourceRecord(Contract):
     trigger_type: TriggerType = TriggerType.UNKNOWN
     occurrence_date_utc: UtcTime | None = None
     occurrence_date_precision: DatePrecision = DatePrecision.UNKNOWN
+    occurrence_window_start_utc: UtcTime | None = None
+    occurrence_window_end_utc: UtcTime | None = None
+    is_exact_timestamp: bool = False
     observation_date_utc: UtcTime | None = None
     source_published_at: UtcTime | None = None
     source_updated_at: UtcTime | None = None
     geometry_precision: GeometryPrecision = GeometryPrecision.UNKNOWN
     has_footprint_polygon: bool = False
+    geometry_sha256: Digest | None = None
     mapping_scale: str | None = None
     location_uncertainty_m: Annotated[ScientificNumber, Field(ge=0)] | None = None
     verification_evidence: VerificationEvidenceClass = (
@@ -164,17 +169,30 @@ class LandslideSourceRecord(Contract):
                 "occurrence_date_utc is required when occurrence_date_precision is not UNKNOWN"
             )
         if (
-            self.geometry_precision == GeometryPrecision.UNKNOWN
-            and self.has_footprint_polygon
+            self.is_exact_timestamp
+            and self.occurrence_date_precision != DatePrecision.EXACT_TIMESTAMP
         ):
             raise ValueError(
-                "has_footprint_polygon cannot be True when geometry_precision is UNKNOWN"
+                "is_exact_timestamp=True is only permitted for EXACT_TIMESTAMP precision"
             )
         if (
-            self.geometry_precision == GeometryPrecision.EXACT_FOOTPRINT
-            and not self.has_footprint_polygon
+            self.occurrence_window_start_utc is not None
+            and self.occurrence_window_end_utc is not None
+            and self.occurrence_window_end_utc <= self.occurrence_window_start_utc
         ):
-            raise ValueError("EXACT_FOOTPRINT requires has_footprint_polygon=True")
+            raise ValueError(
+                "occurrence_window_end_utc must be strictly after occurrence_window_start_utc"
+            )
+        if self.geometry_precision == GeometryPrecision.UNKNOWN:
+            if self.has_footprint_polygon or self.geometry_sha256 is not None:
+                raise ValueError(
+                    "UNKNOWN geometry_precision cannot carry footprint polygon or geometry_sha256"
+                )
+        if self.geometry_precision == GeometryPrecision.EXACT_FOOTPRINT:
+            if not self.has_footprint_polygon or self.geometry_sha256 is None:
+                raise ValueError(
+                    "EXACT_FOOTPRINT requires both has_footprint_polygon=True and a verified geometry_sha256 digest"
+                )
         return self
 
 
@@ -182,12 +200,16 @@ class CanonicalLandslideEvent(Contract):
     """Canonical physical landslide event reconciled from one or more source records.
 
     Distinguishes inventory polygon records without dates from dated landslide events.
-    Missing data is never represented as a negative observation.
+    Enforces precision-aware temporal integrity, verified geometry digest for exact
+    footprints, explicit deduplication provenance, and never treats missing data
+    as a negative observation.
     """
 
     event_id: Text
     source_record_ids: tuple[Text, ...] = Field(min_length=1)
     duplicate_relation_ids: tuple[Text, ...] = ()
+    deduplication_method: Text = "EXPLICIT_SOURCE_RECONCILIATION_V1"
+    source_record_count_equals_event_count: Literal[False] = False
     data_origin: DataOrigin
     concept_class: Literal[
         LandslideConceptClass.HISTORICAL_LANDSLIDE_OBSERVATION,
@@ -199,7 +221,11 @@ class CanonicalLandslideEvent(Contract):
     trigger_type: TriggerType = TriggerType.UNKNOWN
     occurrence_date_utc: UtcTime | None = None
     occurrence_date_precision: DatePrecision = DatePrecision.UNKNOWN
+    occurrence_window_start_utc: UtcTime | None = None
+    occurrence_window_end_utc: UtcTime | None = None
+    is_exact_timestamp: bool = False
     geometry_precision: GeometryPrecision = GeometryPrecision.UNKNOWN
+    geometry_sha256: Digest | None = None
     verification_evidence: VerificationEvidenceClass = (
         VerificationEvidenceClass.UNVERIFIED
     )
@@ -215,11 +241,47 @@ class CanonicalLandslideEvent(Contract):
                 "Canonical event cannot carry a fabricated occurrence_date_utc when precision is UNKNOWN"
             )
         if (
+            self.occurrence_date_precision != DatePrecision.UNKNOWN
+            and self.occurrence_date_utc is None
+        ):
+            raise ValueError(
+                "Canonical event requires occurrence_date_utc when occurrence_date_precision is not UNKNOWN"
+            )
+        if (
+            self.is_exact_timestamp
+            and self.occurrence_date_precision != DatePrecision.EXACT_TIMESTAMP
+        ):
+            raise ValueError(
+                "Coarse date precisions (DATE/MONTH/YEAR/DECADE/UNKNOWN) cannot set is_exact_timestamp=True"
+            )
+        if (
+            self.occurrence_window_start_utc is not None
+            and self.occurrence_window_end_utc is not None
+            and self.occurrence_window_end_utc <= self.occurrence_window_start_utc
+        ):
+            raise ValueError(
+                "occurrence_window_end_utc must be strictly after occurrence_window_start_utc"
+            )
+        if (
             self.concept_class == LandslideConceptClass.HISTORICAL_LANDSLIDE_OBSERVATION
             and self.occurrence_date_precision == DatePrecision.UNKNOWN
         ):
             raise ValueError(
                 "Undated inventory polygons must use LANDSLIDE_INVENTORY_GEOMETRY, not dated HISTORICAL_LANDSLIDE_OBSERVATION"
+            )
+        if (
+            self.geometry_precision == GeometryPrecision.EXACT_FOOTPRINT
+            and self.geometry_sha256 is None
+        ):
+            raise ValueError(
+                "EXACT_FOOTPRINT canonical event requires a verified geometry_sha256 digest"
+            )
+        if (
+            self.geometry_precision == GeometryPrecision.UNKNOWN
+            and self.geometry_sha256 is not None
+        ):
+            raise ValueError(
+                "UNKNOWN geometry_precision canonical event cannot carry geometry_sha256"
             )
         return self
 

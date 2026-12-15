@@ -25,7 +25,10 @@ from afet360_api.landslide.contracts import (
     LandslideSourceRecord,
     LicenseStatus,
 )
-from afet360_api.landslide.geography import get_national_geography_overview
+from afet360_api.landslide.geography import (
+    compute_pilot_weighted_score,
+    get_national_geography_overview,
+)
 from afet360_api.landslide.source_registry import (
     LANDSLIDE_DATA_SOURCES,
     LandslideDataSourceSpec,
@@ -79,6 +82,7 @@ def test_taxonomy_has_four_independent_dimensions_and_submodule_hooks() -> None:
 
 
 def test_unknown_date_preservation_rejects_fabricated_timestamp() -> None:
+    valid_digest = "a" * 64
     # Valid undated MTA-like polygon record
     undated = LandslideSourceRecord(
         record_id="rec-mta-001",
@@ -91,6 +95,7 @@ def test_unknown_date_preservation_rejects_fabricated_timestamp() -> None:
         occurrence_date_precision=DatePrecision.UNKNOWN,
         geometry_precision=GeometryPrecision.EXACT_FOOTPRINT,
         has_footprint_polygon=True,
+        geometry_sha256=valid_digest,
     )
     assert undated.occurrence_date_utc is None
     assert undated.movement_type == MovementType.UNKNOWN
@@ -121,6 +126,19 @@ def test_unknown_date_preservation_rejects_fabricated_timestamp() -> None:
             occurrence_date_precision=DatePrecision.EXACT_DATE,
         )
 
+    # Reject coarse precision claiming exact timestamp
+    with pytest.raises(ValidationError):
+        LandslideSourceRecord(
+            record_id="rec-coarse-ts",
+            source_dataset_id="nasa-coolr",
+            source_revision_id="rev-1",
+            data_origin=DataOrigin.SYNTHETIC,
+            license_status=LicenseStatus.OPEN_WITH_ATTRIBUTION,
+            occurrence_date_utc=datetime(2021, 7, 1, tzinfo=UTC),
+            occurrence_date_precision=DatePrecision.MONTH,
+            is_exact_timestamp=True,
+        )
+
 
 def test_missing_geometry_handling_enforces_precision_invariants() -> None:
     with pytest.raises(ValidationError):
@@ -134,6 +152,7 @@ def test_missing_geometry_handling_enforces_precision_invariants() -> None:
             has_footprint_polygon=True,
         )
 
+    # Boolean alone without geometry_sha256 must be rejected for EXACT_FOOTPRINT
     with pytest.raises(ValidationError):
         LandslideSourceRecord(
             record_id="rec-bad-geom-2",
@@ -142,11 +161,13 @@ def test_missing_geometry_handling_enforces_precision_invariants() -> None:
             data_origin=DataOrigin.SYNTHETIC,
             license_status=LicenseStatus.OPEN_WITH_ATTRIBUTION,
             geometry_precision=GeometryPrecision.EXACT_FOOTPRINT,
-            has_footprint_polygon=False,
+            has_footprint_polygon=True,
+            geometry_sha256=None,
         )
 
 
 def test_source_record_vs_canonical_event_and_no_negative_observation() -> None:
+    valid_digest = "b" * 64
     # Undated inventory polygon must use LANDSLIDE_INVENTORY_GEOMETRY
     with pytest.raises(ValidationError):
         CanonicalLandslideEvent(
@@ -157,6 +178,41 @@ def test_source_record_vs_canonical_event_and_no_negative_observation() -> None:
             occurrence_date_precision=DatePrecision.UNKNOWN,
         )
 
+    # LS-0R invariant: precision != UNKNOWN MUST provide occurrence_date_utc
+    with pytest.raises(ValidationError):
+        CanonicalLandslideEvent(
+            event_id="evt-missing-date",
+            source_record_ids=("rec-1",),
+            data_origin=DataOrigin.SYNTHETIC,
+            concept_class=LandslideConceptClass.HISTORICAL_LANDSLIDE_OBSERVATION,
+            occurrence_date_precision=DatePrecision.YEAR,
+            occurrence_date_utc=None,
+        )
+
+    # LS-0R invariant: coarse precision cannot claim is_exact_timestamp=True
+    with pytest.raises(ValidationError):
+        CanonicalLandslideEvent(
+            event_id="evt-fake-ts",
+            source_record_ids=("rec-1",),
+            data_origin=DataOrigin.SYNTHETIC,
+            concept_class=LandslideConceptClass.HISTORICAL_LANDSLIDE_OBSERVATION,
+            occurrence_date_precision=DatePrecision.YEAR,
+            occurrence_date_utc=datetime(2021, 1, 1, tzinfo=UTC),
+            is_exact_timestamp=True,
+        )
+
+    # LS-0R invariant: EXACT_FOOTPRINT requires geometry_sha256
+    with pytest.raises(ValidationError):
+        CanonicalLandslideEvent(
+            event_id="evt-missing-digest",
+            source_record_ids=("rec-1",),
+            data_origin=DataOrigin.SYNTHETIC,
+            concept_class=LandslideConceptClass.LANDSLIDE_INVENTORY_GEOMETRY,
+            occurrence_date_precision=DatePrecision.UNKNOWN,
+            geometry_precision=GeometryPrecision.EXACT_FOOTPRINT,
+            geometry_sha256=None,
+        )
+
     poly_event = CanonicalLandslideEvent(
         event_id="evt-poly-001",
         source_record_ids=("rec-mta-1", "rec-acad-1"),
@@ -165,8 +221,10 @@ def test_source_record_vs_canonical_event_and_no_negative_observation() -> None:
         concept_class=LandslideConceptClass.LANDSLIDE_INVENTORY_GEOMETRY,
         occurrence_date_precision=DatePrecision.UNKNOWN,
         geometry_precision=GeometryPrecision.EXACT_FOOTPRINT,
+        geometry_sha256=valid_digest,
     )
     assert len(poly_event.source_record_ids) == 2
+    assert poly_event.source_record_count_equals_event_count is False
     assert poly_event.is_negative_observation is False
     assert poly_event.data_origin == DataOrigin.SYNTHETIC
     assert poly_event.data_origin != DataOrigin.OBSERVED
@@ -272,12 +330,33 @@ def test_national_geography_overview_and_pilot_candidates() -> None:
     assert geo.national_scope_provinces == 81
     assert geo.validated_model_coverage == "NONE_LS0_FOUNDATION_ONLY"
     assert len(geo.pilot_region_candidates) == 6
-    assert all(
-        c.approval_status == "CANDIDATE_PENDING_USER_APPROVAL"
-        for c in geo.pilot_region_candidates
-    )
+    for c in geo.pilot_region_candidates:
+        assert c.approval_status == "CANDIDATE_PENDING_USER_APPROVAL"
+        expected = compute_pilot_weighted_score(
+            inventory_access=c.inventory_access_score,
+            geological_diversity=c.geological_diversity_score,
+            rainfall_regime=c.rainfall_regime_score,
+            seismic_trigger=c.seismic_trigger_score,
+            data_quality=c.data_quality_score,
+            independent_validation=c.independent_validation_score,
+        )
+        assert c.weighted_total_score == expected
     assert "EPSG:32635" in geo.regional_metric_crs_strategy
     assert "NOT_SUITABLE" in geo.mugla_5km_10km_grid_suitability
+
+
+def test_zenodo_academic_inventories_license_governance() -> None:
+    by_id = {s.dataset_id: s for s in LANDSLIDE_DATA_SOURCES}
+    ebs = by_id["academic-ebs-rainfall-inventory-2025"]
+    assert ebs.official_url == "https://zenodo.org/records/15017591"
+    assert ebs.license_status == LicenseStatus.OPEN_WITH_ATTRIBUTION
+    assert ebs.production_ingestion_eligible is True
+
+    km = by_id["academic-kahramanmaras-2023-coseismic-inventory"]
+    assert km.official_url == "https://zenodo.org/records/18532071"
+    assert km.license_status == LicenseStatus.LICENSE_REVIEW_REQUIRED
+    assert km.production_ingestion_eligible is False
+    assert is_source_eligible_for_ingestion(km, credentials_available=True) is False
 
 
 def test_scientific_readiness_counts_are_consistent() -> None:
