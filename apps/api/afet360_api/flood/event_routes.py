@@ -116,21 +116,41 @@ async def get_historical_event_statistics(conn: FloodDatabase) -> FloodEnvelope:
         ORDER BY geometry_role
         """,
     )
-    unresolved_dups = int(
+    persisted_prod_source_records = int(
         await _fetch_scalar(
             conn,
             """
             SELECT count(*)
+            FROM flood.flood_event_source_records sr
+            JOIN flood.flood_historical_events e ON e.id = sr.event_id
+            WHERE e.is_production = TRUE AND e.is_synthetic = FALSE
+            """,
+        )
+    )
+    dup_scope_row = (
+        await _fetch_all(
+            conn,
+            """
+            SELECT
+                count(*) FILTER (
+                    WHERE (ea.is_production = TRUE OR eb.is_production = TRUE)
+                ) AS unresolved_total,
+                count(*) FILTER (
+                    WHERE (ea.is_production = TRUE AND eb.is_production = FALSE)
+                       OR (ea.is_production = FALSE AND eb.is_production = TRUE)
+                ) AS cross_scope_non_prod_links
             FROM flood.flood_event_duplicates d
             JOIN flood.flood_historical_events ea ON ea.id = d.event_id_a
             JOIN flood.flood_historical_events eb ON eb.id = d.event_id_b
-            WHERE ea.is_production = TRUE AND ea.is_synthetic = FALSE
-              AND eb.is_production = TRUE AND eb.is_synthetic = FALSE
+            WHERE ea.is_synthetic = FALSE
+              AND eb.is_synthetic = FALSE
               AND d.decision IN ('MANUAL_REVIEW', 'POSSIBLE_DUPLICATE')
               AND d.reviewed_at IS NULL
             """,
         )
-    )
+    )[0]
+    unresolved_dups = int(dup_scope_row["unresolved_total"])
+    cross_scope_non_prod_links = int(dup_scope_row["cross_scope_non_prod_links"])
     cross_source_verified = int(
         await _fetch_scalar(
             conn,
@@ -143,12 +163,14 @@ async def get_historical_event_statistics(conn: FloodDatabase) -> FloodEnvelope:
         )
     )
     real_total = int(counts["real_events"])
-    ambiguity_status = (
-        "UNRESOLVED_MANUAL_REVIEW"
-        if unresolved_dups > 0
-        else ("RESOLVED" if real_total > 0 else "UNASSESSED")
-    )
-    canonical_count: int | None = None if unresolved_dups > 0 else real_total
+    if real_total == 0:
+        canonical_assessment_status = "UNASSESSED"
+    elif unresolved_dups > 0:
+        canonical_assessment_status = "UNRESOLVED_MANUAL_REVIEW"
+    else:
+        # Zero unresolved duplicate rows does NOT prove canonical independence without explicit verification!
+        canonical_assessment_status = "UNVERIFIED_CANONICAL_INDEPENDENCE"
+    canonical_count: int | None = None
     return FloodEnvelope(
         phase="FL-2",
         capability_state=CapabilityState.AVAILABLE
@@ -159,25 +181,37 @@ async def get_historical_event_statistics(conn: FloodDatabase) -> FloodEnvelope:
         generated_at=_now(),
         provenance={
             "data_source": "POSTGIS",
-            "table": "flood.flood_historical_events",
+            "tables": [
+                "flood.flood_historical_events",
+                "flood.flood_event_source_records",
+                "flood.flood_event_duplicates",
+            ],
+            "assessment_scope": "LIVE_POSTGIS_PRODUCTION_SCOPE",
             "synthetic_excluded": True,
         },
         limitations=[
-            "Real historical flood event acquisition has not been committed to this database yet; total_real_events=0 reflects true catalog state."
+            "Real historical flood event acquisition has not been committed to this database yet; persisted_historical_event_rows=0 reflects live production PostGIS state (distinct from offline acquired research inventory)."
             if real_total == 0
-            else "Source records are NOT automatically equivalent to confirmed independent physical flood events when unresolved MANUAL_REVIEW duplicate candidates exist.",
+            else "Absence of unresolved duplicate rows does NOT prove canonical physical event independence without explicit human/cross-source verification.",
+            "Cross-scope unresolved duplicate links involving non-production/license-blocked counterparts are reported only as aggregate counts (raw blocked payloads are never exposed).",
             "Historical observations are subject to reporting bias; absence of a record does not imply absence of flooding.",
             "Synthetic test fixtures are strictly excluded from production statistics.",
         ],
         data={
+            "assessment_scope": "LIVE_POSTGIS_PRODUCTION_SCOPE",
             "total_real_events": real_total,
-            "source_record_count": real_total,
+            "persisted_historical_event_rows": real_total,
+            "persisted_production_source_records": persisted_prod_source_records,
+            "source_record_count": persisted_prod_source_records,
             "candidate_event_count": real_total,
             "canonical_event_count": canonical_count,
             "confirmed_independent_physical_event_count": canonical_count,
             "unresolved_duplicate_count": unresolved_dups,
+            "unresolved_duplicate_relations": unresolved_dups,
+            "cross_scope_license_blocked_duplicate_links": cross_scope_non_prod_links,
             "cross_source_verified_count": cross_source_verified,
-            "canonical_event_ambiguity_status": ambiguity_status,
+            "canonical_assessment_status": canonical_assessment_status,
+            "canonical_event_ambiguity_status": canonical_assessment_status,
             "synthetic_records_excluded": int(counts["synthetic_excluded"]),
             "by_event_type": {r["event_type"]: int(r["count"]) for r in by_type},
             "by_verification_status": {
