@@ -14,6 +14,7 @@ LS-0 başlangıç denetiminde tüm aktif geliştirme dallarının `infrastructur
 | PR #10 (`antigravity/flood-fl0-foundation`) | `0012_flood_geography_enrichment` | `0011_flood_geography`, `0012_flood_geography_enrichment` | **`0011`/`0012` dolu** |
 | PR #11/#12 (`antigravity/flood-fl2/fl3-*`) | `0014_flood_fl2c_semantics` | `0013_flood_historical_events`, `0014_flood_fl2c_semantics` | **`0013`/`0014` dolu** |
 | **LS-0 (`antigravity/landslide-ls0-foundation`)** | **`0010_terrain_raster_foundation`** | **LS-0'da eklenmedi** | **Sıfır çakışma** |
+| **LS-1 (`antigravity/landslide-ls1-national-geography`)** | **`ls_0001_landslide_foundation`** | `ls_0001_landslide_foundation` (4 temel tablo: source_registry, source_revisions, provinces, province_basin_crosswalk) | **ID çakışması yok**; gelecekte Flood ile `main` birleşiminde standart `alembic merge heads` planlı |
 
 ### Tasarım Kararı (LS-0)
 - **Neden LS-0'da migration uygulanmadı?**

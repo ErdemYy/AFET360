@@ -15,7 +15,7 @@ Gelecekteki Heyelan çalışma alanı mevcut AFET360 tasarım dilini birebir kor
 | Rota | Amaç | Tüketeceği Salt Okunur API (LS-0 + Gelecek) | Zorunlu Bilimsel Uyarı |
 | --- | --- | --- | --- |
 | `/landslide` | Modül özeti, bilimsel hazır olma kartları, 81 il vs doğrulanmış kapsam ayrımı | `GET /api/v1/landslide/capabilities`, `scientific-readiness`, `model-status` | `MODEL_NOT_TRAINED`, `forecast_active=false`, `official_warning=false` |
-| `/landslide/atlas` | Ulusal coğrafya, pilot adayları, yamaç birimleri ve ileride lisanslı envanter haritası | `GET /api/v1/landslide/geography/overview` (+ LS-1/2 GeoJSON/MVT) | Envanter boşluğu heyelan yokluğu değildir |
+| `/landslide/atlas` | Ulusal coğrafya, pilot adayları, yamaç birimleri ve ileride lisanslı envanter haritası | `GET /api/v1/landslide/geography/{overview,provinces,coverage,pilot-areas,crs-zones,crosswalk}`, `map/layers` | Envanter boşluğu heyelan yokluğu değildir; `NOT_AVAILABLE` durumları dürüstçe gösterilir |
 | `/landslide/history` | Tarihli olay gözlemleri ile tarihsiz envanter poligonlarının ayrı incelemesi | LS-2 `/api/v1/landslide/events` (planlanan) | Tarihsiz MTA poligonlarında `occurrence_date = Bilinmiyor` |
 | `/landslide/terrain` | 30 m/90 m Copernicus DEM DSM türevleri, eğim/bakı/TWI/yamaç birimleri | LS-3 `/api/v1/landslide/terrain/*` (planlanan) | Eğim haritası risk haritası değildir; DSM ≠ DTM |
 | `/landslide/triggers` | Yağış I-D, öncül yağış, kar erimesi ve deprem tetikleyici araştırması | LS-6 `/api/v1/landslide/triggers/*` (planlanan) | Eşik aşımı kesin heyelan garantisi değildir; yakınlık nedensellik değildir |
