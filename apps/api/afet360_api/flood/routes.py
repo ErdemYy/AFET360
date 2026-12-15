@@ -1460,3 +1460,9 @@ async def get_map_mvt_tile(
             "X-AFET360-Source": "PostGIS",
         },
     )
+
+
+# Mount FL-2 Historical Flood Event Catalog routes under /api/v1/flood/*
+from .event_routes import event_router as _fl2_event_router  # noqa: E402
+
+router.include_router(_fl2_event_router)

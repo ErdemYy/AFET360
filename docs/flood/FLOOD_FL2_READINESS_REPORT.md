@@ -6,7 +6,7 @@
 ## 1. FL-2 Amaç ve Aday Kaynaklar
 FL-2, Türkiye için çok kaynaklı, tekilleştirilmiş ve bilimsel kökenli bir **Tarihsel Taşkın Olay Kataloğu** oluşturmayı hedefler:
 - **Copernicus EMS Rapid Mapping (CEMS):** Türkiye aktivasyonları (yüksek konumsal doğruluk, ancak yalnız büyük afetler — eksik kayıt != taşkın yok).
-- **Global Flood Database v1 (2000–2018, CC BY 4.0):** MODIS 250 m olay bazlı Türkiye alt kümesi.
+- **Global Flood Database v1 (2000–2018, CC BY-NC 4.0):** MODIS 250 m olay bazlı Türkiye alt kümesi (ticari olmayan kullanım).
 - **Doğrulanmış Akademik Envanterler:** Koç & Thieken (2018), Haltas vd. (2020), Bozkurt 2021 hakemli yayınları.
 - **Resmî Kurumsal Kaynaklar (Erişim/TLS Engeline Bağlı):** AFAD TABB (yerel TLS issuer hatası + kapalı API), SYGM 25 Havza Taşkın Yönetim Planı olay özetleri.
 

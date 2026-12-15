@@ -46,7 +46,7 @@
 | `cems_rapid_mapping` | Copernicus EMS | Rapid Mapping Flood Activations | Olay Vektör / Olay Bazlı | Copernicus Licence | Hayır (Portal) | `false` *(Post-event)* | `VERIFIED_METADATA_ONLY` |
 | `cems_gfm` | Copernicus GFM | Global Flood Monitoring (S1) | 20 m / Sentinel-1 Geçişi | Copernicus Licence | Evet (API/Portal) | `conditional` | `VERIFIED_METADATA_ONLY` |
 | `jrc_global_surface_water` | EC JRC | Global Surface Water (1984–2021) | 30 m / Aylık–Statik | Copernicus / JRC Open | Hayır | `not_applicable` | `VERIFIED_METADATA_ONLY` |
-| `global_flood_database` | Cloud to Street / DFO | Global Flood Database v1 (2000–2018) | 250 m (MODIS) / Olay Bazlı | CC BY 4.0 | Hayır (GEE/Portal) | `false` *(Post-event)* | `VERIFIED_METADATA_ONLY` |
+| `global_flood_database` | Cloud to Street / DFO | Global Flood Database v1 (2000–2018) | 250 m (MODIS) / Olay Bazlı | CC BY-NC 4.0 | Hayır (GEE/Portal) | `false` *(Post-event)* | `VERIFIED_METADATA_ONLY` |
 | `copernicus_dem_glo30` | Copernicus / AWS | DEM GLO-30 COG | 30 m / Statik | Copernicus DEM Licence | Hayır | `not_applicable` | `VERIFIED_AVAILABLE` |
 | `esa_worldcover_2021` | ESA / AWS | WorldCover 10m v200 (2021) | 10 m / Statik | CC BY 4.0 | Hayır | `not_applicable` | `VERIFIED_AVAILABLE` |
 | `isric_soilgrids_v2` | ISRIC | SoilGrids 2.0 (Kil/Kum/Silt/pH) | 250 m / Statik | CC BY 4.0 | Hayır | `not_applicable` | `VERIFIED_AVAILABLE` |
@@ -61,3 +61,9 @@
 1. **Reanaliz vs. Tarihsel Tahmin Ayrımı:** `open_meteo_era5_archive`, `cds_era5_land` ve `ewds_glofas_historical` geriye dönük reanalizdir; kesinlikle operasyonel tarihsel tahmin olarak etiketlenmez (`as_of_eligible = false`).
 2. **Lisans İncelemesi Gerekenler:** `merit_hydro_v1` ticari olmayan (`CC BY-NC 4.0`) lisans taşır ve `http://` üzerinden sunulur; bu nedenle akademik araştırma kapsamı dışına (ticari üretim) lisans onayı olmadan taşınmaz. `hydrosheds_basins_rivers` akademik kullanım için açıktır ancak yeniden dağıtım sınırları FL-1 öncesi teyit edilmelidir.
 3. **Tüm 29 kaynağın ayrıntılı şema uyumlu kayıtları** [flood_data_source_registry.json](contracts/flood_data_source_registry.json) dosyasındadır.
+
+
+## FL-2C Kaynak Sicili ve Lisans Düzeltmesi (2026-12-15)
+- `dfo_global_flood_records_2026` (Version DOI `10.5281/zenodo.19288171`, Concept DOI `10.5281/zenodo.19288170`, v0.9.0): Zenodo API `cc-by-4.0` ile paket içi `LICENSE.txt`/`CITATION.cff` (`CC0 1.0 Universal`) çelişkisi nedeniyle fail-closed **`LICENSE_REVIEW_REQUIRED`**, `production_ingest_allowed = False`.
+- `dfo_global_flood_db` (Global Flood Database v1, MODIS 250 m, 2000–2018): **`CC BY-NC 4.0`**, Google Earth Engine **`AUTH_REQUIRED`**, `production_ingest_allowed = False`.
+- `cems_rapid_mapping`: **`READY_FOR_APPROVED_INGESTION`**, `production_ingest_allowed = True` (yalnız kamu aktivasyonları; `sensitive=true` dışlanır; `eventTime` ile `activationTime` ayrıdır).
