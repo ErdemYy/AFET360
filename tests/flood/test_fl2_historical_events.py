@@ -33,19 +33,25 @@ from sqlalchemy.exc import DBAPIError
 
 from afet360_api.config import Settings
 from afet360_api.flood.event_contracts import (
+    ALLOWED_PRODUCTION_INGEST_STATUSES,
     HISTORICAL_FLOOD_DATA_SOURCES,
+    HISTORICAL_SOURCE_BY_ID,
     ConflictAssessmentStatus,
+    DedupComparisonStatus,
     DuplicateMatchDecision,
     FloodEventType,
+    GeometryRole,
     ImpactMetricType,
     RawEventImpact,
     RawHistoricalFloodRecord,
     SourceCategory,
+    SourceIngestionStatus,
     SpatialPrecision,
     TimePrecision,
     VerificationStatus,
 )
 from afet360_api.flood.event_ingestion import (
+    ConflictReport,
     CsvFloodEventAdapter,
     FloodEventConflictDetector,
     FloodEventDeduplicator,
@@ -470,6 +476,207 @@ def test_fl2_api_fails_closed_503_without_database() -> None:
 
 
 # ---------------------------------------------------------------------------
+# FL-2C Scientific Data Semantics, Provenance, License & QA Regression Tests
+# ---------------------------------------------------------------------------
+
+
+def test_fl2c_migration_sql_contract_and_grants() -> None:
+    root = Path(__file__).resolve().parents[2]
+    mig_py = (
+        root / "infrastructure/alembic/versions/0014_flood_fl2c_semantics.py"
+    ).read_text(encoding="utf-8")
+    mig_sql = (
+        root / "infrastructure/alembic/versions/0014_flood_fl2c_semantics.sql"
+    ).read_text(encoding="utf-8")
+    assert 'revision = "fl_0004_flood_fl2c_semantics"' in mig_py
+    assert 'down_revision = "fl_0003_flood_hist_events"' in mig_py
+    for col in (
+        "activation_time",
+        "source_last_updated_at",
+        "geometry_role",
+        "trigger_cause_raw",
+        "classification_basis",
+        "classification_confidence",
+    ):
+        assert col in mig_sql
+    assert "'COARSE_REGION'" in mig_sql
+    assert "'COARSE_REGION_POLYGON'" in mig_sql
+    assert "'ACTIVATION_CENTROID'" in mig_sql
+    assert "GRANT SELECT ON ALL TABLES IN SCHEMA flood TO afet360_app;" in mig_sql
+
+
+def test_fl2c_cems_event_time_never_substitutes_activation_time_and_excludes_sensitive() -> (
+    None
+):
+    norm = FloodEventNormalizer()
+    # Missing eventTime -> start_time stays NULL & time_precision=UNKNOWN even when activation_time is present
+    cems_rec = RawHistoricalFloodRecord(
+        source_id="cems_rapid_mapping",
+        source_event_id="EMSR364",
+        event_name="Flood in Arakli- Turkey",
+        event_type=FloodEventType.UNKNOWN,
+        start_time=None,
+        activation_time=datetime(2019, 6, 19, 9, 29, tzinfo=timezone.utc),
+        source_last_updated_at=datetime(2019, 6, 20, 12, 0, tzinfo=timezone.utc),
+        time_precision=TimePrecision.EXACT_TIMESTAMP,  # wrongly claimed -> must reset to UNKNOWN!
+        spatial_precision=SpatialPrecision.APPROXIMATE_POINT,
+        geometry_role=GeometryRole.ACTIVATION_CENTROID,
+        geometry_geojson={"type": "Point", "coordinates": [40.00414, 40.75413]},
+        is_sensitive=False,
+        is_synthetic=True,
+    )
+    ev = norm.normalize(cems_rec)
+    assert ev.start_time is None
+    assert ev.time_precision == TimePrecision.UNKNOWN
+    assert ev.activation_time == datetime(2019, 6, 19, 9, 29, tzinfo=timezone.utc)
+    assert ev.source_last_updated_at == datetime(
+        2019, 6, 20, 12, 0, tzinfo=timezone.utc
+    )
+    assert ev.geometry_role == GeometryRole.ACTIVATION_CENTROID
+
+    # Sensitive activation MUST fail closed
+    sensitive_rec = RawHistoricalFloodRecord(
+        source_id="cems_rapid_mapping",
+        source_event_id="EMSR-SENS",
+        event_name="Sensitive Activation",
+        is_sensitive=True,
+        is_synthetic=True,
+    )
+    with pytest.raises(ValueError, match="Sensitive/restricted"):
+        norm.normalize(sensitive_rec)
+
+
+def test_fl2c_dfo_license_ambiguity_fails_closed_and_preserves_gfd_v1_separation() -> (
+    None
+):
+    dfo_rec_spec = HISTORICAL_SOURCE_BY_ID["dfo_global_flood_records_2026"]
+    gfd_spec = HISTORICAL_SOURCE_BY_ID["dfo_global_flood_db"]
+
+    assert (
+        dfo_rec_spec.ingestion_status == SourceIngestionStatus.LICENSE_REVIEW_REQUIRED
+    )
+    assert dfo_rec_spec.production_ingest_allowed is False
+    assert dfo_rec_spec.concept_doi == "10.5281/zenodo.19288170"
+    assert dfo_rec_spec.version_doi == "10.5281/zenodo.19288171"
+    assert (
+        SourceIngestionStatus.LICENSE_REVIEW_REQUIRED
+        not in ALLOWED_PRODUCTION_INGEST_STATUSES
+    )
+    assert (
+        SourceIngestionStatus.METADATA_VERIFIED_ONLY
+        not in ALLOWED_PRODUCTION_INGEST_STATUSES
+    )
+
+    assert gfd_spec.source_id != dfo_rec_spec.source_id
+    assert "CC BY-NC 4.0" in gfd_spec.license
+    assert gfd_spec.ingestion_status == SourceIngestionStatus.AUTH_REQUIRED
+    assert gfd_spec.production_ingest_allowed is False
+
+    svc = FloodEventIngestionService()
+    dfo_sample = RawHistoricalFloodRecord(
+        source_id="dfo_global_flood_records_2026",
+        source_event_id="DFO-4764",
+        event_name="DFO Coarse Sample",
+        event_type=FloodEventType.UNKNOWN,
+        trigger_cause_raw="Torrential rain",
+        classification_basis="TRIGGER_CAUSE_ONLY_NOT_OBSERVED_SUBTYPE",
+        spatial_precision=SpatialPrecision.COARSE_REGION,
+        geometry_role=GeometryRole.COARSE_REGION_POLYGON,
+        is_synthetic=False,
+        is_production=False,
+    )
+    dr = svc.dry_run([dfo_sample], allow_production_ingest=True)
+    assert dr.license_blocked == 1
+    assert dr.production_eligible == 0
+    assert dr.database_comparison_status == DedupComparisonStatus.NOT_RUN.value
+
+
+def test_fl2c_trigger_cause_vs_event_type_coarse_region_and_q09_q10_statuses() -> None:
+    norm = FloodEventNormalizer()
+    val = FloodEventValidator()
+    dedup = FloodEventDeduplicator()
+    cdet = FloodEventConflictDetector()
+
+    dfo_ev = norm.normalize(
+        RawHistoricalFloodRecord(
+            source_id="dfo_global_flood_records_2026",
+            source_event_id="DFO-4764",
+            event_name="DFO 4764",
+            event_type=FloodEventType.UNKNOWN,
+            trigger_cause_raw="Torrential rain",
+            classification_basis="TRIGGER_CAUSE_ONLY_NOT_OBSERVED_SUBTYPE",
+            classification_confidence="UNKNOWN",
+            start_time=datetime(2019, 6, 18, tzinfo=timezone.utc),
+            time_precision=TimePrecision.DAY,
+            spatial_precision=SpatialPrecision.COARSE_REGION,
+            geometry_role=GeometryRole.COARSE_REGION_POLYGON,
+            province_codes=["61"],
+            official_basin_codes=[],
+            is_synthetic=True,
+        )
+    )
+    assert dfo_ev.event_type == FloodEventType.UNKNOWN
+    assert dfo_ev.trigger_cause_raw == "Torrential rain"
+    assert dfo_ev.spatial_precision == SpatialPrecision.COARSE_REGION
+    assert dfo_ev.official_basin_codes == []
+
+    cems_ev = norm.normalize(
+        RawHistoricalFloodRecord(
+            source_id="cems_rapid_mapping",
+            source_event_id="EMSR364",
+            event_name="Flood in Arakli- Turkey",
+            event_type=FloodEventType.UNKNOWN,
+            start_time=None,
+            activation_time=datetime(2019, 6, 19, 9, 29, tzinfo=timezone.utc),
+            time_precision=TimePrecision.UNKNOWN,
+            spatial_precision=SpatialPrecision.APPROXIMATE_POINT,
+            geometry_role=GeometryRole.ACTIVATION_CENTROID,
+            province_codes=["61"],
+            official_basin_codes=[],
+            is_synthetic=True,
+        )
+    )
+    # Activation time proxy + shared province -> MANUAL_REVIEW, NEVER CONFIRMED_DUPLICATE!
+    dup = dedup.compare(dfo_ev, cems_ev)
+    assert dup.decision == DuplicateMatchDecision.MANUAL_REVIEW
+    assert (
+        dup.evidence_factors.get("temporal_signal")
+        == "activation_time_proxy_manual_review_only"
+    )
+
+    # Q09 explicit batch vs DB status reporting
+    rep = val.validate(
+        dfo_ev,
+        dedup_assessed=True,
+        batch_comparison_status=DedupComparisonStatus.ASSESSED,
+        database_comparison_status=DedupComparisonStatus.NOT_RUN,
+        batch_candidate_count=1,
+        database_candidate_count=0,
+        conflict_report=cdet.assess_pair(dfo_ev, cems_ev),
+    )
+    qmap = {c.rule_code: c for c in rep.checks}
+    assert "batch=ASSESSED" in qmap["Q09_DEDUP_CHECK_PERFORMED"].message
+    assert "database=NOT_RUN" in qmap["Q09_DEDUP_CHECK_PERFORMED"].message
+    assert "NO_CONFLICTS_FOUND" in qmap["Q10_CROSS_SOURCE_CONFLICT_CHECK"].message
+
+    # Verify all 4 Q10 statuses explicitly
+    for st, expected_pass in (
+        (ConflictAssessmentStatus.NOT_ASSESSED, False),
+        (ConflictAssessmentStatus.NOT_APPLICABLE, True),
+        (ConflictAssessmentStatus.NO_CONFLICTS_FOUND, True),
+        (ConflictAssessmentStatus.CONFLICTS_FOUND, False),
+    ):
+        r = val.validate(
+            dfo_ev,
+            dedup_assessed=True,
+            conflict_report=ConflictReport(status=st),
+        )
+        q10 = {c.rule_code: c for c in r.checks}["Q10_CROSS_SOURCE_CONFLICT_CHECK"]
+        assert q10.passed is expected_pass
+        assert st.value in q10.message
+
+
+# ---------------------------------------------------------------------------
 # 10-15. Real PostGIS 17-3.6 Integration Tests (CI & Local Opt-In)
 # ---------------------------------------------------------------------------
 
@@ -678,13 +885,21 @@ def test_fl2_postgis_ingestion_spatial_links_api_and_synthetic_isolation() -> No
                     assert ev["is_synthetic"] is False
                     assert ev["time_precision"] == "DAY"
                     assert ev["spatial_precision"] == "EXACT_POLYGON"
+                    assert "activation_time" in ev
+                    assert "geometry_role" in ev
+                    assert "trigger_cause_raw" in ev
+                    assert "classification_basis" in ev
                     ev_uid = ev["event_uid"]
 
-                    # 3. Statistics reports synthetic_records_excluded == 1
+                    # 3. Statistics reports synthetic_records_excluded == 1 and FL-2C canonical fields
                     r_stats = await client.get("/api/v1/flood/events/statistics")
                     assert r_stats.status_code == 200
-                    assert r_stats.json()["data"]["total_real_events"] == 1
-                    assert r_stats.json()["data"]["synthetic_records_excluded"] == 1
+                    sdata = r_stats.json()["data"]
+                    assert sdata["total_real_events"] == 1
+                    assert sdata["source_record_count"] == 1
+                    assert sdata["canonical_event_ambiguity_status"] == "RESOLVED"
+                    assert "by_geometry_role" in sdata
+                    assert sdata["synthetic_records_excluded"] == 1
 
                     # 4. Event detail includes PostGIS spatial province, HydroBASINS, official basin, and river links
                     r_det = await client.get(f"/api/v1/flood/events/{ev_uid}")

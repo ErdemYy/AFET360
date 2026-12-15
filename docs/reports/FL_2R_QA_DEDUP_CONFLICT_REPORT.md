@@ -29,3 +29,9 @@ Açık Q10 statüleri: `NOT_ASSESSED`, `NOT_APPLICABLE` (tek kaynak), `NO_CONFLI
 ## 3. İdempotent Kanıt Aktarımı (`flood.flood_event_evidence`)
 
 `RawHistoricalFloodRecord.evidence_items` içindeki her kayıt `(event_id, source_id, evidence_type, evidence_ref)` anahtarıyla mükerrerlik olmadan `flood.flood_event_evidence` tablosuna aktarılır. Telifli tam metin kopyalanmaz; özet 500 karakterle sınırlı metadata/URL/DOI referansı olarak saklanır.
+
+
+---
+
+> [!IMPORTANT]
+> **FL-2C QA/Dedup Düzeltme Notu (2026-12-15):** Q09 artık `batch_comparison_status` (`ASSESSED`) ve `database_comparison_status` (`NOT_RUN` dry-run / `ASSESSED` commit) metriklerini ayrı raporlar. `DFO-4764 / EMSR364` çifti `activation_time_proxy_manual_review_only` sinyaliyle `MANUAL_REVIEW` olarak korunur ve otomatik birleştirilmez.

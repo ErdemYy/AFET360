@@ -32,9 +32,11 @@ from .event_contracts import (
     HISTORICAL_FLOOD_DATA_SOURCES,
     HISTORICAL_SOURCE_BY_ID,
     ConflictAssessmentStatus,
+    DedupComparisonStatus,
     DuplicateMatchDecision,
     FloodEventStatus,
     FloodEventType,
+    GeometryRole,
     RawEventImpact,
     RawHistoricalFloodRecord,
     SpatialPrecision,
@@ -195,6 +197,13 @@ class NormalizedFloodEvent:
     is_synthetic: bool
     is_production: bool
     record_checksum: str
+    activation_time: datetime | None = None
+    source_last_updated_at: datetime | None = None
+    geometry_role: GeometryRole = GeometryRole.UNKNOWN
+    trigger_cause_raw: str | None = None
+    classification_basis: str = "UNCLASSIFIED"
+    classification_confidence: str = "UNKNOWN"
+    is_sensitive: bool = False
 
 
 class FloodEventNormalizer:
@@ -203,16 +212,24 @@ class FloodEventNormalizer:
     def normalize(
         self, raw: RawHistoricalFloodRecord, *, promote_to_production: bool = False
     ) -> NormalizedFloodEvent:
+        if raw.is_sensitive:
+            raise ValueError(
+                f"Sensitive/restricted record {raw.source_event_id!r} excluded fail-closed"
+            )
         history: list[str] = []
 
         start_utc = self._to_utc(raw.start_time, "start_time", history)
         end_utc = self._to_utc(raw.end_time, "end_time", history)
+        activation_utc = self._to_utc(raw.activation_time, "activation_time", history)
+        last_updated_utc = self._to_utc(
+            raw.source_last_updated_at, "source_last_updated_at", history
+        )
 
         time_prec = raw.time_precision
         if start_utc is None and end_utc is None and time_prec != TimePrecision.UNKNOWN:
             time_prec = TimePrecision.UNKNOWN
             history.append(
-                "Reset time_precision to UNKNOWN because both timestamps are NULL"
+                "Reset time_precision to UNKNOWN because event start_time and end_time are NULL (activation_time is never substituted)"
             )
 
         orig_geom: BaseGeometry | None = None
@@ -319,6 +336,13 @@ class FloodEventNormalizer:
             is_synthetic=raw.is_synthetic,
             is_production=effective_prod,
             record_checksum=rec_checksum,
+            activation_time=activation_utc,
+            source_last_updated_at=last_updated_utc,
+            geometry_role=raw.geometry_role,
+            trigger_cause_raw=raw.trigger_cause_raw,
+            classification_basis=raw.classification_basis,
+            classification_confidence=raw.classification_confidence,
+            is_sensitive=False,
         )
 
     @staticmethod
@@ -473,6 +497,10 @@ class FloodEventValidator:
         *,
         dedup_assessed: bool = False,
         dedup_candidate_count: int = 0,
+        batch_comparison_status: DedupComparisonStatus | None = None,
+        database_comparison_status: DedupComparisonStatus | None = None,
+        batch_candidate_count: int = 0,
+        database_candidate_count: int = 0,
         conflict_report: ConflictReport | None = None,
         cross_source_confirmed: bool = False,
     ) -> ValidationReport:
@@ -623,15 +651,38 @@ class FloodEventValidator:
             )
         )
 
-        # Q09: Real deduplication check (NEVER PASS when NOT_ASSESSED!)
+        # Q09: Real deduplication check with explicit batch vs DB separation (NEVER PASS when NOT_ASSESSED!)
+        eff_batch_status = batch_comparison_status or (
+            DedupComparisonStatus.ASSESSED
+            if dedup_assessed
+            else DedupComparisonStatus.NOT_ASSESSED
+        )
+        eff_db_status = database_comparison_status or (
+            DedupComparisonStatus.NOT_ASSESSED
+            if not dedup_assessed
+            else DedupComparisonStatus.NOT_RUN
+        )
+        q09_passed = (
+            eff_batch_status == DedupComparisonStatus.ASSESSED
+            or eff_db_status == DedupComparisonStatus.ASSESSED
+        )
+        if q09_passed:
+            b_cnt = batch_candidate_count or dedup_candidate_count
+            q09_msg = (
+                f"batch={eff_batch_status.value} ({b_cnt} candidates), "
+                f"database={eff_db_status.value} ({database_candidate_count} candidates)"
+            )
+        else:
+            q09_msg = (
+                f"NOT_ASSESSED: batch={eff_batch_status.value}, "
+                f"database={eff_db_status.value}"
+            )
         checks.append(
             QualityCheckResult(
                 "Q09_DEDUP_CHECK_PERFORMED",
-                dedup_assessed,
-                "INFO" if dedup_assessed else "WARNING",
-                f"ASSESSED: compared against {dedup_candidate_count} batch/DB candidates"
-                if dedup_assessed
-                else "NOT_ASSESSED: deduplication comparison was not executed",
+                q09_passed,
+                "INFO" if q09_passed else "WARNING",
+                q09_msg,
             )
         )
 
@@ -711,11 +762,30 @@ class FloodEventDeduplicator:
             )
 
         day_diff: float | None = None
+        temporal_proxy_used = False
         if a.start_time is not None and b.start_time is not None:
             day_diff = abs((a.start_time - b.start_time).total_seconds()) / 86400.0
             factors["start_time_diff_days"] = round(day_diff, 3)
+        else:
+            # Non-authoritative fallback check using activation_time ONLY for MANUAL_REVIEW flagging
+            t_a = a.start_time or a.activation_time
+            t_b = b.start_time or b.activation_time
+            if t_a is not None and t_b is not None:
+                proxy_diff = abs((t_a - t_b).total_seconds()) / 86400.0
+                factors["activation_time_proxy_diff_days"] = round(proxy_diff, 3)
+                if proxy_diff > 7.0:
+                    return DuplicateAssessment(
+                        decision=DuplicateMatchDecision.DISTINCT_EVENT,
+                        match_score=0.05,
+                        evidence_factors={
+                            **factors,
+                            "reason": "activation_time_proxy_gap_gt_7_days",
+                        },
+                    )
+                temporal_proxy_used = True
+                day_diff = proxy_diff
 
-        if day_diff is not None and day_diff > 3.0:
+        if day_diff is not None and not temporal_proxy_used and day_diff > 3.0:
             return DuplicateAssessment(
                 decision=DuplicateMatchDecision.DISTINCT_EVENT,
                 match_score=0.05,
@@ -752,6 +822,18 @@ class FloodEventDeduplicator:
                 decision=DuplicateMatchDecision.DISTINCT_EVENT,
                 match_score=0.1,
                 evidence_factors={**factors, "reason": "no_spatial_or_admin_overlap"},
+            )
+
+        if temporal_proxy_used:
+            # Activation time is NEVER authoritative event start time -> never auto-merge!
+            return DuplicateAssessment(
+                decision=DuplicateMatchDecision.MANUAL_REVIEW,
+                match_score=0.50,
+                evidence_factors={
+                    **factors,
+                    "temporal_signal": "activation_time_proxy_manual_review_only",
+                    "reason": "spatial_overlap_with_activation_time_proxy_requires_manual_review",
+                },
             )
 
         if day_diff is not None and day_diff > 1.0 and not cross_ref:
@@ -814,6 +896,12 @@ class DryRunReport:
     attributions: list[str]
     estimated_payload_bytes: int
     rejection_reasons: list[str] = field(default_factory=list)
+    batch_comparison_status: str = DedupComparisonStatus.ASSESSED.value
+    database_comparison_status: str = DedupComparisonStatus.NOT_RUN.value
+    batch_candidate_count: int = 0
+    database_candidate_count: int = 0
+    assessed_pairs_count: int = 0
+    manual_review_count: int = 0
 
 
 @dataclass
@@ -828,6 +916,12 @@ class EventIngestionResult:
     duplicate_links_recorded: int
     conflicts_detected: int
     errors: list[str] = field(default_factory=list)
+    batch_comparison_status: str = DedupComparisonStatus.NOT_ASSESSED.value
+    database_comparison_status: str = DedupComparisonStatus.NOT_RUN.value
+    batch_candidate_count: int = 0
+    database_candidate_count: int = 0
+    assessed_pairs_count: int = 0
+    manual_review_count: int = 0
 
 
 class FloodEventIngestionService:
@@ -905,13 +999,14 @@ class FloodEventIngestionService:
         spec = HISTORICAL_SOURCE_BY_ID.get(source_id)
         if spec is None:
             return False, f"Unregistered source_id: {source_id!r}"
-        if (
-            is_production
-            and spec.ingestion_status not in ALLOWED_PRODUCTION_INGEST_STATUSES
+        if is_production and (
+            spec.ingestion_status not in ALLOWED_PRODUCTION_INGEST_STATUSES
+            or not spec.production_ingest_allowed
         ):
             return (
                 False,
-                f"Source {source_id!r} blocked for production ingestion (status={spec.ingestion_status.value})",
+                f"Source {source_id!r} blocked for production ingestion "
+                f"(status={spec.ingestion_status.value}, production_ingest_allowed={spec.production_ingest_allowed})",
             )
         return True, None
 
@@ -935,8 +1030,10 @@ class FloodEventIngestionService:
                 text(
                     f"""
                     SELECT e.id, e.event_uid, es.source_id, e.source_event_id, e.event_name,
-                           e.event_type, e.start_time, e.end_time, e.time_precision,
-                           e.spatial_precision, e.is_synthetic, e.is_production,
+                           e.event_type, e.start_time, e.end_time, e.activation_time,
+                           e.source_last_updated_at, e.time_precision,
+                           e.spatial_precision, e.geometry_role,
+                           e.is_synthetic, e.is_production,
                            ST_AsEWKB(e.normalized_geometry) AS geom_wkb
                     FROM flood.flood_historical_events e
                     LEFT JOIN flood.flood_event_sources es ON es.event_id = e.id
@@ -1036,6 +1133,11 @@ class FloodEventIngestionService:
                         is_synthetic=bool(r["is_synthetic"]),
                         is_production=bool(r["is_production"]),
                         record_checksum="",
+                        activation_time=r["activation_time"],
+                        source_last_updated_at=r["source_last_updated_at"],
+                        geometry_role=GeometryRole(
+                            str(r["geometry_role"] or "UNKNOWN")
+                        ),
                     ),
                 )
             )
@@ -1072,6 +1174,8 @@ class FloodEventIngestionService:
             normalized.append(norm)
 
         potential_dups = 0
+        manual_review_cnt = 0
+        assessed_pairs = 0
         conflicts_found = 0
         prod_eligible = 0
         attributions: set[str] = set()
@@ -1082,10 +1186,14 @@ class FloodEventIngestionService:
             for j, peer in enumerate(normalized):
                 if i == j:
                     continue
+                if i < j:
+                    assessed_pairs += 1
                 dup = self.deduplicator.compare(ev, peer)
                 if dup.decision != DuplicateMatchDecision.DISTINCT_EVENT:
                     if i < j:
                         potential_dups += 1
+                        if dup.decision == DuplicateMatchDecision.MANUAL_REVIEW:
+                            manual_review_cnt += 1
                     if ev.source_id != peer.source_id:
                         has_peer_source = True
                         crep = self.conflict_detector.assess_pair(ev, peer)
@@ -1105,6 +1213,10 @@ class FloodEventIngestionService:
                 ev,
                 dedup_assessed=True,
                 dedup_candidate_count=max(len(normalized) - 1, 0),
+                batch_comparison_status=DedupComparisonStatus.ASSESSED,
+                database_comparison_status=DedupComparisonStatus.NOT_RUN,
+                batch_candidate_count=max(len(normalized) - 1, 0),
+                database_candidate_count=0,
                 conflict_report=c_report,
             )
             if qa.has_blocking_errors:
@@ -1131,6 +1243,12 @@ class FloodEventIngestionService:
             attributions=sorted(attributions),
             estimated_payload_bytes=est_bytes,
             rejection_reasons=rejection_reasons,
+            batch_comparison_status=DedupComparisonStatus.ASSESSED.value,
+            database_comparison_status=DedupComparisonStatus.NOT_RUN.value,
+            batch_candidate_count=len(normalized),
+            database_candidate_count=0,
+            assessed_pairs_count=assessed_pairs,
+            manual_review_count=manual_review_cnt,
         )
 
     def ingest_records(
@@ -1155,6 +1273,12 @@ class FloodEventIngestionService:
                 duplicate_links_recorded=dr.potential_duplicates,
                 conflicts_detected=dr.conflicts_detected,
                 errors=dr.rejection_reasons,
+                batch_comparison_status=dr.batch_comparison_status,
+                database_comparison_status=dr.database_comparison_status,
+                batch_candidate_count=dr.batch_candidate_count,
+                database_candidate_count=dr.database_candidate_count,
+                assessed_pairs_count=dr.assessed_pairs_count,
+                manual_review_count=dr.manual_review_count,
             )
 
         normalized: list[NormalizedFloodEvent] = []
@@ -1185,6 +1309,10 @@ class FloodEventIngestionService:
         evidence_upserted = 0
         dup_links = 0
         conflicts_detected = 0
+        total_db_candidates = 0
+        total_batch_candidates = 0
+        total_assessed_pairs = 0
+        total_manual_reviews = 0
         ingested_pairs: list[tuple[int, NormalizedFloodEvent]] = []
 
         with engine.begin() as conn:
@@ -1193,10 +1321,12 @@ class FloodEventIngestionService:
             for norm in normalized:
                 # 1. Real Q09 & Q10 against BOTH existing DB candidates AND already-processed batch records
                 db_candidates = self._fetch_db_candidates(conn, norm)
+                total_db_candidates += len(db_candidates)
                 all_candidates: list[tuple[int, NormalizedFloodEvent]] = list(
                     db_candidates
                 )
                 seen_uids = {c[1].event_uid for c in all_candidates}
+                batch_added = 0
                 for bid, bev in ingested_pairs:
                     if (
                         bev.event_uid != norm.event_uid
@@ -1204,6 +1334,8 @@ class FloodEventIngestionService:
                     ):
                         all_candidates.append((bid, bev))
                         seen_uids.add(bev.event_uid)
+                        batch_added += 1
+                total_batch_candidates += batch_added
 
                 matched_dups: list[
                     tuple[int, DuplicateAssessment, NormalizedFloodEvent]
@@ -1213,9 +1345,12 @@ class FloodEventIngestionService:
                 has_peer_source = False
 
                 for cid, cand in all_candidates:
+                    total_assessed_pairs += 1
                     assessment = self.deduplicator.compare(norm, cand)
                     if assessment.decision != DuplicateMatchDecision.DISTINCT_EVENT:
                         matched_dups.append((cid, assessment, cand))
+                        if assessment.decision == DuplicateMatchDecision.MANUAL_REVIEW:
+                            total_manual_reviews += 1
                         if norm.source_id != cand.source_id:
                             has_peer_source = True
                             if (
@@ -1243,6 +1378,10 @@ class FloodEventIngestionService:
                     norm,
                     dedup_assessed=True,
                     dedup_candidate_count=len(all_candidates),
+                    batch_comparison_status=DedupComparisonStatus.ASSESSED,
+                    database_comparison_status=DedupComparisonStatus.ASSESSED,
+                    batch_candidate_count=batch_added,
+                    database_candidate_count=len(db_candidates),
                     conflict_report=c_report,
                     cross_source_confirmed=cross_source_confirmed,
                 )
@@ -1271,18 +1410,23 @@ class FloodEventIngestionService:
                             INSERT INTO flood.flood_historical_events (
                                 event_uid, source_event_id, event_name, event_type,
                                 event_subtype, event_status, description,
-                                start_time, end_time, time_precision, time_zone, time_confidence,
-                                severity, severity_source, spatial_precision,
-                                geometry_source, geometry_confidence, location_description,
-                                location_uncertainty_m, original_geometry, normalized_geometry,
+                                start_time, end_time, activation_time, source_last_updated_at,
+                                time_precision, time_zone, time_confidence,
+                                severity, severity_source, spatial_precision, geometry_role,
+                                geometry_source, geometry_confidence,
+                                trigger_cause_raw, classification_basis, classification_confidence,
+                                location_description, location_uncertainty_m,
+                                original_geometry, normalized_geometry,
                                 verification_status, is_synthetic, is_production, updated_at
                             ) VALUES (
                                 :event_uid, :source_event_id, :event_name, :event_type,
                                 :event_subtype, :event_status, :description,
-                                :start_time, :end_time, :time_precision, :time_zone, :time_confidence,
-                                :severity, :severity_source, :spatial_precision,
-                                :geometry_source, :geometry_confidence, :location_description,
-                                :location_uncertainty_m,
+                                :start_time, :end_time, :activation_time, :source_last_updated_at,
+                                :time_precision, :time_zone, :time_confidence,
+                                :severity, :severity_source, :spatial_precision, :geometry_role,
+                                :geometry_source, :geometry_confidence,
+                                :trigger_cause_raw, :classification_basis, :classification_confidence,
+                                :location_description, :location_uncertainty_m,
                                 CASE WHEN :orig_wkb IS NOT NULL THEN ST_GeomFromWKB(:orig_wkb, 4326) END,
                                 CASE WHEN :norm_wkb IS NOT NULL THEN ST_GeomFromWKB(:norm_wkb, 4326) END,
                                 :verification_status, :is_synthetic, :is_production, now()
@@ -1293,8 +1437,14 @@ class FloodEventIngestionService:
                                 description = EXCLUDED.description,
                                 start_time = EXCLUDED.start_time,
                                 end_time = EXCLUDED.end_time,
+                                activation_time = EXCLUDED.activation_time,
+                                source_last_updated_at = EXCLUDED.source_last_updated_at,
                                 time_precision = EXCLUDED.time_precision,
                                 spatial_precision = EXCLUDED.spatial_precision,
+                                geometry_role = EXCLUDED.geometry_role,
+                                trigger_cause_raw = EXCLUDED.trigger_cause_raw,
+                                classification_basis = EXCLUDED.classification_basis,
+                                classification_confidence = EXCLUDED.classification_confidence,
                                 original_geometry = EXCLUDED.original_geometry,
                                 normalized_geometry = EXCLUDED.normalized_geometry,
                                 verification_status = EXCLUDED.verification_status,
@@ -1312,14 +1462,20 @@ class FloodEventIngestionService:
                             "description": norm.description,
                             "start_time": norm.start_time,
                             "end_time": norm.end_time,
+                            "activation_time": norm.activation_time,
+                            "source_last_updated_at": norm.source_last_updated_at,
                             "time_precision": norm.time_precision.value,
                             "time_zone": norm.time_zone,
                             "time_confidence": norm.time_confidence,
                             "severity": norm.severity,
                             "severity_source": norm.severity_source,
                             "spatial_precision": norm.spatial_precision.value,
+                            "geometry_role": norm.geometry_role.value,
                             "geometry_source": norm.geometry_source,
                             "geometry_confidence": norm.geometry_confidence,
+                            "trigger_cause_raw": norm.trigger_cause_raw,
+                            "classification_basis": norm.classification_basis,
+                            "classification_confidence": norm.classification_confidence,
                             "location_description": norm.location_description,
                             "location_uncertainty_m": norm.location_uncertainty_m,
                             "orig_wkb": orig_wkb,
@@ -1531,15 +1687,31 @@ class FloodEventIngestionService:
                     )
                     dup_links += 1
 
-                # Province/basin/river links
+                # Province/basin/river links (distinguish coarse candidate intersections from verified links)
+                prov_rel_method = (
+                    "COARSE_REGION_INTERSECTION_CANDIDATE"
+                    if norm.spatial_precision == SpatialPrecision.COARSE_REGION
+                    else "ADMIN_CODE_VERIFIED"
+                )
+                prov_conf = (
+                    "LOW"
+                    if norm.spatial_precision == SpatialPrecision.COARSE_REGION
+                    else "MEDIUM"
+                )
+                prov_note = (
+                    "Coarse regional polygon overlap; candidate province only, not verified affected province"
+                    if norm.spatial_precision == SpatialPrecision.COARSE_REGION
+                    else "Administrative province code from source record"
+                )
                 for pcode in norm.province_codes:
                     conn.execute(
                         text(
                             """
                             INSERT INTO flood.flood_event_provinces (
-                                event_id, province_id, relation_method, spatial_precision
+                                event_id, province_id, relation_method, spatial_precision,
+                                confidence, evidence_note
                             )
-                            SELECT :eid, p.province_id, 'ADMIN_CODE_VERIFIED', :sp
+                            SELECT :eid, p.province_id, :rmethod, :sp, :conf, :enote
                             FROM flood.flood_provinces p
                             WHERE p.province_code = :pcode
                             ON CONFLICT (event_id, province_id) DO NOTHING
@@ -1548,7 +1720,10 @@ class FloodEventIngestionService:
                         {
                             "eid": event_id,
                             "pcode": pcode,
+                            "rmethod": prov_rel_method,
                             "sp": norm.spatial_precision.value,
+                            "conf": prov_conf,
+                            "enote": prov_note,
                         },
                     )
 
@@ -1662,4 +1837,10 @@ class FloodEventIngestionService:
             duplicate_links_recorded=dup_links,
             conflicts_detected=conflicts_detected,
             errors=errors,
+            batch_comparison_status=DedupComparisonStatus.ASSESSED.value,
+            database_comparison_status=DedupComparisonStatus.ASSESSED.value,
+            batch_candidate_count=total_batch_candidates,
+            database_candidate_count=total_db_candidates,
+            assessed_pairs_count=total_assessed_pairs,
+            manual_review_count=total_manual_reviews,
         )

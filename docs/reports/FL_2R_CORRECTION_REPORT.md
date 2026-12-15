@@ -19,3 +19,9 @@
 | 6 | Üretim aktarımı varsayılanları güvensizdi | `RawHistoricalFloodRecord.is_production` varsayılanı `False`; CLI varsayılanı `--dry-run`, `--dry-run`/`--commit` karşılıklı dışlayıcı, üretime terfi için `--commit` + `--allow-production-ingest` zorunlu | `scripts/flood_fl2_seed_sources.py`, `test_fl2r_dry_run_and_license_gate_fail_closed` |
 | 7 | Kaynak lisans/erişim statüsü ingestion'da zorlanmıyordu | `RESTRICTED`, `UNAVAILABLE`, `AUTH_REQUIRED`, `LICENSE_REVIEW_REQUIRED`, `NOT_ACQUIRED` kaynakları üretim aktarımında fail-closed reddedilir | `event_ingestion.py` (`_check_source_policy`) |
 | 8 | Kabul raporunda `FL2-R20` `PENDING_PUSH` kalmıştı | CI Run `49301605917` (19/19 PASS, HEAD `1bdddc5`) ile güncellendi | `FL_2_ACCEPTANCE_REPORT.md` |
+
+
+---
+
+> [!IMPORTANT]
+> **FL-2C Düzeltme Notu (2026-12-15):** FL-2R sonrasında tespit edilen CEMS `eventTime`, DFO Zenodo/CC0 lisans çelişkisi (`LICENSE_REVIEW_REQUIRED`), `COARSE_REGION`, `event_type=UNKNOWN`, nearest-basin kaldırma ve Q09 batch/DB ayrımı düzeltmeleri `FL-2C` ile uygulanmıştır. Bkz. `docs/reports/FL_2C_*.md`.

@@ -107,5 +107,10 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 ## FLOOD_FL3_ANALYSIS_AND_MODEL_READINESS_HANDOFF (2026-12-14)
 
 - **Tarih ve ajan:** 14 Aralık 2026 · Google Antigravity · İzole worktree `AFET360-Flood-FL3` · Dal `antigravity/flood-fl3-analysis-modeling` (taban: FL-2 `cdc9b3e`) · Stacked Draft PR #12.
-- **Durumlar:** FL-3 **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · Model **`MODEL_NOT_TRAINED` (`EXPLORATORY_ONLY`)** · Gerçek Veri **`PARTIALLY_ACQUIRED`** (`63` gerçek Türkiye kaynağı kaydı, `1988–2023`) · FL-1 `FL1-OPEN-01 / FL1-R17` açık bırakıldı.
-- **Tamamlanan FL-3 Kapsamı:** Veri yeterlilik motoru (`apps/api/afet360_api/flood/analysis.py`, `FL3-ADEQ-01..05` 5/5 FAIL → `MODEL_NOT_TRAINED`), negatif etiket güvenliği, sıfır sızıntılı kronolojik ayrım & olay-sonrası özellik reddi, keşifsel `HAVERSINE_DBSCAN` (`7` tarihsel küme, `6` gürültü), salt okunur PostGIS API (`analysis_routes.py`: `/api/v1/flood/analysis/{adequacy,spatiotemporal,model-status}`), testler (`tests/flood/test_fl3_analysis_modeling.py`), 5 FL-3 raporu + `DATA_{SOURCES,LICENSES,LINEAGE,QUALITY}.md`.
+- **Durumlar:** FL-3 **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · Model **`MODEL_NOT_TRAINED` (`EXPLORATORY_ONLY`)** · FL-1 `FL1-OPEN-01 / FL1-R17` açık bırakıldı.
+- **Not (FL-3R Düzeltmesi):** Bu oturumdaki eski `7` küme çıktısı ve `63` bağımsız olay ifadesi FL-2C + FL-3R ile **SUPERSEDED** edilmiştir.
+
+## FL-2C Oturum Devir Notu (2026-12-15 — Antigravity)
+- **Çalışma Alanı:** `antigravity/flood-fl2-historical-events` (Draft PR #11, HEAD `147084a`, CI run `49538428552` PASS).
+- **Yapılanlar:** CEMS `eventTime`/`activationTime`/`lastUpdate` ayrımı, `sensitive=true` fail-closed, DFO v0.9.0 Zenodo `cc-by-4.0` vs `LICENSE.txt` `CC0` çelişkisinin `LICENSE_REVIEW_REQUIRED` (`production_ingest_allowed=False`) olarak kilitlenmesi, `COARSE_REGION` & `GeometryRole`, `assign_nearest_official_basin()` kaldırılması, `trigger_cause_raw` vs `event_type=UNKNOWN`, Q09 batch/DB ayrımı, Q10 4 statü doğrulaması, `fl_0004_flood_fl2c_semantics` additive migration, API ve 201/201 yerel test.
+- **Açık Kalanlar:** `dfo_global_flood_records_2026` lisans hukuki incelemesi, `DFO-4764 / EMSR364` insan incelemesi, `FL1-OPEN-01 / FL1-R17` yerel kalıcı DB restart testi (kapsam dışı).

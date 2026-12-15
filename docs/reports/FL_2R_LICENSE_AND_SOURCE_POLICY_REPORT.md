@@ -26,3 +26,9 @@
 - Ham CSV/JSON/GeoJSON adaptörleri hiçbir kaydı otomatik `is_production=True` yapmaz.
 - `scripts/flood_fl2_seed_sources.py` varsayılan olarak `--dry-run` modunda çalışır ve veritabanına yazmaz.
 - Gerçek veritabanına yazım yalnızca `--commit` ile; üretim kataloğuna terfi ise `--commit --allow-production-ingest` ile ve yalnızca `ALLOWED_PRODUCTION_INGEST_STATUSES` içindeki kaynaklar için gerçekleşir.
+
+
+---
+
+> [!IMPORTANT]
+> **FL-2C Lisans Düzeltme Notu (2026-12-15):** `dfo_global_flood_records_2026` artık `READY_FOR_APPROVED_INGESTION` DEĞİLDİR; Zenodo API `cc-by-4.0` ile paket içi `LICENSE.txt`/`CITATION.cff` `CC0 1.0 Universal` çelişkisi nedeniyle fail-closed **`LICENSE_REVIEW_REQUIRED`** (`production_ingest_allowed = False`) statüsüne çekilmiştir. `ALLOWED_PRODUCTION_INGEST_STATUSES` yalnızca `READY_FOR_APPROVED_INGESTION` içerir.
