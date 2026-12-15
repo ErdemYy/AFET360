@@ -114,3 +114,9 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **Çalışma Alanı:** `antigravity/flood-fl2-historical-events` (Draft PR #11, HEAD `147084a`, CI run `49538428552` PASS).
 - **Yapılanlar:** CEMS `eventTime`/`activationTime`/`lastUpdate` ayrımı, `sensitive=true` fail-closed, DFO v0.9.0 Zenodo `cc-by-4.0` vs `LICENSE.txt` `CC0` çelişkisinin `LICENSE_REVIEW_REQUIRED` (`production_ingest_allowed=False`) olarak kilitlenmesi, `COARSE_REGION` & `GeometryRole`, `assign_nearest_official_basin()` kaldırılması, `trigger_cause_raw` vs `event_type=UNKNOWN`, Q09 batch/DB ayrımı, Q10 4 statü doğrulaması, `fl_0004_flood_fl2c_semantics` additive migration, API ve 201/201 yerel test.
 - **Açık Kalanlar:** `dfo_global_flood_records_2026` lisans hukuki incelemesi, `DFO-4764 / EMSR364` insan incelemesi, `FL1-OPEN-01 / FL1-R17` yerel kalıcı DB restart testi (kapsam dışı).
+
+
+## FL-3R Oturum Devir Notu (2026-12-15 — Antigravity)
+- **Çalışma Alanı:** `antigravity/flood-fl3-analysis-modeling` (Draft PR #12, PR #11 `147084a` non-destructive merge ile senkronize).
+- **Yapılanlar:** Hassasiyet-duyarlı DBSCAN (`EXACT_POINT` vs `APPROXIMATE_POINT` ayrı kohortlar; `COARSE_REGION`/`BASIN_AREA`/`ADMIN_AREA`/`ACTIVATION_AOI`/`UNKNOWN` fail-closed dışlandı; `CLUSTERING_NOT_RUN / INSUFFICIENT_PRECISE_LOCATIONS`), kaba bölge betimleyici analizi (`run_coarse_region_descriptive_analysis`), `ST_PointOnSurface` kaldırılmış FL-3R API (`analysis_routes.py`), taşınabilir `scripts/flood_fl3_analyze.py`, kanonik belirsizlik duyarlı 5/5 `FL3-ADEQ` kapısı (`MODEL_NOT_TRAINED`), 208/208 yerel test ve FL-3R raporları.
+- **Açık Kalanlar:** DFO v0.9.0 lisans hukuki incelemesi, `DFO-4764 / EMSR364` insan incelemesi, `FL1-OPEN-01 / FL1-R17` yerel kalıcı DB restart testi, yüksek hassasiyetli ulusal olay + doğrulanmış negatif etiket + hidrometeorolojik veri edinimi.

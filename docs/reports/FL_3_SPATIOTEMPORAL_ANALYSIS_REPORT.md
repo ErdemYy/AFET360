@@ -26,3 +26,11 @@
 
 - İki belirgin mevsimsel tepe gözlenmektedir: **Kış/Aralık–Mart** (Aralık `9`, Mart `5`) kıyı/akarsu taşkınları ve **Yaz/Mayıs–Ağustos** (Haziran `8`, Temmuz `8`, Ağustos `7`, Mayıs `6`) konvektif/orografik ani seller.
 - Bu dağılım küresel derleme (DFO) ve CEMS aktivasyon eşiği yanlılığı taşır; küçük yerel taşkınlar eksik temsil edilmektedir.
+
+
+---
+
+> [!CAUTION]
+> **FL-3R Düzeltme Notu (2026-12-15, Revizyon `FL-3R-v1`):**
+> Bu rapordaki eski **7 küme / 57 kümelenmiş / 6 gürültü** sonucu **`SUPERSEDED — COARSE REPRESENTATIVE POINT ARTIFACT`** olarak işaretlenmiştir. 61 kaba DFO bölgesel çokgeninin (`COARSE_REGION`) `ST_PointOnSurface` ile noktaya çevrilmesi fiziksel taşkın sıcak noktası oluşturmaz.
+> Düzeltilmiş FL-3R sonucu: `EXACT_POINT = 0`, `APPROXIMATE_POINT = 2 < min_samples=3` → **`CLUSTERING_NOT_RUN` (`INSUFFICIENT_PRECISE_LOCATIONS`)**. Ayrıntılar: `docs/reports/FL_3R_SPATIAL_PRECISION_ANALYSIS_REPORT.md`.

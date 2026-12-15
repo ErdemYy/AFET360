@@ -63,3 +63,8 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
 - **Dal / PR:** `antigravity/flood-fl2-historical-events` (Draft PR #11 — OPEN / DRAFT, merge edilmedi).
 - **Alembic Head:** `fl_0004_flood_fl2c_semantics`.
 - **Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (yerel `201 passed, 34 skipped`; `dfo_global_flood_records_2026` `LICENSE_REVIEW_REQUIRED`; `DFO-4764 / EMSR364` `MANUAL_REVIEW`; yerel kalıcı DB / `FL1-OPEN-01 / FL1-R17` açık).
+
+
+## FL-3R Durum Güncellemesi (2026-12-15)
+- **Dal / PR:** `antigravity/flood-fl3-analysis-modeling` (Draft PR #12 — OPEN / DRAFT, taban: PR #11 `147084a` non-destructive merge `606ec12`).
+- **Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (`CLUSTERING_NOT_RUN / INSUFFICIENT_PRECISE_LOCATIONS`, `MODEL_NOT_TRAINED`, yerel `208 passed, 35 skipped`; `FL1-OPEN-01 / FL1-R17` açık).

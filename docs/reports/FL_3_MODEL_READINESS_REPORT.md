@@ -15,3 +15,9 @@
 2. **Gözlem Kapsamı ve Negatif Etiket Maskesi:** Akım eşiği aşımı olmayan günler (DSİ AGİ) veya bulutsuz Sentinel-1/MODIS gözlem günleri üzerinden doğrulanmış negatif sınıf.
 3. **Eşleştirilmiş Hidrometeorolojik Değişkenler:** ERA5-Land çok yıllı saatlik yağış/toprak nemi + FL-1 30 m HAND/TWI/eğim/akış birikimi.
 4. **Uygun Gelecek Model Aileleri:** Önce yorumlanabilir baseline (Lojistik Regresyon / Poisson-Negative Binomial havza sayımı), ardından havza-holdout (P4 Lower Seyhan) ve kronolojik ayrımla Gradient Boosted Trees (LightGBM/XGBoost) — kesinlikle olay-sonrası değişken sızıntısı olmadan (`validate_feature_set_no_post_event_leakage`).
+
+
+---
+
+> [!IMPORTANT]
+> **FL-3R Düzeltme Notu (2026-12-15):** Model hazırlık durumu **`MODEL_NOT_TRAINED`** olarak korunur; ek engelleyiciler arasında `dfo_global_flood_records_2026` lisans incelemesi (`LICENSE_REVIEW_REQUIRED`) ve çözülmemiş `DFO-4764 / EMSR364` `MANUAL_REVIEW` kanonik olay belirsizliği yer alır. Bkz. `docs/reports/FL_3R_API_AND_MODEL_READINESS_REPORT.md`.
