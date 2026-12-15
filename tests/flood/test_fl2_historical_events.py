@@ -891,13 +891,21 @@ def test_fl2_postgis_ingestion_spatial_links_api_and_synthetic_isolation() -> No
                     assert "classification_basis" in ev
                     ev_uid = ev["event_uid"]
 
-                    # 3. Statistics reports synthetic_records_excluded == 1 and FL-2C canonical fields
+                    # 3. Statistics reports synthetic_records_excluded == 1 and strict canonical accounting
                     r_stats = await client.get("/api/v1/flood/events/statistics")
                     assert r_stats.status_code == 200
                     sdata = r_stats.json()["data"]
+                    assert sdata["assessment_scope"] == "LIVE_POSTGIS_PRODUCTION_SCOPE"
+                    assert sdata["persisted_historical_event_rows"] == 1
+                    assert sdata["persisted_production_source_records"] == 1
                     assert sdata["total_real_events"] == 1
                     assert sdata["source_record_count"] == 1
-                    assert sdata["canonical_event_ambiguity_status"] == "RESOLVED"
+                    # Zero unresolved duplicate links does NOT prove canonical independence!
+                    assert sdata["confirmed_independent_physical_event_count"] is None
+                    assert (
+                        sdata["canonical_assessment_status"]
+                        == "UNVERIFIED_CANONICAL_INDEPENDENCE"
+                    )
                     assert "by_geometry_role" in sdata
                     assert sdata["synthetic_records_excluded"] == 1
 
