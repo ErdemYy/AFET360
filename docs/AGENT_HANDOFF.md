@@ -81,3 +81,18 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - İzole additive migration `ls_0001_landslide_foundation` (`landslide` şeması, 4 tablo, `afet360_app` yalnız `SELECT`, DB-düzeyi fail-closed lisans CHECK).
   - 8 yeni salt okunur coğrafi endpoint (`geography_routes.py`) + 6 LS-0 endpoint regresyonu; `apps/web/` **0 değişiklik**.
 - **Sonraki aşama:** Kullanıcı LS-0R + LS-1 kabulü ve LS-2 kontrollü envanter edinim onayı beklenir. [LS-1 Raporu](reports/LS_1_NATIONAL_GEOGRAPHY_REPORT.md) · [LS-2 Edinim Planı](landslide/LANDSLIDE_LS2_ACQUISITION_PLAN.md)
+
+
+---
+
+## Oturum Devir Notu — Antigravity (LS-1R + LS-2, 2026-12-15)
+
+- **Tamamlanan Checkpoint'ler:**
+  - **PR #14 (`antigravity/landslide-ls0-foundation`):** `26a52ca87d14001c722602581e98ebd9c0ada492` | CI `49642804472` (`19/19 PASS`).
+  - **PR #15 (`antigravity/landslide-ls1-national-geography`):** `43e5848aca3729be6b5441609c6708d1edc93202` | CI `49643963971` (`19/19 PASS`).
+  - **LS-2 (`antigravity/landslide-ls2-historical-inventory`, worktree `AFET360-Landslide-LS2`):** Stacked Draft PR hazır; `ls_0003_historical_inventory`, `inventory_normalization.py`, `inventory_routes.py` (11 yeni salt okunur uç nokta), testler ve LS-2 raporları tamamlandı.
+- **Gerçek Edinilen Karantina Verileri (Git/Graphify dışında `.local/landslide/quarantine/`):**
+  - Zenodo `15017591` (`CC BY 4.0`, `5.677.777 B`, MD5 doğrulandı): `8` yağış epizodu, `10.206` poligon (`12` geçersiz `make_valid` onarılabilir), `10.206` eşleştirilmiş nokta, DBF'te yalnız `LS_ID` ve `Area_M2`.
+  - SoilGrids 2.0 250 m Rize pilotu (`CC BY 4.0`, `24` GeoTIFF, `612.154 B`): kara maskeli `clay+sand+silt = %100,00`.
+- **Açık Engeller:** NASA COOLR erişilemez (`ACCESS_UNREACHABLE_BLOCKED`), Kahramanmaraş `18532071`/`17662343` (`LICENSE_REVIEW_REQUIRED`, `license: null`), MTA (`PURCHASE_REQUIRED`), yerel Docker daemon kapalı (otomatik başlatılmadı).
+- **Korunan Alanlar:** `apps/web/` (`0` değişiklik), `main`, PR #6–#13, yerel kalıcı DB, Docker volume'ları ve Wildfire Colab edinimi korunmuştur.

@@ -47,3 +47,12 @@ Mevcut `science.data_sources`, `science.source_datasets`, `science.source_revisi
 - **Zaman bütünlüğü CHECK kısıtı:** `(occurrence_date_precision = 'UNKNOWN' AND occurrence_date_utc IS NULL) OR (occurrence_date_precision <> 'UNKNOWN' AND occurrence_date_utc IS NOT NULL)` veritabanı düzeyinde zorlanır.
 - **Geometri bütünlüğü:** `ST_IsValid(geom)` ve SRID `4326` CHECK kısıtı; büyük rasterlar PostgreSQL `bytea` içine gömülmez (`.local/landslide/` altında SHA-256 manifestli COG/GeoParquet olarak tutulur).
 - **Sentetik/Gerçek ayrımı:** `data_origin = 'SYNTHETIC'` kayıtları gerçek envanter sorgularından ve model eğitim görünümlerinden dışlanır.
+
+
+---
+
+## LS-2 Additive Migration (`ls_0003_historical_inventory`)
+
+- **Revizyon Zinciri:** `0010_terrain_raster_foundation` → `ls_0001_landslide_foundation` → `ls_0002_license_allowlist` → **`ls_0003_historical_inventory`**.
+- **Yeni Tablolar (8):** `landslide_inventory_records`, `landslide_events`, `landslide_event_source_records`, `landslide_geometries`, `landslide_duplicate_relations`, `landslide_trigger_evidence`, `landslide_mapping_coverage`, `landslide_data_quality`.
+- **Rol & Koruma:** `afet360_app` yalnız `SELECT` yetkisine sahiptir; `is_negative_observation=FALSE`, `causal_claim_allowed=FALSE`, `negative_label_eligible=FALSE` ve `MAPPING_COVERAGE <> EXACT_FOOTPRINT` kısıtları DB seviyesinde zorunludur. Kalıcı yerel DB'ye migration uygulanmamıştır.
