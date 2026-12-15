@@ -126,3 +126,7 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **PR #11:** `439ecd0bc73b611b39b962ea1a0b576010254a76` (CI `49542563460` PASS; OPEN / DRAFT).
 - **PR #12:** PR #11 non-destructive merge ile senkronize; eksik koordinat `0.0` sentinel kaldırıldı, tekil `classify_point_eligibility` + `assess_point_clustering_scope` eklendi, kanonik muhasebe ve çapraz kapsamlı mükerrerlik görünürlüğü sertleştirildi, `LIMIT 2000` truncation ve temporal scope invariant'ları + keşifsel `min_samples` override uyarıları eklendi, `docs/reports/FL_3R_FINAL_SCIENTIFIC_QA_REPORT.md` yazıldı.
 - **Açık Engeller (Korundu):** DFO v0.9.0 `LICENSE_REVIEW_REQUIRED`, `DFO-4764 / EMSR364` `MANUAL_REVIEW`, `FL1-OPEN-01 / FL1-R17`, `MODEL_NOT_TRAINED`.
+
+## FL-FE-01 Codex devri · 15 Aralık 2026
+
+Frontend worktree dalı `codex/flood-fl-fe-01-research-workspace`, taban `50812c04f293e6b862079ba69ef474ba50867d33`. FL-3R ve Earthquake dalları olduğu gibi korunmuştur. Flood rotaları ve ortak tasarım kuralları [teslim raporunda](reports/FL_FE_01_FRONTEND_REPORT.md). Durum **REVIEW_REQUIRED_WITH_LIMITATIONS**. Kullanıcı görsel incelemesi ve canlı PostGIS tarayıcı koşusu kabulden önce açık. Fixture ekran görüntülerini canlı bilimsel kanıt olarak kullanmayın. Graphify kabulden sonra izinli kapsamda artımlı güncellenir.
