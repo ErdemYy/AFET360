@@ -46,6 +46,7 @@ Flood’a eklenenler `apps/web/app/flood/` altında ortak başlık ve rail uyarl
 | Vitest | PASS · 19/19 |
 | Next.js production build | PASS · Altı Flood rotası |
 | Chromium Playwright Flood | PASS · 7/7 fixture, 24 görünüm kontrolü |
+| Ana menü responsive regresyonu | PASS · 768 ve 390 px, TR/EN, 7 bağlantı, taşma yok |
 | FL-3R hedefli pytest | PASS · 8; izole PostGIS testi 1 SKIP |
 | BFF production HTTP smoke | PASS · 200 Flood sayfası, 503 kapalı API, 405 POST, 422 sınırsız HydroRIVERS GeoJSON, 404 ham DFO yolu |
 | BFF izole HTTP fixture | PASS · GeoJSON 200, MVT 200/204 ve binary bütünlüğü, 413 aktarımı ve yönlendirme reddi |
@@ -53,6 +54,8 @@ Flood’a eklenenler `apps/web/app/flood/` altında ortak başlık ve rail uyarl
 | Yerel canlı veri, DB kalıcılığı ve geri yükleme | BLOCKED · Docker/PostGIS erişimi yok |
 | Bilimsel geçerleme ve fiziksel cihaz | NOT_RUN |
 
+
+[İlk Full koşusu](https://github.com/ErdemYy/AFET360/actions/runs/49579508834) 18/19 kapı ve 9/10 Playwright sonucu verdi. Önceki ana menü regresyonu altı bağlantı bekliyordu. Test yedi bağlantı ve Flood hedefini doğrulayacak şekilde güncellendi. Mevcut viewport ve taşma beklentileri korunur.
 
 [İşlevsel matris](FL_FE_01_ACCEPTANCE_MATRIX.md) · [Görsel QA](FL_FE_01_VISUAL_QA_REPORT.md) · [Ayrı tasarım kabul matrisi](FL_FE_01_EARTHQUAKE_PARITY_MATRIX.md)
 
