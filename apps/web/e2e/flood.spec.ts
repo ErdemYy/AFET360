@@ -52,6 +52,7 @@ async function fixtures(page: Page, options: { empty?: boolean; unavailable?: bo
       "analysis/model-status": { model_status: "MODEL_NOT_TRAINED", forecast_active: false, blocking_prerequisites: ["Validated holdout"] },
       "analysis/adequacy": { criteria: [{ description: "Verified independent events", required_threshold: "200", observed_value: "0", passed: false }] },
       "sources": { ...empty, total: 1, items: [{ source_id: "fixture", dataset_name: "Fixture source", ingestion_status: "METADATA_VERIFIED_ONLY", license: "TEST_FIXTURE" }] },
+      "geography/subbasins": { ...empty, total: 1, items: [{ hybas_id: 1001, approx_official_basin_code: "01", sub_area_km2: 42.25 }] },
       "data-quality": { quality_rules: [], deduplication_decisions: {} },
       "map/layers": { layers: [] },
     };
@@ -149,6 +150,13 @@ test("TEST_FIXTURE · partial analysis, model gates, theme, language and keyboar
   await expect(page.getByRole("dialog", { name: "Layers and filters" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(filters).toBeFocused();
+});
+
+test("TEST_FIXTURE · the hydrology table renders the API-reported subbasin area", async ({ page }) => {
+  await fixtures(page);
+  await page.goto(base + "/flood/hydrology");
+  const table = page.getByRole("table", { name: "Alternatif alt havzalar" });
+  await expect(table.getByRole("cell", { name: "42,25", exact: true })).toBeVisible();
 });
 
 test("TEST_FIXTURE · six screens with matching reference viewports and themes", async ({ page }, info) => {

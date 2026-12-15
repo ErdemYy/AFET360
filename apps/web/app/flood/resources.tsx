@@ -24,7 +24,7 @@ export function Hydrology({ model }: { model: View }) {
       <label className="lab-field">{t("Havza seviyesi", "Basin level")}<select value={level} onChange={(event) => setLevel(+event.target.value)}><option value={6}>L6</option><option value={8}>L8</option></select></label>
       <label><input type="checkbox" checked={inside} onChange={(event) => setInside(event.target.checked)}/> {t("Türkiye ile kesişen alt havzalar", "Subbasins intersecting Türkiye")}</label>
       <CatalogueTable key={level + ":" + inside} endpoint="geography/subbasins" query={{ level, turkey_only: String(inside) }} title={subbasins} fields={[
-        ["approx_official_basin_code", t("Aday SYGM ilişkisi", "Candidate SYGM relation")], ["area_km2", t("Alan · km²", "Area · km²")],
+        ["approx_official_basin_code", t("Aday SYGM ilişkisi", "Candidate SYGM relation")], ["sub_area_km2", t("Alan · km²", "Area · km²")],
       ]} identify={(item) => item.hybas_id} model={model}/>
     </Panel>
     <Panel title={river} description="HydroSHEDS HydroRIVERS v10">

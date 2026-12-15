@@ -10,7 +10,7 @@
 | 390×844 açık / EN | Altı ekran görüntüsü | PR #7 EQ-8F `after` dizisindeki aynı viewport, tema ve dil |
 | Boş ve hata | Boş katalog ve 503 genel bakış ekran görüntüsü, 413 Atlas durumu | Flood durum doğrulaması |
 
-Chromium 6/6 Playwright testi geçti. Altı ekranın 24 viewport/tema/dil kontrolünde yatay sayfa taşması görülmedi. 18 ana fixture görseli ve iki durum görseli üretildi. QA çıktısının `comparison` dizinindeki 21 çift, solda kayıtlı Earthquake referansını ve sağda Flood fixture ekranını içerir. Flood Atlas testinde dış altlık isteği engellenerek nötr altlık, görünür yaklaşık nokta ve inspector seçimi denetlendi. Pilot raster ve canlı karo kapsamı bu kanıtlardan çıkarılamaz.
+Chromium 7/7 Playwright testi geçti. Altı ekranın 24 viewport/tema/dil kontrolünde yatay sayfa taşması görülmedi. 18 ana fixture görseli ve iki durum görseli üretildi. QA çıktısının `comparison` dizinindeki 21 çift, solda kayıtlı Earthquake referansını ve sağda Flood fixture ekranını içerir. Flood Atlas testinde dış altlık isteği engellenerek nötr altlık, görünür yaklaşık nokta ve inspector seçimi denetlendi. Pilot raster ve canlı karo kapsamı bu kanıtlardan çıkarılamaz.
 
 Görsel kontrol sırasında başlık ve rail seçicilerinin kapsamlandırması düzeltildi. Mobil Atlas, Earthquake gibi haritayı önce gösteriyor. Katman ve denetçi dar ekranda diyalog olarak açılıyor. Escape kapatıyor ve odağı açan kontrole döndürüyor. Bilimsel grafik etkileşimi ve veri tablosu alternatifi PR #7 bileşeninden geliyor.
 

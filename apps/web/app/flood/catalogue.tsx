@@ -37,7 +37,7 @@ export function CatalogueTable({ endpoint, model, query = {}, fields, title, ide
     {!data.items.length ? <p role="status">{t("Bu kapsamda kayıt yok.", "No records in this scope.")}</p> :
       <Records caption={title} columns={[t("Kayıt", "Record"), ...fields.map(([, label]) => label)]}
         rows={data.items.map((item) => [<details key="row" className="lab-disclosure"><summary>{valueText(identify(item), t)}</summary><Detail t={t} data={item}/></details>,
-          ...fields.map(([key]) => valueText(item[key], t))])}/>}
+          ...fields.map(([key]) => typeof item[key] === "number" ? numeric(model.locale, item[key], 2) : valueText(item[key], t))])}/>}
     {data.total > limit && <Pagination model={model} offset={offset} length={data.items.length} total={data.total} change={setOffset}/>}
   </>}</Feed>;
 }

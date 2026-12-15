@@ -45,10 +45,11 @@ Flood’a eklenenler `apps/web/app/flood/` altında ortak başlık ve rail uyarl
 | Node 24.22.3 ile ESLint ve TypeScript | PASS |
 | Vitest | PASS · 19/19 |
 | Next.js production build | PASS · Altı Flood rotası |
-| Chromium Playwright Flood | PASS · 6/6 fixture, 24 görünüm kontrolü |
+| Chromium Playwright Flood | PASS · 7/7 fixture, 24 görünüm kontrolü |
 | FL-3R hedefli pytest | PASS · 8; izole PostGIS testi 1 SKIP |
 | BFF production HTTP smoke | PASS · 200 Flood sayfası, 503 kapalı API, 405 POST, 422 sınırsız HydroRIVERS GeoJSON, 404 ham DFO yolu |
-| pnpm audit | PASS · Bilinen güvenlik açığı raporlanmadı |
+| BFF izole HTTP fixture | PASS · GeoJSON 200, MVT 200/204 ve binary bütünlüğü, 413 aktarımı ve yönlendirme reddi |
+| pnpm audit ve staged Gitleaks | PASS · Bilinen açık ya da sızıntı raporlanmadı |
 | Yerel canlı veri, DB kalıcılığı ve geri yükleme | BLOCKED · Docker/PostGIS erişimi yok |
 | Bilimsel geçerleme ve fiziksel cihaz | NOT_RUN |
 
