@@ -255,17 +255,18 @@
   .workspace-brand { grid-row:1; grid-column:1; justify-self:start; }
   .top-actions { grid-row:1; grid-column:2; }
   .topbar nav { grid-row:2; grid-column:1 / -1; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); margin:0; }
-  .topbar nav a { min-width:0; gap:6px; padding:0 4px; }
+  .topbar nav a { min-width:0; gap:4px; padding:0 3px; font-size:12px; }
   .topbar nav a svg { flex:none; }
-  .topbar nav a span { min-width:0; white-space:normal; text-align:center; line-height:1.2; }
+  .topbar nav a span { min-width:0; white-space:normal; overflow-wrap:anywhere; text-align:center; line-height:1.2; }
 }
 @media (max-width:700px) {
   .workspace { --header-height:122px; }
   .topbar { grid-template-rows:49px 72px; padding-inline:6px; }
   .workspace-brand b { font-size:22px; }
   .workspace-brand svg { width:32px;height:32px; }
-  .topbar nav { grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-rows:repeat(2,36px); gap:0 2px; }
-  .topbar nav a { font-size:12px; gap:5px; }
+  .topbar nav { grid-template-columns:repeat(12,minmax(0,1fr)); grid-template-rows:repeat(2,36px); gap:0 2px; }
+  .topbar nav a { grid-column:span 3; gap:5px; font-size:clamp(11px,3.08vw,12px); }
+  .topbar nav a:nth-child(n+5) { grid-column:span 4; }
   .topbar nav a svg { width:15px; height:15px; }
   .top-actions { gap:1px; }
   .top-actions .icon-button { width:31px; }

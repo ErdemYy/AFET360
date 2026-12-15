@@ -55,7 +55,7 @@ Flood’a eklenenler `apps/web/app/flood/` altında ortak başlık ve rail uyarl
 | Bilimsel geçerleme ve fiziksel cihaz | NOT_RUN |
 
 
-[İlk Full koşusu](https://github.com/ErdemYy/AFET360/actions/runs/49579508834) 18/19 kapı ve 9/10 Playwright sonucu verdi. Önceki ana menü regresyonu altı bağlantı bekliyordu. Test yedi bağlantı ve Flood hedefini doğrulayacak şekilde güncellendi. Mevcut viewport ve taşma beklentileri korunur.
+[İlk Full koşusu](https://github.com/ErdemYy/AFET360/actions/runs/49579508834) 18/19 kapı ve 9/10 Playwright sonucu verdi. Önceki ana menü regresyonu altı bağlantı bekliyordu. Test yedi bağlantı ve Flood hedefini doğrulayacak şekilde güncellendi. Mevcut viewport ve taşma beklentileri korunur. [İkinci Full koşusunda](https://github.com/ErdemYy/AFET360/actions/runs/49581173303) bağlantı sayısı geçildi. Linux Chromium’da bir etiket hücre sınırı denetimi başarısız oldu. Geniş yazı tipiyle yerelde aynı taşma yeniden üretildi. Dar ekran ızgarasında uzun kaynak etiketlerine daha geniş hücre ayrıldı ve sözcükler hücre içinde sarılabilir.
 
 [İşlevsel matris](FL_FE_01_ACCEPTANCE_MATRIX.md) · [Görsel QA](FL_FE_01_VISUAL_QA_REPORT.md) · [Ayrı tasarım kabul matrisi](FL_FE_01_EARTHQUAKE_PARITY_MATRIX.md)
 
