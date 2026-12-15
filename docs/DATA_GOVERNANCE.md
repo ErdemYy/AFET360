@@ -45,3 +45,7 @@ ODbL katmanı kolektif veritabanında kendi koşullarını korur. Kamuya açık 
 ## Phase 3A coğrafi veri kökeni
 
 Muğla pilot referansı ODbL 1.0 ve © OpenStreetMap contributors atfıyla tutulur. AOI ve grid lineage'i aynı kaynak revizyonunu izler. Üçüncü taraf payload'ları, gerçek geometri ve yedekler yerel kullanımda kalır. Kamuya açık dağıtımda türetilmiş veritabanı, kolektif veritabanı ve üretilmiş çıktı koşulları ayrı incelenir. [Coğrafi veri yönetişimi](GEOSPATIAL_ARCHITECTURE.md)
+
+## Phase 8 — Heyelan LS-0 Lisans ve İzlenebilirlik Politikası
+
+Heyelan veri kaynakları fail-closed yönetilir: MTA/AFAD görüntüleyicilerinden izinsiz WMS/WFS extraction veya scraping yasaktır; lisansı doğrulanmayan (`LICENSE_REVIEW_REQUIRED`), ücretli (`PURCHASE_REQUIRED`), kimlik doğrulama bekleyen (`AUTH_REQUIRED`) veya Türkiye kapsamı olmayan (`NO_TURKEY_COVERAGE` — Copernicus EGMS) kaynaklar üretime alınmaz. Tarihsiz envanter poligonlarına uydurma `occurrence_date` atanamaz; ham kaynak kayıtları ile kanonik olaylar ayrı saklanır. [Heyelan Veri Kaynağı Sicili](landslide/LANDSLIDE_DATA_SOURCE_REGISTRY.md) · [Veritabanı Tasarımı](landslide/LANDSLIDE_DATABASE_DESIGN.md)
