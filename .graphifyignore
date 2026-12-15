@@ -236,3 +236,13 @@
 !/scripts/flood_fl1.py
 !/tests/flood/
 !/tests/flood/*.py
+
+# FL-FE-01 Flood research workspace source and API allowlist. Reports and QA remain excluded.
+!/apps/web/app/flood/
+!/apps/web/app/flood/*/
+!/apps/web/app/flood/**/*.tsx
+!/apps/web/app/api/flood/
+!/apps/web/app/api/flood/*/
+!/apps/web/app/api/flood/*/route.ts
+!/apps/web/lib/flood.ts
+!/apps/web/lib/flood-proxy.ts

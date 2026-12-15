@@ -73,3 +73,7 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
 ## FL-3R-FINAL-QA Durum Güncellemesi (2026-12-15)
 - **PR #11 (FL-2C):** `439ecd0` (`event_routes.py` kanonik muhasebe + çapraz kapsamlı mükerrerlik görünürlüğü; CI `49542563460` PASS; OPEN / DRAFT).
 - **PR #12 (FL-3R-FINAL-QA):** `0.0` sentinel kaldırılması, tekil fail-closed doğrulayıcı, `LIMIT 2000` truncation/temporal invariant'ları, keşifsel `min_samples` override politikası, yerel `209 passed, 35 skipped` (0 failed); nihai durum `REVIEW_REQUIRED_WITH_LIMITATIONS` (OPEN / DRAFT).
+
+## FL-FE-01 · 15 Aralık 2026
+
+**USER_VISUAL_ACCEPTED.** 15 Aralık 2026’da kullanıcı [PR #13](https://github.com/ErdemYy/AFET360/pull/13) üzerindeki altı ekranın görsel kabulünü açıkça onayladı. Görsel referans commit’i 8cdc22f486ab1c16030df7d30ae4a1216e8f4902. PR durumu OPEN / DRAFT. Yerel tarayıcı kanıtları fixture kapsamındadır. Teknik ve bilimsel durum **REVIEW_REQUIRED_WITH_LIMITATIONS**. Canlı Flood PostGIS tarayıcı doğrulaması, kalıcı DB yeniden başlatma testi (FL1-R17), Q09 batch/veritabanı ayrımı, Q10 çatışma durumu, DFO lisans incelemesi, GFD erişim koşulu ve bilimsel model engelleri (MODEL_NOT_TRAINED, CLUSTERING_NOT_RUN) açık. [Teslim raporu](reports/FL_FE_01_FRONTEND_REPORT.md) · [Tasarım kabul matrisi](reports/FL_FE_01_EARTHQUAKE_PARITY_MATRIX.md)

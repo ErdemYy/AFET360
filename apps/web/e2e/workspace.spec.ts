@@ -81,7 +81,8 @@ test("workspace pages grid data, inspects a cell, and supports neutral basemap",
       for (const locale of ["en","tr"]) {
         await expect(page.locator("html")).toHaveAttribute("lang",locale);
         const links = page.getByRole("navigation").getByRole("link");
-        await expect(links).toHaveCount(6);
+        await expect(links).toHaveCount(7);
+        await expect(page.getByRole("link", { name: locale === "tr" ? "Sel ve Taşkın" : "Flood", exact: true })).toHaveAttribute("href", "/flood");
         await expect.poll(() => links.evaluateAll((items) => items.filter((link) => {
           const text = link.querySelector("span")!;
           const range = document.createRange();

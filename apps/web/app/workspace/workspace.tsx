@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, CloudSun, Compass, Crosshair, Database, Flame, Globe2, Grid3X3, HelpCircle, Layers3, Map as MapIcon, MapPin, Maximize, Minimize, Minus, Moon, Mountain, PanelLeft, PanelRight, Plus, Radar, RefreshCw, Route, Search, Settings2, ShieldCheck, Sun, X } from "lucide-react";
-import { ApiError, collection, defaults, empty, enabledIn, get, layers, modes, object, parseMode, readPreferences, string, type Collection, type Layer, type Mode, type Preferences, type Selection } from "./catalog";
+import { preferenceStorageKey, ApiError, collection, defaults, empty, enabledIn, get, layers, modes, object, parseMode, readPreferences, string, type Collection, type Layer, type Mode, type Preferences, type Selection } from "./catalog";
 import { noFilters, useGeography, useObservations, useSampling, withRequested, type Filters, type Range } from "./data";
 import { LayerPanel, hiddenCounts, icons } from "./filters";
 import { Inspector } from "./inspector";
@@ -30,7 +30,6 @@ import { Timeline, WorkspaceDialog } from "./workspace-controls";
 import "./workspace.css";
 
 const navIcons = [MapIcon, Flame, CloudSun, Activity, ShieldCheck, Database];
-const storage = "afet360-workspace-preferences-v1";
 const isNarrow = () => matchMedia("(max-width: 1070px)").matches;
 const isInventory = (mode: Mode) => mode === "quality" || mode === "sources";
 const records = ["firms-historical", "firms-live", "weather-live", "weather-historical", "usgs"] as const;
@@ -88,7 +87,7 @@ export default function Workspace() {
     const readMode = () => { setMode(parseMode(new URLSearchParams(location.search).get("mode"))); setSelection(null); setCandidates([]); setFilters(noFilters); setRange(undefined); setFilterReset((value) => value + 1); setDrawer(null); setViewportOnly(false); setLookup(""); };
     const onEscape = (event: KeyboardEvent) => { if (event.key === "Escape") { setDrawer(null); setTerrainTool("none"); } };
     const starting = setTimeout(() => {
-      try { setPreferences(readPreferences(localStorage.getItem(storage))); } catch { /* Preferences are optional. */ }
+      try { setPreferences(readPreferences(localStorage.getItem(preferenceStorageKey))); } catch { /* Preferences are optional. */ }
       applyMedia(); applyLayout(); readMode(); setHydrated(true);
     });
     window.addEventListener("popstate", readMode);
@@ -100,7 +99,7 @@ export default function Workspace() {
   useEffect(() => {
     if (!hydrated) return;
     document.documentElement.lang = preferences.locale;
-    try { localStorage.setItem(storage, JSON.stringify(preferences)); } catch { /* Preferences are optional. */ }
+    try { localStorage.setItem(preferenceStorageKey, JSON.stringify(preferences)); } catch { /* Preferences are optional. */ }
   }, [hydrated, preferences]);
   const dark = preferences.theme === "dark" || (preferences.theme === "system" && systemDark);
   const change = (patch: Partial<Preferences>) => {
@@ -310,7 +309,7 @@ export default function Workspace() {
         const Icon = navIcons[index];
         return <Link key={item} href={item === "map" ? "/" : `/?mode=${item}`} aria-current={mode === item ? "page" : undefined}
           onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); navigate(item); }}><Icon size={17}/><span>{modeName(t,item)}</span></Link>;
-      })}</nav>
+      })}<Link href="/flood" aria-label={t("Sel ve Taşkın","Flood")}><span>{t("Sel","Flood")}</span></Link></nav>
       <div className="top-actions">
         <IconButton label={t("Ara","Search")} onClick={() => setDialog("search")}><Search size={18}/></IconButton>
         <Link className="system-link" href="/system" title={t("Sistem bağlantısı","System connection")} aria-label={t("Sistem bağlantısı","System connection")}><i data-state={inventory.status.status}/></Link>

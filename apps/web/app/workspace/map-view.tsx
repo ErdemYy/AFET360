@@ -37,6 +37,7 @@ interface Props {
   onCamera: (point: [number, number], zoom: number, bearing: number, extent: Bounds) => void;
   onStatus: (status: "loading" | "ready" | "fallback" | "unavailable") => void; retry: number;
   terrain?: MapTerrainProps;
+  onMap?: (instance: MapInstance | null) => void;
 }
 
 const rasterTerrainLayers = ["elevation", "slope", "aspect", "hillshade"] as const;
@@ -188,10 +189,10 @@ export function MapView(props: Props) {
         live.current.onStatus(live.current.vector && instance.getStyle().sources.openmaptiles ? "ready" : "fallback");
         instance.resize();
       });
-      instance.once("load", () => { fit(0); updateCamera(); setInitialized(true); });
+      instance.once("load", () => { fit(0); updateCamera(); setInitialized(true); live.current.onMap?.(instance); });
     }).catch(() => { if (!disposed) live.current.onStatus("unavailable"); });
     return () => {
-      disposed = true; observer?.disconnect(); map?.remove(); mapRef.current = null; live.current.actions.current = null;
+      disposed = true; observer?.disconnect(); live.current.onMap?.(null); map?.remove(); mapRef.current = null; live.current.actions.current = null;
     };
   }, []);
 

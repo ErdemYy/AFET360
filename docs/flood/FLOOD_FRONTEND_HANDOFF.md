@@ -39,3 +39,7 @@
 2. Masaüstü (`1440×900`), tablet (`1024×768`) ve mobil (`390×844`) kırılımlarında sıfır taşma ve sıfır konsol/HTTP hatası.
 3. Tüm 10 yüzeyde `loading`, `empty`, `error`, `stale` ve `NOT_AVAILABLE` durumlarının Playwright E2E ile doğrulanması.
 4. Mevcut Muğla yangın ve deprem arayüzlerinin hiç bozulmaması.
+
+## FL-FE-01 arayüzü
+
+PR #12 exact-head tabanlı frontend, ana haritanın Sel bağlantısından veya `/flood` üzerinden açılır. BFF `/api/flood/*`, ulusal harita ve katalog için geçerli FL-3R GET sözleşmelerine bağlanır. Ortam için mevcut sunucu tarafı `AFET360_WEB_API_BASE_URL` ayarı kullanılır. Altı rota, veri sınırları ve kullanıcı kabulü [frontend raporunda](../reports/FL_FE_01_FRONTEND_REPORT.md) kayıtlıdır.
