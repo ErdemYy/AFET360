@@ -1,6 +1,10 @@
 # FL-FE-01 · Sel ve taşkın araştırma arayüzü
 
-15 Aralık 2026 · **REVIEW_REQUIRED_WITH_LIMITATIONS**
+15 Aralık 2026 · Görsel kabul **USER_VISUAL_ACCEPTED** · Teknik ve bilimsel durum **REVIEW_REQUIRED_WITH_LIMITATIONS**
+
+15 Aralık 2026’da kullanıcı [PR #13](https://github.com/ErdemYy/AFET360/pull/13) üzerindeki altı ekranın görsel kabulünü açıkça onayladı. Görsel referans commit’i 8cdc22f486ab1c16030df7d30ae4a1216e8f4902. PR durumu OPEN / DRAFT.
+
+Canlı Flood PostGIS tarayıcı doğrulaması, kalıcı DB yeniden başlatma testi (FL1-R17), Q09 batch/veritabanı ayrımı, Q10 çatışma durumu, DFO lisans incelemesi, GFD erişim koşulu ve bilimsel model engelleri (MODEL_NOT_TRAINED, CLUSTERING_NOT_RUN) açık.
 
 ## Başlangıç
 
@@ -59,6 +63,6 @@ Flood’a eklenenler `apps/web/app/flood/` altında ortak başlık ve rail uyarl
 
 [İşlevsel matris](FL_FE_01_ACCEPTANCE_MATRIX.md) · [Görsel QA](FL_FE_01_VISUAL_QA_REPORT.md) · [Ayrı tasarım kabul matrisi](FL_FE_01_EARTHQUAKE_PARITY_MATRIX.md)
 
-Graphify EQ-9 raporu exact-head ve 444/444 dosya hash’i ile doğrulandı. `graphify explain ResearchHeader` ve `graphify path AtlasMap MapView` sonuçları kaynak dosyalarla karşılaştırıldı. FL-3R graf raporu `1ba8784d` tabanında kaldığından son sözleşme otoritesi olarak kullanılmadı. Flood kapsamına ait yerel artım kullanıcı kabulünde yapılır. Ham veri, ekran görüntüsü ve yerel loglar graf girdisi dışındadır.
+Graphify EQ-9 raporu exact-head ve 444/444 dosya hash’i ile doğrulandı. `graphify explain ResearchHeader` ve `graphify path AtlasMap MapView` sonuçları kaynak dosyalarla karşılaştırıldı. FL-3R graf raporu `1ba8784d` tabanında kaldığından son sözleşme otoritesi olarak kullanılmadı. Flood grafı kullanıcı kabulünden sonra FL-3R grafını taban alarak yerel ve artımlı güncellendi. Flood kapsamı ve kaynak SHA-256 doğrulaması yerel graphify-out/scope-manifest.json dosyasında kayıtlıdır. Yerel artım 314 taranan dosyadan 38’ini yeniden çıkardı. Graf 2.511 düğüm ve 6.828 ilişki içerir. Altı rota girişi dahil 18 Flood TypeScript kaynağı temsil edilir. İzinli Markdown belgeleri başlık düzeyinde işlendi. CSS ve SQL AST kapsamı sınırlıdır. CI sonucu PR kontrollerinde izlenir. Ham veri, ekran görüntüsü ve yerel loglar graf girdisi dışındadır.
 
-Kullanıcı kabulünde Atlas ve kaynak merkezi masaüstü görsellerini, 390 px Atlas çalışma akışını, katalogdaki zaman/lisans ayrımlarını ve ana haritaya geçişi kontrol edin. Canlı geometri ve PostGIS sayıları için bekleyen backend doğrulaması ayrıca kaydedilmelidir.
+Görsel onay için kullanılan tarayıcı kanıtları fixture kapsamındadır. Canlı geometri ve PostGIS sayıları backend doğrulamasında kaydedilecektir.

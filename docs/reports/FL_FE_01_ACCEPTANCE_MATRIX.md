@@ -16,7 +16,8 @@
 | İptal ve yanlış kapsamı önleme | PASS | AbortSignal aktarımı, sorgu değişiminde önceki isteğin iptali, eski yanıtın yalnız aynı sorguda gösterimi. |
 | TR/EN, klavye ve responsive | PASS · TEST_FIXTURE | Tema ve dil geçişi, 44 px kontroller, skip link, Escape, 390/768/1440 genişlik kontrolleri. |
 | Canlı katalog, PostGIS, yeniden başlatma | BLOCKED | Docker ve kalıcı Flood DB erişimi yok. |
+| Lisans ve model kapıları | OPEN | DFO lisansı ve GFD erişimi açık. MODEL_NOT_TRAINED ve CLUSTERING_NOT_RUN korunur. |
 | Bilimsel saha geçerlemesi | NOT_RUN | Yazılım ve fixture denetiminden ayrı. |
-| Kullanıcı kabulü | REVIEW_REQUIRED | Tasarım ve veri sunumu incelemesi açık. |
+| Kullanıcı görsel kabulü | USER_VISUAL_ACCEPTED | 15 Aralık 2026’da kullanıcı [PR #13](https://github.com/ErdemYy/AFET360/pull/13) üzerindeki altı ekranın görsel kabulünü açıkça onayladı. Görsel referans commit’i 8cdc22f486ab1c16030df7d30ae4a1216e8f4902. PR durumu OPEN / DRAFT. |
 
 Görsel parite ayrı [tasarım kabul matrisinde](FL_FE_01_EARTHQUAKE_PARITY_MATRIX.md) izlenir.

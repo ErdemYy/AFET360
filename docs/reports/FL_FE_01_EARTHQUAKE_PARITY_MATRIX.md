@@ -14,6 +14,8 @@ Referans [PR #7](https://github.com/ErdemYy/AFET360/pull/7), `0b73b711016fd99483
 | Ortak başlık, rail ve kontroller | Altı Flood rotası | AFET360 işareti, 67 px masaüstü başlık, aynı renkler, tipografi, grid, border ve odak | PASS · TEST_FIXTURE |
 | Mobil gezinme ve Atlas paneli | Altı Flood rotası | Aynı breakpoint ailesi, etkin alan etiketi, Escape ve odak dönüşü | PASS · TEST_FIXTURE |
 | Ortak tema ve dil | Ana platform ve Flood | Tercihin aynı depolama anahtarında kalması, TR/EN, koyu/açık/sistem | PASS · TEST_FIXTURE |
-| Kullanıcı onayı | Altı Flood rotası | Eş viewport ve tema altında kullanıcı incelemesi | REVIEW_REQUIRED |
+| Kullanıcı görsel onayı | Genel Bakış, Atlas, Tarihsel Katalog, Hidroloji ve Arazi, Bilimsel Analiz Laboratuvarı ve Bilimsel Kaynak Merkezi | 15 Aralık 2026’da kullanıcı [PR #13](https://github.com/ErdemYy/AFET360/pull/13) üzerindeki altı ekranın görsel kabulünü açıkça onayladı. Görsel referans commit’i 8cdc22f486ab1c16030df7d30ae4a1216e8f4902. PR durumu OPEN / DRAFT. | USER_VISUAL_ACCEPTED |
+
+Canlı Flood PostGIS tarayıcı doğrulaması, kalıcı DB yeniden başlatma testi (FL1-R17), Q09 batch/veritabanı ayrımı, Q10 çatışma durumu, DFO lisans incelemesi, GFD erişim koşulu ve bilimsel model engelleri (MODEL_NOT_TRAINED, CLUSTERING_NOT_RUN) açık.
 
 Earthquake bilimsel işlevleri örneğin snapshot seçimi, sismisite modeli, artçı dizisi ve DSM katmanı kendi modülünde kalır. Flood eş sayfa yapısı üzerinden kendi API ürünlerini sunar.
