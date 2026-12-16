@@ -243,18 +243,24 @@ CREATE TABLE IF NOT EXISTS meteorology.meteorology_verification_quality (
     recorded_at_utc TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-GRANT SELECT ON
-    meteorology.meteorology_verification_studies,
-    meteorology.meteorology_verification_packages,
-    meteorology.meteorology_forecast_observation_pairs,
-    meteorology.meteorology_deterministic_verification,
-    meteorology.meteorology_categorical_verification,
-    meteorology.meteorology_ensemble_verification,
-    meteorology.meteorology_brier_scores,
-    meteorology.meteorology_reliability_bins,
-    meteorology.meteorology_rank_histograms,
-    meteorology.meteorology_spread_skill,
-    meteorology.meteorology_baseline_comparisons,
-    meteorology.meteorology_calibration_readiness,
-    meteorology.meteorology_verification_quality
-TO afet360_app;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'afet360_app') THEN
+        GRANT SELECT ON
+            meteorology.meteorology_verification_studies,
+            meteorology.meteorology_verification_packages,
+            meteorology.meteorology_forecast_observation_pairs,
+            meteorology.meteorology_deterministic_verification,
+            meteorology.meteorology_categorical_verification,
+            meteorology.meteorology_ensemble_verification,
+            meteorology.meteorology_brier_scores,
+            meteorology.meteorology_reliability_bins,
+            meteorology.meteorology_rank_histograms,
+            meteorology.meteorology_spread_skill,
+            meteorology.meteorology_baseline_comparisons,
+            meteorology.meteorology_calibration_readiness,
+            meteorology.meteorology_verification_quality
+        TO afet360_app;
+    END IF;
+END
+$$;

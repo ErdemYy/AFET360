@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-import re
 
 from alembic import op
 from sqlalchemy import text
@@ -13,34 +12,50 @@ down_revision = "met_0008_nwp_ensemble"
 branch_labels = None
 depends_on = None
 
-ISOLATED_TEST_DB = re.compile(r"afet360_test_[0-9a-f]{32}\Z")
-
 
 def upgrade() -> None:
-    sql_path = Path(__file__).with_suffix(".sql")
-    op.execute(sql_path.read_text(encoding="utf-8"))
+    op.get_bind().exec_driver_sql(
+        Path(__file__)
+        .with_name("met_0009_verification.sql")
+        .read_text(encoding="utf-8")
+    )
 
 
 def downgrade() -> None:
-    conn = op.get_bind()
-    db_name = str(conn.execute(text("SELECT current_database()")).scalar_one())
-    if not ISOLATED_TEST_DB.fullmatch(db_name):
-        raise RuntimeError(
-            f"Refusing destructive downgrade of {revision} outside isolated test database (got {db_name!r})."
-        )
-    for tbl in (
-        "meteorology_verification_quality",
-        "meteorology_calibration_readiness",
-        "meteorology_baseline_comparisons",
-        "meteorology_spread_skill",
-        "meteorology_rank_histograms",
-        "meteorology_reliability_bins",
-        "meteorology_brier_scores",
-        "meteorology_ensemble_verification",
-        "meteorology_categorical_verification",
-        "meteorology_deterministic_verification",
-        "meteorology_forecast_observation_pairs",
-        "meteorology_verification_packages",
-        "meteorology_verification_studies",
+    connection = op.get_bind()
+    database = connection.scalar(text("SELECT current_database()"))
+    if not (
+        isinstance(database, str)
+        and database.startswith("afet360_test_")
+        and op.get_context().config.attributes.get("isolated_database") == database
     ):
-        op.execute(f"DROP TABLE IF EXISTS meteorology.{tbl} CASCADE;")
+        raise RuntimeError(
+            "MET-9 verification downgrade requires an isolated test database."
+        )
+    if connection.scalar(
+        text(
+            "SELECT EXISTS (SELECT 1 FROM meteorology.meteorology_verification_studies)"
+        )
+    ):
+        raise RuntimeError(
+            "MET-9 downgrade requires empty verification studies tables."
+        )
+    op.execute(
+        """
+        DROP TABLE IF EXISTS
+            meteorology.meteorology_verification_quality,
+            meteorology.meteorology_calibration_readiness,
+            meteorology.meteorology_baseline_comparisons,
+            meteorology.meteorology_spread_skill,
+            meteorology.meteorology_rank_histograms,
+            meteorology.meteorology_reliability_bins,
+            meteorology.meteorology_brier_scores,
+            meteorology.meteorology_ensemble_verification,
+            meteorology.meteorology_categorical_verification,
+            meteorology.meteorology_deterministic_verification,
+            meteorology.meteorology_forecast_observation_pairs,
+            meteorology.meteorology_verification_packages,
+            meteorology.meteorology_verification_studies
+        CASCADE;
+        """
+    )
