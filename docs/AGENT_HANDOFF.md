@@ -123,3 +123,9 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - Migration `ls_0006_spatiotemporal_triggers` (`7` tablo, `afet360_app` yalnız `SELECT`), `11` yeni salt okunur LS-4 API uç noktası (toplam `45`), `apps/web/` `0` değişiklik.
 - **Açık Engeller ve Korunan Sınırlar:** `NASA COOLR` (`ACCESS_UNREACHABLE_BLOCKED`), `Kahramanmaraş` (`LICENSE_REVIEW_REQUIRED`), `MTA`/`MGM` (`PURCHASE_REQUIRED`), `AFAD` (`LICENSE_REVIEW_REQUIRED`), `EGMS` (`NO_TURKEY_COVERAGE`), `GRASS r.slopeunits` yok, `confirmed_independent_event_count=NULL`, `negative_label_count=0`, `MODEL_NOT_TRAINED`, `forecast_active=false`, `official_warning=false`.
 - **Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (kullanıcı kabulü ve LS-5 başlangıç onayı beklenir).
+
+## 16 Aralık 2026 · Codex LS-FE-01
+
+İzole dal `codex/landslide-ls-fe-01-research-workspace` PR #18’in `44bc0b6` ucunu baz alır. Yedi Heyelan araştırma rotası, salt okunur BFF ve TR/EN tema tercihleri hazır. Backend dosyalarında diff yok. Deprem ve Flood çalışma ağaçları temiz.
+
+**REVIEW_REQUIRED_WITH_LIMITATIONS**. Kullanıcı görsel onayı, dolu canlı PostGIS ve raster servis doğrulaması açık. Backend `MODEL_NOT_TRAINED` ve `NOT_MODEL_READY` bildiriyor. [Testler ve kanıtlar](reports/LS_FE_01_FRONTEND_REPORT.md)

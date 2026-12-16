@@ -77,3 +77,7 @@ Tüm `/api/v1/landslide/*` yanıtları standart `LandslideEnvelope` (`contract_v
 - **Sızıntı ve zaman penceresi:** Öncül pencereler (`24h/72h/7d/30d`) yalnız `cutoff_utc` öncesi saatleri içerir; `event_period` ayrı seri olarak gösterilir.
 - **Deprem çapraz afet sözleşmesi:** Kahramanmaraş (`LICENSE_REVIEW_REQUIRED`) ham envanterleri kapalıdır; geçerli sallantı ürünü olmadan PGA/PGV kartı çizilmez.
 - **Tam sözleşme:** [LANDSLIDE_TRIGGER_API_CONTRACT.md](LANDSLIDE_TRIGGER_API_CONTRACT.md) · [LS-5 Modelleme Planı](LANDSLIDE_LS5_MODELING_PLAN.md).
+
+## LS-FE-01 arayüz teslimi
+
+PR #18 temelli yedi rota, 45 GET yolunun OpenAPI denetimi ile geliştirildi. PostGIS değeri, araştırma sicili ve çevrimdışı özet arayüzde kapsam etiketi taşır. Lisansa tabi havza çapraz bağlantı yolu tarayıcıya açılmaz. Tekil arazi kaydı için piksel desteğinin beş alanı eksik. Koşullandırılmış DEM, D8 ve SCA ayrı faktör tanımı olarak sunulmuyor. Aday bölge sınırları dondurulmadığından adaylar sicil metadata’sı olarak erişilir. [Teslim](../reports/LS_FE_01_FRONTEND_REPORT.md)
