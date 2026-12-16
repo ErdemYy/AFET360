@@ -65,8 +65,7 @@ CREATE TABLE landslide.landslide_terrain_assets (
         AND sha256_digest ~ '^[0-9a-f]{64}$'
         AND resolution_m > 0
         AND byte_size >= 0
-        AND logical_artifact_name NOT LIKE '/%'
-        AND logical_artifact_name NOT LIKE '%:\%'
+        AND logical_artifact_name !~ '^(/|\\\\|[A-Za-z]:)'
     )
 );
 
