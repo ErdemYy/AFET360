@@ -1292,21 +1292,31 @@ async def get_event_detail(event_id: str, connection: Database) -> dict[str, obj
 
 
 @router.get("/events/{event_id}/sources")
-async def get_event_sources(event_id: str, connection: Database) -> dict[str, object]:
+async def get_event_sources(
+    event_id: str,
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+) -> dict[str, object]:
     try:
         await _set_query_timeout(connection)
+        syn_clause = "" if include_synthetic else "AND r.is_synthetic = FALSE"
         rows = (
             await connection.execute(
                 text(
-                    """
+                    f"""
                     SELECT r.source_record_id, r.source_dataset_id, r.source_revision,
+                           sr.license_status, sr.production_ingestion_eligible,
                            r.hazard_type, r.occurrence_date_precision, r.occurrence_date_text,
                            r.report_date, r.publication_date, r.verification_evidence,
                            r.quality_level, l.link_role
                     FROM meteorology.meteorology_event_source_links l
                     JOIN meteorology.meteorology_event_source_records r
                       ON r.source_record_id = l.source_record_id
+                    JOIN meteorology.meteorology_source_registry sr
+                      ON sr.dataset_id = r.source_dataset_id
                     WHERE l.event_id = :eid
+                      AND sr.license_status IN ('OPEN_VERIFIED', 'NON_COMMERCIAL_FREE_VERIFIED', 'AUTH_AND_TERMS_REQUIRED')
+                      {syn_clause}
                     ORDER BY r.source_record_id
                     """
                 ),
@@ -1319,6 +1329,7 @@ async def get_event_sources(event_id: str, connection: Database) -> dict[str, ob
     return {
         "event_id": event_id,
         "database_status": "CONNECTED_POPULATED" if items else "CONNECTED_EMPTY",
+        "license_filtered": True,
         "items": items,
     }
 
@@ -1369,21 +1380,32 @@ async def get_event_geometry(event_id: str, connection: Database) -> dict[str, o
 
 
 @router.get("/events/{event_id}/impacts")
-async def get_event_impacts(event_id: str, connection: Database) -> dict[str, object]:
+async def get_event_impacts(
+    event_id: str,
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+) -> dict[str, object]:
     try:
         await _set_query_timeout(connection)
+        syn_clause = "" if include_synthetic else "AND i.is_synthetic = FALSE"
         rows = (
             await connection.execute(
                 text(
-                    """
-                    SELECT impact_id, source_dataset_id, source_revision, fatalities, injuries,
-                           agricultural_damage_note, infrastructure_damage_note,
-                           building_damage_note, transportation_disruption_note,
-                           economic_loss_amount, economic_loss_currency, economic_loss_price_year,
-                           affected_population, conflict_evidence, is_synthetic
-                    FROM meteorology.meteorology_impact_reports
-                    WHERE event_id = :eid
-                    ORDER BY impact_id
+                    f"""
+                    SELECT i.impact_id, i.source_dataset_id, i.source_revision,
+                           sr.license_status, sr.production_ingestion_eligible,
+                           i.fatalities, i.injuries,
+                           i.agricultural_damage_note, i.infrastructure_damage_note,
+                           i.building_damage_note, i.transportation_disruption_note,
+                           i.economic_loss_amount, i.economic_loss_currency, i.economic_loss_price_year,
+                           i.affected_population, i.conflict_evidence, i.is_synthetic
+                    FROM meteorology.meteorology_impact_reports i
+                    JOIN meteorology.meteorology_source_registry sr
+                      ON sr.dataset_id = i.source_dataset_id
+                    WHERE i.event_id = :eid
+                      AND sr.license_status IN ('OPEN_VERIFIED', 'NON_COMMERCIAL_FREE_VERIFIED', 'AUTH_AND_TERMS_REQUIRED')
+                      {syn_clause}
+                    ORDER BY i.impact_id
                     """
                 ),
                 {"eid": event_id},
@@ -1395,6 +1417,7 @@ async def get_event_impacts(event_id: str, connection: Database) -> dict[str, ob
     return {
         "event_id": event_id,
         "database_status": "CONNECTED_POPULATED" if items else "CONNECTED_EMPTY",
+        "license_filtered": True,
         "unknown_impact_coerced_to_zero": False,
         "items": items,
     }
