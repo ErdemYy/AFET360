@@ -48,3 +48,10 @@
 | `cloud_cover` | Toplam bulutluluk | `0–1` / `%` | `%` | `INSTANTANEOUS` | Sütun | ERA5, IFS, GFS, ICON, MTG | `[0, 100]` | Radyatif don ve konveksiyon bağlamı |
 | `aerosol_optical_depth` | 550 nm aerosol optik derinliği | Boyutsuz | Boyutsuz | `INSTANTANEOUS` | Sütun | CAMS, MODIS Atmosphere | `[0, 10]` | Atmosferik bulanıklık / toz |
 | `dust_concentration` | Mineral toz kütle derişimi | `µg/m³` / `kg/m³` | `µg/m³` | `INSTANTANEOUS` | Yüzey / katman | Copernicus CAMS | `[0, 20000]` | Sahra/Arabistan toz taşınımı |
+
+
+## 3. MET-0R Değişken Bütünlüğü Güncellemesi (28 Değişken)
+- Önceki `vertical_wind_shear_0_6km` iki ayrı değişkene ayrılmıştır:
+  1. **`bulk_shear_10m_500hpa_proxy`:** 10 m – 500 hPa basınç seviyesi proxy'si (500 hPa sabit 6 km AGL değildir).
+  2. **`vertical_wind_shear_0_6km_agl`:** Gerçek 0–6 km AGL kayması (3B jeopotansiyel yükseklik + arazi yüksekliği + düşey interpolasyon gerektirir; şu an doğrudan mevcut değildir).
+- Her değişken için fiziksel imkânsızlık sınırı ile istatistiksel aşırı değer ayrımı (`qc_extreme_outlier_policy`) tanımlanmıştır; gerçek ekstrem değerler otomatik silinmez.

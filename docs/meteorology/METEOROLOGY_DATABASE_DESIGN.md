@@ -31,3 +31,9 @@
 | `meteorology_forecast_assets` | NWP/Ensemble GRIB2 altküme dosya manifesti | MET-8 | Yalnız metadata + SHA-256 (`bytea` yasak) |
 | `meteorology_forecast_verification` | Lead-time bazlı MAE/RMSE/CRPS/Brier/FSS sonuçları | MET-9 | Bağımsız gözlem referansı zorunlu |
 | `meteorology_data_quality` | Eksiklik, karantina ve fiziksel sınır ihlali kayıtları | MET-1+ | Ham gövde / gizli hata metni saklanmaz |
+
+
+## MET-1 Güncellemesi (2026-12-16)
+- `met_0001_foundation` (`down_revision = 0010_terrain_raster_foundation`) additive Alembic migration dosyası (`infrastructure/alembic/versions/met_0001_foundation.{py,sql}`) uygulandı.
+- `meteorology` şemasında 12 foundation tablosu, kompozit `(dataset_id, revision)` bütünlüğü, fail-closed lisans allowlist `CHECK` kısıtları, `is_synthetic` ayrımı, `is_downscaling_model = FALSE` ve `auto_merged = FALSE` korumaları ile `afet360_app` salt okunur `SELECT` yetkisi tanımlandı.
+- `scripts/quality_recovery.py` içinde `REQUIRED_HEAD = "met_0001_foundation"` ve `meteorology` şema parmak izi güncellendi. Kalıcı kullanıcı DB'sine yazılmadı; doğrulama izole CI PostGIS ortamında yürütülür.

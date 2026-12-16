@@ -72,3 +72,14 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - Sınırlı metadata probları: 7 prob, toplam `12.726 B` (`12,43 KiB` <= `50 MiB` bütçe); 6/7 `ACCESS_VERIFIED`, `ecmwf_open_data_index` yerel SSL hatası nedeniyle fail-closed `TLS_OR_ACCESS_BLOCKED`.
   - Dokümantasyon: 14 `docs/meteorology/*.md` + 2 `docs/reports/MET_0_*.md` = 16 belge; `apps/web/` değişikliği `0`.
 - **Sonraki adım:** Kullanıcı MET-0 kabulü ve `MET-1` (Türkiye 81 il ulusal coğrafya + açık NOAA GHCN-Daily/ISD istasyon + hedefli ERA5 altyapısı) başlangıç onayı.
+
+
+## MET_0R_AND_MET_1_HANDOFF (2026-12-16)
+
+- **MET-0R (PR #19):** `f93b6779c573bdbd5c08f27c104a7636a753a5a4` · Exact-head CI **`49789727201` SUCCESS** (ERA5-Land timestamp-aware deaccumulation, finite birimler, `bulk_shear_10m_500hpa_proxy` vs `vertical_wind_shear_0_6km_agl`, tarihsel olay hassasiyeti, ensemble muhasebesi/kalibrasyon kökeni, strict as-of cutoff, PR #14 güvenlik baseline exact-diff denetimi = `0` ek fark).
+- **MET-1 (`antigravity/meteorology-met1-national-infrastructure`, stacked on PR #19):**
+  - 81 il geoBoundaries salt okunur yeniden kullanım (`SHA-256: 7f2bd35a...f938`, `780.043,46 km²`), `1.467` Native ERA5 `0,25°` hücresi, `8.285` provisional `10 km` `EPSG:3035` hücresi, `2.403` + `18.094` konservatif alan crosswalk.
+  - NOAA GHCN-Daily (`TU Turkey`, `59` istasyon metadata, `54/81` il) + NOAA ISD Global Hourly (`150` istasyon metadata, `71/81` il; birleşik `78/81` il; `69` aday alias, `auto_merged=0`).
+  - Kontrollü gerçek pilot (`60,289 MiB <= 150 MiB`, Peak RSS `927,43 MiB`, `160,12 s`): `14` GHCN istasyonu (`319.547` gözlem; `0/42` seri 1991–2020 WMO `>=24/30` tam yıl şartını sağladı), `7` ISD istasyonu × `2` yıl (`344.209` gözlem), `7` ERA5 2024 karşılaştırması (Burdur `-294 m` yükseklik farkında `-2,115 °C` T2m sapması).
+  - Migration `met_0001_foundation` (12 tablo, `afet360_app` yalnız `SELECT`, `scripts/quality_recovery.py` güncellendi) + 15 yeni canlı DB salt okunur `/api/v1/meteorology/*` endpoint'i; `apps/web/` = `0` değişiklik.
+- **Sonraki adım:** Kullanıcı MET-0R & MET-1 incelemesi ve açık onayıyla **MET-2 (Historical Severe Weather Inventory)**.

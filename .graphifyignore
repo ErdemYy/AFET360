@@ -228,3 +228,6 @@
 !/tests/meteorology/test_met0_foundation.py
 !/docs/meteorology/
 !/docs/meteorology/*.md
+!/infrastructure/alembic/versions/met_0001_foundation.py
+!/infrastructure/alembic/versions/met_0001_foundation.sql
+!/tests/meteorology/test_met1_infrastructure.py
