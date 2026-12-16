@@ -15,6 +15,7 @@ Strict scientific boundaries enforced:
 
 from __future__ import annotations
 
+from datetime import datetime
 import hashlib
 import math
 from enum import StrEnum
@@ -25,7 +26,22 @@ from pydantic import Field, FiniteFloat, StrictInt
 from afet360_api.science.common import Contract, Text
 
 STANDARD_GRAVITY_MS2: float = 9.80665
-MET6_ENGINE_VERSION: str = "met6.convective_env.v1"
+MET6_ENGINE_VERSION: str = "met6r.convective_env.v2"
+MET6R_SHEAR_POLICY_VERSION: str = "met6r.agl_shear_policy.v2"
+MET6R_SRH_POLICY_VERSION: str = "met6r.srh_bunkers_policy.v2"
+MET6R_FREEZING_POLICY_VERSION: str = "met6r.freezing_level_policy.v2"
+MET6R_COMPOSITE_POLICY_VERSION: str = "met6r.composite_policy.v2"
+
+# Versioned research policies for maximum vertical interpolation gap (m)
+MAX_SHEAR_GAP_0_6KM_M: float = 1500.0
+MAX_SHEAR_GAP_0_1KM_M: float = 600.0
+MAX_NEAR_SURFACE_LOWER_BOUND_M: float = 150.0
+MAX_SRH_GAP_0_1KM_M: float = 600.0
+MAX_SRH_GAP_0_3KM_M: float = 1200.0
+MAX_SRH_GAP_0_6KM_M: float = 1800.0
+MIN_BUNKERS_SHEAR_MAGNITUDE_MS: float = 1.0
+MAX_GEOPOTENTIAL_HEIGHT_CONSISTENCY_DIFF_M: float = 2.0
+MAX_FREEZING_INTERPOLATION_GAP_M: float = 1500.0
 
 
 # ---------------------------------------------------------------------------
@@ -401,7 +417,125 @@ MET6_CONVECTIVE_VARIABLE_REGISTRY: tuple[ConvectiveVariableSpec, ...] = (
 
 
 # ---------------------------------------------------------------------------
-# 3. Geopotential & Vertical Profile Normalization Engine
+# 2b. Atmospheric Source Provenance (MET-6R Hardening)
+# ---------------------------------------------------------------------------
+
+
+class AtmosphericSourceProvenance(Contract):
+    """Explicit atmospheric data provenance distinguishing reanalysis, seamless forecast, and single run."""
+
+    provider_name: Text
+    api_product: Text
+    product_class: Literal[
+        "SEAMLESS_HISTORICAL_FORECAST_SERIES",
+        "SINGLE_FORECAST_RUN",
+        "PREVIOUS_RUNS_LEAD_SERIES",
+        "ERA5_REANALYSIS",
+        "RADIOSONDE_OBSERVATION",
+        "SYNTHETIC_ANALYTICAL",
+        "UNKNOWN",
+    ]
+    requested_model: Text
+    actual_model_identity: Text | None = None
+    model_version: Text | None = None
+    native_spatial_resolution: Text | None = None
+    requested_latitude: FiniteFloat
+    requested_longitude: FiniteFloat
+    returned_latitude: FiniteFloat | None = None
+    returned_longitude: FiniteFloat | None = None
+    requested_elevation_m: FiniteFloat | None = None
+    returned_elevation_m: FiniteFloat | None = None
+    native_model_orography_m: FiniteFloat | None = None
+    downscaling_configuration: Literal[
+        "OPEN_METEO_90M_DEM_DEFAULT",
+        "DISABLED_ELEVATION_NAN",
+        "NATIVE_MODEL_GRID",
+        "POINT_OBSERVATION",
+        "UNKNOWN",
+    ] = "UNKNOWN"
+    cell_selection: Literal[
+        "LAND_DEFAULT", "SEA", "NEAREST", "POINT_OBSERVATION", "UNKNOWN"
+    ] = "UNKNOWN"
+    vertical_coordinate: Literal[
+        "ISOBARIC_HPA", "HYBRID_MODEL_LEVEL", "HEIGHT_AGL_M"
+    ] = "ISOBARIC_HPA"
+    forecast_initialized_at_utc: Text | None = None
+    issue_time_utc: Text | None = None
+    valid_time_utc: Text
+    retrieved_at_utc: Text | None = None
+    forecast_lead_hours: FiniteFloat | None = None
+    source_revision: Text
+    strict_as_of_eligible: bool = False
+    independent_forecast_validation: bool = False
+    provenance_note: Text
+
+
+def build_open_meteo_historical_forecast_provenance(
+    *,
+    requested_latitude: float,
+    requested_longitude: float,
+    returned_latitude: float | None,
+    returned_longitude: float | None,
+    returned_elevation_m: float | None,
+    valid_time_utc: str,
+    retrieved_at_utc: str | None,
+    source_revision: str,
+    requested_model: str = "best_match",
+    requested_elevation_m: float | None = None,
+    elevation_nan_disabled: bool = False,
+) -> AtmosphericSourceProvenance:
+    """Build honest provenance for Open-Meteo Historical Forecast API (never claims single model or strict as-of)."""
+    is_best_match = requested_model.strip().lower() in ("best_match", "", "auto")
+    downscaling: Literal[
+        "OPEN_METEO_90M_DEM_DEFAULT",
+        "DISABLED_ELEVATION_NAN",
+        "NATIVE_MODEL_GRID",
+        "POINT_OBSERVATION",
+        "UNKNOWN",
+    ] = (
+        "DISABLED_ELEVATION_NAN"
+        if elevation_nan_disabled
+        else "OPEN_METEO_90M_DEM_DEFAULT"
+    )
+    return AtmosphericSourceProvenance(
+        provider_name="Open-Meteo",
+        api_product="historical-forecast-api",
+        product_class="SEAMLESS_HISTORICAL_FORECAST_SERIES",
+        requested_model=requested_model,
+        actual_model_identity="UNKNOWN_SEAMLESS_MULTI_MODEL_BEST_MATCH"
+        if is_best_match
+        else None,
+        model_version=None,
+        native_spatial_resolution=None,
+        requested_latitude=requested_latitude,
+        requested_longitude=requested_longitude,
+        returned_latitude=returned_latitude,
+        returned_longitude=returned_longitude,
+        requested_elevation_m=requested_elevation_m,
+        returned_elevation_m=returned_elevation_m,
+        native_model_orography_m=returned_elevation_m
+        if elevation_nan_disabled
+        else None,
+        downscaling_configuration=downscaling,
+        cell_selection="LAND_DEFAULT",
+        vertical_coordinate="ISOBARIC_HPA",
+        forecast_initialized_at_utc=None,
+        issue_time_utc=None,
+        valid_time_utc=valid_time_utc,
+        retrieved_at_utc=retrieved_at_utc,
+        forecast_lead_hours=None,
+        source_revision=source_revision,
+        strict_as_of_eligible=False,
+        independent_forecast_validation=False,
+        provenance_note=(
+            "Open-Meteo Historical Forecast API (seamless multi-model best_match, 90m DEM default). "
+            "Distinct from ERA5, Single Runs & Previous Runs; strict_as_of_eligible=false."
+        ),
+    )
+
+
+# ---------------------------------------------------------------------------
+# 3. Geopotential & Vertical Profile Normalization Engine (MET-6R Hardened)
 # ---------------------------------------------------------------------------
 
 
@@ -426,6 +560,24 @@ def wind_speed_dir_to_uv(
     return (round(u, 4), round(v, 4))
 
 
+def _validate_tz_aware_iso(ts: str) -> str:
+    """Require timezone-aware ISO-8601 timestamp."""
+    cleaned = ts.strip()
+    if cleaned.endswith("Z"):
+        cleaned_parse = cleaned[:-1] + "+00:00"
+    else:
+        cleaned_parse = cleaned
+    try:
+        dt = datetime.fromisoformat(cleaned_parse)
+    except ValueError as exc:
+        raise ValueError(f"Invalid ISO-8601 valid_time_utc: {ts}") from exc
+    if dt.tzinfo is None or dt.utcoffset() is None:
+        raise ValueError(
+            f"valid_time_utc must be timezone-aware (naive timestamp rejected): {ts}"
+        )
+    return ts
+
+
 class RawPressureLevelPoint(Contract):
     """Input observation/model sample at one isobaric level."""
 
@@ -441,7 +593,7 @@ class RawPressureLevelPoint(Contract):
 
 
 class NormalizedProfileLevel(Contract):
-    """Validated vertical profile level with explicit MSL/AGL separation and below-ground flag."""
+    """Validated vertical profile level with explicit MSL/model-AGL/station-AGL separation."""
 
     pressure_hpa: FiniteFloat
     temperature_c: FiniteFloat | None = None
@@ -449,6 +601,8 @@ class NormalizedProfileLevel(Contract):
     specific_humidity_kg_kg: FiniteFloat | None = None
     geopotential_height_msl_m: FiniteFloat
     height_agl_m: FiniteFloat
+    model_relative_agl_m: FiniteFloat | None = None
+    station_relative_estimated_agl_m: FiniteFloat | None = None
     u_wind_ms: FiniteFloat | None = None
     v_wind_ms: FiniteFloat | None = None
     vertical_velocity_pa_s: FiniteFloat | None = None
@@ -456,28 +610,56 @@ class NormalizedProfileLevel(Contract):
 
 
 class NormalizedVerticalProfile(Contract):
-    """Normalized vertical atmospheric profile for a single grid cell or sounding station and valid time."""
+    """Normalized vertical atmospheric profile with full terrain/provenance/integrity metadata."""
 
     profile_id: Text
+    processing_method_version: Text = MET6_ENGINE_VERSION
     source_dataset_id: Text
     source_revision: Text
+    model_identity: Text = "UNKNOWN"
     entity_id: Text
     latitude: FiniteFloat
     longitude: FiniteFloat
     valid_time_utc: Text
     terrain_elevation_m: FiniteFloat
+    station_elevation_msl_m: FiniteFloat | None = None
+    requested_elevation_m: FiniteFloat | None = None
+    api_returned_elevation_m: FiniteFloat | None = None
+    model_terrain_elevation_m: FiniteFloat | None = None
+    elevation_evidence_class: Literal[
+        "VERIFIED_MODEL_OROGRAPHY",
+        "API_RETURNED_DEM_ELEVATION_UNVERIFIED_OROGRAPHY",
+        "STATION_ELEVATION_ONLY",
+        "SYNTHETIC_ANALYTICAL",
+        "UNKNOWN",
+    ] = "UNKNOWN"
+    elevation_uncertainty_m: FiniteFloat | None = None
+    agl_classification: Literal[
+        "MODEL_RELATIVE_AGL",
+        "PARTIAL_RESEARCH_ESTIMATE",
+        "STATION_RELATIVE_ESTIMATE",
+        "SYNTHETIC_EXACT",
+    ] = "PARTIAL_RESEARCH_ESTIMATE"
     surface_pressure_hpa: FiniteFloat | None = None
     surface_10m_u_ms: FiniteFloat | None = None
     surface_10m_v_ms: FiniteFloat | None = None
     surface_2m_temp_c: FiniteFloat | None = None
     surface_2m_dewpoint_c: FiniteFloat | None = None
+    vertical_velocity_convention: Literal[
+        "PRESSURE_OMEGA_PA_S_NEGATIVE_ASCENT", "NOT_APPLICABLE"
+    ] = "NOT_APPLICABLE"
     total_input_levels: Annotated[StrictInt, Field(ge=0)]
     below_ground_excluded_count: Annotated[StrictInt, Field(ge=0)]
     above_ground_levels: tuple[NormalizedProfileLevel, ...]
+    profile_integrity_status: Literal[
+        "VALID", "PARTIAL_WITH_WARNINGS", "QUALITY_CONFLICT"
+    ] = "VALID"
+    quality_conflicts: tuple[Text, ...] = ()
     vertical_support_0_6km_agl: bool
     vertical_support_0_1km_agl: bool
     vertical_support_srh: bool
     is_synthetic: bool = False
+    provenance: AtmosphericSourceProvenance | None = None
     vertical_quality_note: Text
 
 
@@ -496,20 +678,88 @@ def normalize_pressure_level_profile(
     surface_10m_v_ms: float | None = None,
     surface_2m_temp_c: float | None = None,
     surface_2m_dewpoint_c: float | None = None,
+    station_elevation_msl_m: float | None = None,
+    requested_elevation_m: float | None = None,
+    api_returned_elevation_m: float | None = None,
+    model_terrain_elevation_m: float | None = None,
+    elevation_evidence_class: Literal[
+        "VERIFIED_MODEL_OROGRAPHY",
+        "API_RETURNED_DEM_ELEVATION_UNVERIFIED_OROGRAPHY",
+        "STATION_ELEVATION_ONLY",
+        "SYNTHETIC_ANALYTICAL",
+        "UNKNOWN",
+    ]
+    | None = None,
+    elevation_uncertainty_m: float | None = None,
+    model_identity: str = "UNKNOWN",
+    provenance: AtmosphericSourceProvenance | None = None,
     is_synthetic: bool = False,
 ) -> NormalizedVerticalProfile:
-    """Normalize pressure levels, convert geopotential -> height MSL/AGL, and exclude below-ground levels."""
+    """Normalize pressure levels, verify physical/monotonic integrity, and separate elevation evidence."""
     if not raw_levels:
         raise ValueError("Cannot normalize an empty pressure-level list")
+    if not (math.isfinite(latitude) and -90.0 <= latitude <= 90.0):
+        raise ValueError(f"Latitude out of valid bounds [-90, 90]: {latitude}")
+    if not (math.isfinite(longitude) and -180.0 <= longitude <= 180.0):
+        raise ValueError(f"Longitude out of valid bounds [-180, 180]: {longitude}")
+    _validate_tz_aware_iso(valid_time_utc)
     if not math.isfinite(terrain_elevation_m):
         raise ValueError("Terrain elevation must be finite")
+    if surface_pressure_hpa is not None and (
+        not math.isfinite(surface_pressure_hpa)
+        or not (300.0 <= surface_pressure_hpa <= 1100.0)
+    ):
+        raise ValueError(
+            f"Surface pressure out of physical bounds [300, 1100] hPa: {surface_pressure_hpa}"
+        )
+
+    # Determine elevation evidence class & AGL classification honestly
+    if elevation_evidence_class is None:
+        if is_synthetic:
+            resolved_elev_class: Literal[
+                "VERIFIED_MODEL_OROGRAPHY",
+                "API_RETURNED_DEM_ELEVATION_UNVERIFIED_OROGRAPHY",
+                "STATION_ELEVATION_ONLY",
+                "SYNTHETIC_ANALYTICAL",
+                "UNKNOWN",
+            ] = "SYNTHETIC_ANALYTICAL"
+        elif model_terrain_elevation_m is not None:
+            resolved_elev_class = "VERIFIED_MODEL_OROGRAPHY"
+        elif api_returned_elevation_m is not None:
+            resolved_elev_class = "API_RETURNED_DEM_ELEVATION_UNVERIFIED_OROGRAPHY"
+        elif station_elevation_msl_m is not None:
+            resolved_elev_class = "STATION_ELEVATION_ONLY"
+        else:
+            resolved_elev_class = "UNKNOWN"
+    else:
+        resolved_elev_class = elevation_evidence_class
+
+    if resolved_elev_class == "SYNTHETIC_ANALYTICAL":
+        agl_class: Literal[
+            "MODEL_RELATIVE_AGL",
+            "PARTIAL_RESEARCH_ESTIMATE",
+            "STATION_RELATIVE_ESTIMATE",
+            "SYNTHETIC_EXACT",
+        ] = "SYNTHETIC_EXACT"
+    elif resolved_elev_class == "VERIFIED_MODEL_OROGRAPHY":
+        agl_class = "MODEL_RELATIVE_AGL"
+    elif resolved_elev_class == "STATION_ELEVATION_ONLY":
+        agl_class = "STATION_RELATIVE_ESTIMATE"
+    else:
+        agl_class = "PARTIAL_RESEARCH_ESTIMATE"
 
     seen_pressures: set[float] = set()
     above_ground: list[NormalizedProfileLevel] = []
     below_ground_excluded = 0
+    conflicts: list[str] = []
+    has_omega = False
 
     # Sort descending by pressure (surface -> top of atmosphere)
-    for lvl in sorted(raw_levels, key=lambda x: x.pressure_hpa, reverse=True):
+    sorted_raw = sorted(raw_levels, key=lambda x: x.pressure_hpa, reverse=True)
+    prev_z_msl: float | None = None
+    prev_p_hpa: float | None = None
+
+    for lvl in sorted_raw:
         p_key = round(float(lvl.pressure_hpa), 3)
         if p_key in seen_pressures:
             raise ValueError(
@@ -517,7 +767,17 @@ def normalize_pressure_level_profile(
             )
         seen_pressures.add(p_key)
 
-        if lvl.geopotential_height_m is not None:
+        if lvl.geopotential_height_m is not None and lvl.geopotential_m2_s2 is not None:
+            z_from_phi = geopotential_to_height_m(float(lvl.geopotential_m2_s2))
+            z_direct = float(lvl.geopotential_height_m)
+            diff_m = abs(z_from_phi - z_direct)
+            if diff_m > MAX_GEOPOTENTIAL_HEIGHT_CONSISTENCY_DIFF_M:
+                raise ValueError(
+                    f"Geopotential/height inconsistency at {lvl.pressure_hpa} hPa: "
+                    f"Phi/g0={z_from_phi:.2f} m vs Z={z_direct:.2f} m (diff={diff_m:.2f} m)"
+                )
+            z_msl = z_direct
+        elif lvl.geopotential_height_m is not None:
             z_msl = float(lvl.geopotential_height_m)
         elif lvl.geopotential_m2_s2 is not None:
             z_msl = geopotential_to_height_m(float(lvl.geopotential_m2_s2))
@@ -526,7 +786,46 @@ def normalize_pressure_level_profile(
                 f"Pressure level {lvl.pressure_hpa} hPa lacks both geopotential and geopotential_height_m"
             )
 
+        # Monotonic height check as pressure strictly decreases
+        if prev_z_msl is not None and prev_p_hpa is not None:
+            if abs(z_msl - prev_z_msl) <= 1e-3:
+                conflicts.append(
+                    f"DUPLICATE_GEOPOTENTIAL_HEIGHT: {prev_p_hpa:.1f}->{lvl.pressure_hpa:.1f} hPa both at {z_msl:.2f} m MSL"
+                )
+            elif z_msl < prev_z_msl:
+                conflicts.append(
+                    f"NON_MONOTONIC_HEIGHT_ORDER: {prev_p_hpa:.1f} hPa ({prev_z_msl:.2f} m) > {lvl.pressure_hpa:.1f} hPa ({z_msl:.2f} m)"
+                )
+        prev_z_msl = z_msl
+        prev_p_hpa = float(lvl.pressure_hpa)
+
+        # Physical humidity range checks (never silently drop!)
+        if lvl.relative_humidity_pct is not None and not (
+            0.0 <= lvl.relative_humidity_pct <= 105.0
+        ):
+            conflicts.append(
+                f"RH_OUT_OF_PHYSICAL_BOUNDS: {lvl.pressure_hpa:.1f} hPa RH={lvl.relative_humidity_pct}%"
+            )
+        if lvl.specific_humidity_kg_kg is not None and not (
+            0.0 <= lvl.specific_humidity_kg_kg <= 0.06
+        ):
+            conflicts.append(
+                f"SPECIFIC_HUMIDITY_OUT_OF_BOUNDS: {lvl.pressure_hpa:.1f} hPa q={lvl.specific_humidity_kg_kg} kg/kg"
+            )
+        if lvl.vertical_velocity_pa_s is not None:
+            has_omega = True
+
         z_agl = round(z_msl - terrain_elevation_m, 2)
+        model_agl = (
+            round(z_msl - model_terrain_elevation_m, 2)
+            if model_terrain_elevation_m is not None
+            else None
+        )
+        station_agl = (
+            round(z_msl - station_elevation_msl_m, 2)
+            if station_elevation_msl_m is not None
+            else None
+        )
         is_below_ground = z_agl < 0.0 or (
             surface_pressure_hpa is not None and lvl.pressure_hpa > surface_pressure_hpa
         )
@@ -542,12 +841,25 @@ def normalize_pressure_level_profile(
                 specific_humidity_kg_kg=lvl.specific_humidity_kg_kg,
                 geopotential_height_msl_m=round(z_msl, 2),
                 height_agl_m=z_agl,
+                model_relative_agl_m=model_agl,
+                station_relative_estimated_agl_m=station_agl,
                 u_wind_ms=lvl.u_wind_ms,
                 v_wind_ms=lvl.v_wind_ms,
                 vertical_velocity_pa_s=lvl.vertical_velocity_pa_s,
                 below_ground_excluded=False,
             )
         )
+
+    has_height_conflict = any(
+        c.startswith(("NON_MONOTONIC_HEIGHT_ORDER", "DUPLICATE_GEOPOTENTIAL_HEIGHT"))
+        for c in conflicts
+    )
+    if conflicts:
+        integrity_status: Literal[
+            "VALID", "PARTIAL_WITH_WARNINGS", "QUALITY_CONFLICT"
+        ] = "QUALITY_CONFLICT" if has_height_conflict else "PARTIAL_WITH_WARNINGS"
+    else:
+        integrity_status = "VALID"
 
     # Sort above-ground levels strictly by ascending height AGL
     above_ground.sort(key=lambda x: x.height_agl_m)
@@ -563,73 +875,202 @@ def normalize_pressure_level_profile(
     )
     effective_high = wind_heights[-1] if wind_heights else 0.0
 
-    # 0-6 km AGL support requires bracketing 0..6000 m with at least 4 wind levels in/spanning 0-6.5 km
+    # Strict near-surface & vertical gap gating (MET-6R)
+    all_wind_z = ([10.0] if has_sfc_wind else []) + [
+        h for h in wind_heights if (not has_sfc_wind or h > 11.0)
+    ]
+
+    def _max_gap_in_layer(z_pts: list[float], top_limit: float) -> float | None:
+        if len(z_pts) < 2:
+            return None
+        # Include all points up to and including the first point >= top_limit
+        relevant: list[float] = []
+        for z in z_pts:
+            relevant.append(z)
+            if z >= top_limit:
+                break
+        if len(relevant) < 2 or relevant[-1] < top_limit:
+            return None
+        return max(relevant[i + 1] - relevant[i] for i in range(len(relevant) - 1))
+
+    gap_0_6km = _max_gap_in_layer(all_wind_z, 6000.0)
+    gap_0_1km = _max_gap_in_layer(all_wind_z, 1000.0)
+    gap_0_3km = _max_gap_in_layer(all_wind_z, 3000.0)
+
     levels_up_to_6500 = [h for h in wind_heights if h <= 6500.0]
+    levels_up_to_1500 = [h for h in wind_heights if h <= 1500.0]
+
     support_0_6km = (
-        effective_low <= 500.0
+        not has_height_conflict
+        and effective_low <= MAX_NEAR_SURFACE_LOWER_BOUND_M
         and effective_high >= 6000.0
         and (len(levels_up_to_6500) + (1 if has_sfc_wind else 0)) >= 4
+        and gap_0_6km is not None
+        and gap_0_6km <= MAX_SHEAR_GAP_0_6KM_M
     )
 
-    # 0-1 km AGL support requires near-surface resolution: at least 2 above-ground wind levels <= 1500 m
-    # and at least one level >= 1000 m (refuses sparse 1000/850/500 hPa grids!)
-    levels_up_to_1500 = [h for h in wind_heights if h <= 1500.0]
     support_0_1km = (
-        effective_low <= 150.0
+        not has_height_conflict
+        and effective_low <= MAX_NEAR_SURFACE_LOWER_BOUND_M
         and effective_high >= 1000.0
         and (len(levels_up_to_1500) + (1 if has_sfc_wind else 0)) >= 3
+        and gap_0_1km is not None
+        and gap_0_1km <= MAX_SHEAR_GAP_0_1KM_M
     )
 
-    # SRH requires dense vertical profile (>= 8 wind levels spanning 0..6000 m AGL)
+    # Layer-specific SRH readiness check (0-500m, 0-3km, 5.5-6km support)
+    has_0_500m = any(z <= 500.0 for z in all_wind_z) and (
+        sum(1 for z in all_wind_z if z <= 600.0) >= 2
+    )
+    has_5500_6000m = effective_high >= 6000.0 and any(
+        4200.0 <= z <= 6000.0 for z in all_wind_z
+    )
     support_srh = (
-        support_0_6km
+        not has_height_conflict
+        and support_0_6km
         and support_0_1km
+        and has_0_500m
+        and has_5500_6000m
+        and gap_0_3km is not None
+        and gap_0_3km <= MAX_SRH_GAP_0_3KM_M
+        and gap_0_6km is not None
+        and gap_0_6km <= MAX_SRH_GAP_0_6KM_M
         and (len(levels_up_to_6500) + (1 if has_sfc_wind else 0)) >= 8
     )
 
-    raw_pid = f"{source_dataset_id}|{source_revision}|{entity_id}|{valid_time_utc}|{len(above_ground)}".encode(
-        "utf-8"
-    )
+    raw_pid = (
+        f"{source_dataset_id}|{source_revision}|{model_identity}|{entity_id}|"
+        f"{latitude:.5f}|{longitude:.5f}|{valid_time_utc}|{MET6_ENGINE_VERSION}|{len(above_ground)}"
+    ).encode("utf-8")
     profile_id = f"prof_{hashlib.sha256(raw_pid).hexdigest()[:16]}"
 
     note = (
-        f"{len(above_ground)} above-ground levels retained, {below_ground_excluded} below-ground levels excluded "
-        f"(terrain={terrain_elevation_m:.1f} m MSL, p_sfc={surface_pressure_hpa} hPa). "
-        f"Support: 0-6km={support_0_6km}, 0-1km={support_0_1km}, SRH={support_srh}."
+        f"{len(above_ground)} above-ground, {below_ground_excluded} below-ground "
+        f"(z_ref={terrain_elevation_m:.1f}m, {agl_class}, p_sfc={surface_pressure_hpa}). "
+        f"Support: 0-6km={support_0_6km}, 0-1km={support_0_1km}, SRH={support_srh}. {integrity_status}."
     )
 
     return NormalizedVerticalProfile(
         profile_id=profile_id,
+        processing_method_version=MET6_ENGINE_VERSION,
         source_dataset_id=source_dataset_id,
         source_revision=source_revision,
+        model_identity=model_identity,
         entity_id=entity_id,
         latitude=latitude,
         longitude=longitude,
         valid_time_utc=valid_time_utc,
         terrain_elevation_m=round(terrain_elevation_m, 2),
+        station_elevation_msl_m=round(station_elevation_msl_m, 2)
+        if station_elevation_msl_m is not None
+        else None,
+        requested_elevation_m=round(requested_elevation_m, 2)
+        if requested_elevation_m is not None
+        else None,
+        api_returned_elevation_m=round(api_returned_elevation_m, 2)
+        if api_returned_elevation_m is not None
+        else None,
+        model_terrain_elevation_m=round(model_terrain_elevation_m, 2)
+        if model_terrain_elevation_m is not None
+        else None,
+        elevation_evidence_class=resolved_elev_class,
+        elevation_uncertainty_m=round(elevation_uncertainty_m, 2)
+        if elevation_uncertainty_m is not None
+        else None,
+        agl_classification=agl_class,
         surface_pressure_hpa=surface_pressure_hpa,
         surface_10m_u_ms=surface_10m_u_ms,
         surface_10m_v_ms=surface_10m_v_ms,
         surface_2m_temp_c=surface_2m_temp_c,
         surface_2m_dewpoint_c=surface_2m_dewpoint_c,
+        vertical_velocity_convention="PRESSURE_OMEGA_PA_S_NEGATIVE_ASCENT"
+        if has_omega
+        else "NOT_APPLICABLE",
         total_input_levels=len(raw_levels),
         below_ground_excluded_count=below_ground_excluded,
         above_ground_levels=tuple(above_ground),
+        profile_integrity_status=integrity_status,
+        quality_conflicts=tuple(conflicts),
         vertical_support_0_6km_agl=support_0_6km,
         vertical_support_0_1km_agl=support_0_1km,
         vertical_support_srh=support_srh,
         is_synthetic=is_synthetic,
+        provenance=provenance,
         vertical_quality_note=note,
     )
 
 
+class ElevationSensitivityPoint(Contract):
+    """Sensitivity of below-ground exclusion, shear, and freezing level to terrain elevation assumptions."""
+
+    assumed_elevation_m: FiniteFloat
+    elevation_offset_from_ref_m: FiniteFloat
+    below_ground_excluded_count: Annotated[StrictInt, Field(ge=0)]
+    above_ground_level_count: Annotated[StrictInt, Field(ge=0)]
+    shear_0_6km_ms: FiniteFloat | None = None
+    shear_0_6km_status: Text
+    lowest_freezing_agl_m: FiniteFloat | None = None
+
+
+def run_elevation_sensitivity_analysis(
+    *,
+    source_dataset_id: str,
+    source_revision: str,
+    entity_id: str,
+    latitude: float,
+    longitude: float,
+    valid_time_utc: str,
+    reference_elevation_m: float,
+    raw_levels: list[RawPressureLevelPoint],
+    offsets_m: tuple[float, ...] = (-100.0, -50.0, 0.0, 50.0, 100.0),
+    surface_pressure_hpa: float | None = None,
+    surface_10m_u_ms: float | None = None,
+    surface_10m_v_ms: float | None = None,
+    surface_2m_temp_c: float | None = None,
+    is_synthetic: bool = False,
+) -> tuple[ElevationSensitivityPoint, ...]:
+    """Evaluate how terrain-elevation uncertainty alters subterranean exclusion, shear, and freezing level."""
+    results: list[ElevationSensitivityPoint] = []
+    for offset in offsets_m:
+        assumed = max(0.0, reference_elevation_m + offset)
+        prof = normalize_pressure_level_profile(
+            source_dataset_id=source_dataset_id,
+            source_revision=source_revision,
+            entity_id=entity_id,
+            latitude=latitude,
+            longitude=longitude,
+            valid_time_utc=valid_time_utc,
+            terrain_elevation_m=assumed,
+            raw_levels=raw_levels,
+            surface_pressure_hpa=surface_pressure_hpa,
+            surface_10m_u_ms=surface_10m_u_ms,
+            surface_10m_v_ms=surface_10m_v_ms,
+            surface_2m_temp_c=surface_2m_temp_c,
+            is_synthetic=is_synthetic,
+        )
+        sh = compute_agl_bulk_shear(prof, layer="0_6KM")
+        fz = compute_freezing_level_analysis(prof)
+        results.append(
+            ElevationSensitivityPoint(
+                assumed_elevation_m=round(assumed, 2),
+                elevation_offset_from_ref_m=round(assumed - reference_elevation_m, 2),
+                below_ground_excluded_count=prof.below_ground_excluded_count,
+                above_ground_level_count=len(prof.above_ground_levels),
+                shear_0_6km_ms=sh.shear_magnitude_ms,
+                shear_0_6km_status=sh.status,
+                lowest_freezing_agl_m=fz.lowest_crossing_agl_m,
+            )
+        )
+    return tuple(results)
+
+
 # ---------------------------------------------------------------------------
-# 4. CAPE & CIN Normalization
+# 4. CAPE & CIN Normalization (MET-6R Strict Sign-Convention QA)
 # ---------------------------------------------------------------------------
 
 
 class CapeCinAssessment(Contract):
-    """Parcel-explicit CAPE and CIN record — never fabricates missing values or storm occurrence."""
+    """Parcel-explicit CAPE and CIN record — never coerces wrong-sign CIN to zero."""
 
     profile_id: Text
     parcel_definition: Literal[
@@ -641,7 +1082,18 @@ class CapeCinAssessment(Contract):
     cin_source_convention: Literal[
         "NEGATIVE_J_PER_KG", "POSITIVE_MAGNITUDE_J_PER_KG", "NOT_AVAILABLE"
     ]
-    availability_status: Literal["AVAILABLE", "PARTIAL", "NOT_AVAILABLE"]
+    cin_quality_status: Literal[
+        "VALID",
+        "VALID_ZERO",
+        "UNKNOWN_MISSING",
+        "SOURCE_CONVENTION_CONFLICT",
+        "INVALID_INPUT",
+        "UNASSESSED",
+    ] = "UNASSESSED"
+    availability_status: Literal[
+        "AVAILABLE", "PARTIAL", "NOT_AVAILABLE", "SOURCE_CONVENTION_CONFLICT"
+    ]
+    composite_parcel_eligible: bool = True
     guarantees_convection: bool = False
     scientific_note: Text
 
@@ -658,34 +1110,66 @@ def normalize_cape_cin_record(
         "NEGATIVE_J_PER_KG", "POSITIVE_MAGNITUDE_J_PER_KG", "NOT_AVAILABLE"
     ] = "NEGATIVE_J_PER_KG",
 ) -> CapeCinAssessment:
-    """Normalize CAPE (>=0) and CIN sign conventions explicitly without fabricating missing values."""
+    """Normalize CAPE (>=0) and CIN sign conventions explicitly; never coerce sign conflicts to zero."""
     if cape_j_kg is not None and (not math.isfinite(cape_j_kg) or cape_j_kg < 0.0):
         raise ValueError(f"Invalid CAPE value: {cape_j_kg}")
 
     cin_signed: float | None = None
     cin_mag: float | None = None
+    cin_quality: Literal[
+        "VALID",
+        "VALID_ZERO",
+        "UNKNOWN_MISSING",
+        "SOURCE_CONVENTION_CONFLICT",
+        "INVALID_INPUT",
+        "UNASSESSED",
+    ] = "UNKNOWN_MISSING"
+    has_conflict = False
+
     if cin_raw_j_kg is not None:
         if not math.isfinite(cin_raw_j_kg):
             raise ValueError(f"Invalid CIN value: {cin_raw_j_kg}")
         if cin_source_convention == "NEGATIVE_J_PER_KG":
-            cin_signed = round(min(0.0, cin_raw_j_kg), 2)
-            cin_mag = round(abs(cin_signed), 2)
+            if cin_raw_j_kg > 0.0:
+                # MET-6R: NEVER silently clamp positive CIN to 0 via min(0, value)!
+                has_conflict = True
+                cin_quality = "SOURCE_CONVENTION_CONFLICT"
+            elif cin_raw_j_kg == 0.0:
+                cin_signed = 0.0
+                cin_mag = 0.0
+                cin_quality = "VALID_ZERO"
+            else:
+                cin_signed = round(cin_raw_j_kg, 2)
+                cin_mag = round(abs(cin_signed), 2)
+                cin_quality = "VALID"
         elif cin_source_convention == "POSITIVE_MAGNITUDE_J_PER_KG":
             if cin_raw_j_kg < 0.0:
-                raise ValueError(
-                    "POSITIVE_MAGNITUDE_J_PER_KG convention received negative CIN value"
-                )
-            cin_mag = round(cin_raw_j_kg, 2)
-            cin_signed = round(-cin_mag, 2)
+                has_conflict = True
+                cin_quality = "SOURCE_CONVENTION_CONFLICT"
+            elif cin_raw_j_kg == 0.0:
+                cin_mag = 0.0
+                cin_signed = 0.0
+                cin_quality = "VALID_ZERO"
+            else:
+                cin_mag = round(cin_raw_j_kg, 2)
+                cin_signed = round(-cin_mag, 2)
+                cin_quality = "VALID"
         else:
-            raise ValueError("cin_raw_j_kg supplied with NOT_AVAILABLE convention")
+            has_conflict = True
+            cin_quality = "INVALID_INPUT"
 
-    if cape_j_kg is None and cin_mag is None:
-        status: Literal["AVAILABLE", "PARTIAL", "NOT_AVAILABLE"] = "NOT_AVAILABLE"
+    if has_conflict:
+        status: Literal[
+            "AVAILABLE", "PARTIAL", "NOT_AVAILABLE", "SOURCE_CONVENTION_CONFLICT"
+        ] = "SOURCE_CONVENTION_CONFLICT"
+    elif cape_j_kg is None and cin_mag is None:
+        status = "NOT_AVAILABLE"
     elif cape_j_kg is not None and cin_mag is not None:
         status = "AVAILABLE"
     else:
         status = "PARTIAL"
+
+    parcel_eligible = parcel_definition != "PROVIDER_UNSPECIFIED"
 
     return CapeCinAssessment(
         profile_id=profile_id,
@@ -694,13 +1178,16 @@ def normalize_cape_cin_record(
         cin_signed_j_kg=cin_signed,
         cin_magnitude_j_kg=cin_mag,
         cin_source_convention=cin_source_convention
-        if cin_mag is not None
-        else "NOT_AVAILABLE",
+        if cin_raw_j_kg is not None and not has_conflict
+        else ("NOT_AVAILABLE" if cin_raw_j_kg is None else cin_source_convention),
+        cin_quality_status=cin_quality,
         availability_status=status,
+        composite_parcel_eligible=parcel_eligible,
         guarantees_convection=False,
         scientific_note=(
-            f"Parcel={parcel_definition}; CAPE > 0 does not guarantee convective initiation or severe weather, "
-            "and high CIN does not preclude convection under strong forcing."
+            f"Parcel={parcel_definition} (composite_eligible={parcel_eligible}); "
+            f"cin_quality={cin_quality}. CIN=0 (VALID_ZERO) is strictly distinct from "
+            "UNKNOWN_MISSING and SOURCE_CONVENTION_CONFLICT. CAPE > 0 does not guarantee convection."
         ),
     )
 
@@ -752,8 +1239,25 @@ def _build_sorted_wind_points(
     return pts
 
 
+def _compute_max_gap_for_layer(
+    pts: list[tuple[float, float, float]], upper_m: float
+) -> float | None:
+    if len(pts) < 2:
+        return None
+    relevant: list[float] = []
+    for h, _, _ in pts:
+        relevant.append(h)
+        if h >= upper_m:
+            break
+    if len(relevant) < 2 or relevant[-1] < upper_m:
+        return None
+    return round(
+        max(relevant[i + 1] - relevant[i] for i in range(len(relevant) - 1)), 2
+    )
+
+
 class WindShearResult(Contract):
-    """Vertical wind shear result strictly separating true AGL bulk shear from pressure-level proxy."""
+    """Vertical wind shear result with explicit lower/upper bounds, gap policy, and terrain evidence."""
 
     profile_id: Text
     metric_id: Literal[
@@ -761,14 +1265,35 @@ class WindShearResult(Contract):
         "vertical_wind_shear_0_1km_agl",
         "bulk_shear_10m_500hpa_proxy",
     ]
+    metric_definition_version: Text = MET6R_SHEAR_POLICY_VERSION
     is_true_agl_shear: bool
+    requested_lower_height_m: FiniteFloat
+    requested_upper_height_m: FiniteFloat | None = None
+    actual_lower_height_m: FiniteFloat | None = None
+    actual_upper_height_m: FiniteFloat | None = None
     lower_bound_label: Text
     upper_bound_label: Text
+    lower_interpolation_support: bool = False
+    upper_interpolation_support: bool = False
+    max_interpolation_gap_m: FiniteFloat | None = None
+    max_allowed_gap_m: FiniteFloat | None = None
+    actual_vertical_support_label: Text
+    near_surface_wind_evidence: Literal[
+        "SURFACE_10M_WIND_APPROXIMATION", "PRESSURE_LEVEL_ONLY_NO_10M_WIND", "NONE"
+    ]
+    model_terrain_evidence: Text
     shear_magnitude_ms: FiniteFloat | None = None
     shear_u_ms: FiniteFloat | None = None
     shear_v_ms: FiniteFloat | None = None
     supporting_level_count: Annotated[StrictInt, Field(ge=0)]
-    status: Literal["COMPUTED", "INSUFFICIENT_VERTICAL_RESOLUTION", "NOT_AVAILABLE"]
+    status: Literal[
+        "COMPUTED",
+        "INSUFFICIENT_NEAR_SURFACE_SUPPORT",
+        "EXCESSIVE_VERTICAL_GAP",
+        "INSUFFICIENT_VERTICAL_RESOLUTION",
+        "QUALITY_CONFLICT",
+        "NOT_AVAILABLE",
+    ]
     scientific_note: Text
 
 
@@ -777,28 +1302,143 @@ def compute_agl_bulk_shear(
     *,
     layer: Literal["0_6KM", "0_1KM"],
 ) -> WindShearResult:
-    """Compute true 0-6 km or 0-1 km AGL vector bulk shear with strict vertical-resolution gating."""
+    """Compute 0-6 km or 0-1 km AGL vector bulk shear with strict near-surface and gap gating."""
     pts = _build_sorted_wind_points(profile)
+    has_10m = (
+        profile.surface_10m_u_ms is not None and profile.surface_10m_v_ms is not None
+    )
+    near_sfc_evidence: Literal[
+        "SURFACE_10M_WIND_APPROXIMATION", "PRESSURE_LEVEL_ONLY_NO_10M_WIND", "NONE"
+    ] = (
+        "SURFACE_10M_WIND_APPROXIMATION"
+        if has_10m
+        else ("PRESSURE_LEVEL_ONLY_NO_10M_WIND" if pts else "NONE")
+    )
+
     if layer == "0_6KM":
         metric_id: Literal[
             "vertical_wind_shear_0_6km_agl", "vertical_wind_shear_0_1km_agl"
         ] = "vertical_wind_shear_0_6km_agl"
         upper_m = 6000.0
+        max_gap_allowed = MAX_SHEAR_GAP_0_6KM_M
         supported = profile.vertical_support_0_6km_agl
         upper_label = "6000 m AGL"
     else:
         metric_id = "vertical_wind_shear_0_1km_agl"
         upper_m = 1000.0
+        max_gap_allowed = MAX_SHEAR_GAP_0_1KM_M
         supported = profile.vertical_support_0_1km_agl
         upper_label = "1000 m AGL"
 
-    if not supported or len(pts) < 2:
+    actual_low = pts[0][0] if pts else None
+    actual_high = pts[-1][0] if pts else None
+    lower_ok = actual_low is not None and actual_low <= MAX_NEAR_SURFACE_LOWER_BOUND_M
+    upper_ok = actual_high is not None and actual_high >= upper_m
+    max_gap = _compute_max_gap_for_layer(pts, upper_m)
+
+    if profile.profile_integrity_status == "QUALITY_CONFLICT":
         return WindShearResult(
             profile_id=profile.profile_id,
             metric_id=metric_id,
             is_true_agl_shear=True,
-            lower_bound_label="10 m AGL (near-surface)",
+            requested_lower_height_m=0.0,
+            requested_upper_height_m=upper_m,
+            actual_lower_height_m=actual_low,
+            actual_upper_height_m=actual_high,
+            lower_bound_label=f"{actual_low:.0f} m AGL"
+            if actual_low is not None
+            else "NONE",
             upper_bound_label=upper_label,
+            lower_interpolation_support=lower_ok,
+            upper_interpolation_support=upper_ok,
+            max_interpolation_gap_m=max_gap,
+            max_allowed_gap_m=max_gap_allowed,
+            actual_vertical_support_label="QUALITY_CONFLICT",
+            near_surface_wind_evidence=near_sfc_evidence,
+            model_terrain_evidence=profile.elevation_evidence_class,
+            supporting_level_count=len(pts),
+            status="QUALITY_CONFLICT",
+            scientific_note="Refusing shear computation on profile with vertical height ordering conflict.",
+        )
+
+    if not lower_ok:
+        return WindShearResult(
+            profile_id=profile.profile_id,
+            metric_id=metric_id,
+            is_true_agl_shear=True,
+            requested_lower_height_m=0.0,
+            requested_upper_height_m=upper_m,
+            actual_lower_height_m=actual_low,
+            actual_upper_height_m=actual_high,
+            lower_bound_label=f"{actual_low:.0f} m AGL (TOO HIGH)"
+            if actual_low is not None
+            else "NONE",
+            upper_bound_label=upper_label,
+            lower_interpolation_support=False,
+            upper_interpolation_support=upper_ok,
+            max_interpolation_gap_m=max_gap,
+            max_allowed_gap_m=max_gap_allowed,
+            actual_vertical_support_label=f"{actual_low:.0f}-{actual_high:.0f} m AGL"
+            if actual_low is not None and actual_high is not None
+            else "NONE",
+            near_surface_wind_evidence=near_sfc_evidence,
+            model_terrain_evidence=profile.elevation_evidence_class,
+            supporting_level_count=len(pts),
+            status="INSUFFICIENT_NEAR_SURFACE_SUPPORT",
+            scientific_note=(
+                f"Lowest available wind is at {actual_low} m AGL (> {MAX_NEAR_SURFACE_LOWER_BOUND_M:.0f} m threshold); "
+                f"refusing to label elevated-base shear as 0-{upper_m / 1000:.0f} km AGL shear."
+            ),
+        )
+
+    if max_gap is not None and max_gap > max_gap_allowed:
+        return WindShearResult(
+            profile_id=profile.profile_id,
+            metric_id=metric_id,
+            is_true_agl_shear=True,
+            requested_lower_height_m=0.0,
+            requested_upper_height_m=upper_m,
+            actual_lower_height_m=actual_low,
+            actual_upper_height_m=upper_m if upper_ok else actual_high,
+            lower_bound_label=f"{actual_low:.0f} m AGL",
+            upper_bound_label=upper_label,
+            lower_interpolation_support=lower_ok,
+            upper_interpolation_support=upper_ok,
+            max_interpolation_gap_m=max_gap,
+            max_allowed_gap_m=max_gap_allowed,
+            actual_vertical_support_label=f"{actual_low:.0f}-{upper_m:.0f} m AGL (max_gap={max_gap:.0f} m > {max_gap_allowed:.0f} m)",
+            near_surface_wind_evidence=near_sfc_evidence,
+            model_terrain_evidence=profile.elevation_evidence_class,
+            supporting_level_count=len(pts),
+            status="EXCESSIVE_VERTICAL_GAP",
+            scientific_note=(
+                f"Maximum vertical interpolation gap ({max_gap:.1f} m) exceeds versioned policy "
+                f"limit ({max_gap_allowed:.1f} m) for {layer} AGL shear."
+            ),
+        )
+
+    if not supported or len(pts) < 2 or not upper_ok:
+        return WindShearResult(
+            profile_id=profile.profile_id,
+            metric_id=metric_id,
+            is_true_agl_shear=True,
+            requested_lower_height_m=0.0,
+            requested_upper_height_m=upper_m,
+            actual_lower_height_m=actual_low,
+            actual_upper_height_m=actual_high,
+            lower_bound_label=f"{actual_low:.0f} m AGL"
+            if actual_low is not None
+            else "NONE",
+            upper_bound_label=upper_label,
+            lower_interpolation_support=lower_ok,
+            upper_interpolation_support=upper_ok,
+            max_interpolation_gap_m=max_gap,
+            max_allowed_gap_m=max_gap_allowed,
+            actual_vertical_support_label=f"{actual_low:.0f}-{actual_high:.0f} m AGL"
+            if actual_low is not None and actual_high is not None
+            else "NONE",
+            near_surface_wind_evidence=near_sfc_evidence,
+            model_terrain_evidence=profile.elevation_evidence_class,
             supporting_level_count=len(pts),
             status="INSUFFICIENT_VERTICAL_RESOLUTION",
             scientific_note=(
@@ -807,7 +1447,8 @@ def compute_agl_bulk_shear(
             ),
         )
 
-    low_h = 10.0 if pts[0][0] <= 10.0 else pts[0][0]
+    assert actual_low is not None
+    low_h = 10.0 if actual_low <= 10.0 else actual_low
     uv_low = _interpolate_uv_at_height(pts, low_h)
     uv_high = _interpolate_uv_at_height(pts, upper_m)
     if uv_low is None or uv_high is None:
@@ -815,8 +1456,19 @@ def compute_agl_bulk_shear(
             profile_id=profile.profile_id,
             metric_id=metric_id,
             is_true_agl_shear=True,
+            requested_lower_height_m=0.0,
+            requested_upper_height_m=upper_m,
+            actual_lower_height_m=low_h,
+            actual_upper_height_m=actual_high,
             lower_bound_label=f"{low_h:.0f} m AGL",
             upper_bound_label=upper_label,
+            lower_interpolation_support=uv_low is not None,
+            upper_interpolation_support=uv_high is not None,
+            max_interpolation_gap_m=max_gap,
+            max_allowed_gap_m=max_gap_allowed,
+            actual_vertical_support_label=f"{low_h:.0f}-{actual_high:.0f} m AGL",
+            near_surface_wind_evidence=near_sfc_evidence,
+            model_terrain_evidence=profile.elevation_evidence_class,
             supporting_level_count=len(pts),
             status="NOT_AVAILABLE",
             scientific_note="Target AGL layer endpoints not bracketed by above-ground wind profile.",
@@ -825,18 +1477,36 @@ def compute_agl_bulk_shear(
     du = uv_high[0] - uv_low[0]
     dv = uv_high[1] - uv_low[1]
     mag = math.hypot(du, dv)
+    lower_desc = (
+        "10 m AGL (near-surface approximation)" if has_10m else f"{low_h:.0f} m AGL"
+    )
     return WindShearResult(
         profile_id=profile.profile_id,
         metric_id=metric_id,
         is_true_agl_shear=True,
-        lower_bound_label=f"{low_h:.0f} m AGL",
+        requested_lower_height_m=0.0,
+        requested_upper_height_m=upper_m,
+        actual_lower_height_m=low_h,
+        actual_upper_height_m=upper_m,
+        lower_bound_label=lower_desc,
         upper_bound_label=upper_label,
+        lower_interpolation_support=True,
+        upper_interpolation_support=True,
+        max_interpolation_gap_m=max_gap,
+        max_allowed_gap_m=max_gap_allowed,
+        actual_vertical_support_label=f"{low_h:.0f} m to {upper_m:.0f} m AGL (agl_class={profile.agl_classification})",
+        near_surface_wind_evidence=near_sfc_evidence,
+        model_terrain_evidence=profile.elevation_evidence_class,
         shear_magnitude_ms=round(mag, 3),
         shear_u_ms=round(du, 3),
         shear_v_ms=round(dv, 3),
         supporting_level_count=len(pts),
         status="COMPUTED",
-        scientific_note=f"True height-interpolated {layer} AGL vector bulk wind shear.",
+        scientific_note=(
+            f"Height-interpolated {low_h:.0f}-{upper_m:.0f} m AGL bulk wind shear "
+            f"(near-surface approximation: {near_sfc_evidence}, terrain_evidence={profile.elevation_evidence_class}, "
+            f"max_gap={max_gap} m <= {max_gap_allowed:.0f} m)."
+        ),
     )
 
 
@@ -854,9 +1524,11 @@ def compute_pressure_level_shear_proxy_10m_500hpa(
         ),
         None,
     )
+    has_10m = (
+        profile.surface_10m_u_ms is not None and profile.surface_10m_v_ms is not None
+    )
     if (
-        profile.surface_10m_u_ms is None
-        or profile.surface_10m_v_ms is None
+        not has_10m
         or lvl_500 is None
         or lvl_500.u_wind_ms is None
         or lvl_500.v_wind_ms is None
@@ -865,13 +1537,27 @@ def compute_pressure_level_shear_proxy_10m_500hpa(
             profile_id=profile.profile_id,
             metric_id="bulk_shear_10m_500hpa_proxy",
             is_true_agl_shear=False,
+            requested_lower_height_m=10.0,
+            requested_upper_height_m=None,
+            actual_lower_height_m=10.0 if has_10m else None,
+            actual_upper_height_m=lvl_500.height_agl_m if lvl_500 is not None else None,
             lower_bound_label="10 m AGL",
             upper_bound_label="500 hPa isobaric",
+            lower_interpolation_support=has_10m,
+            upper_interpolation_support=lvl_500 is not None,
+            max_interpolation_gap_m=None,
+            max_allowed_gap_m=None,
+            actual_vertical_support_label="10 m AGL to 500 hPa (missing endpoint)",
+            near_surface_wind_evidence="SURFACE_10M_WIND_APPROXIMATION"
+            if has_10m
+            else "NONE",
+            model_terrain_evidence=profile.elevation_evidence_class,
             supporting_level_count=0,
             status="NOT_AVAILABLE",
             scientific_note="10 m surface wind or 500 hPa wind missing.",
         )
 
+    assert profile.surface_10m_u_ms is not None and profile.surface_10m_v_ms is not None
     du = float(lvl_500.u_wind_ms) - float(profile.surface_10m_u_ms)
     dv = float(lvl_500.v_wind_ms) - float(profile.surface_10m_v_ms)
     mag = math.hypot(du, dv)
@@ -879,8 +1565,19 @@ def compute_pressure_level_shear_proxy_10m_500hpa(
         profile_id=profile.profile_id,
         metric_id="bulk_shear_10m_500hpa_proxy",
         is_true_agl_shear=False,
-        lower_bound_label="10 m AGL",
+        requested_lower_height_m=10.0,
+        requested_upper_height_m=None,
+        actual_lower_height_m=10.0,
+        actual_upper_height_m=lvl_500.height_agl_m,
+        lower_bound_label="10 m AGL (near-surface approximation)",
         upper_bound_label=f"500 hPa (~{lvl_500.height_agl_m:.0f} m AGL)",
+        lower_interpolation_support=True,
+        upper_interpolation_support=True,
+        max_interpolation_gap_m=None,
+        max_allowed_gap_m=None,
+        actual_vertical_support_label=f"10 m AGL to 500 hPa (~{lvl_500.height_agl_m:.0f} m AGL)",
+        near_surface_wind_evidence="SURFACE_10M_WIND_APPROXIMATION",
+        model_terrain_evidence=profile.elevation_evidence_class,
         shear_magnitude_ms=round(mag, 3),
         shear_u_ms=round(du, 3),
         shear_v_ms=round(dv, 3),
@@ -894,27 +1591,72 @@ def compute_pressure_level_shear_proxy_10m_500hpa(
 
 
 # ---------------------------------------------------------------------------
-# 6. Freezing-Level (0 degC Isotherm) Engine
+# 6. Freezing-Level (0 degC Isotherm) & Thermal-Layer Engine (MET-6R + MET-7)
 # ---------------------------------------------------------------------------
 
 
 class FreezingLevelStatus(StrEnum):
     SURFACE_BELOW_FREEZING = "SURFACE_BELOW_FREEZING"
+    SAMPLED_COLUMN_BELOW_FREEZING_SURFACE_UNKNOWN = (
+        "SAMPLED_COLUMN_BELOW_FREEZING_SURFACE_UNKNOWN"
+    )
     NO_FREEZING_CROSSING = "NO_FREEZING_CROSSING"
     SINGLE_CROSSING = "SINGLE_CROSSING"
     MULTIPLE_CROSSINGS = "MULTIPLE_CROSSINGS"
+    ZERO_TEMPERATURE_LAYER = "ZERO_TEMPERATURE_LAYER"
     MISSING_VERTICAL_SUPPORT = "MISSING_VERTICAL_SUPPORT"
 
 
+class FreezingCrossing(Contract):
+    """Single 0 degC dry-bulb crossing with explicit direction and interpolation gap."""
+
+    height_agl_m: FiniteFloat
+    height_msl_m: FiniteFloat
+    direction: Literal["WARM_TO_COLD", "COLD_TO_WARM", "EXACT_ZERO_LEVEL"]
+    interpolation_gap_m: FiniteFloat
+    large_gap_warning: bool = False
+
+
+class ZeroTemperatureLayer(Contract):
+    """Interval contract for consecutive 0 degC isothermal levels (never double-counted as crossings)."""
+
+    bottom_agl_m: FiniteFloat
+    top_agl_m: FiniteFloat
+    bottom_msl_m: FiniteFloat
+    top_msl_m: FiniteFloat
+    thickness_m: FiniteFloat
+    level_count: Annotated[StrictInt, Field(ge=2)]
+
+
+class ThermalLayerSegment(Contract):
+    """Ordered warm/cold/isothermal vertical segment preserved for MET-7 freezing-rain analysis."""
+
+    layer_index: Annotated[StrictInt, Field(ge=0)]
+    layer_type: Literal["WARM_ABOVE_ZERO", "COLD_BELOW_ZERO", "ISOTHERMAL_ZERO"]
+    bottom_agl_m: FiniteFloat
+    top_agl_m: FiniteFloat
+    depth_m: FiniteFloat
+    max_temp_c: FiniteFloat
+    min_temp_c: FiniteFloat
+
+
 class FreezingLevelAnalysis(Contract):
-    """0 degC dry-bulb isotherm height analysis (distinct from wet-bulb zero & hail size)."""
+    """0 degC dry-bulb isotherm height & thermal-layer analysis (distinct from wet-bulb zero & hail size)."""
 
     profile_id: Text
+    policy_version: Text = MET6R_FREEZING_POLICY_VERSION
     status: FreezingLevelStatus
+    surface_temperature_available: bool
+    lowest_sampled_height_agl_m: FiniteFloat | None = None
     crossing_heights_agl_m: tuple[FiniteFloat, ...]
     crossing_heights_msl_m: tuple[FiniteFloat, ...]
+    crossings: tuple[FreezingCrossing, ...] = ()
+    zero_temperature_layers: tuple[ZeroTemperatureLayer, ...] = ()
+    thermal_layers: tuple[ThermalLayerSegment, ...] = ()
     lowest_crossing_agl_m: FiniteFloat | None = None
     lowest_crossing_msl_m: FiniteFloat | None = None
+    max_crossing_interpolation_gap_m: FiniteFloat | None = None
+    large_interpolation_gap_flagged: bool = False
     below_ground_excluded_count: Annotated[StrictInt, Field(ge=0)]
     is_wet_bulb_zero: bool = False
     is_hail_size_predictor: bool = False
@@ -924,8 +1666,9 @@ class FreezingLevelAnalysis(Contract):
 def compute_freezing_level_analysis(
     profile: NormalizedVerticalProfile,
 ) -> FreezingLevelAnalysis:
-    """Find 0 degC crossing(s) strictly across above-ground temperature-height levels."""
+    """Find 0 degC crossings, zero-temperature layers, and full warm/cold layer ordering."""
     t_pts: list[tuple[float, float]] = []
+    surface_temp_avail = profile.surface_2m_temp_c is not None
     if profile.surface_2m_temp_c is not None:
         t_pts.append((2.0, float(profile.surface_2m_temp_c)))
     for lvl in profile.above_ground_levels:
@@ -937,48 +1680,210 @@ def compute_freezing_level_analysis(
         return FreezingLevelAnalysis(
             profile_id=profile.profile_id,
             status=FreezingLevelStatus.MISSING_VERTICAL_SUPPORT,
+            surface_temperature_available=surface_temp_avail,
+            lowest_sampled_height_agl_m=t_pts[0][0] if t_pts else None,
             crossing_heights_agl_m=(),
             crossing_heights_msl_m=(),
             below_ground_excluded_count=profile.below_ground_excluded_count,
             scientific_note="Fewer than 2 above-ground temperature levels available.",
         )
 
-    crossings_agl: list[float] = []
-    for idx in range(len(t_pts) - 1):
-        h1, t1 = t_pts[idx]
-        h2, t2 = t_pts[idx + 1]
-        if abs(t1) <= 1e-9:
-            crossings_agl.append(round(h1, 1))
-        elif (t1 > 0.0 and t2 < 0.0) or (t1 < 0.0 and t2 > 0.0):
-            frac = (0.0 - t1) / (t2 - t1)
-            h_cross = h1 + frac * (h2 - h1)
-            crossings_agl.append(round(h_cross, 1))
-        elif idx == len(t_pts) - 2 and abs(t2) <= 1e-9:
-            crossings_agl.append(round(h2, 1))
+    eps = 1e-9
+    crossings: list[FreezingCrossing] = []
+    zero_layers: list[ZeroTemperatureLayer] = []
+    # Build expanded profile nodes including interpolated 0 degC points for exact thermal-layer segmentation
+    seg_nodes: list[tuple[float, float]] = [t_pts[0]]
 
-    crossings_msl = [round(h + profile.terrain_elevation_m, 1) for h in crossings_agl]
+    # Group consecutive exact-zero runs so they are NOT double-counted as independent crossings
+    i = 0
+    while i < len(t_pts):
+        h_i, t_i = t_pts[i]
+        if abs(t_i) <= eps:
+            run_start = i
+            while i + 1 < len(t_pts) and abs(t_pts[i + 1][1]) <= eps:
+                i += 1
+            run_end = i
+            if run_end > run_start:
+                b_agl = round(t_pts[run_start][0], 1)
+                t_agl = round(t_pts[run_end][0], 1)
+                zero_layers.append(
+                    ZeroTemperatureLayer(
+                        bottom_agl_m=b_agl,
+                        top_agl_m=t_agl,
+                        bottom_msl_m=round(b_agl + profile.terrain_elevation_m, 1),
+                        top_msl_m=round(t_agl + profile.terrain_elevation_m, 1),
+                        thickness_m=round(t_agl - b_agl, 1),
+                        level_count=run_end - run_start + 1,
+                    )
+                )
+            else:
+                h_c = round(h_i, 1)
+                crossings.append(
+                    FreezingCrossing(
+                        height_agl_m=h_c,
+                        height_msl_m=round(h_c + profile.terrain_elevation_m, 1),
+                        direction="EXACT_ZERO_LEVEL",
+                        interpolation_gap_m=0.0,
+                        large_gap_warning=False,
+                    )
+                )
+            if run_end + 1 < len(t_pts):
+                seg_nodes.append(t_pts[run_end + 1])
+            i = run_end + 1
+            continue
 
-    if not crossings_agl:
+        if i + 1 < len(t_pts):
+            h_next, t_next = t_pts[i + 1]
+            if (t_i > eps and t_next < -eps) or (t_i < -eps and t_next > eps):
+                gap = round(h_next - h_i, 1)
+                frac = (0.0 - t_i) / (t_next - t_i)
+                h_cross = round(h_i + frac * (h_next - h_i), 1)
+                direction: Literal[
+                    "WARM_TO_COLD", "COLD_TO_WARM", "EXACT_ZERO_LEVEL"
+                ] = "WARM_TO_COLD" if t_i > 0.0 else "COLD_TO_WARM"
+                crossings.append(
+                    FreezingCrossing(
+                        height_agl_m=h_cross,
+                        height_msl_m=round(h_cross + profile.terrain_elevation_m, 1),
+                        direction=direction,
+                        interpolation_gap_m=gap,
+                        large_gap_warning=gap > MAX_FREEZING_INTERPOLATION_GAP_M,
+                    )
+                )
+                seg_nodes.append((h_cross, 0.0))
+            seg_nodes.append((h_next, t_next))
+        i += 1
+
+    # Construct ordered thermal layers from seg_nodes
+    thermal_layers: list[ThermalLayerSegment] = []
+    if len(seg_nodes) >= 2:
+        cur_type: (
+            Literal["WARM_ABOVE_ZERO", "COLD_BELOW_ZERO", "ISOTHERMAL_ZERO"] | None
+        ) = None
+        cur_bot = seg_nodes[0][0]
+        cur_top = seg_nodes[0][0]
+        cur_temps: list[float] = [seg_nodes[0][1]]
+
+        for idx in range(len(seg_nodes) - 1):
+            h1, t1 = seg_nodes[idx]
+            h2, t2 = seg_nodes[idx + 1]
+            if h2 <= h1:
+                continue
+            mid_t = 0.5 * (t1 + t2)
+            if abs(t1) <= eps and abs(t2) <= eps:
+                seg_t: Literal[
+                    "WARM_ABOVE_ZERO", "COLD_BELOW_ZERO", "ISOTHERMAL_ZERO"
+                ] = "ISOTHERMAL_ZERO"
+            elif mid_t > eps:
+                seg_t = "WARM_ABOVE_ZERO"
+            else:
+                seg_t = "COLD_BELOW_ZERO"
+
+            if cur_type is None:
+                cur_type = seg_t
+                cur_bot = h1
+                cur_top = h2
+                cur_temps = [t1, t2]
+            elif seg_t == cur_type:
+                cur_top = h2
+                cur_temps.extend([t1, t2])
+            else:
+                thermal_layers.append(
+                    ThermalLayerSegment(
+                        layer_index=len(thermal_layers),
+                        layer_type=cur_type,
+                        bottom_agl_m=round(cur_bot, 1),
+                        top_agl_m=round(cur_top, 1),
+                        depth_m=round(cur_top - cur_bot, 1),
+                        max_temp_c=round(max(cur_temps), 2),
+                        min_temp_c=round(min(cur_temps), 2),
+                    )
+                )
+                cur_type = seg_t
+                cur_bot = h1
+                cur_top = h2
+                cur_temps = [t1, t2]
+
+        if cur_type is not None and cur_top > cur_bot:
+            thermal_layers.append(
+                ThermalLayerSegment(
+                    layer_index=len(thermal_layers),
+                    layer_type=cur_type,
+                    bottom_agl_m=round(cur_bot, 1),
+                    top_agl_m=round(cur_top, 1),
+                    depth_m=round(cur_top - cur_bot, 1),
+                    max_temp_c=round(max(cur_temps), 2),
+                    min_temp_c=round(min(cur_temps), 2),
+                )
+            )
+
+    crossings_agl = [c.height_agl_m for c in crossings]
+    crossings_msl = [c.height_msl_m for c in crossings]
+    max_gap = max(c.interpolation_gap_m for c in crossings) if crossings else None
+    large_gap_flag = any(c.large_gap_warning for c in crossings)
+
+    if zero_layers and not crossings:
+        status = FreezingLevelStatus.ZERO_TEMPERATURE_LAYER
+        note = (
+            f"{len(zero_layers)} consecutive 0 degC isothermal layer(s) detected; "
+            "recorded as interval contract rather than multiple independent crossings."
+        )
+    elif not crossings and not zero_layers:
         if t_pts[0][1] < 0.0:
-            status = FreezingLevelStatus.SURFACE_BELOW_FREEZING
-            note = "Entire sampled above-ground column is below 0 degC (surface already below freezing)."
+            if surface_temp_avail:
+                status = FreezingLevelStatus.SURFACE_BELOW_FREEZING
+                note = "Entire sampled above-ground column including 2 m surface is below 0 degC."
+            else:
+                status = (
+                    FreezingLevelStatus.SAMPLED_COLUMN_BELOW_FREEZING_SURFACE_UNKNOWN
+                )
+                note = (
+                    f"Sampled pressure levels (starting at {t_pts[0][0]:.0f} m AGL) are below 0 degC, "
+                    "but 2 m surface temperature is missing; cannot claim definite surface-below-freezing."
+                )
         else:
             status = FreezingLevelStatus.NO_FREEZING_CROSSING
-            note = "No 0 degC crossing found within the sampled vertical range."
-    elif len(crossings_agl) == 1:
+            note = (
+                "Entire sampled vertical column is above 0 degC (no freezing crossing)."
+            )
+    elif len(crossings) == 1 and not zero_layers:
         status = FreezingLevelStatus.SINGLE_CROSSING
-        note = "Single 0 degC dry-bulb isotherm crossing identified; distinct from wet-bulb zero height and NOT a hail-size predictor."
+        note = (
+            f"Single 0 degC dry-bulb crossing ({crossings[0].direction}) identified; "
+            "distinct from wet-bulb zero height and NOT a hail-size predictor."
+        )
     else:
         status = FreezingLevelStatus.MULTIPLE_CROSSINGS
-        note = "Multiple 0 degC crossings detected (elevated warm nose / inversion); distinct from wet-bulb zero height."
+        note = (
+            f"Multiple 0 degC features detected ({len(crossings)} crossings, {len(zero_layers)} isothermal zero layers); "
+            "ordered warm/cold thermal layers preserved for MET-7 freezing-rain research."
+        )
+
+    lowest_agl = (
+        crossings_agl[0]
+        if crossings_agl
+        else (zero_layers[0].bottom_agl_m if zero_layers else None)
+    )
+    lowest_msl = (
+        crossings_msl[0]
+        if crossings_msl
+        else (zero_layers[0].bottom_msl_m if zero_layers else None)
+    )
 
     return FreezingLevelAnalysis(
         profile_id=profile.profile_id,
         status=status,
+        surface_temperature_available=surface_temp_avail,
+        lowest_sampled_height_agl_m=round(t_pts[0][0], 1),
         crossing_heights_agl_m=tuple(crossings_agl),
         crossing_heights_msl_m=tuple(crossings_msl),
-        lowest_crossing_agl_m=crossings_agl[0] if crossings_agl else None,
-        lowest_crossing_msl_m=crossings_msl[0] if crossings_msl else None,
+        crossings=tuple(crossings),
+        zero_temperature_layers=tuple(zero_layers),
+        thermal_layers=tuple(thermal_layers),
+        lowest_crossing_agl_m=lowest_agl,
+        lowest_crossing_msl_m=lowest_msl,
+        max_crossing_interpolation_gap_m=max_gap,
+        large_interpolation_gap_flagged=large_gap_flag,
         below_ground_excluded_count=profile.below_ground_excluded_count,
         is_wet_bulb_zero=False,
         is_hail_size_predictor=False,
@@ -987,21 +1892,60 @@ def compute_freezing_level_analysis(
 
 
 # ---------------------------------------------------------------------------
-# 7. Storm-Relative Helicity (0-1 km & 0-3 km AGL) with Bunkers Motion
+# 7. Storm-Relative Helicity (0-1 km & 0-3 km AGL) with Bunkers Motion (MET-6R)
 # ---------------------------------------------------------------------------
 
 
+def _height_weighted_mean_uv(
+    pts: list[tuple[float, float, float]],
+) -> tuple[float, float]:
+    """Trapezoidal height-weighted mean wind over [z_0, z_N]."""
+    total_dz = pts[-1][0] - pts[0][0]
+    if total_dz <= 0.0:
+        return (pts[0][1], pts[0][2])
+    acc_u = 0.0
+    acc_v = 0.0
+    for i in range(len(pts) - 1):
+        z1, u1, v1 = pts[i]
+        z2, u2, v2 = pts[i + 1]
+        dz = z2 - z1
+        acc_u += 0.5 * (u1 + u2) * dz
+        acc_v += 0.5 * (v1 + v2) * dz
+    return (acc_u / total_dz, acc_v / total_dz)
+
+
 class SrhAnalysisResult(Contract):
-    """Storm-Relative Helicity diagnostic with explicit Bunkers storm motion and resolution gating."""
+    """Storm-Relative Helicity diagnostic with layer-specific resolution, height-weighted Bunkers, and degeneracy guard."""
 
     profile_id: Text
+    policy_version: Text = MET6R_SRH_POLICY_VERSION
     depth_label: Literal["0_1KM_AGL", "0_3KM_AGL"]
     srh_m2_s2: FiniteFloat | None = None
     bunkers_rm_u_ms: FiniteFloat | None = None
     bunkers_rm_v_ms: FiniteFloat | None = None
+    bunkers_mean_u_height_weighted_ms: FiniteFloat | None = None
+    bunkers_mean_v_height_weighted_ms: FiniteFloat | None = None
+    bunkers_mean_u_arithmetic_ms: FiniteFloat | None = None
+    bunkers_mean_v_arithmetic_ms: FiniteFloat | None = None
+    bunkers_0_6km_shear_mag_ms: FiniteFloat | None = None
+    bunkers_motion_method: Literal[
+        "BUNKERS_2000_HEIGHT_WEIGHTED_RIGHT_MOVER",
+        "UNDEFINED_NEAR_ZERO_SHEAR_FALLBACK_DISABLED",
+        "NOT_COMPUTED",
+    ] = "NOT_COMPUTED"
+    layer_supporting_level_count: Annotated[StrictInt, Field(ge=0)] = 0
+    lowest_supported_height_m: FiniteFloat | None = None
+    highest_supported_height_m: FiniteFloat | None = None
+    layer_max_vertical_gap_m: FiniteFloat | None = None
+    has_near_surface_support: bool = False
+    has_0_500m_support: bool = False
+    has_5500_6000m_support: bool = False
+    hodograph_interpolation_support: bool = False
     status: Literal[
         "COMPUTED_WITH_BUNKERS_ESTIMATE",
+        "BUNKERS_DEGENERATE_LOW_SHEAR",
         "INSUFFICIENT_VERTICAL_RESOLUTION",
+        "QUALITY_CONFLICT",
         "NOT_AVAILABLE",
     ]
     storm_motion_verified_observed: bool = False
@@ -1013,21 +1957,80 @@ def compute_srh_analysis(
     *,
     depth: Literal["0_1KM_AGL", "0_3KM_AGL"],
 ) -> SrhAnalysisResult:
-    """Compute 0-1 km or 0-3 km AGL SRH using Bunkers right-mover storm motion when resolution suffices."""
-    if not profile.vertical_support_srh:
+    """Compute 0-1 km or 0-3 km AGL SRH with layer-specific resolution gating & Bunkers degeneracy guard."""
+    pts = _build_sorted_wind_points(profile)
+    top_m = 1000.0 if depth == "0_1KM_AGL" else 3000.0
+    max_layer_gap_allowed = (
+        MAX_SRH_GAP_0_1KM_M if depth == "0_1KM_AGL" else MAX_SRH_GAP_0_3KM_M
+    )
+    min_layer_levels = 3 if depth == "0_1KM_AGL" else 5
+
+    lowest_h = pts[0][0] if pts else None
+    highest_h = pts[-1][0] if pts else None
+    has_near_sfc = lowest_h is not None and lowest_h <= 50.0
+    has_0_500m = sum(1 for h, _, _ in pts if h <= 600.0) >= 2 and (
+        lowest_h is not None and lowest_h <= 500.0
+    )
+    has_5500_6000m = (
+        highest_h is not None
+        and highest_h >= 6000.0
+        and any(4200.0 <= h <= 6000.0 for h, _, _ in pts)
+    )
+    layer_levels_cnt = sum(1 for h, _, _ in pts if h <= top_m + 500.0)
+    layer_gap = _compute_max_gap_for_layer(pts, top_m)
+    gap_0_6km = _compute_max_gap_for_layer(pts, 6000.0)
+
+    if profile.profile_integrity_status == "QUALITY_CONFLICT":
         return SrhAnalysisResult(
             profile_id=profile.profile_id,
             depth_label=depth,
+            layer_supporting_level_count=layer_levels_cnt,
+            lowest_supported_height_m=lowest_h,
+            highest_supported_height_m=highest_h,
+            layer_max_vertical_gap_m=layer_gap,
+            has_near_surface_support=has_near_sfc,
+            has_0_500m_support=has_0_500m,
+            has_5500_6000m_support=has_5500_6000m,
+            hodograph_interpolation_support=False,
+            status="QUALITY_CONFLICT",
+            storm_motion_verified_observed=False,
+            scientific_note="Refusing SRH on profile with vertical height ordering conflict.",
+        )
+
+    layer_supported = (
+        profile.vertical_support_srh
+        and has_near_sfc
+        and has_0_500m
+        and has_5500_6000m
+        and layer_levels_cnt >= min_layer_levels
+        and layer_gap is not None
+        and layer_gap <= max_layer_gap_allowed
+        and gap_0_6km is not None
+        and gap_0_6km <= MAX_SRH_GAP_0_6KM_M
+    )
+    if not layer_supported:
+        return SrhAnalysisResult(
+            profile_id=profile.profile_id,
+            depth_label=depth,
+            layer_supporting_level_count=layer_levels_cnt,
+            lowest_supported_height_m=lowest_h,
+            highest_supported_height_m=highest_h,
+            layer_max_vertical_gap_m=layer_gap,
+            has_near_surface_support=has_near_sfc,
+            has_0_500m_support=has_0_500m,
+            has_5500_6000m_support=has_5500_6000m,
+            hodograph_interpolation_support=False,
             status="INSUFFICIENT_VERTICAL_RESOLUTION",
             storm_motion_verified_observed=False,
             scientific_note=(
-                "Sparse vertical profile (< 8 wind levels over 0-6 km AGL); refusing to fabricate "
-                "hodograph or SRH from coarse pressure levels."
+                f"Layer-specific vertical support insufficient for {depth} SRH "
+                f"(layer_levels={layer_levels_cnt}, layer_max_gap={layer_gap} m, "
+                f"near_sfc={has_near_sfc}, 0-500m={has_0_500m}, 5.5-6km={has_5500_6000m}). "
+                "Refusing to fabricate hodograph or SRH from sparse levels."
             ),
         )
 
-    pts = _build_sorted_wind_points(profile)
-    # Resample on uniform 250 m grid from 0/10 m to 6000 m AGL
+    # Resample on uniform 250 m grid from lowest point (<=50m) to 6000 m AGL
     z_grid = [float(z) for z in range(250, 6001, 250)]
     z_grid = [pts[0][0]] + [z for z in z_grid if z > pts[0][0]]
     uv_grid: list[tuple[float, float, float]] = []
@@ -1037,40 +2040,77 @@ def compute_srh_analysis(
             return SrhAnalysisResult(
                 profile_id=profile.profile_id,
                 depth_label=depth,
+                layer_supporting_level_count=layer_levels_cnt,
+                lowest_supported_height_m=lowest_h,
+                highest_supported_height_m=highest_h,
+                layer_max_vertical_gap_m=layer_gap,
+                has_near_surface_support=has_near_sfc,
+                has_0_500m_support=has_0_500m,
+                has_5500_6000m_support=has_5500_6000m,
+                hodograph_interpolation_support=False,
                 status="NOT_AVAILABLE",
                 storm_motion_verified_observed=False,
                 scientific_note="Unable to bracket 0-6 km AGL grid for Bunkers storm motion.",
             )
         uv_grid.append((z, uv[0], uv[1]))
 
-    # Bunkers et al. (2000) non-pressure-weighted 0-6 km mean wind & 0-500m to 5.5-6km shear
-    mean_u = sum(p[1] for p in uv_grid) / len(uv_grid)
-    mean_v = sum(p[2] for p in uv_grid) / len(uv_grid)
+    # Compare height-weighted trapezoidal mean (primary MET-6R) vs arithmetic mean
+    hw_mean_u, hw_mean_v = _height_weighted_mean_uv(uv_grid)
+    arith_mean_u = sum(p[1] for p in uv_grid) / len(uv_grid)
+    arith_mean_v = sum(p[2] for p in uv_grid) / len(uv_grid)
+
     low_layer = [p for p in uv_grid if p[0] <= 500.0]
     high_layer = [p for p in uv_grid if p[0] >= 5500.0]
-    u_low = sum(p[1] for p in low_layer) / len(low_layer)
-    v_low = sum(p[2] for p in low_layer) / len(low_layer)
-    u_high = sum(p[1] for p in high_layer) / len(high_layer)
-    v_high = sum(p[2] for p in high_layer) / len(high_layer)
+    u_low, v_low = _height_weighted_mean_uv(low_layer)
+    u_high, v_high = _height_weighted_mean_uv(high_layer)
     shr_u = u_high - u_low
     shr_v = v_high - v_low
     shr_mag = math.hypot(shr_u, shr_v)
-    if shr_mag < 1e-6:
-        cx, cy = mean_u, mean_v
-    else:
-        # Right-moving deviation (7.5 m/s to the right of shear vector in Northern Hemisphere)
-        dev = 7.5
-        cx = mean_u + dev * (shr_v / shr_mag)
-        cy = mean_v - dev * (shr_u / shr_mag)
 
-    top_m = 1000.0 if depth == "0_1KM_AGL" else 3000.0
+    if shr_mag < MIN_BUNKERS_SHEAR_MAGNITUDE_MS:
+        # MET-6R: NEVER silently substitute mean wind as a valid Bunkers right-mover!
+        return SrhAnalysisResult(
+            profile_id=profile.profile_id,
+            depth_label=depth,
+            srh_m2_s2=None,
+            bunkers_rm_u_ms=None,
+            bunkers_rm_v_ms=None,
+            bunkers_mean_u_height_weighted_ms=round(hw_mean_u, 3),
+            bunkers_mean_v_height_weighted_ms=round(hw_mean_v, 3),
+            bunkers_mean_u_arithmetic_ms=round(arith_mean_u, 3),
+            bunkers_mean_v_arithmetic_ms=round(arith_mean_v, 3),
+            bunkers_0_6km_shear_mag_ms=round(shr_mag, 3),
+            bunkers_motion_method="UNDEFINED_NEAR_ZERO_SHEAR_FALLBACK_DISABLED",
+            layer_supporting_level_count=layer_levels_cnt,
+            lowest_supported_height_m=lowest_h,
+            highest_supported_height_m=highest_h,
+            layer_max_vertical_gap_m=layer_gap,
+            has_near_surface_support=has_near_sfc,
+            has_0_500m_support=has_0_500m,
+            has_5500_6000m_support=has_5500_6000m,
+            hodograph_interpolation_support=True,
+            status="BUNKERS_DEGENERATE_LOW_SHEAR",
+            storm_motion_verified_observed=False,
+            scientific_note=(
+                f"0-500m to 5.5-6km shear magnitude ({shr_mag:.3f} m/s) is below "
+                f"{MIN_BUNKERS_SHEAR_MAGNITUDE_MS:.1f} m/s; Bunkers right-mover direction is "
+                "mathematically degenerate. Refusing silent fallback to mean wind."
+            ),
+        )
+
+    # Right-moving deviation (7.5 m/s to the right of shear vector in Northern Hemisphere)
+    dev = 7.5
+    cx = hw_mean_u + dev * (shr_v / shr_mag)
+    cy = hw_mean_v - dev * (shr_u / shr_mag)
+
     layer_pts = [p for p in uv_grid if p[0] <= top_m]
     if layer_pts[-1][0] < top_m:
         uv_top = _interpolate_uv_at_height(pts, top_m)
         if uv_top is not None:
             layer_pts.append((top_m, uv_top[0], uv_top[1]))
 
-    # Standard discrete SRH integral: sum((u_{i+1}-cx)*(v_i-cy) - (u_i-cx)*(v_{i+1}-cy))
+    # Exact discrete SRH integral: sum((u_{i+1}-cx)*(v_i-cy) - (u_i-cx)*(v_{i+1}-cy))
+    # Positive for clockwise-turning (veering) hodograph in Northern Hemisphere.
     srh = 0.0
     for idx in range(len(layer_pts) - 1):
         _, u1, v1 = layer_pts[idx]
@@ -1083,32 +2123,76 @@ def compute_srh_analysis(
         srh_m2_s2=round(srh, 2),
         bunkers_rm_u_ms=round(cx, 3),
         bunkers_rm_v_ms=round(cy, 3),
+        bunkers_mean_u_height_weighted_ms=round(hw_mean_u, 3),
+        bunkers_mean_v_height_weighted_ms=round(hw_mean_v, 3),
+        bunkers_mean_u_arithmetic_ms=round(arith_mean_u, 3),
+        bunkers_mean_v_arithmetic_ms=round(arith_mean_v, 3),
+        bunkers_0_6km_shear_mag_ms=round(shr_mag, 3),
+        bunkers_motion_method="BUNKERS_2000_HEIGHT_WEIGHTED_RIGHT_MOVER",
+        layer_supporting_level_count=layer_levels_cnt,
+        lowest_supported_height_m=lowest_h,
+        highest_supported_height_m=highest_h,
+        layer_max_vertical_gap_m=layer_gap,
+        has_near_surface_support=has_near_sfc,
+        has_0_500m_support=has_0_500m,
+        has_5500_6000m_support=has_5500_6000m,
+        hodograph_interpolation_support=True,
         status="COMPUTED_WITH_BUNKERS_ESTIMATE",
         storm_motion_verified_observed=False,
         scientific_note=(
-            "Computed using Bunkers et al. (2000) right-moving storm motion estimate; "
-            "NOT a radar-verified storm motion or confirmed mesocyclone observation."
+            "Computed via height-weighted Bunkers et al. (2000) right-moving storm motion estimate; "
+            "distinct from radar-observed storm motion and NOT a confirmed mesocyclone observation."
         ),
     )
 
 
 # ---------------------------------------------------------------------------
-# 8. Convective Composite Parameters Feasibility (No Fake Defaults!)
+# 8. Convective Composite Parameters Feasibility (MET-6R Strict Semantics)
 # ---------------------------------------------------------------------------
 
 
 class ConvectiveCompositeAssessment(Contract):
-    """Research-only composite ingredient assessment; NEVER a calibrated Türkiye tornado/hail probability."""
+    """Research-only composite ingredient assessment; separates effective vs fixed-layer proxies."""
 
     profile_id: Text
+    policy_version: Text = MET6R_COMPOSITE_POLICY_VERSION
+    source_dataset_id: Text = "UNKNOWN"
+    source_revision: Text = "UNKNOWN"
+    parcel_definition: Literal[
+        "SURFACE_BASED", "MIXED_LAYER", "MOST_UNSTABLE", "PROVIDER_UNSPECIFIED"
+    ] = "PROVIDER_UNSPECIFIED"
+    shear_layer_type: Literal["FIXED_0_6KM_AGL", "EFFECTIVE_BULK_SHEAR"] = (
+        "FIXED_0_6KM_AGL"
+    )
+    srh_layer_type: Literal["FIXED_LAYER_SRH", "EFFECTIVE_SRH"] = "FIXED_LAYER_SRH"
+    unit_convention: Text = (
+        "CAPE[J/kg], CIN_mag[J/kg], Shear[m/s], SRH[m2/s2], LCL[m AGL]"
+    )
     cape_x_shear_m3_s3: FiniteFloat | None = None
-    cape_x_shear_status: Literal["COMPUTED_RESEARCH_PROXY", "NOT_AVAILABLE"]
+    cape_x_shear_status: Literal[
+        "AFET360_EXPLORATORY_PROXY", "COMPUTED_RESEARCH_PROXY", "NOT_AVAILABLE"
+    ]
     scp_value: FiniteFloat | None = None
-    scp_status: Literal["COMPUTED_RESEARCH_ONLY", "NOT_AVAILABLE"]
+    scp_status: Literal[
+        "AFET360_EXPLORATORY_PROXY",
+        "COMPUTED_RESEARCH_ONLY",
+        "NOT_ELIGIBLE_UNSPECIFIED_PARCEL",
+        "NOT_AVAILABLE",
+    ]
     stp_value: FiniteFloat | None = None
-    stp_status: Literal["COMPUTED_RESEARCH_ONLY", "NOT_AVAILABLE"]
+    stp_status: Literal[
+        "AFET360_EXPLORATORY_PROXY",
+        "COMPUTED_RESEARCH_ONLY",
+        "NOT_ELIGIBLE_UNSPECIFIED_PARCEL",
+        "NOT_AVAILABLE",
+    ]
     ehi_0_1km_value: FiniteFloat | None = None
-    ehi_status: Literal["COMPUTED_RESEARCH_ONLY", "NOT_AVAILABLE"]
+    ehi_status: Literal[
+        "AFET360_EXPLORATORY_PROXY",
+        "COMPUTED_RESEARCH_ONLY",
+        "NOT_ELIGIBLE_UNSPECIFIED_PARCEL",
+        "NOT_AVAILABLE",
+    ]
     missing_inputs: tuple[Text, ...]
     calibrated_for_turkiye: bool = False
     tornado_probability: None = None
@@ -1126,8 +2210,32 @@ def evaluate_convective_composites(
     srh_0_3km_m2_s2: float | None,
     srh_0_1km_m2_s2: float | None,
     lcl_height_agl_m: float | None = None,
+    parcel_definition: Literal[
+        "SURFACE_BASED", "MIXED_LAYER", "MOST_UNSTABLE", "PROVIDER_UNSPECIFIED"
+    ] = "MIXED_LAYER",
+    shear_layer_type: Literal["FIXED_0_6KM_AGL", "EFFECTIVE_BULK_SHEAR"] = (
+        "FIXED_0_6KM_AGL"
+    ),
+    srh_layer_type: Literal["FIXED_LAYER_SRH", "EFFECTIVE_SRH"] = "FIXED_LAYER_SRH",
+    source_dataset_id: str = "UNKNOWN",
+    source_revision: str = "UNKNOWN",
 ) -> ConvectiveCompositeAssessment:
-    """Evaluate CAPE*shear, SCP, STP, and EHI strictly when all real inputs exist; never invent defaults."""
+    """Evaluate convective composites strictly enforcing finite physical inputs, parcel type, and fixed vs effective layer separation."""
+    # Validate finite physical bounds for all provided inputs
+    for name, val, allow_neg in (
+        ("cape_j_kg", cape_j_kg, False),
+        ("cin_magnitude_j_kg", cin_magnitude_j_kg, False),
+        ("shear_0_6km_ms", shear_0_6km_ms, False),
+        ("srh_0_3km_m2_s2", srh_0_3km_m2_s2, True),
+        ("srh_0_1km_m2_s2", srh_0_1km_m2_s2, True),
+        ("lcl_height_agl_m", lcl_height_agl_m, False),
+    ):
+        if val is not None:
+            if not math.isfinite(val):
+                raise ValueError(f"Non-finite composite input {name}: {val}")
+            if not allow_neg and val < 0.0:
+                raise ValueError(f"Physically invalid negative {name}: {val}")
+
     missing: list[str] = []
     if cape_j_kg is None:
         missing.append("cape_j_kg")
@@ -1142,17 +2250,31 @@ def evaluate_convective_composites(
     if cin_magnitude_j_kg is None:
         missing.append("cin_magnitude_j_kg")
 
-    # 1. CAPE * Shear (research proxy)
+    parcel_unspecified = parcel_definition == "PROVIDER_UNSPECIFIED"
+    is_effective = (
+        shear_layer_type == "EFFECTIVE_BULK_SHEAR" and srh_layer_type == "EFFECTIVE_SRH"
+    )
+
+    # 1. CAPE * Shear (exploratory research proxy)
     cxs: float | None = None
-    cxs_status: Literal["COMPUTED_RESEARCH_PROXY", "NOT_AVAILABLE"] = "NOT_AVAILABLE"
+    cxs_status: Literal[
+        "AFET360_EXPLORATORY_PROXY", "COMPUTED_RESEARCH_PROXY", "NOT_AVAILABLE"
+    ] = "NOT_AVAILABLE"
     if cape_j_kg is not None and shear_0_6km_ms is not None:
         cxs = round(cape_j_kg * shear_0_6km_ms, 2)
-        cxs_status = "COMPUTED_RESEARCH_PROXY"
+        cxs_status = "AFET360_EXPLORATORY_PROXY"
 
-    # 2. Supercell Composite Parameter (SCP = (CAPE/1000)*(SRH_0_3/50)*(Shear_0_6/20))
+    # 2. SCP: canonical Thompson et al. requires MU parcel & effective-layer; fixed-layer is AFET360_EXPLORATORY_PROXY
     scp: float | None = None
-    scp_status: Literal["COMPUTED_RESEARCH_ONLY", "NOT_AVAILABLE"] = "NOT_AVAILABLE"
-    if (
+    scp_status: Literal[
+        "AFET360_EXPLORATORY_PROXY",
+        "COMPUTED_RESEARCH_ONLY",
+        "NOT_ELIGIBLE_UNSPECIFIED_PARCEL",
+        "NOT_AVAILABLE",
+    ] = "NOT_AVAILABLE"
+    if parcel_unspecified:
+        scp_status = "NOT_ELIGIBLE_UNSPECIFIED_PARCEL"
+    elif (
         cape_j_kg is not None
         and srh_0_3km_m2_s2 is not None
         and shear_0_6km_ms is not None
@@ -1160,12 +2282,23 @@ def evaluate_convective_composites(
         scp = round(
             (cape_j_kg / 1000.0) * (srh_0_3km_m2_s2 / 50.0) * (shear_0_6km_ms / 20.0), 3
         )
-        scp_status = "COMPUTED_RESEARCH_ONLY"
+        scp_status = (
+            "COMPUTED_RESEARCH_ONLY"
+            if (is_effective and parcel_definition == "MOST_UNSTABLE")
+            else "AFET360_EXPLORATORY_PROXY"
+        )
 
-    # 3. Significant Tornado Parameter (fixed-layer research formula — requires CAPE, LCL, SRH_0_1, Shear_0_6, CIN)
+    # 3. STP: requires explicit SB/ML parcel + LCL + SRH + Shear + CIN
     stp: float | None = None
-    stp_status: Literal["COMPUTED_RESEARCH_ONLY", "NOT_AVAILABLE"] = "NOT_AVAILABLE"
-    if (
+    stp_status: Literal[
+        "AFET360_EXPLORATORY_PROXY",
+        "COMPUTED_RESEARCH_ONLY",
+        "NOT_ELIGIBLE_UNSPECIFIED_PARCEL",
+        "NOT_AVAILABLE",
+    ] = "NOT_AVAILABLE"
+    if parcel_unspecified:
+        stp_status = "NOT_ELIGIBLE_UNSPECIFIED_PARCEL"
+    elif (
         cape_j_kg is not None
         and lcl_height_agl_m is not None
         and srh_0_1km_m2_s2 is not None
@@ -1183,17 +2316,33 @@ def evaluate_convective_composites(
             * cin_term,
             3,
         )
-        stp_status = "COMPUTED_RESEARCH_ONLY"
+        stp_status = (
+            "COMPUTED_RESEARCH_ONLY"
+            if (is_effective and parcel_definition == "MIXED_LAYER")
+            else "AFET360_EXPLORATORY_PROXY"
+        )
 
-    # 4. Energy-Helicity Index (0-1 km) = (CAPE * SRH_0_1) / 160000
+    # 4. EHI (0-1 km) = (CAPE * SRH_0_1) / 160000
     ehi: float | None = None
-    ehi_status: Literal["COMPUTED_RESEARCH_ONLY", "NOT_AVAILABLE"] = "NOT_AVAILABLE"
-    if cape_j_kg is not None and srh_0_1km_m2_s2 is not None:
+    ehi_status: Literal[
+        "AFET360_EXPLORATORY_PROXY",
+        "COMPUTED_RESEARCH_ONLY",
+        "NOT_ELIGIBLE_UNSPECIFIED_PARCEL",
+        "NOT_AVAILABLE",
+    ] = "NOT_AVAILABLE"
+    if parcel_unspecified:
+        ehi_status = "NOT_ELIGIBLE_UNSPECIFIED_PARCEL"
+    elif cape_j_kg is not None and srh_0_1km_m2_s2 is not None:
         ehi = round((cape_j_kg * srh_0_1km_m2_s2) / 160000.0, 3)
-        ehi_status = "COMPUTED_RESEARCH_ONLY"
+        ehi_status = "AFET360_EXPLORATORY_PROXY"
 
     return ConvectiveCompositeAssessment(
         profile_id=profile_id,
+        source_dataset_id=source_dataset_id,
+        source_revision=source_revision,
+        parcel_definition=parcel_definition,
+        shear_layer_type=shear_layer_type,
+        srh_layer_type=srh_layer_type,
         cape_x_shear_m3_s3=cxs,
         cape_x_shear_status=cxs_status,
         scp_value=scp,
@@ -1208,8 +2357,9 @@ def evaluate_convective_composites(
         hail_size_cm=None,
         official_warning=False,
         scientific_note=(
-            "Composite parameters are uncalibrated research diagnostics originating primarily from "
-            "US Great Plains climatologies; NEVER interpret as calibrated Türkiye tornado/hail probability."
+            f"Parcel={parcel_definition}, shear={shear_layer_type}, srh={srh_layer_type}. "
+            "Fixed-layer formulations are tagged AFET360_EXPLORATORY_PROXY and never equated "
+            "to Thompson effective-layer SCP/STP or calibrated Türkiye tornado/hail probability."
         ),
     )
 
