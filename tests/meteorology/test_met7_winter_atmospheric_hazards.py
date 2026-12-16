@@ -177,8 +177,10 @@ def test_met7_present_weather_code_separation_visibility_fog_and_blizzard() -> N
         station_id="S1",
         observation_time_utc="2024-01-01T01:00:00Z",
         raw_vis="030000,1,9,9",
+        known_sensor_cap_m=30000,
     )
     assert v_cap.status == "RIGHT_CENSORED_SENSOR_CAP"
+    assert v_cap.cap_evidence == "PROVIDER_DOCUMENTED_CAP"
 
     v_low = normalize_isd_visibility(
         station_id="S1",
@@ -455,3 +457,176 @@ def test_met7_16_readonly_api_endpoints_and_empty_db_honesty() -> None:
     assert av.status_code == 200
     assert av.json()["avalanche_susceptibility_score"] is None
     assert av.json()["snowpack_stability_verified"] is False
+
+
+def test_met7r_scientific_qa_hardening_continuity_bias_qc_and_censoring() -> None:
+    from afet360_api.meteorology.winter_hazards import (
+        deduplicate_observation_phenomena,
+        evaluate_snow_reporting_bias,
+    )
+
+    # 1. Fog continuity: 1h gap between point SYNOP reports without verified continuous support -> FOG_CONTINUITY_UNKNOWN!
+    ep_unknown = evaluate_irregular_fog_episode(
+        "17050099999",
+        [
+            datetime(2024, 1, 1, 0, 0, tzinfo=timezone.utc),
+            datetime(2024, 1, 1, 1, 0, tzinfo=timezone.utc),
+            datetime(2024, 1, 1, 1, 0, tzinfo=timezone.utc),  # duplicate
+        ],
+    )
+    assert ep_unknown.temporal_support_class == "FOG_CONTINUITY_UNKNOWN"
+    assert ep_unknown.supported_continuous_duration_hours is None
+    assert ep_unknown.duplicate_timestamp_count == 1
+    assert ep_unknown.report_span_hours == 1.0
+
+    # Naive timestamp rejected
+    with pytest.raises(ValueError, match="timezone-aware"):
+        evaluate_irregular_fog_episode("17050099999", [datetime(2024, 1, 1, 0, 0)])
+
+    # 2. Snow depth changes: mixed station_id rejected, conflicting duplicate excluded
+    r_a = normalize_ghcn_snow_record(
+        station_id="ST_A",
+        observation_date=date(2024, 1, 1),
+        element="SNWD",
+        raw_value_str="100",
+    )
+    r_b = normalize_ghcn_snow_record(
+        station_id="ST_B",
+        observation_date=date(2024, 1, 2),
+        element="SNWD",
+        raw_value_str="200",
+    )
+    with pytest.raises(ValueError, match="single station_id"):
+        compute_snow_depth_changes([r_a, r_b])
+
+    r_dup1 = normalize_ghcn_snow_record(
+        station_id="ST_A",
+        observation_date=date(2024, 1, 2),
+        element="SNWD",
+        raw_value_str="200",
+    )
+    r_dup2 = normalize_ghcn_snow_record(
+        station_id="ST_A",
+        observation_date=date(2024, 1, 2),
+        element="SNWD",
+        raw_value_str="250",
+    )
+    assert compute_snow_depth_changes([r_a, r_dup1, r_dup2]) == ()
+
+    # 3. Malformed numeric & NaN/Inf separated from INVALID_NEGATIVE
+    assert (
+        normalize_ghcn_snow_record(
+            station_id="ST_A",
+            observation_date=date(2024, 1, 3),
+            element="SNOW",
+            raw_value_str="ABC",
+        ).record_status
+        == "MALFORMED_NUMERIC"
+    )
+    assert (
+        normalize_ghcn_snow_record(
+            station_id="ST_A",
+            observation_date=date(2024, 1, 4),
+            element="SNOW",
+            raw_value_str="NaN",
+        ).record_status
+        == "INVALID_NON_FINITE"
+    )
+
+    # 4. Snow reporting bias: 0 measured zeros with missing days -> EVENT_ONLY_REPORTING_BIAS_SUSPECTED
+    bias = evaluate_snow_reporting_bias(
+        period_label="BASELINE_1991_2020",
+        expected_station_days=100000,
+        unique_valid_station_days=18644,
+        measured_zero_days=0,
+        positive_snow_depth_days=18644,
+        trace_records=0,
+        rejected_records=200,
+        duplicate_records=0,
+    )
+    assert bias.reporting_bias_status == "EVENT_ONLY_REPORTING_BIAS_SUSPECTED"
+    assert bias.full_period_snow_cover_fraction_eligible is False
+
+    # 5. Present-weather QC, AU compound structure, FOG_DISTANCE & deduplication
+    au_rec = parse_isd_present_weather_field(
+        station_id="S1",
+        observation_time_utc="2024-01-01T00:00:00Z",
+        raw_field_name="AU1",
+        raw_value="0,0,02,0,0,1",
+    )
+    assert au_rec.scientific_eligibility == "UNSUPPORTED_FIELD_STRUCTURE"
+
+    bad_qc = parse_isd_present_weather_field(
+        station_id="S1",
+        observation_time_utc="2024-01-01T00:00:00Z",
+        raw_field_name="MW1",
+        raw_value="45,3",
+    )
+    assert bad_qc.scientific_eligibility == "REJECTED_QUALITY_FLAG"
+
+    fog_dist = classify_fog_and_visibility(
+        station_id="S1",
+        observation_time_utc="2024-01-01T00:00:00Z",
+        visibility_m=5000,
+        temp_2m_c=2.0,
+        dewpoint_2m_c=1.0,
+        present_weather_phenomenon="FOG_DISTANCE",
+    )
+    assert fog_dist.classification == "OBSERVED_FOG_IN_DISTANCE"
+    assert fog_dist.is_observed_fog_event is False
+
+    p1 = parse_isd_present_weather_field(
+        station_id="S1",
+        observation_time_utc="2024-01-01T00:00:00Z",
+        raw_field_name="MW1",
+        raw_value="45,1",
+    )
+    p2 = parse_isd_present_weather_field(
+        station_id="S1",
+        observation_time_utc="2024-01-01T00:00:00Z",
+        raw_field_name="MW2",
+        raw_value="45,1",
+    )
+    assert len(deduplicate_observation_phenomena([p1, p2])) == 1
+
+    # 6. Visibility without documented cap NOT hardcoded as censored; QC 9 -> UNASSESSED_QC
+    v_nocap = normalize_isd_visibility(
+        station_id="S1",
+        observation_time_utc="2024-01-01T00:00:00Z",
+        raw_vis="030000,1,9,9",
+    )
+    assert v_nocap.status == "VALID_MEASURED"
+    assert v_nocap.cap_evidence == "UNVERIFIED_NO_CAP_METADATA"
+    v_qc9 = normalize_isd_visibility(
+        station_id="S1",
+        observation_time_utc="2024-01-01T00:00:00Z",
+        raw_vis="005000,9,9,9",
+    )
+    assert v_qc9.scientific_eligibility == "UNASSESSED_QC"
+
+    # 7. Blizzard: duration >= 3h WITHOUT continuous_coincident_support_verified stays BLIZZARD_CANDIDATE
+    b_unver = evaluate_blizzard_evidence(
+        station_id="S1",
+        observation_time_utc="2024-01-01T07:00:00Z",
+        present_weather_phenomenon="BLOWING_SNOW",
+        wind_speed_ms=18.0,
+        visibility_m=300,
+        continuous_duration_hours=4.0,
+        continuous_coincident_support_verified=False,
+    )
+    assert b_unver.evidence_class == "BLIZZARD_CANDIDATE"
+
+    # 8. Dust AOD: wavelength mismatch rejected
+    r_wl = compute_dust_to_total_aod_ratio(
+        dust_model_id="eac4",
+        total_model_id="eac4",
+        dust_valid_time_utc="2024-04-30T09:00:00Z",
+        total_valid_time_utc="2024-04-30T09:00:00Z",
+        dust_grid_id="0.75deg",
+        total_grid_id="0.75deg",
+        dust_aod_550nm=0.2,
+        total_aod_550nm=0.4,
+        dust_wavelength_nm=550.0,
+        total_wavelength_nm=670.0,
+    )
+    assert r_wl.status == "INCOMPATIBLE_METADATA"

@@ -341,19 +341,28 @@ def compute_dust_to_total_aod_ratio(
     total_grid_id: str,
     dust_aod_550nm: float | None,
     total_aod_550nm: float | None,
+    dust_dataset_id: str = "same",
+    total_dataset_id: str = "same",
+    dust_wavelength_nm: float = 550.0,
+    total_wavelength_nm: float = 550.0,
+    dust_column_support: str = "TOTAL_ATMOSPHERIC_COLUMN",
+    total_column_support: str = "TOTAL_ATMOSPHERIC_COLUMN",
 ) -> DustAodRatioResult:
-    """Compute dust/total AOD ratio only on compatible model, time, and grid with total AOD > 0."""
+    """Compute dust/total AOD ratio only on matching dataset, model, time, grid, wavelength & column support."""
     if (
-        dust_model_id != total_model_id
+        dust_dataset_id != total_dataset_id
+        or dust_model_id != total_model_id
         or dust_valid_time_utc != total_valid_time_utc
         or dust_grid_id != total_grid_id
+        or abs(dust_wavelength_nm - total_wavelength_nm) > 1e-6
+        or dust_column_support != total_column_support
     ):
         return DustAodRatioResult(
             model_id=f"{dust_model_id}!={total_model_id}",
             valid_time_utc=dust_valid_time_utc,
             grid_id=dust_grid_id,
             status="INCOMPATIBLE_METADATA",
-            scientific_note="Dust AOD and Total AOD must share identical model, valid_time, and grid.",
+            scientific_note="Dust and Total AOD must share identical dataset, model, valid_time, grid, wavelength & column.",
         )
     if dust_aod_550nm is None or total_aod_550nm is None:
         return DustAodRatioResult(
@@ -377,7 +386,8 @@ def compute_dust_to_total_aod_ratio(
             status="UNDEFINED_ZERO_TOTAL_AOD",
             scientific_note="Total AOD is zero; dust-to-total ratio is mathematically undefined.",
         )
-    if dust_aod_550nm > total_aod_550nm + 1e-4:
+    # Separate floating-point tolerance (1e-6) from real physical conflict!
+    if dust_aod_550nm > total_aod_550nm + 1e-6:
         return DustAodRatioResult(
             model_id=dust_model_id,
             valid_time_utc=dust_valid_time_utc,
@@ -385,7 +395,7 @@ def compute_dust_to_total_aod_ratio(
             dust_aod_550nm=dust_aod_550nm,
             total_aod_550nm=total_aod_550nm,
             status="PHYSICAL_CONFLICT_DUST_GT_TOTAL",
-            scientific_note="Dust AOD exceeds Total AOD; refusing physically inconsistent ratio.",
+            scientific_note="Dust AOD exceeds Total AOD beyond 1e-6 float tolerance; refusing physically inconsistent ratio.",
         )
     ratio = min(1.0, round(dust_aod_550nm / total_aod_550nm, 4))
     return DustAodRatioResult(

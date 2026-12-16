@@ -25,12 +25,12 @@ from pydantic import Field, FiniteFloat, StrictInt
 from afet360_api.meteorology.convective_environments import FreezingLevelAnalysis
 from afet360_api.science.common import Contract, Text
 
-MET7_ENGINE_VERSION: str = "met7.winter_atmosphere.v1"
-MET7_SNOW_POLICY_VERSION: str = "met7.snow_research_policy.v1"
-MET7_VISIBILITY_POLICY_VERSION: str = "met7.visibility_fog_policy.v1"
-MET7_BLIZZARD_POLICY_VERSION: str = "met7.blizzard_policy.v1"
-MET7_FREEZING_RAIN_POLICY_VERSION: str = "met7.freezing_rain_policy.v1"
-MET7_AVALANCHE_HANDOFF_VERSION: str = "met7.avalanche_handoff.v1"
+MET7_ENGINE_VERSION: str = "met7r.winter_atmosphere.v2"
+MET7_SNOW_POLICY_VERSION: str = "met7r.snow_research_policy.v2"
+MET7_VISIBILITY_POLICY_VERSION: str = "met7r.visibility_fog_policy.v2"
+MET7_BLIZZARD_POLICY_VERSION: str = "met7r.blizzard_policy.v2"
+MET7_FREEZING_RAIN_POLICY_VERSION: str = "met7r.freezing_rain_policy.v2"
+MET7_AVALANCHE_HANDOFF_VERSION: str = "met7r.avalanche_handoff.v2"
 
 
 # ---------------------------------------------------------------------------
@@ -316,6 +316,8 @@ class NormalizedGhcnSnowRecord(Contract):
         "MISSING",
         "REJECTED_QUALITY_FLAG",
         "INVALID_NEGATIVE",
+        "INVALID_NON_FINITE",
+        "MALFORMED_NUMERIC",
     ]
     is_swe_or_liquid_precip: bool = False
     observation_day_uncertainty: bool = True
@@ -331,14 +333,14 @@ def normalize_ghcn_snow_record(
     attributes_str: str | None = None,
     source_revision: str = "ghcn-daily-v3",
 ) -> NormalizedGhcnSnowRecord:
-    """Normalize NOAA GHCN-Daily SNOW/SNWD (native mm -> cm) preserving zero, trace, missing, multi-day & QC flags."""
+    """Normalize NOAA GHCN-Daily SNOW/SNWD (native mm -> cm) without crashing on malformed/NaN/Inf rows."""
     parts = (attributes_str or "").split(",")
     mflag = (parts[0].strip() if len(parts) > 0 else "") or None
     qflag = (parts[1].strip() if len(parts) > 1 else "") or None
     sflag = (parts[2].strip() if len(parts) > 2 else "") or None
 
     cleaned = (raw_value_str or "").strip()
-    if not cleaned:
+    if not cleaned or cleaned in ("-9999", "-9999.0", "9999"):
         return NormalizedGhcnSnowRecord(
             station_id=station_id,
             observation_date=observation_date,
@@ -350,13 +352,38 @@ def normalize_ghcn_snow_record(
             source_revision=source_revision,
         )
 
-    raw_mm = float(cleaned)
-    if not math.isfinite(raw_mm) or raw_mm < 0.0:
+    try:
+        raw_mm = float(cleaned)
+    except ValueError:
         return NormalizedGhcnSnowRecord(
             station_id=station_id,
             observation_date=observation_date,
             element=element,
-            raw_value_mm=raw_mm if math.isfinite(raw_mm) else None,
+            measurement_flag=mflag,
+            quality_flag=qflag,
+            source_flag=sflag,
+            record_status="MALFORMED_NUMERIC",
+            source_revision=source_revision,
+        )
+
+    if not math.isfinite(raw_mm):
+        return NormalizedGhcnSnowRecord(
+            station_id=station_id,
+            observation_date=observation_date,
+            element=element,
+            measurement_flag=mflag,
+            quality_flag=qflag,
+            source_flag=sflag,
+            record_status="INVALID_NON_FINITE",
+            source_revision=source_revision,
+        )
+
+    if raw_mm < 0.0:
+        return NormalizedGhcnSnowRecord(
+            station_id=station_id,
+            observation_date=observation_date,
+            element=element,
+            raw_value_mm=raw_mm,
             measurement_flag=mflag,
             quality_flag=qflag,
             source_flag=sflag,
@@ -523,17 +550,41 @@ class SnowDepthChangeRecord(Contract):
 def compute_snow_depth_changes(
     records: list[NormalizedGhcnSnowRecord],
 ) -> tuple[SnowDepthChangeRecord, ...]:
-    """Compute strictly consecutive 1-day SNWD changes without filling missing days."""
-    valid = sorted(
-        [
-            r
-            for r in records
-            if r.element == "SNWD"
+    """Compute strictly consecutive 1-day SNWD changes enforcing single station, revision & duplicate safety."""
+    if not records:
+        return ()
+    station_ids = {r.station_id for r in records}
+    if len(station_ids) > 1:
+        raise ValueError(
+            f"compute_snow_depth_changes requires a single station_id; received mixed stations: {sorted(station_ids)}"
+        )
+    revisions = {r.source_revision for r in records}
+    if len(revisions) > 1:
+        raise ValueError(
+            f"compute_snow_depth_changes requires compatible source_revision; received mixed revisions: {sorted(revisions)}"
+        )
+
+    by_date: dict[date, list[NormalizedGhcnSnowRecord]] = {}
+    for r in records:
+        if (
+            r.element == "SNWD"
             and r.record_status in ("VALID_MEASURED", "VALID_ZERO")
             and r.value_cm is not None
-        ],
-        key=lambda x: x.observation_date,
-    )
+            and math.isfinite(r.value_cm)
+            and r.value_cm >= 0.0
+        ):
+            by_date.setdefault(r.observation_date, []).append(r)
+
+    # Deduplicate exact duplicates; exclude dates with conflicting duplicate values!
+    valid: list[NormalizedGhcnSnowRecord] = []
+    for obs_d in sorted(by_date.keys()):
+        day_recs = by_date[obs_d]
+        distinct_vals = {rec.value_cm for rec in day_recs}
+        if len(distinct_vals) > 1:
+            # Conflicting duplicate on same station-day -> excluded from consecutive diffs
+            continue
+        valid.append(day_recs[0])
+
     out: list[SnowDepthChangeRecord] = []
     for i in range(len(valid) - 1):
         a, b = valid[i], valid[i + 1]
@@ -558,6 +609,107 @@ def compute_snow_depth_changes(
             )
         )
     return tuple(out)
+
+
+class SnowReportingBiasSummary(Contract):
+    """Explicit reporting-bias audit distinguishing event-only reporting from complete zero/nonzero coverage."""
+
+    period_label: Text
+    expected_station_days: Annotated[StrictInt, Field(ge=0)]
+    reported_station_days: Annotated[StrictInt, Field(ge=0)]
+    unique_valid_station_days: Annotated[StrictInt, Field(ge=0)]
+    measured_zero_days: Annotated[StrictInt, Field(ge=0)]
+    positive_snow_depth_days: Annotated[StrictInt, Field(ge=0)]
+    trace_records: Annotated[StrictInt, Field(ge=0)]
+    missing_days: Annotated[StrictInt, Field(ge=0)]
+    rejected_records: Annotated[StrictInt, Field(ge=0)]
+    duplicate_records: Annotated[StrictInt, Field(ge=0)]
+    snow_covered_fraction_among_observed: FiniteFloat | None = None
+    full_period_snow_cover_fraction_eligible: bool = False
+    reporting_bias_status: Literal[
+        "COMPLETE_ZERO_AND_POSITIVE_REPORTING",
+        "EVENT_ONLY_REPORTING_BIAS_SUSPECTED",
+        "SPARSE_INCOMPLETE_REPORTING",
+        "NOT_AVAILABLE",
+    ]
+    scientific_note: Text
+
+
+def evaluate_snow_reporting_bias(
+    *,
+    period_label: str,
+    expected_station_days: int,
+    unique_valid_station_days: int,
+    measured_zero_days: int,
+    positive_snow_depth_days: int,
+    trace_records: int,
+    rejected_records: int,
+    duplicate_records: int,
+) -> SnowReportingBiasSummary:
+    """Assess SNWD reporting completeness and event-only reporting bias."""
+    reported = unique_valid_station_days + trace_records + rejected_records
+    missing = max(0, expected_station_days - reported)
+    if unique_valid_station_days == 0:
+        return SnowReportingBiasSummary(
+            period_label=period_label,
+            expected_station_days=expected_station_days,
+            reported_station_days=reported,
+            unique_valid_station_days=0,
+            measured_zero_days=0,
+            positive_snow_depth_days=0,
+            trace_records=trace_records,
+            missing_days=missing,
+            rejected_records=rejected_records,
+            duplicate_records=duplicate_records,
+            snow_covered_fraction_among_observed=None,
+            full_period_snow_cover_fraction_eligible=False,
+            reporting_bias_status="NOT_AVAILABLE",
+            scientific_note="No valid SNWD records available in period.",
+        )
+
+    frac_obs = round(positive_snow_depth_days / unique_valid_station_days, 4)
+    completeness = (
+        unique_valid_station_days / expected_station_days
+        if expected_station_days > 0
+        else 0.0
+    )
+    if measured_zero_days == 0 and missing > 0:
+        bias_status: Literal[
+            "COMPLETE_ZERO_AND_POSITIVE_REPORTING",
+            "EVENT_ONLY_REPORTING_BIAS_SUSPECTED",
+            "SPARSE_INCOMPLETE_REPORTING",
+            "NOT_AVAILABLE",
+        ] = "EVENT_ONLY_REPORTING_BIAS_SUSPECTED"
+        eligible = False
+        note = (
+            "Zero measured_zero_days alongside missing days indicates event-only/seasonal reporting bias; "
+            "100% positive among reported days does NOT mean continuous snow cover!"
+        )
+    elif completeness >= 0.80:
+        bias_status = "COMPLETE_ZERO_AND_POSITIVE_REPORTING"
+        eligible = True
+        note = "High completeness with both zero and positive SNWD reports."
+    else:
+        bias_status = "SPARSE_INCOMPLETE_REPORTING"
+        eligible = False
+        note = "Incomplete reporting (<80% expected days); missing days are NEVER assumed snow-free."
+
+    return SnowReportingBiasSummary(
+        period_label=period_label,
+        expected_station_days=expected_station_days,
+        reported_station_days=reported,
+        unique_valid_station_days=unique_valid_station_days,
+        measured_zero_days=measured_zero_days,
+        positive_snow_depth_days=positive_snow_depth_days,
+        trace_records=trace_records,
+        missing_days=missing,
+        rejected_records=rejected_records,
+        duplicate_records=duplicate_records,
+        snow_covered_fraction_among_observed=frac_obs,
+        full_period_snow_cover_fraction_eligible=eligible,
+        reporting_bias_status=bias_status,
+        scientific_note=note,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -676,7 +828,7 @@ WMO_4680_AW_TABLE: dict[str, tuple[str, str]] = {
 
 
 class ParsedPresentWeatherRecord(Contract):
-    """Code-system-explicit ISD present-weather record (never merges WMO 4677 and 4680)."""
+    """Code-system-explicit ISD present-weather record with QC eligibility, AU structure & spatial relation."""
 
     station_id: Text
     observation_time_utc: Text
@@ -685,10 +837,27 @@ class ParsedPresentWeatherRecord(Contract):
     code_system: Literal["WMO_4677_MANUAL_MW", "WMO_4680_AUTOMATED_AW", "NOAA_ISD_AU"]
     source_report_type: Text = "UNKNOWN"
     provider_qc_flag: Text | None = None
+    scientific_eligibility: Literal[
+        "ELIGIBLE",
+        "UNASSESSED_QC",
+        "REJECTED_QUALITY_FLAG",
+        "UNSUPPORTED_FIELD_STRUCTURE",
+        "MALFORMED_FIELD",
+    ] = "ELIGIBLE"
+    temporal_qualifier: Literal[
+        "PRESENT_WEATHER", "RECENT_OR_PAST_WEATHER", "UNKNOWN"
+    ] = "PRESENT_WEATHER"
+    spatial_relation_to_station: Literal[
+        "AT_STATION", "IN_VICINITY_OR_DISTANCE", "UNKNOWN"
+    ] = "AT_STATION"
     normalized_phenomenon: Text
     code_description: Text
     is_unknown_code: bool = False
     source_revision: Text = "noaa-isd-global-hourly"
+
+
+_ISD_PASS_QC = frozenset({"0", "1", "4", "5"})
+_ISD_REJECT_QC = frozenset({"2", "3", "6", "7"})
 
 
 def parse_isd_present_weather_field(
@@ -700,14 +869,59 @@ def parse_isd_present_weather_field(
     source_report_type: str = "UNKNOWN",
     source_revision: str = "noaa-isd-global-hourly",
 ) -> ParsedPresentWeatherRecord:
-    """Parse ISD MW/AW/AU present-weather field using its exact official code table."""
+    """Parse ISD MW/AW/AU present-weather field enforcing QC eligibility, AU compound guard, and spatial relation."""
+    if raw_field_name.startswith("AU"):
+        return ParsedPresentWeatherRecord(
+            station_id=station_id,
+            observation_time_utc=observation_time_utc,
+            raw_field_name=raw_field_name,
+            raw_weather_code=raw_value.strip()[:32] or "EMPTY",
+            code_system="NOAA_ISD_AU",
+            source_report_type=source_report_type,
+            scientific_eligibility="UNSUPPORTED_FIELD_STRUCTURE",
+            temporal_qualifier="UNKNOWN",
+            spatial_relation_to_station="UNKNOWN",
+            normalized_phenomenon="UNSUPPORTED_AU_COMPOUND_FIELD",
+            code_description="NOAA ISD AU compound field (intensity,desc,precip,obsc,other,comb,qc) not parsed as 2-digit WMO.",
+            is_unknown_code=True,
+            source_revision=source_revision,
+        )
+
     parts = [p.strip() for p in raw_value.split(",")]
-    raw_code = (
-        parts[0].zfill(2)
-        if parts and parts[0].isdigit()
-        else (parts[0] if parts else "")
-    )
+    if not parts or not parts[0]:
+        return ParsedPresentWeatherRecord(
+            station_id=station_id,
+            observation_time_utc=observation_time_utc,
+            raw_field_name=raw_field_name,
+            raw_weather_code="EMPTY",
+            code_system="WMO_4677_MANUAL_MW"
+            if raw_field_name.startswith("MW")
+            else "WMO_4680_AUTOMATED_AW",
+            source_report_type=source_report_type,
+            scientific_eligibility="MALFORMED_FIELD",
+            temporal_qualifier="UNKNOWN",
+            spatial_relation_to_station="UNKNOWN",
+            normalized_phenomenon="MALFORMED_WEATHER_FIELD",
+            code_description="Empty or malformed present-weather field.",
+            is_unknown_code=True,
+            source_revision=source_revision,
+        )
+
+    raw_code = parts[0].zfill(2) if parts[0].isdigit() else parts[0]
     qc_flag = (parts[1] if len(parts) > 1 else "") or None
+
+    if qc_flag in _ISD_REJECT_QC:
+        eligibility: Literal[
+            "ELIGIBLE",
+            "UNASSESSED_QC",
+            "REJECTED_QUALITY_FLAG",
+            "UNSUPPORTED_FIELD_STRUCTURE",
+            "MALFORMED_FIELD",
+        ] = "REJECTED_QUALITY_FLAG"
+    elif qc_flag in _ISD_PASS_QC:
+        eligibility = "ELIGIBLE"
+    else:
+        eligibility = "UNASSESSED_QC"
 
     if raw_field_name.startswith("MW"):
         code_sys: Literal[
@@ -717,9 +931,6 @@ def parse_isd_present_weather_field(
     elif raw_field_name.startswith("AW"):
         code_sys = "WMO_4680_AUTOMATED_AW"
         entry = WMO_4680_AW_TABLE.get(raw_code)
-    elif raw_field_name.startswith("AU"):
-        code_sys = "NOAA_ISD_AU"
-        entry = None
     else:
         raise ValueError(
             f"Unsupported ISD present-weather field name: {raw_field_name}"
@@ -734,11 +945,24 @@ def parse_isd_present_weather_field(
             code_system=code_sys,
             source_report_type=source_report_type,
             provider_qc_flag=qc_flag,
+            scientific_eligibility=eligibility,
+            temporal_qualifier="UNKNOWN",
+            spatial_relation_to_station="UNKNOWN",
             normalized_phenomenon="UNKNOWN_OR_UNMAPPED_WEATHER_CODE",
             code_description=f"Unmapped or non-winter/non-obscuration code {raw_code} in {code_sys}",
             is_unknown_code=True,
             source_revision=source_revision,
         )
+
+    phenom = entry[0]
+    temp_qual: Literal["PRESENT_WEATHER", "RECENT_OR_PAST_WEATHER", "UNKNOWN"] = (
+        "RECENT_OR_PAST_WEATHER" if phenom.startswith("RECENT_") else "PRESENT_WEATHER"
+    )
+    spatial_rel: Literal["AT_STATION", "IN_VICINITY_OR_DISTANCE", "UNKNOWN"] = (
+        "IN_VICINITY_OR_DISTANCE"
+        if phenom in ("FOG_DISTANCE", "DUST_STORM_DISTANT")
+        else "AT_STATION"
+    )
 
     return ParsedPresentWeatherRecord(
         station_id=station_id,
@@ -748,11 +972,30 @@ def parse_isd_present_weather_field(
         code_system=code_sys,
         source_report_type=source_report_type,
         provider_qc_flag=qc_flag,
-        normalized_phenomenon=entry[0],
+        scientific_eligibility=eligibility,
+        temporal_qualifier=temp_qual,
+        spatial_relation_to_station=spatial_rel,
+        normalized_phenomenon=phenom,
         code_description=entry[1],
         is_unknown_code=False,
         source_revision=source_revision,
     )
+
+
+def deduplicate_observation_phenomena(
+    records: list[ParsedPresentWeatherRecord],
+) -> tuple[ParsedPresentWeatherRecord, ...]:
+    """Deduplicate identical phenomena reported across MW1/MW2/AW1 for the same station and timestamp."""
+    seen: set[tuple[str, str, str]] = set()
+    unique: list[ParsedPresentWeatherRecord] = []
+    for rec in records:
+        if rec.scientific_eligibility != "ELIGIBLE":
+            continue
+        key = (rec.station_id, rec.observation_time_utc, rec.normalized_phenomenon)
+        if key not in seen:
+            seen.add(key)
+            unique.append(rec)
+    return tuple(unique)
 
 
 # ---------------------------------------------------------------------------
@@ -763,16 +1006,31 @@ LOW_VISIBILITY_RESEARCH_THRESHOLDS_M: tuple[int, ...] = (1000, 500, 200, 50)
 
 
 class VisibilityQualityRecord(Contract):
-    """ISD VIS mandatory section record separating measured, censored/capped, and missing sentinel."""
+    """ISD VIS mandatory section record with explicit cap evidence, QC eligibility, and variability."""
 
     station_id: Text
     observation_time_utc: Text
     visibility_m: Annotated[StrictInt, Field(ge=0)] | None = None
+    known_sensor_cap_m: Annotated[StrictInt, Field(gt=0)] | None = None
+    cap_evidence: Literal["PROVIDER_DOCUMENTED_CAP", "UNVERIFIED_NO_CAP_METADATA"] = (
+        "UNVERIFIED_NO_CAP_METADATA"
+    )
+    right_censored_lower_bound_m: Annotated[StrictInt, Field(ge=0)] | None = None
     quality_flag: Text | None = None
     variability_flag: Text | None = None
+    variability_qc_flag: Text | None = None
+    scientific_eligibility: Literal[
+        "ELIGIBLE",
+        "ELIGIBLE_RIGHT_CENSORED",
+        "UNASSESSED_QC",
+        "REJECTED_QUALITY_FLAG",
+        "MISSING_SENTINEL",
+        "INVALID_FORMAT",
+    ] = "ELIGIBLE"
     status: Literal[
         "VALID_MEASURED",
         "RIGHT_CENSORED_SENSOR_CAP",
+        "UNASSESSED_QC",
         "MISSING_SENTINEL",
         "REJECTED_QUALITY_FLAG",
         "INVALID_FORMAT",
@@ -790,49 +1048,83 @@ def normalize_isd_visibility(
     station_id: str,
     observation_time_utc: str,
     raw_vis: str | None,
-    sensor_cap_m: int = 30000,
+    known_sensor_cap_m: int | None = None,
 ) -> VisibilityQualityRecord:
-    """Parse ISD VIS mandatory field (dist,qc,var,var_qc) honoring 999999 sentinel and right-censoring."""
+    """Parse ISD VIS mandatory field (dist,qc,var,var_qc) without assuming an undocumented 30 km cap."""
     cleaned = (raw_vis or "").strip()
     if not cleaned:
         return VisibilityQualityRecord(
             station_id=station_id,
             observation_time_utc=observation_time_utc,
+            scientific_eligibility="MISSING_SENTINEL",
             status="MISSING_SENTINEL",
         )
     parts = [p.strip() for p in cleaned.split(",")]
     dist_s = parts[0] if len(parts) > 0 else ""
     qc = (parts[1] if len(parts) > 1 else "") or None
     var = (parts[2] if len(parts) > 2 else "") or None
+    var_qc = (parts[3] if len(parts) > 3 else "") or None
 
     if dist_s == "999999" or not dist_s.isdigit():
-        return VisibilityQualityRecord(
-            station_id=station_id,
-            observation_time_utc=observation_time_utc,
-            quality_flag=qc,
-            variability_flag=var,
-            status="MISSING_SENTINEL" if dist_s == "999999" else "INVALID_FORMAT",
+        st: Literal["MISSING_SENTINEL", "INVALID_FORMAT"] = (
+            "MISSING_SENTINEL" if dist_s == "999999" else "INVALID_FORMAT"
         )
-    if qc in ("2", "3", "6", "7"):
         return VisibilityQualityRecord(
             station_id=station_id,
             observation_time_utc=observation_time_utc,
             quality_flag=qc,
             variability_flag=var,
+            variability_qc_flag=var_qc,
+            scientific_eligibility=st,
+            status=st,
+        )
+    if qc in _ISD_REJECT_QC:
+        return VisibilityQualityRecord(
+            station_id=station_id,
+            observation_time_utc=observation_time_utc,
+            quality_flag=qc,
+            variability_flag=var,
+            variability_qc_flag=var_qc,
+            scientific_eligibility="REJECTED_QUALITY_FLAG",
             status="REJECTED_QUALITY_FLAG",
         )
 
     vis_m = int(dist_s)
-    status: Literal["VALID_MEASURED", "RIGHT_CENSORED_SENSOR_CAP"] = (
-        "RIGHT_CENSORED_SENSOR_CAP" if vis_m >= sensor_cap_m else "VALID_MEASURED"
-    )
+    if qc not in _ISD_PASS_QC:
+        return VisibilityQualityRecord(
+            station_id=station_id,
+            observation_time_utc=observation_time_utc,
+            visibility_m=vis_m,
+            known_sensor_cap_m=known_sensor_cap_m,
+            cap_evidence="PROVIDER_DOCUMENTED_CAP"
+            if known_sensor_cap_m is not None
+            else "UNVERIFIED_NO_CAP_METADATA",
+            quality_flag=qc,
+            variability_flag=var,
+            variability_qc_flag=var_qc,
+            scientific_eligibility="UNASSESSED_QC",
+            status="UNASSESSED_QC",
+            below_1000m=vis_m < 1000,
+            below_500m=vis_m < 500,
+            below_200m=vis_m < 200,
+            below_50m=vis_m < 50,
+        )
+
+    is_capped = known_sensor_cap_m is not None and vis_m >= known_sensor_cap_m
     return VisibilityQualityRecord(
         station_id=station_id,
         observation_time_utc=observation_time_utc,
         visibility_m=vis_m,
+        known_sensor_cap_m=known_sensor_cap_m,
+        cap_evidence="PROVIDER_DOCUMENTED_CAP"
+        if known_sensor_cap_m is not None
+        else "UNVERIFIED_NO_CAP_METADATA",
+        right_censored_lower_bound_m=known_sensor_cap_m if is_capped else None,
         quality_flag=qc,
         variability_flag=var,
-        status=status,
+        variability_qc_flag=var_qc,
+        scientific_eligibility="ELIGIBLE_RIGHT_CENSORED" if is_capped else "ELIGIBLE",
+        status="RIGHT_CENSORED_SENSOR_CAP" if is_capped else "VALID_MEASURED",
         below_1000m=vis_m < 1000,
         below_500m=vis_m < 500,
         below_200m=vis_m < 200,
@@ -848,6 +1140,8 @@ class FogClassificationResult(Contract):
     classification: Literal[
         "OBSERVED_FREEZING_FOG",
         "OBSERVED_FOG_PRESENT_WEATHER",
+        "OBSERVED_SHALLOW_FOG",
+        "OBSERVED_FOG_IN_DISTANCE",
         "OBSERVED_MIST",
         "LOW_VISIBILITY_NON_FOG_CAUSE",
         "LOW_VISIBILITY_UNKNOWN_CAUSE",
@@ -906,7 +1200,7 @@ def classify_fog_and_visibility(
             is_observed_fog_event=True,
             scientific_note="Direct station present-weather freezing fog report.",
         )
-    if pw in ("FOG", "SHALLOW_FOG", "FOG_DISTANCE"):
+    if pw == "FOG":
         return FogClassificationResult(
             station_id=station_id,
             observation_time_utc=observation_time_utc,
@@ -917,7 +1211,33 @@ def classify_fog_and_visibility(
             dewpoint_depression_c=dpd,
             present_weather_phenomenon=pw,
             is_observed_fog_event=True,
-            scientific_note="Direct station present-weather fog report.",
+            scientific_note="Direct at-station present-weather fog report.",
+        )
+    if pw == "SHALLOW_FOG":
+        return FogClassificationResult(
+            station_id=station_id,
+            observation_time_utc=observation_time_utc,
+            classification="OBSERVED_SHALLOW_FOG",
+            visibility_m=visibility_m,
+            temp_2m_c=temp_2m_c,
+            dewpoint_2m_c=dewpoint_2m_c,
+            dewpoint_depression_c=dpd,
+            present_weather_phenomenon=pw,
+            is_observed_fog_event=True,
+            scientific_note="Observed shallow fog (distinct from deep/obscuring fog).",
+        )
+    if pw == "FOG_DISTANCE":
+        return FogClassificationResult(
+            station_id=station_id,
+            observation_time_utc=observation_time_utc,
+            classification="OBSERVED_FOG_IN_DISTANCE",
+            visibility_m=visibility_m,
+            temp_2m_c=temp_2m_c,
+            dewpoint_2m_c=dewpoint_2m_c,
+            dewpoint_depression_c=dpd,
+            present_weather_phenomenon=pw,
+            is_observed_fog_event=False,
+            scientific_note="Fog observed at a distance (MW 40); NOT equated to at-station fog.",
         )
     if pw == "MIST":
         return FogClassificationResult(
@@ -989,18 +1309,21 @@ def classify_fog_and_visibility(
 
 
 class FogEpisodeTemporalSummary(Contract):
-    """Irregular-observation temporal support for fog reports (reuses MET-5R continuity guard)."""
+    """Irregular-observation temporal support for fog reports (never assumes continuity between point SYNOP/METAR)."""
 
     station_id: Text
+    source_revision: Text = "noaa-isd-global-hourly"
     report_count: Annotated[StrictInt, Field(ge=1)]
+    duplicate_timestamp_count: Annotated[StrictInt, Field(ge=0)] = 0
     start_time_utc: Text
     end_time_utc: Text
+    report_span_hours: FiniteFloat = 0.0
     max_inter_report_gap_hours: FiniteFloat | None = None
     temporal_support_class: Literal[
         "INDIVIDUAL_OBSERVED_FOG_REPORT",
-        "CONTINUOUS_FOG_INTERVAL",
+        "VERIFIED_CONTINUOUS_FOG_INTERVAL",
         "IRREGULAR_FOG_OBSERVATION_SEQUENCE",
-        "FOG_DURATION_UNKNOWN",
+        "FOG_CONTINUITY_UNKNOWN",
     ]
     supported_continuous_duration_hours: FiniteFloat | None = None
     scientific_note: Text
@@ -1010,41 +1333,85 @@ def evaluate_irregular_fog_episode(
     station_id: str,
     fog_timestamps_utc: list[datetime],
     *,
+    source_revision: str = "noaa-isd-global-hourly",
     max_continuous_gap_hours: float = 1.5,
+    continuous_measurement_support_verified: bool = False,
 ) -> FogEpisodeTemporalSummary:
-    """Assess whether fog reports support continuous duration or only irregular sequence."""
+    """Assess fog episode continuity: point SYNOP/METAR gaps alone NEVER prove continuous fog duration."""
     if not fog_timestamps_utc:
         raise ValueError("fog_timestamps_utc cannot be empty")
-    ts = sorted(fog_timestamps_utc)
-    if len(ts) == 1:
+    for dt in fog_timestamps_utc:
+        if dt.tzinfo is None or dt.utcoffset() is None:
+            raise ValueError(
+                f"fog_timestamps_utc requires timezone-aware UTC datetimes; received naive: {dt}"
+            )
+    sorted_all = sorted(fog_timestamps_utc)
+    unique_ts: list[datetime] = []
+    for dt in sorted_all:
+        if not unique_ts or dt != unique_ts[-1]:
+            unique_ts.append(dt)
+    dup_count = len(sorted_all) - len(unique_ts)
+
+    if len(unique_ts) == 1:
         return FogEpisodeTemporalSummary(
             station_id=station_id,
+            source_revision=source_revision,
             report_count=1,
-            start_time_utc=ts[0].isoformat(),
-            end_time_utc=ts[0].isoformat(),
+            duplicate_timestamp_count=dup_count,
+            start_time_utc=unique_ts[0].isoformat(),
+            end_time_utc=unique_ts[0].isoformat(),
+            report_span_hours=0.0,
             temporal_support_class="INDIVIDUAL_OBSERVED_FOG_REPORT",
             supported_continuous_duration_hours=None,
-            scientific_note="Single fog report; continuous duration cannot be inferred.",
+            scientific_note="Single unique fog report; continuous duration cannot be inferred.",
         )
-    gaps = [(ts[i + 1] - ts[i]).total_seconds() / 3600.0 for i in range(len(ts) - 1)]
+
+    gaps = [
+        (unique_ts[i + 1] - unique_ts[i]).total_seconds() / 3600.0
+        for i in range(len(unique_ts) - 1)
+    ]
     max_gap = round(max(gaps), 2)
-    span_h = round((ts[-1] - ts[0]).total_seconds() / 3600.0, 2)
+    span_h = round((unique_ts[-1] - unique_ts[0]).total_seconds() / 3600.0, 2)
+
+    if continuous_measurement_support_verified and max_gap <= max_continuous_gap_hours:
+        return FogEpisodeTemporalSummary(
+            station_id=station_id,
+            source_revision=source_revision,
+            report_count=len(unique_ts),
+            duplicate_timestamp_count=dup_count,
+            start_time_utc=unique_ts[0].isoformat(),
+            end_time_utc=unique_ts[-1].isoformat(),
+            report_span_hours=span_h,
+            max_inter_report_gap_hours=max_gap,
+            temporal_support_class="VERIFIED_CONTINUOUS_FOG_INTERVAL",
+            supported_continuous_duration_hours=span_h,
+            scientific_note="Continuous measurement support verified across entire interval.",
+        )
     if max_gap <= max_continuous_gap_hours:
         return FogEpisodeTemporalSummary(
             station_id=station_id,
-            report_count=len(ts),
-            start_time_utc=ts[0].isoformat(),
-            end_time_utc=ts[-1].isoformat(),
+            source_revision=source_revision,
+            report_count=len(unique_ts),
+            duplicate_timestamp_count=dup_count,
+            start_time_utc=unique_ts[0].isoformat(),
+            end_time_utc=unique_ts[-1].isoformat(),
+            report_span_hours=span_h,
             max_inter_report_gap_hours=max_gap,
-            temporal_support_class="CONTINUOUS_FOG_INTERVAL",
-            supported_continuous_duration_hours=span_h,
-            scientific_note=f"All inter-report gaps <= {max_continuous_gap_hours} h; continuous fog interval supported.",
+            temporal_support_class="FOG_CONTINUITY_UNKNOWN",
+            supported_continuous_duration_hours=None,
+            scientific_note=(
+                f"Point reports span {span_h} h (max_gap={max_gap} h), but continuous between-report "
+                "measurement support is NOT verified; duration remains NULL."
+            ),
         )
     return FogEpisodeTemporalSummary(
         station_id=station_id,
-        report_count=len(ts),
-        start_time_utc=ts[0].isoformat(),
-        end_time_utc=ts[-1].isoformat(),
+        source_revision=source_revision,
+        report_count=len(unique_ts),
+        duplicate_timestamp_count=dup_count,
+        start_time_utc=unique_ts[0].isoformat(),
+        end_time_utc=unique_ts[-1].isoformat(),
+        report_span_hours=span_h,
         max_inter_report_gap_hours=max_gap,
         temporal_support_class="IRREGULAR_FOG_OBSERVATION_SEQUENCE",
         supported_continuous_duration_hours=None,
@@ -1091,8 +1458,9 @@ def evaluate_blizzard_evidence(
     visibility_m: int | None = None,
     temp_2m_c: float | None = None,
     continuous_duration_hours: float | None = None,
+    continuous_coincident_support_verified: bool = False,
 ) -> BlizzardEvidenceAssessment:
-    """Classify blowing snow / blizzard evidence strictly requiring snow evidence + wind + visibility + duration."""
+    """Classify blowing snow / blizzard evidence requiring verified coincident snow+wind+vis duration."""
     pw = (present_weather_phenomenon or "").upper()
     is_blowing = pw == "BLOWING_SNOW"
     is_drifting = pw == "DRIFTING_SNOW"
@@ -1120,6 +1488,7 @@ def evaluate_blizzard_evidence(
     if (
         strong_wind
         and severe_vis
+        and continuous_coincident_support_verified
         and continuous_duration_hours is not None
         and continuous_duration_hours >= 3.0
     ):
@@ -1131,10 +1500,10 @@ def evaluate_blizzard_evidence(
             "OBSERVED_DRIFTING_SNOW",
             "NO_BLIZZARD_EVIDENCE",
         ] = "VERIFIED_BLIZZARD"
-        note = "Research criteria met (snow + wind >=15.6 m/s + vis <=400 m + >=3 h continuous support); NOT official MGM warning."
+        note = "Verified coincident snow + wind >=15.6 m/s + vis <=400 m >=3 h (research NWS-like def; NOT MGM warning)."
     elif strong_wind and severe_vis:
         ev_class = "BLIZZARD_CANDIDATE"
-        note = "Instantaneous snow + strong wind + <=400 m visibility; continuous >=3 h duration NOT verified."
+        note = "Snow + strong wind + <=400 m visibility; coincident continuous >=3 h support NOT verified."
     elif strong_wind and (visibility_m is not None and visibility_m <= 1000):
         ev_class = "BLIZZARD_FAVORABLE_CONDITIONS"
         note = "Snow + strong wind + <=1000 m visibility; research favorable conditions only."
