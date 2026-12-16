@@ -1,21 +1,27 @@
-"""LS-2 Historical Landslide Inventory normalization, archive safety, and quality gates.
+"""LS-2 / LS-2R Historical Landslide Inventory normalization, archive safety, and quality gates.
 
 Enforces AFET360 scientific and security boundaries:
-- Safe ZIP archive validation (path traversal, symlink, zip-bomb, corruption checks).
-- Dual checksum verification (upstream MD5 parity + local SHA-256 integrity).
-- Explicit CRS normalization to EPSG:4326 with before/after repair SHA-256 and geodesic area diff.
-- Strict separation of LANDSLIDE_FOOTPRINT, MAPPING_COVERAGE, and APPROXIMATE_POINT.
-- Duplicate candidate evaluation (DISTINCT / POSSIBLE_DUPLICATE / MANUAL_REVIEW / CONFIRMED_DUPLICATE)
-  without automatic canonical merging.
-- Canonical accounting separating acquired records, footprints, rainfall episodes, candidate events,
-  and confirmed independent events (None when unverified).
-- Zero negative-label generation in LS-2 (positive-unlabeled readiness only).
+- Safe ZIP archive validation with early abort BEFORE decompression/CRC verification,
+  bounded streaming decompression, duplicate-member checks, Windows path edge-case checks,
+  and suspicious executable/script extension blocking.
+- Explicit checksum contract separating expected_checksum_provided, upstream_parity_verified,
+  and local_integrity_digest_recorded (absent expected checksum never implies parity PASS).
+- Strict geometry role/type validation (Polygon/MultiPolygon only for footprints/coverage;
+  Point/MultiPoint only for APPROXIMATE_POINT), finite-coordinate & WGS84 bounds checks,
+  post-repair geometry-type verification, scientific GeometryCollection polygonal extraction
+  policy with area-diff thresholds, ring orientation normalization, and positive geodesic area.
+- Independent, non-overlapping 5-dimension accounting (Acquisition/Parse, Geometry Quality,
+  Ingestion Eligibility, Canonical Assessment, Persisted Live DB) preventing double counting
+  and keeping repair_pending separate from repair_completed/accepted.
+- Dataset/revision consistency and license/redistribution fail-closed enforcement on ingestion.
+- Zero negative-label generation (positive-unlabeled readiness only).
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import stat
 import zipfile
 from datetime import datetime
@@ -25,8 +31,14 @@ from typing import Any, Literal
 
 from pydantic import Field, model_validator
 from pyproj import CRS, Geod, Transformer
-from shapely.geometry import shape  # type: ignore[import-untyped]
+from shapely.geometry import (  # type: ignore[import-untyped]
+    GeometryCollection,
+    MultiPolygon,
+    Polygon,
+    shape,
+)
 from shapely.geometry.base import BaseGeometry  # type: ignore[import-untyped]
+from shapely.geometry.polygon import orient  # type: ignore[import-untyped]
 from shapely.ops import transform as shapely_transform  # type: ignore[import-untyped]
 from shapely.validation import make_valid  # type: ignore[import-untyped]
 from sqlalchemy import text
@@ -49,6 +61,55 @@ WGS84_GEOD = Geod(ellps="WGS84")
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 512 * 1024 * 1024  # 512 MiB
 MAX_ARCHIVE_MEMBER_COUNT = 2000
 MAX_ARCHIVE_COMPRESSION_RATIO = 100.0
+STREAM_READ_CHUNK_BYTES = 64 * 1024  # 64 KiB
+DEFAULT_MAX_REPAIR_RELATIVE_AREA_DIFF = 0.05  # 5% scientific repair policy bound
+
+POLYGONAL_ROLES = frozenset(
+    {
+        "LANDSLIDE_FOOTPRINT",
+        "SOURCE_SCARP",
+        "RUNOUT_AREA",
+        "COARSE_REGION",
+        "MAPPING_COVERAGE",
+    }
+)
+POINT_ROLES = frozenset({"APPROXIMATE_POINT"})
+POLYGONAL_TYPES = frozenset({"Polygon", "MultiPolygon"})
+POINT_TYPES = frozenset({"Point", "MultiPoint"})
+
+SUSPICIOUS_ARCHIVE_EXTENSIONS = frozenset(
+    {
+        ".exe",
+        ".dll",
+        ".bat",
+        ".cmd",
+        ".ps1",
+        ".psm1",
+        ".sh",
+        ".vbs",
+        ".vbe",
+        ".js",
+        ".jse",
+        ".msi",
+        ".scr",
+        ".com",
+        ".pif",
+        ".lnk",
+        ".hta",
+        ".jar",
+    }
+)
+
+WINDOWS_RESERVED_DEVICE_NAMES = frozenset(
+    {
+        "CON",
+        "PRN",
+        "AUX",
+        "NUL",
+        *(f"COM{i}" for i in range(1, 10)),
+        *(f"LPT{i}" for i in range(1, 10)),
+    }
+)
 
 
 class GeometryRole(StrEnum):
@@ -81,7 +142,10 @@ class ArchiveSafetyReport(Contract):
     member_count: int
     total_compressed_bytes: int
     total_uncompressed_bytes: int
+    actual_decompressed_bytes: int = 0
     max_compression_ratio: float
+    early_aborted: bool = False
+    decompression_checked: bool = False
     violations: tuple[str, ...] = ()
     members: tuple[str, ...] = ()
 
@@ -93,8 +157,12 @@ class ChecksumVerificationResult(Contract):
     sha256: str
     expected_md5: str | None = None
     expected_sha256: str | None = None
+    expected_checksum_provided: bool
     md5_verified: bool
     sha256_verified: bool
+    upstream_parity_status: Literal["VERIFIED", "MISMATCH", "NOT_PROVIDED"]
+    upstream_parity_verified: bool
+    local_integrity_digest_recorded: bool = True
     passed: bool
 
 
@@ -104,12 +172,19 @@ class NormalizedGeometryRecord(Contract):
     geometry_precision: GeometryPrecision
     source_crs: str
     target_crs: Literal["EPSG:4326"] = "EPSG:4326"
+    geometry_type_before: str
+    geometry_type_after: str
     before_repair_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     after_repair_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     was_repaired: bool
     repair_method: str | None = None
+    dropped_component_count: int = Field(default=0, ge=0)
+    dropped_component_types: tuple[str, ...] = ()
+    hole_count: int = Field(default=0, ge=0)
+    ring_orientation_normalized: bool = False
     area_km2_geodesic: float | None = None
     area_diff_km2: float = 0.0
+    relative_area_diff: float = Field(default=0.0, ge=0.0)
     wkt_wgs84: str
     quarantined: bool = False
     quarantine_reason: str | None = None
@@ -143,23 +218,86 @@ class DuplicateCandidateAssessment(Contract):
         return self
 
 
-class CanonicalAccountingSummary(Contract):
-    source_dataset_id: str
+# ---------------------------------------------------------------------------
+# LS-2R Independent 5-Dimension Canonical Accounting Contracts
+# ---------------------------------------------------------------------------
+
+
+class AcquisitionParseAccounting(Contract):
+    """Dimension A: Raw acquisition and parsing totals (mutually exclusive partition)."""
+
     acquired_record_count: int = Field(ge=0)
     parsed_record_count: int = Field(ge=0)
-    accepted_record_count: int = Field(ge=0)
-    rejected_record_count: int = Field(ge=0)
-    excluded_record_count: int = Field(ge=0)
-    unresolved_record_count: int = Field(ge=0)
-    footprint_feature_count: int = Field(ge=0)
-    rainfall_episode_count: int | None = Field(default=None, ge=0)
+    parse_failed_record_count: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def _validate_partition(self) -> AcquisitionParseAccounting:
+        if (
+            self.parsed_record_count + self.parse_failed_record_count
+            != self.acquired_record_count
+        ):
+            raise ValueError(
+                "parsed_record_count + parse_failed_record_count must equal acquired_record_count"
+            )
+        return self
+
+
+class GeometryQualityAccounting(Contract):
+    """Dimension B: Geometry quality partition over parsed records.
+
+    Strictly separates directly valid, repair completed, repair pending (NOT accepted),
+    and geometry rejected.
+    """
+
+    directly_valid_count: int = Field(ge=0)
+    repair_completed_count: int = Field(default=0, ge=0)
+    repair_pending_count: int = Field(default=0, ge=0)
+    geometry_rejected_count: int = Field(default=0, ge=0)
+
+    @property
+    def total_assessed(self) -> int:
+        return (
+            self.directly_valid_count
+            + self.repair_completed_count
+            + self.repair_pending_count
+            + self.geometry_rejected_count
+        )
+
+
+class IngestionEligibilityAccounting(Contract):
+    """Dimension C: Ingestion eligibility partition over acquired records.
+
+    Pending repairs remain held in `pending_repair_hold_count` until explicitly repaired
+    and verified; they are never pre-counted as `eligible_accepted_count`.
+    """
+
+    eligible_accepted_count: int = Field(ge=0)
+    pending_repair_hold_count: int = Field(default=0, ge=0)
+    rejected_record_count: int = Field(default=0, ge=0)
+    excluded_record_count: int = Field(default=0, ge=0)
+
+    @property
+    def total_classified(self) -> int:
+        return (
+            self.eligible_accepted_count
+            + self.pending_repair_hold_count
+            + self.rejected_record_count
+            + self.excluded_record_count
+        )
+
+
+class CanonicalAssessmentAccounting(Contract):
+    """Dimension D: Cross-source canonical deduplication assessment (orthogonal to ingestion)."""
+
+    canonical_resolved_count: int = Field(default=0, ge=0)
+    canonical_unresolved_count: int = Field(ge=0)
     candidate_event_count: int = Field(ge=0)
     deduplication_verified: bool = False
     confirmed_independent_event_count: int | None = Field(default=None, ge=0)
     negative_label_count: Literal[0] = 0
 
     @model_validator(mode="after")
-    def _validate_accounting(self) -> CanonicalAccountingSummary:
+    def _validate_canonical(self) -> CanonicalAssessmentAccounting:
         if (
             not self.deduplication_verified
             and self.confirmed_independent_event_count is not None
@@ -167,17 +305,79 @@ class CanonicalAccountingSummary(Contract):
             raise ValueError(
                 "confirmed_independent_event_count must be None when deduplication_verified is False"
             )
-        if self.parsed_record_count > self.acquired_record_count:
-            raise ValueError("parsed_record_count cannot exceed acquired_record_count")
+        if not self.deduplication_verified and self.canonical_resolved_count > 0:
+            raise ValueError(
+                "canonical_resolved_count must be 0 when deduplication_verified is False"
+            )
+        return self
+
+    @property
+    def total_evaluated(self) -> int:
+        return self.canonical_resolved_count + self.canonical_unresolved_count
+
+
+class PersistedDbAccounting(Contract):
+    """Dimension E: Live persisted PostGIS row counts (never substituted with offline manifests)."""
+
+    persisted_inventory_record_count: int = Field(default=0, ge=0)
+    persisted_event_count: int = Field(default=0, ge=0)
+    persisted_geometry_count: int = Field(default=0, ge=0)
+    live_db_synced: bool = False
+
+
+class CanonicalAccountingSummary(Contract):
+    """LS-2R multi-dimensional scientific accounting contract.
+
+    Each dimension partitions its domain into mutually exclusive states; orthogonal
+    dimensions (such as geometry acceptance vs. canonical deduplication) are never summed
+    against each other.
+    """
+
+    source_dataset_id: str
+    acquisition_parse: AcquisitionParseAccounting
+    geometry_quality: GeometryQualityAccounting
+    ingestion_eligibility: IngestionEligibilityAccounting
+    canonical_assessment: CanonicalAssessmentAccounting
+    persisted_db: PersistedDbAccounting = Field(default_factory=PersistedDbAccounting)
+    footprint_feature_count: int = Field(ge=0)
+    matched_point_feature_count: int = Field(default=0, ge=0)
+    rainfall_episode_count: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _validate_cross_dimension_invariants(self) -> CanonicalAccountingSummary:
+        acquired = self.acquisition_parse.acquired_record_count
+        parsed = self.acquisition_parse.parsed_record_count
+
+        if self.geometry_quality.total_assessed != parsed:
+            raise ValueError(
+                "Geometry quality partition sum must equal parsed_record_count "
+                f"({self.geometry_quality.total_assessed} != {parsed})"
+            )
+        if self.ingestion_eligibility.total_classified != acquired:
+            raise ValueError(
+                "Ingestion eligibility partition sum must equal acquired_record_count "
+                f"({self.ingestion_eligibility.total_classified} != {acquired})"
+            )
+        if self.canonical_assessment.total_evaluated != acquired:
+            raise ValueError(
+                "Canonical assessment partition sum must equal acquired_record_count "
+                f"({self.canonical_assessment.total_evaluated} != {acquired})"
+            )
+        max_geometrically_ready = (
+            self.geometry_quality.directly_valid_count
+            + self.geometry_quality.repair_completed_count
+        )
+        if self.ingestion_eligibility.eligible_accepted_count > max_geometrically_ready:
+            raise ValueError(
+                "eligible_accepted_count cannot exceed directly_valid_count + repair_completed_count "
+                "(repair_pending records must never be counted as accepted)"
+            )
         if (
-            self.accepted_record_count
-            + self.rejected_record_count
-            + self.excluded_record_count
-            + self.unresolved_record_count
-            > self.acquired_record_count
+            self.ingestion_eligibility.pending_repair_hold_count
+            > self.geometry_quality.repair_pending_count
         ):
             raise ValueError(
-                "Sum of accepted, rejected, excluded, and unresolved records cannot exceed acquired_record_count"
+                "pending_repair_hold_count cannot exceed repair_pending_count"
             )
         return self
 
@@ -193,6 +393,9 @@ class DataQualityCheckResult(Contract):
     rejected_count: int = Field(ge=0, default=0)
     excluded_count: int = Field(ge=0, default=0)
     unresolved_count: int = Field(ge=0, default=0)
+    directly_valid_count: int = Field(ge=0, default=0)
+    repair_completed_count: int = Field(ge=0, default=0)
+    repair_pending_count: int = Field(ge=0, default=0)
     quarantine_reasons: dict[str, int] = Field(default_factory=dict)
 
 
@@ -202,7 +405,11 @@ def verify_file_checksums(
     expected_md5: str | None = None,
     expected_sha256: str | None = None,
 ) -> ChecksumVerificationResult:
-    """Compute MD5 and SHA-256 digests in bounded chunks and enforce expected parity."""
+    """Compute MD5 and SHA-256 digests in bounded chunks with strict parity semantics.
+
+    Absence of expected checksums records the local integrity digests but NEVER reports
+    `upstream_parity_verified=True` or `passed=True`.
+    """
     md5_hash = hashlib.md5()  # noqa: S324  # upstream Zenodo parity only
     sha256_hash = hashlib.sha256()
     size_bytes = 0
@@ -214,19 +421,73 @@ def verify_file_checksums(
 
     actual_md5 = md5_hash.hexdigest()
     actual_sha256 = sha256_hash.hexdigest()
-    md5_ok = expected_md5 is None or actual_md5 == expected_md5.lower()
-    sha256_ok = expected_sha256 is None or actual_sha256 == expected_sha256.lower()
+
+    norm_expected_md5 = expected_md5.lower() if expected_md5 else None
+    norm_expected_sha256 = expected_sha256.lower() if expected_sha256 else None
+    expected_provided = (
+        norm_expected_md5 is not None or norm_expected_sha256 is not None
+    )
+
+    md5_verified = norm_expected_md5 is not None and actual_md5 == norm_expected_md5
+    sha256_verified = (
+        norm_expected_sha256 is not None and actual_sha256 == norm_expected_sha256
+    )
+
+    if not expected_provided:
+        parity_status: Literal["VERIFIED", "MISMATCH", "NOT_PROVIDED"] = "NOT_PROVIDED"
+        parity_verified = False
+    else:
+        md5_ok = norm_expected_md5 is None or md5_verified
+        sha256_ok = norm_expected_sha256 is None or sha256_verified
+        if md5_ok and sha256_ok:
+            parity_status = "VERIFIED"
+            parity_verified = True
+        else:
+            parity_status = "MISMATCH"
+            parity_verified = False
+
     return ChecksumVerificationResult(
         file_path=str(file_path),
         size_bytes=size_bytes,
         md5=actual_md5,
         sha256=actual_sha256,
-        expected_md5=expected_md5.lower() if expected_md5 else None,
-        expected_sha256=expected_sha256.lower() if expected_sha256 else None,
-        md5_verified=md5_ok,
-        sha256_verified=sha256_ok,
-        passed=md5_ok and sha256_ok,
+        expected_md5=norm_expected_md5,
+        expected_sha256=norm_expected_sha256,
+        expected_checksum_provided=expected_provided,
+        md5_verified=md5_verified,
+        sha256_verified=sha256_verified,
+        upstream_parity_status=parity_status,
+        upstream_parity_verified=parity_verified,
+        local_integrity_digest_recorded=True,
+        passed=parity_verified,
     )
+
+
+def _check_archive_member_path(name: str) -> list[str]:
+    issues: list[str] = []
+    if "\x00" in name:
+        issues.append(f"null_byte_member:{name!r}")
+    if name.startswith("\\\\") or name.startswith("//"):
+        issues.append(f"unc_path_member:{name}")
+    normalized = name.replace("\\", "/")
+    if normalized.startswith("/") or (len(normalized) >= 2 and normalized[1] == ":"):
+        issues.append(f"path_traversal:{name}")
+    parts = [p for p in normalized.split("/") if p]
+    if ".." in parts:
+        issues.append(f"path_traversal:{name}")
+    for part in parts:
+        stem = part.split(".")[0].upper()
+        if stem in WINDOWS_RESERVED_DEVICE_NAMES:
+            issues.append(f"windows_reserved_name:{name}")
+            break
+        if part.endswith(" ") or part.endswith("."):
+            issues.append(f"windows_trailing_char:{name}")
+            break
+    if not normalized.endswith("/"):
+        ext = Path(normalized).suffix.lower()
+        if ext in SUSPICIOUS_ARCHIVE_EXTENSIONS:
+            issues.append(f"suspicious_file_type:{name}:{ext}")
+    return issues
 
 
 def validate_zip_archive_safety(
@@ -236,32 +497,44 @@ def validate_zip_archive_safety(
     max_members: int = MAX_ARCHIVE_MEMBER_COUNT,
     max_ratio: float = MAX_ARCHIVE_COMPRESSION_RATIO,
 ) -> ArchiveSafetyReport:
-    """Inspect a ZIP archive before extraction to block traversal, symlinks, and zip bombs."""
+    """Inspect a ZIP archive fail-closed BEFORE any decompression occurs.
+
+    Aborts early if member count, declared uncompressed bytes, compression ratio,
+    path traversal, Windows edge cases, duplicate names, suspicious file types,
+    or symlink checks fail. When pre-checks pass, verifies member CRCs using bounded
+    streaming decompression so spoofed ZIP headers cannot trigger unbounded expansion.
+    """
     violations: list[str] = []
     members: list[str] = []
+    seen_normalized: set[str] = set()
     total_compressed = 0
     total_uncompressed = 0
+    actual_decompressed = 0
     worst_ratio = 0.0
+    early_aborted = False
+    decompression_checked = False
 
     try:
         with zipfile.ZipFile(zip_path, "r") as zf:
             infos = zf.infolist()
             if len(infos) > max_members:
                 violations.append(f"member_count_exceeded:{len(infos)}>{max_members}")
+
             for info in infos:
                 name = info.filename
                 members.append(name)
-                normalized = name.replace("\\", "/")
-                parts = [p for p in normalized.split("/") if p]
-                if (
-                    normalized.startswith("/")
-                    or (len(normalized) >= 2 and normalized[1] == ":")
-                    or ".." in parts
-                ):
-                    violations.append(f"path_traversal:{name}")
+                norm_key = name.replace("\\", "/").lower()
+                if norm_key in seen_normalized:
+                    violations.append(f"duplicate_member:{name}")
+                else:
+                    seen_normalized.add(norm_key)
+
+                violations.extend(_check_archive_member_path(name))
+
                 unix_mode = info.external_attr >> 16
                 if stat.S_ISLNK(unix_mode):
                     violations.append(f"symlink_member:{name}")
+
                 total_compressed += info.compress_size
                 total_uncompressed += info.file_size
                 if info.compress_size > 0:
@@ -271,15 +544,57 @@ def validate_zip_archive_safety(
                         violations.append(
                             f"compression_ratio_exceeded:{name}:{ratio:.1f}"
                         )
+                elif info.file_size > 0:
+                    violations.append(f"zero_compressed_size_nonzero_payload:{name}")
+
             if total_uncompressed > max_uncompressed_bytes:
                 violations.append(
                     f"uncompressed_size_exceeded:{total_uncompressed}>{max_uncompressed_bytes}"
                 )
-            corrupt_member = zf.testzip()
-            if corrupt_member is not None:
-                violations.append(f"corrupt_member:{corrupt_member}")
+
+            # Fail-closed early abort: NEVER decompress if any metadata/security check failed.
+            if violations:
+                early_aborted = True
+            else:
+                decompression_checked = True
+                for info in infos:
+                    if info.is_dir():
+                        continue
+                    member_read = 0
+                    try:
+                        with zf.open(info, "r") as member_stream:
+                            while True:
+                                chunk = member_stream.read(STREAM_READ_CHUNK_BYTES)
+                                if not chunk:
+                                    break
+                                member_read += len(chunk)
+                                actual_decompressed += len(chunk)
+                                if actual_decompressed > max_uncompressed_bytes:
+                                    violations.append(
+                                        f"actual_decompressed_size_exceeded:{actual_decompressed}>{max_uncompressed_bytes}"
+                                    )
+                                    early_aborted = True
+                                    break
+                                if (
+                                    info.compress_size > 0
+                                    and member_read > 1024 * 1024
+                                    and (member_read / info.compress_size) > max_ratio
+                                ):
+                                    violations.append(
+                                        f"actual_compression_ratio_exceeded:{info.filename}"
+                                    )
+                                    early_aborted = True
+                                    break
+                    except (zipfile.BadZipFile, RuntimeError, OSError) as exc:
+                        violations.append(
+                            f"corrupt_member:{info.filename}:{type(exc).__name__}"
+                        )
+                        break
+                    if early_aborted:
+                        break
     except (zipfile.BadZipFile, OSError) as exc:
         violations.append(f"bad_zip:{type(exc).__name__}")
+        early_aborted = True
 
     return ArchiveSafetyReport(
         archive_path=str(zip_path),
@@ -287,19 +602,141 @@ def validate_zip_archive_safety(
         member_count=len(members),
         total_compressed_bytes=total_compressed,
         total_uncompressed_bytes=total_uncompressed,
+        actual_decompressed_bytes=actual_decompressed,
         max_compression_ratio=round(worst_ratio, 2),
+        early_aborted=early_aborted,
+        decompression_checked=decompression_checked,
         violations=tuple(violations),
         members=tuple(members),
     )
 
 
+def _iter_coords(geom: BaseGeometry) -> list[tuple[float, float]]:
+    coords: list[tuple[float, float]] = []
+    if geom.is_empty:
+        return coords
+    gtype = geom.geom_type
+    if gtype == "Point":
+        coords.append((float(geom.x), float(geom.y)))
+    elif gtype in {"LineString", "LinearRing"}:
+        coords.extend((float(c[0]), float(c[1])) for c in geom.coords)
+    elif gtype == "Polygon":
+        coords.extend((float(c[0]), float(c[1])) for c in geom.exterior.coords)
+        for interior in geom.interiors:
+            coords.extend((float(c[0]), float(c[1])) for c in interior.coords)
+    elif hasattr(geom, "geoms"):
+        for sub in geom.geoms:
+            coords.extend(_iter_coords(sub))
+    return coords
+
+
+def _has_finite_coords(geom: BaseGeometry) -> bool:
+    for x, y in _iter_coords(geom):
+        if not (math.isfinite(x) and math.isfinite(y)):
+            return False
+    return True
+
+
+def _within_wgs84_bounds(geom: BaseGeometry) -> bool:
+    for lon, lat in _iter_coords(geom):
+        if not (-180.0 <= lon <= 180.0 and -90.0 <= lat <= 90.0):
+            return False
+    return True
+
+
+def _count_polygon_holes(geom: BaseGeometry) -> int:
+    if geom.geom_type == "Polygon":
+        return len(geom.interiors)
+    if geom.geom_type == "MultiPolygon":
+        return sum(len(p.interiors) for p in geom.geoms)
+    return 0
+
+
+def _orient_polygonal(geom: BaseGeometry) -> tuple[BaseGeometry, bool]:
+    if geom.geom_type == "Polygon":
+        oriented = orient(geom, sign=1.0)
+        return oriented, oriented.wkb != geom.wkb
+    if geom.geom_type == "MultiPolygon":
+        oriented = MultiPolygon([orient(p, sign=1.0) for p in geom.geoms])
+        return oriented, oriented.wkb != geom.wkb
+    return geom, False
+
+
 def _geodesic_area_km2(geom_wgs84: BaseGeometry) -> float | None:
     if geom_wgs84.is_empty:
         return None
-    if geom_wgs84.geom_type in {"Point", "MultiPoint", "LineString", "MultiLineString"}:
+    if geom_wgs84.geom_type not in POLYGONAL_TYPES:
         return None
     area_m2, _ = WGS84_GEOD.geometry_area_perimeter(geom_wgs84)
-    return round(abs(float(area_m2)) / 1_000_000.0, 6)
+    return round(abs(float(area_m2)) / 1_000_000.0, 9)
+
+
+def _extract_polygonal_from_collection(
+    gc: GeometryCollection,
+) -> tuple[BaseGeometry | None, tuple[str, ...]]:
+    polygons: list[Polygon] = []
+    dropped: list[str] = []
+
+    def _collect(g: BaseGeometry) -> None:
+        if g.is_empty:
+            dropped.append(f"Empty:{g.geom_type}")
+        elif g.geom_type == "Polygon":
+            polygons.append(g)
+        elif g.geom_type == "MultiPolygon":
+            polygons.extend(list(g.geoms))
+        elif g.geom_type == "GeometryCollection":
+            for child in g.geoms:
+                _collect(child)
+        else:
+            dropped.append(g.geom_type)
+
+    _collect(gc)
+    if not polygons:
+        return None, tuple(dropped)
+    extracted: BaseGeometry = (
+        polygons[0] if len(polygons) == 1 else MultiPolygon(polygons)
+    )
+    return extracted, tuple(dropped)
+
+
+def _quarantine_record(
+    *,
+    geometry_id: str,
+    geometry_role: GeometryRole,
+    geometry_precision: GeometryPrecision,
+    source_crs: str,
+    geom_type_before: str,
+    geom_type_after: str,
+    before_sha256: str,
+    after_sha256: str,
+    wkt_wgs84: str,
+    reason: str,
+    repair_method: str | None = None,
+    dropped_types: tuple[str, ...] = (),
+    area_km2: float | None = None,
+    area_diff_km2: float = 0.0,
+    relative_area_diff: float = 0.0,
+) -> NormalizedGeometryRecord:
+    return NormalizedGeometryRecord(
+        geometry_id=geometry_id,
+        geometry_role=geometry_role,
+        geometry_precision=geometry_precision,
+        source_crs=source_crs,
+        geometry_type_before=geom_type_before,
+        geometry_type_after=geom_type_after,
+        before_repair_sha256=before_sha256,
+        after_repair_sha256=after_sha256,
+        was_repaired=False,
+        repair_method=repair_method,
+        dropped_component_count=len(dropped_types),
+        dropped_component_types=dropped_types,
+        area_km2_geodesic=area_km2,
+        area_diff_km2=area_diff_km2,
+        relative_area_diff=relative_area_diff,
+        wkt_wgs84=wkt_wgs84,
+        quarantined=True,
+        quarantine_reason=reason,
+    )
 
 
 def normalize_inventory_geometry(
@@ -309,8 +746,10 @@ def normalize_inventory_geometry(
     source_crs: str,
     geometry_role: GeometryRole,
     geometry_precision: GeometryPrecision,
+    allow_polygonal_extraction: bool = True,
+    max_repair_relative_area_diff: float = DEFAULT_MAX_REPAIR_RELATIVE_AREA_DIFF,
 ) -> NormalizedGeometryRecord:
-    """Normalize a geometry to EPSG:4326 with explicit repair audit and role invariants."""
+    """Normalize a geometry to EPSG:4326 with strict scientific role/type & repair policy."""
     if (
         geometry_role == GeometryRole.MAPPING_COVERAGE
         and geometry_precision == GeometryPrecision.EXACT_FOOTPRINT
@@ -322,34 +761,66 @@ def normalize_inventory_geometry(
     geom: BaseGeometry = (
         shape(geom_input) if isinstance(geom_input, dict) else geom_input
     )
+    geom_type_before = geom.geom_type
 
     if geom.is_empty:
         empty_hash = hashlib.sha256(b"EMPTY_GEOMETRY").hexdigest()
-        return NormalizedGeometryRecord(
+        return _quarantine_record(
             geometry_id=geometry_id,
             geometry_role=geometry_role,
             geometry_precision=geometry_precision,
             source_crs=source_crs,
-            before_repair_sha256=empty_hash,
-            after_repair_sha256=empty_hash,
-            was_repaired=False,
+            geom_type_before=geom_type_before,
+            geom_type_after="GeometryCollection",
+            before_sha256=empty_hash,
+            after_sha256=empty_hash,
             wkt_wgs84="GEOMETRYCOLLECTION EMPTY",
-            quarantined=True,
-            quarantine_reason="EMPTY_GEOMETRY",
+            reason="EMPTY_GEOMETRY",
         )
 
-    if geometry_role == GeometryRole.APPROXIMATE_POINT and geom.geom_type not in {
-        "Point",
-        "MultiPoint",
-    }:
+    if not _has_finite_coords(geom):
+        non_finite_hash = hashlib.sha256(b"NON_FINITE_COORDINATES").hexdigest()
+        return _quarantine_record(
+            geometry_id=geometry_id,
+            geometry_role=geometry_role,
+            geometry_precision=geometry_precision,
+            source_crs=source_crs,
+            geom_type_before=geom_type_before,
+            geom_type_after=geom_type_before,
+            before_sha256=non_finite_hash,
+            after_sha256=non_finite_hash,
+            wkt_wgs84="GEOMETRYCOLLECTION EMPTY",
+            reason="NON_FINITE_COORDINATES",
+        )
+
+    # Strict role vs geometry type enforcement BEFORE reprojection
+    if geometry_role.value in POINT_ROLES and geom_type_before not in POINT_TYPES:
         raise ValueError(
             "APPROXIMATE_POINT role must remain a Point/MultiPoint; never buffer points into polygons"
         )
-    if geometry_precision == GeometryPrecision.EXACT_FOOTPRINT and geom.geom_type in {
-        "Point",
-        "MultiPoint",
-    }:
-        raise ValueError("Point geometries cannot be classified as EXACT_FOOTPRINT")
+
+    requires_polygon = (
+        geometry_role.value in POLYGONAL_ROLES
+        or geometry_precision == GeometryPrecision.EXACT_FOOTPRINT
+    )
+    if requires_polygon and geom_type_before not in POLYGONAL_TYPES:
+        if geom_type_before in POINT_TYPES:
+            raise ValueError(
+                "Point geometries cannot be classified as polygonal footprint or EXACT_FOOTPRINT"
+            )
+        raw_hash = hashlib.sha256(geom.wkb).hexdigest()
+        return _quarantine_record(
+            geometry_id=geometry_id,
+            geometry_role=geometry_role,
+            geometry_precision=geometry_precision,
+            source_crs=source_crs,
+            geom_type_before=geom_type_before,
+            geom_type_after=geom_type_before,
+            before_sha256=raw_hash,
+            after_sha256=raw_hash,
+            wkt_wgs84=geom.wkt,
+            reason=f"INVALID_GEOMETRY_TYPE_FOR_ROLE:{geom_type_before}",
+        )
 
     src = CRS.from_user_input(source_crs)
     dst = CRS.from_epsg(4326)
@@ -359,50 +830,188 @@ def normalize_inventory_geometry(
     else:
         geom_wgs84 = geom
 
-    before_sha256 = hashlib.sha256(geom_wgs84.wkb).hexdigest()
-    before_area = _geodesic_area_km2(geom_wgs84)
+    if not _has_finite_coords(geom_wgs84):
+        nf_hash = hashlib.sha256(b"NON_FINITE_AFTER_REPROJECTION").hexdigest()
+        return _quarantine_record(
+            geometry_id=geometry_id,
+            geometry_role=geometry_role,
+            geometry_precision=geometry_precision,
+            source_crs=source_crs,
+            geom_type_before=geom_type_before,
+            geom_type_after=geom_wgs84.geom_type,
+            before_sha256=nf_hash,
+            after_sha256=nf_hash,
+            wkt_wgs84="GEOMETRYCOLLECTION EMPTY",
+            reason="NON_FINITE_AFTER_REPROJECTION",
+        )
 
+    before_sha256 = hashlib.sha256(geom_wgs84.wkb).hexdigest()
+
+    if not _within_wgs84_bounds(geom_wgs84):
+        return _quarantine_record(
+            geometry_id=geometry_id,
+            geometry_role=geometry_role,
+            geometry_precision=geometry_precision,
+            source_crs=source_crs,
+            geom_type_before=geom_type_before,
+            geom_type_after=geom_wgs84.geom_type,
+            before_sha256=before_sha256,
+            after_sha256=before_sha256,
+            wkt_wgs84=geom_wgs84.wkt,
+            reason="OUT_OF_WGS84_BOUNDS",
+        )
+
+    before_area = _geodesic_area_km2(geom_wgs84)
     was_repaired = False
     repair_method: str | None = None
+    dropped_types: tuple[str, ...] = ()
     repaired_geom = geom_wgs84
+
     if not geom_wgs84.is_valid:
         repaired_geom = make_valid(geom_wgs84)
         was_repaired = True
         repair_method = "shapely.validation.make_valid"
+
         if not repaired_geom.is_valid or repaired_geom.is_empty:
-            return NormalizedGeometryRecord(
+            return _quarantine_record(
                 geometry_id=geometry_id,
                 geometry_role=geometry_role,
                 geometry_precision=geometry_precision,
                 source_crs=source_crs,
-                before_repair_sha256=before_sha256,
-                after_repair_sha256=before_sha256,
-                was_repaired=False,
-                repair_method=repair_method,
+                geom_type_before=geom_type_before,
+                geom_type_after=repaired_geom.geom_type,
+                before_sha256=before_sha256,
+                after_sha256=before_sha256,
                 wkt_wgs84=geom_wgs84.wkt,
-                quarantined=True,
-                quarantine_reason="UNREPAIRABLE_INVALID_GEOMETRY",
+                reason="UNREPAIRABLE_INVALID_GEOMETRY",
+                repair_method=repair_method,
             )
+
+        if requires_polygon and repaired_geom.geom_type == "GeometryCollection":
+            if not allow_polygonal_extraction:
+                return _quarantine_record(
+                    geometry_id=geometry_id,
+                    geometry_role=geometry_role,
+                    geometry_precision=geometry_precision,
+                    source_crs=source_crs,
+                    geom_type_before=geom_type_before,
+                    geom_type_after=repaired_geom.geom_type,
+                    before_sha256=before_sha256,
+                    after_sha256=hashlib.sha256(repaired_geom.wkb).hexdigest(),
+                    wkt_wgs84=geom_wgs84.wkt,
+                    reason="REPAIR_PRODUCED_GEOMETRY_COLLECTION",
+                    repair_method=repair_method,
+                )
+            extracted, dropped_types = _extract_polygonal_from_collection(repaired_geom)
+            if extracted is None or extracted.is_empty or not extracted.is_valid:
+                return _quarantine_record(
+                    geometry_id=geometry_id,
+                    geometry_role=geometry_role,
+                    geometry_precision=geometry_precision,
+                    source_crs=source_crs,
+                    geom_type_before=geom_type_before,
+                    geom_type_after=repaired_geom.geom_type,
+                    before_sha256=before_sha256,
+                    after_sha256=before_sha256,
+                    wkt_wgs84=geom_wgs84.wkt,
+                    reason="REPAIR_COLLAPSED_TO_NON_POLYGONAL",
+                    repair_method="shapely.validation.make_valid+extract_polygonal_components",
+                    dropped_types=dropped_types,
+                )
+            repaired_geom = extracted
+            repair_method = "shapely.validation.make_valid+extract_polygonal_components"
+
+        if requires_polygon and repaired_geom.geom_type not in POLYGONAL_TYPES:
+            return _quarantine_record(
+                geometry_id=geometry_id,
+                geometry_role=geometry_role,
+                geometry_precision=geometry_precision,
+                source_crs=source_crs,
+                geom_type_before=geom_type_before,
+                geom_type_after=repaired_geom.geom_type,
+                before_sha256=before_sha256,
+                after_sha256=hashlib.sha256(repaired_geom.wkb).hexdigest(),
+                wkt_wgs84=geom_wgs84.wkt,
+                reason=f"REPAIR_COLLAPSED_TO_NON_POLYGONAL:{repaired_geom.geom_type}",
+                repair_method=repair_method,
+            )
+
+    ring_orientation_normalized = False
+    if requires_polygon:
+        repaired_geom, ring_orientation_normalized = _orient_polygonal(repaired_geom)
 
     after_sha256 = hashlib.sha256(repaired_geom.wkb).hexdigest()
     after_area = _geodesic_area_km2(repaired_geom)
+
+    if requires_polygon and (after_area is None or after_area <= 0.0):
+        return _quarantine_record(
+            geometry_id=geometry_id,
+            geometry_role=geometry_role,
+            geometry_precision=geometry_precision,
+            source_crs=source_crs,
+            geom_type_before=geom_type_before,
+            geom_type_after=repaired_geom.geom_type,
+            before_sha256=before_sha256,
+            after_sha256=after_sha256,
+            wkt_wgs84=repaired_geom.wkt,
+            reason="NON_POSITIVE_GEODESIC_AREA",
+            repair_method=repair_method,
+            dropped_types=dropped_types,
+            area_km2=after_area,
+        )
+
     area_diff = (
-        round(abs(after_area - before_area), 6)
+        round(abs(after_area - before_area), 9)
         if (before_area is not None and after_area is not None)
         else 0.0
     )
+    rel_area_diff = (
+        round(area_diff / before_area, 6)
+        if (before_area is not None and before_area > 0.0)
+        else 0.0
+    )
+
+    if (
+        was_repaired
+        and requires_polygon
+        and rel_area_diff > max_repair_relative_area_diff
+    ):
+        return _quarantine_record(
+            geometry_id=geometry_id,
+            geometry_role=geometry_role,
+            geometry_precision=geometry_precision,
+            source_crs=source_crs,
+            geom_type_before=geom_type_before,
+            geom_type_after=repaired_geom.geom_type,
+            before_sha256=before_sha256,
+            after_sha256=after_sha256,
+            wkt_wgs84=repaired_geom.wkt,
+            reason=f"REPAIR_AREA_POLICY_EXCEEDED:{rel_area_diff:.4f}>{max_repair_relative_area_diff:.4f}",
+            repair_method=repair_method,
+            dropped_types=dropped_types,
+            area_km2=after_area,
+            area_diff_km2=area_diff,
+            relative_area_diff=rel_area_diff,
+        )
 
     return NormalizedGeometryRecord(
         geometry_id=geometry_id,
         geometry_role=geometry_role,
         geometry_precision=geometry_precision,
         source_crs=source_crs,
+        geometry_type_before=geom_type_before,
+        geometry_type_after=repaired_geom.geom_type,
         before_repair_sha256=before_sha256,
         after_repair_sha256=after_sha256,
         was_repaired=was_repaired,
         repair_method=repair_method,
+        dropped_component_count=len(dropped_types),
+        dropped_component_types=dropped_types,
+        hole_count=_count_polygon_holes(repaired_geom),
+        ring_orientation_normalized=ring_orientation_normalized,
         area_km2_geodesic=after_area,
         area_diff_km2=area_diff,
+        relative_area_diff=rel_area_diff,
         wkt_wgs84=repaired_geom.wkt,
         quarantined=False,
     )
@@ -475,7 +1084,49 @@ async def ingest_ls2_inventory_bundle(
     mapping_coverages: list[dict[str, Any]],
     quality_checks: list[DataQualityCheckResult],
 ) -> dict[str, int]:
-    """Idempotently persist an LS-2 historical inventory bundle into an isolated PostGIS DB."""
+    """Idempotently persist an LS-2 historical inventory bundle into an isolated PostGIS DB.
+
+    Enforces fail-closed dataset/revision ownership and source registry license consistency
+    before inserting any rows.
+    """
+    rev_row = (
+        (
+            await conn.execute(
+                text(
+                    """
+                    SELECT
+                        sr.dataset_id,
+                        sr.license_status,
+                        sr.production_ingestion_eligible,
+                        sr.redistribution_eligible,
+                        rev.dataset_id AS rev_dataset_id
+                    FROM landslide.landslide_source_revisions rev
+                    JOIN landslide.landslide_source_registry sr
+                      ON sr.dataset_id = rev.dataset_id
+                    WHERE rev.revision_id = CAST(:rev_id AS uuid)
+                    """
+                ),
+                {"rev_id": source_revision_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if rev_row is None:
+        raise ValueError(
+            f"Source revision {source_revision_id} does not exist in landslide_source_revisions"
+        )
+    if str(rev_row["rev_dataset_id"]) != source_dataset_id:
+        raise ValueError(
+            f"Source revision {source_revision_id} belongs to dataset "
+            f"{rev_row['rev_dataset_id']!r}, not {source_dataset_id!r}"
+        )
+    if not bool(rev_row["production_ingestion_eligible"]):
+        raise ValueError(
+            f"Source dataset {source_dataset_id!r} is not production_ingestion_eligible"
+        )
+    registry_license_status = str(rev_row["license_status"])
+
     counts = {
         "inventory_records": 0,
         "events": 0,
@@ -488,6 +1139,12 @@ async def ingest_ls2_inventory_bundle(
     }
 
     for rec in inventory_records:
+        rec_license = rec.get("license_status", registry_license_status)
+        if rec_license != registry_license_status:
+            raise ValueError(
+                f"Inventory record {rec['record_id']!r} license_status {rec_license!r} "
+                f"contradicts source registry license_status {registry_license_status!r}"
+            )
         await conn.execute(
             text(
                 """
@@ -518,7 +1175,7 @@ async def ingest_ls2_inventory_bundle(
                 "upstream_record_id": rec.get("upstream_record_id"),
                 "rainfall_episode_id": rec.get("rainfall_episode_id"),
                 "data_origin": rec.get("data_origin", DataOrigin.OBSERVED.value),
-                "license_status": rec.get("license_status", "ELIGIBLE_OPEN"),
+                "license_status": rec_license,
                 "movement_type": rec.get("movement_type", MovementType.UNKNOWN.value),
                 "material_class": rec.get(
                     "material_class", MaterialClass.UNKNOWN.value
@@ -749,11 +1406,13 @@ async def ingest_ls2_inventory_bundle(
                     quality_id, source_dataset_id, source_revision_id,
                     check_name, status, acquired_count, parsed_count,
                     accepted_count, rejected_count, excluded_count, unresolved_count,
+                    directly_valid_count, repair_completed_count, repair_pending_count,
                     quarantine_reasons
                 ) VALUES (
                     :quality_id, :source_dataset_id, CAST(:source_revision_id AS uuid),
                     :check_name, :status, :acquired_count, :parsed_count,
                     :accepted_count, :rejected_count, :excluded_count, :unresolved_count,
+                    :directly_valid_count, :repair_completed_count, :repair_pending_count,
                     CAST(:quarantine_reasons AS jsonb)
                 )
                 ON CONFLICT (quality_id) DO NOTHING
@@ -771,6 +1430,9 @@ async def ingest_ls2_inventory_bundle(
                 "rejected_count": dq.rejected_count,
                 "excluded_count": dq.excluded_count,
                 "unresolved_count": dq.unresolved_count,
+                "directly_valid_count": dq.directly_valid_count,
+                "repair_completed_count": dq.repair_completed_count,
+                "repair_pending_count": dq.repair_pending_count,
                 "quarantine_reasons": json.dumps(dq.quarantine_reasons),
             },
         )

@@ -55,6 +55,42 @@ _INVENTORY_SORT_MAP: dict[str, str] = {
     "record_id_asc": "r.record_id ASC",
 }
 
+_PERMITTED_LICENSE_SQL = "('OPEN_VERIFIED', 'OPEN_WITH_ATTRIBUTION')"
+
+_EVENT_PERMITTED_SQL = (
+    "e.concept_class = 'HISTORICAL_LANDSLIDE_OBSERVATION' "
+    "AND e.data_origin <> 'SYNTHETIC' "
+    "AND NOT EXISTS ("
+    "SELECT 1 FROM landslide.landslide_event_source_records esr "
+    "JOIN landslide.landslide_inventory_records r ON r.record_id = esr.record_id "
+    "JOIN landslide.landslide_source_registry sr ON sr.dataset_id = r.source_dataset_id "
+    "WHERE esr.event_id = e.event_id AND ("
+    "sr.redistribution_eligible = FALSE "
+    "OR sr.production_ingestion_eligible = FALSE "
+    "OR r.data_origin = 'SYNTHETIC' "
+    f"OR r.license_status NOT IN {_PERMITTED_LICENSE_SQL}"
+    "))"
+)
+
+_RECORD_PERMITTED_SQL = (
+    "r.data_origin <> 'SYNTHETIC' "
+    "AND sr.redistribution_eligible = TRUE "
+    "AND sr.production_ingestion_eligible = TRUE "
+    f"AND r.license_status IN {_PERMITTED_LICENSE_SQL}"
+)
+
+_GEOM_RECORD_PERMITTED_SQL = (
+    "(g.record_id IS NULL OR EXISTS ("
+    "SELECT 1 FROM landslide.landslide_inventory_records gr "
+    "JOIN landslide.landslide_source_registry gsr ON gsr.dataset_id = gr.source_dataset_id "
+    "WHERE gr.record_id = g.record_id "
+    "AND gr.data_origin <> 'SYNTHETIC' "
+    "AND gsr.redistribution_eligible = TRUE "
+    "AND gsr.production_ingestion_eligible = TRUE "
+    f"AND gr.license_status IN {_PERMITTED_LICENSE_SQL}"
+    "))"
+)
+
 
 def _now() -> datetime:
     return datetime.now(UTC)
@@ -93,16 +129,7 @@ async def list_landslide_events(
     parsed_bbox = _parse_bbox(bbox)
     order_sql = _EVENT_SORT_MAP[sort_by]
 
-    where_clauses = [
-        "e.concept_class = 'HISTORICAL_LANDSLIDE_OBSERVATION'",
-        "e.data_origin <> 'SYNTHETIC'",
-        "NOT EXISTS ("
-        "SELECT 1 FROM landslide.landslide_event_source_records esr "
-        "JOIN landslide.landslide_inventory_records r ON r.record_id = esr.record_id "
-        "JOIN landslide.landslide_source_registry sr ON sr.dataset_id = r.source_dataset_id "
-        "WHERE esr.event_id = e.event_id AND sr.redistribution_eligible = FALSE"
-        ")",
-    ]
+    where_clauses = [_EVENT_PERMITTED_SQL]
     params: dict[str, Any] = {"limit": limit, "offset": offset}
     if resolved_pid is not None:
         where_clauses.append("e.province_id = :pid")
@@ -220,7 +247,7 @@ async def get_landslide_event_statistics(conn: LandslideDatabase) -> LandslideEn
             (
                 await conn.execute(
                     text(
-                        """
+                        f"""
                         SELECT
                             count(*)::int AS candidate_event_count,
                             count(*) FILTER (
@@ -230,8 +257,7 @@ async def get_landslide_event_statistics(conn: LandslideDatabase) -> LandslideEn
                             count(DISTINCT rainfall_episode_id)::int AS rainfall_episode_count,
                             count(DISTINCT province_id)::int AS provinces_with_events
                         FROM landslide.landslide_events e
-                        WHERE e.concept_class = 'HISTORICAL_LANDSLIDE_OBSERVATION'
-                          AND e.data_origin <> 'SYNTHETIC'
+                        WHERE {_EVENT_PERMITTED_SQL}
                         """
                     )
                 )
@@ -243,13 +269,12 @@ async def get_landslide_event_statistics(conn: LandslideDatabase) -> LandslideEn
             (
                 await conn.execute(
                     text(
-                        """
-                        SELECT occurrence_date_precision, count(*)::int AS cnt
-                        FROM landslide.landslide_events
-                        WHERE concept_class = 'HISTORICAL_LANDSLIDE_OBSERVATION'
-                          AND data_origin <> 'SYNTHETIC'
-                        GROUP BY occurrence_date_precision
-                        ORDER BY occurrence_date_precision
+                        f"""
+                        SELECT e.occurrence_date_precision, count(*)::int AS cnt
+                        FROM landslide.landslide_events e
+                        WHERE {_EVENT_PERMITTED_SQL}
+                        GROUP BY e.occurrence_date_precision
+                        ORDER BY e.occurrence_date_precision
                         """
                     )
                 )
@@ -311,9 +336,10 @@ async def get_landslide_events_geojson(
 ) -> LandslideEnvelope:
     parsed_bbox = _parse_bbox(bbox)
     where_clauses = [
-        "e.concept_class = 'HISTORICAL_LANDSLIDE_OBSERVATION'",
-        "e.data_origin <> 'SYNTHETIC'",
+        _EVENT_PERMITTED_SQL,
+        _GEOM_RECORD_PERMITTED_SQL,
         "g.geometry_role <> 'MAPPING_COVERAGE'",
+        "NOT ST_IsEmpty(g.geom)",
         "ST_IsValid(g.geom)",
     ]
     params: dict[str, Any] = {"limit": limit}
@@ -422,7 +448,7 @@ async def get_landslide_event_detail(
             (
                 await conn.execute(
                     text(
-                        """
+                        f"""
                         SELECT
                             e.event_id,
                             e.concept_class,
@@ -442,8 +468,7 @@ async def get_landslide_event_detail(
                             e.province_id
                         FROM landslide.landslide_events e
                         WHERE e.event_id = :eid
-                          AND e.concept_class = 'HISTORICAL_LANDSLIDE_OBSERVATION'
-                          AND e.data_origin <> 'SYNTHETIC'
+                          AND {_EVENT_PERMITTED_SQL}
                         """
                     ),
                     {"eid": event_id},
@@ -484,11 +509,10 @@ async def get_landslide_event_sources(
         exists = (
             await conn.execute(
                 text(
-                    """
-                    SELECT 1 FROM landslide.landslide_events
-                    WHERE event_id = :eid
-                      AND concept_class = 'HISTORICAL_LANDSLIDE_OBSERVATION'
-                      AND data_origin <> 'SYNTHETIC'
+                    f"""
+                    SELECT 1 FROM landslide.landslide_events e
+                    WHERE e.event_id = :eid
+                      AND {_EVENT_PERMITTED_SQL}
                     """
                 ),
                 {"eid": event_id},
@@ -501,7 +525,7 @@ async def get_landslide_event_sources(
             (
                 await conn.execute(
                     text(
-                        """
+                        f"""
                         SELECT
                             esr.link_role,
                             r.record_id,
@@ -516,8 +540,7 @@ async def get_landslide_event_sources(
                         JOIN landslide.landslide_inventory_records r ON r.record_id = esr.record_id
                         JOIN landslide.landslide_source_registry sr ON sr.dataset_id = r.source_dataset_id
                         WHERE esr.event_id = :eid
-                          AND r.data_origin <> 'SYNTHETIC'
-                          AND sr.redistribution_eligible = TRUE
+                          AND {_RECORD_PERMITTED_SQL}
                         ORDER BY r.record_id ASC
                         """
                     ),
@@ -564,11 +587,10 @@ async def get_landslide_event_geometry(
         exists = (
             await conn.execute(
                 text(
-                    """
-                    SELECT 1 FROM landslide.landslide_events
-                    WHERE event_id = :eid
-                      AND concept_class = 'HISTORICAL_LANDSLIDE_OBSERVATION'
-                      AND data_origin <> 'SYNTHETIC'
+                    f"""
+                    SELECT 1 FROM landslide.landslide_events e
+                    WHERE e.event_id = :eid
+                      AND {_EVENT_PERMITTED_SQL}
                     """
                 ),
                 {"eid": event_id},
@@ -581,24 +603,26 @@ async def get_landslide_event_geometry(
             (
                 await conn.execute(
                     text(
-                        """
+                        f"""
                         SELECT
-                            geometry_id,
-                            geometry_role,
-                            geometry_precision,
-                            source_crs,
-                            before_repair_sha256,
-                            after_repair_sha256,
-                            was_repaired,
-                            repair_method,
-                            area_km2_geodesic,
-                            area_diff_km2,
-                            ST_AsGeoJSON(geom, 6) AS geom_json
-                        FROM landslide.landslide_geometries
-                        WHERE event_id = :eid
-                          AND geometry_role <> 'MAPPING_COVERAGE'
-                          AND ST_IsValid(geom)
-                        ORDER BY geometry_id ASC
+                            g.geometry_id,
+                            g.geometry_role,
+                            g.geometry_precision,
+                            g.source_crs,
+                            g.before_repair_sha256,
+                            g.after_repair_sha256,
+                            g.was_repaired,
+                            g.repair_method,
+                            g.area_km2_geodesic,
+                            g.area_diff_km2,
+                            ST_AsGeoJSON(g.geom, 6) AS geom_json
+                        FROM landslide.landslide_geometries g
+                        WHERE g.event_id = :eid
+                          AND g.geometry_role <> 'MAPPING_COVERAGE'
+                          AND NOT ST_IsEmpty(g.geom)
+                          AND ST_IsValid(g.geom)
+                          AND {_GEOM_RECORD_PERMITTED_SQL}
+                        ORDER BY g.geometry_id ASC
                         """
                     ),
                     {"eid": event_id},
@@ -657,10 +681,7 @@ async def list_landslide_inventory(
 ) -> LandslideEnvelope:
     resolved_pid = _resolve_province_filter(province_id)
     order_sql = _INVENTORY_SORT_MAP[sort_by]
-    where_clauses = [
-        "r.data_origin <> 'SYNTHETIC'",
-        "sr.redistribution_eligible = TRUE",
-    ]
+    where_clauses = [_RECORD_PERMITTED_SQL]
     params: dict[str, Any] = {"limit": limit, "offset": offset}
     if source_dataset_id is not None:
         where_clauses.append("r.source_dataset_id = :ds_id")
@@ -767,7 +788,7 @@ async def get_landslide_inventory_statistics(
             (
                 await conn.execute(
                     text(
-                        """
+                        f"""
                         SELECT
                             count(*)::int AS total_records,
                             count(*) FILTER (WHERE r.occurrence_date_precision = 'UNKNOWN')::int AS undated_records,
@@ -775,8 +796,7 @@ async def get_landslide_inventory_statistics(
                             count(DISTINCT r.source_dataset_id)::int AS source_datasets
                         FROM landslide.landslide_inventory_records r
                         JOIN landslide.landslide_source_registry sr ON sr.dataset_id = r.source_dataset_id
-                        WHERE r.data_origin <> 'SYNTHETIC'
-                          AND sr.redistribution_eligible = TRUE
+                        WHERE {_RECORD_PERMITTED_SQL}
                         """
                     )
                 )
@@ -788,10 +808,22 @@ async def get_landslide_inventory_statistics(
             (
                 await conn.execute(
                     text(
-                        """
-                        SELECT decision_status, count(*)::int AS cnt
-                        FROM landslide.landslide_duplicate_relations
-                        GROUP BY decision_status
+                        f"""
+                        SELECT d.decision_status, count(*)::int AS cnt
+                        FROM landslide.landslide_duplicate_relations d
+                        JOIN landslide.landslide_inventory_records ra ON ra.record_id = d.record_id_a
+                        JOIN landslide.landslide_source_registry sra ON sra.dataset_id = ra.source_dataset_id
+                        JOIN landslide.landslide_inventory_records rb ON rb.record_id = d.record_id_b
+                        JOIN landslide.landslide_source_registry srb ON srb.dataset_id = rb.source_dataset_id
+                        WHERE ra.data_origin <> 'SYNTHETIC'
+                          AND sra.redistribution_eligible = TRUE
+                          AND sra.production_ingestion_eligible = TRUE
+                          AND ra.license_status IN {_PERMITTED_LICENSE_SQL}
+                          AND rb.data_origin <> 'SYNTHETIC'
+                          AND srb.redistribution_eligible = TRUE
+                          AND srb.production_ingestion_eligible = TRUE
+                          AND rb.license_status IN {_PERMITTED_LICENSE_SQL}
+                        GROUP BY d.decision_status
                         """
                     )
                 )
@@ -848,7 +880,7 @@ async def get_landslide_inventory_record(
             (
                 await conn.execute(
                     text(
-                        """
+                        f"""
                         SELECT
                             r.record_id,
                             r.source_dataset_id,
@@ -873,8 +905,7 @@ async def get_landslide_inventory_record(
                         FROM landslide.landslide_inventory_records r
                         JOIN landslide.landslide_source_registry sr ON sr.dataset_id = r.source_dataset_id
                         WHERE r.record_id = :rid
-                          AND r.data_origin <> 'SYNTHETIC'
-                          AND sr.redistribution_eligible = TRUE
+                          AND {_RECORD_PERMITTED_SQL}
                         """
                     ),
                     {"rid": record_id},
@@ -931,6 +962,9 @@ async def get_landslide_mapping_coverage(
                             c.bias_notes,
                             (c.geom IS NOT NULL) AS has_coverage_geometry
                         FROM landslide.landslide_mapping_coverage c
+                        JOIN landslide.landslide_source_registry sr ON sr.dataset_id = c.source_dataset_id
+                        WHERE sr.redistribution_eligible = TRUE
+                          AND sr.production_ingestion_eligible = TRUE
                         ORDER BY c.coverage_id ASC
                         """
                     )
@@ -979,11 +1013,15 @@ async def get_landslide_data_quality(
     conn: LandslideDatabase,
     source_dataset_id: Annotated[str | None, Query()] = None,
 ) -> LandslideEnvelope:
-    where_sql = ""
+    where_clauses = [
+        "sr.redistribution_eligible = TRUE",
+        "sr.production_ingestion_eligible = TRUE",
+    ]
     params: dict[str, Any] = {}
     if source_dataset_id is not None:
-        where_sql = "WHERE source_dataset_id = :ds_id"
+        where_clauses.append("dq.source_dataset_id = :ds_id")
         params["ds_id"] = source_dataset_id.strip()
+    where_sql = "WHERE " + " AND ".join(where_clauses)
 
     try:
         rows = (
@@ -992,22 +1030,26 @@ async def get_landslide_data_quality(
                     text(
                         f"""
                         SELECT
-                            quality_id,
-                            source_dataset_id,
-                            source_revision_id::text AS source_revision_id,
-                            check_name,
-                            status,
-                            acquired_count,
-                            parsed_count,
-                            accepted_count,
-                            rejected_count,
-                            excluded_count,
-                            unresolved_count,
-                            quarantine_reasons,
-                            assessed_at
-                        FROM landslide.landslide_data_quality
+                            dq.quality_id,
+                            dq.source_dataset_id,
+                            dq.source_revision_id::text AS source_revision_id,
+                            dq.check_name,
+                            dq.status,
+                            dq.acquired_count,
+                            dq.parsed_count,
+                            dq.accepted_count,
+                            dq.rejected_count,
+                            dq.excluded_count,
+                            dq.unresolved_count,
+                            dq.directly_valid_count,
+                            dq.repair_completed_count,
+                            dq.repair_pending_count,
+                            dq.quarantine_reasons,
+                            dq.assessed_at
+                        FROM landslide.landslide_data_quality dq
+                        JOIN landslide.landslide_source_registry sr ON sr.dataset_id = dq.source_dataset_id
                         {where_sql}
-                        ORDER BY assessed_at DESC, quality_id ASC
+                        ORDER BY dq.assessed_at DESC, dq.quality_id ASC
                         """
                     ),
                     params,
