@@ -727,7 +727,7 @@ def test_real_soilgrids_pilot_mask_unit_and_quantile_validation() -> None:
 
 @pytest.mark.skipif(
     os.environ.get("AFET360_RUN_OPERATIONS_DB_TESTS") != "1",
-    reason="Requires isolated PostGIS database with ls_0004_inventory_integrity_hardening applied",
+    reason="Requires isolated PostGIS database with ls_0004_inventory_hardening applied",
 )
 def test_ls2_isolated_postgis_ingestion_and_api() -> None:
     async def _run(owner_url: str, runtime_url: str) -> None:

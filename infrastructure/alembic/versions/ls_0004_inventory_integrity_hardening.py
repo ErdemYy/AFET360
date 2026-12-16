@@ -5,7 +5,7 @@ from pathlib import Path
 from alembic import op
 from sqlalchemy import text
 
-revision = "ls_0004_inventory_integrity_hardening"
+revision = "ls_0004_inventory_hardening"
 down_revision = "ls_0003_historical_inventory"
 branch_labels = None
 depends_on = None
