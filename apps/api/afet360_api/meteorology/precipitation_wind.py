@@ -1,18 +1,23 @@
-"""MET-5 Türkiye Extreme Precipitation, Multi-Duration Accumulation, Rainfall Episodes,
+"""MET-5 / MET-5R Türkiye Extreme Precipitation, Multi-Duration Accumulation, Rainfall Episodes,
 Sustained Wind & Gust QA, Circular Wind Direction Statistics, Compound Wind-Rainfall
 Candidates, Extreme Value Theory (GEV/GPD) Adequacy Gates, and Cross-Hazard Handoffs.
 
-Scientific guardrails:
-- Strict separation between observed measurements, derived research episodes/candidates,
-  verified meteorological storms, reported disaster impacts, and official warnings
-  (`official_warning=False`, `verified_storm=False`).
-- Missing precipitation days/intervals are NEVER zero-filled; multi-hour intervals are NEVER
-  disaggregated by division to invent hourly measurements; overlapping intervals are NEVER summed.
-- Wind direction uses true circular / U-V vector statistics (359° and 1° average to 0°, never 180°);
-  calm wind is strictly separated and NEVER assigned fake North (0°).
-- Sustained wind speed and wind gust are strictly separated; Beaufort mean-wind scale is never
-  equated to measured gusts; irregular reporting gaps never fabricate continuous storm durations.
-- GEV/GPD return levels are NEVER computed when adequacy gates fail (`INSUFFICIENT_DATA` / `NOT_VALIDATED`).
+Scientific guardrails (MET-5R hardened):
+- Explicit separation of observed daily max vs complete 5-day window max (`daily_max_included_in_valid_five_day_window`),
+  explaining why incomplete islands can yield Rx5day < Rx1day under differing temporal support.
+- Strict separation of observed partial total, fully observed annual total (0 missing days),
+  ETCCDI research eligible total (<=15/yr & <=3/mo), and WMO climatological total (12/12 zero-missing months).
+- True consecutive meteorological winter (`DJF_cross_year`: Dec year-1 + Jan/Feb year) with per-season completeness.
+- Input integrity validation: rejects mixed station identities, conflicting duplicate dates/timestamps,
+  negative values, NaN/Inf, and invalid QC without silent overwrite.
+- Wind continuity QA: point SYNOP/METAR observations NEVER fabricate `VERIFIED_CONTINUOUS_INTERVAL`
+  solely from <=1.5h spacing; classified as `IRREGULAR_EXCEEDANCE_SEQUENCE` / `CONTINUITY_UNKNOWN`.
+- Circular wind direction: undefined (`None`) when resultant vector length R < 1e-3 (e.g., balanced 0°/180°);
+  separates `all_valid_scalar_mean_speed_ms` from `direction_paired_scalar_mean_speed_ms` and `vector_mean_speed_ms`.
+- Compound wind-rainfall: distinguishes `POINT_OBSERVATION_WITHIN_ACCUMULATION_WINDOW` from
+  `VERIFIED_SIMULTANEOUS_OBSERVATION_SUPPORT` and `DAILY_COOCCURRENCE_ONLY`; never claims full 6h/12h window
+  as verified simultaneous overlap; composite `candidate_id` includes definition version, thresholds, and revision.
+- EVT (GEV/GPD): explicitly labeled `AFET360_CANDIDATE_RESEARCH_CRITERIA`; real return levels remain disabled.
 """
 
 from __future__ import annotations
@@ -163,7 +168,7 @@ MET5_CONCEPT_REGISTRY: tuple[Met5ConceptEntry, ...] = (
         is_observed_measurement=True,
         is_derived_research_output=False,
         is_official_warning=False,
-        scientific_boundary_note="Circular variable (0-360°); calm/variable/unknown separated; aggregated via U/V circular statistics.",
+        scientific_boundary_note="Circular variable (0-360°); calm/variable/unknown separated; undefined when resultant length R~0.",
     ),
     Met5ConceptEntry(
         concept_id=PrecipitationWindConcept.SEVERE_WIND_THRESHOLD_EXCEEDANCE,
@@ -181,7 +186,7 @@ MET5_CONCEPT_REGISTRY: tuple[Met5ConceptEntry, ...] = (
         is_observed_measurement=False,
         is_derived_research_output=True,
         is_official_warning=False,
-        scientific_boundary_note="Respects irregular reporting intervals; gaps never fabricated as continuous severe wind.",
+        scientific_boundary_note="Respects irregular reporting intervals; point observations never fabricated as continuous storm durations.",
     ),
     Met5ConceptEntry(
         concept_id=PrecipitationWindConcept.COMPOUND_WIND_RAINFALL_EPISODE,
@@ -190,7 +195,7 @@ MET5_CONCEPT_REGISTRY: tuple[Met5ConceptEntry, ...] = (
         is_observed_measurement=False,
         is_derived_research_output=True,
         is_official_warning=False,
-        scientific_boundary_note="Requires explicit temporal overlap; daily co-occurrence alone is not simultaneous convective proof.",
+        scientific_boundary_note="Separates point-in-accumulation-window from true simultaneous observation support.",
     ),
     Met5ConceptEntry(
         concept_id=PrecipitationWindConcept.DERIVED_STORM_CANDIDATE,
@@ -297,8 +302,89 @@ MET5_PRECIPITATION_DEFINITIONS: tuple[PrecipitationThresholdDefinition, ...] = (
 )
 
 
+class DailyPrecipitationInputAccounting(Contract):
+    """MET-5R input reconciliation report for daily precipitation observations."""
+
+    entity_id: Text
+    total_input_records: Annotated[StrictInt, Field(ge=0)]
+    valid_unique_days: Annotated[StrictInt, Field(ge=0)]
+    exact_duplicate_count: Annotated[StrictInt, Field(ge=0)]
+    trace_day_count: Annotated[StrictInt, Field(ge=0)]
+    excluded_multiday_count: Annotated[StrictInt, Field(ge=0)]
+    quarantined_invalid_qc_count: Annotated[StrictInt, Field(ge=0)]
+
+
+def validate_daily_precipitation_observations(
+    entity_id: str,
+    observations: list[NormalizedStationObservation],
+) -> tuple[dict[date, float], DailyPrecipitationInputAccounting]:
+    """Validate upstream MET-1R daily precipitation observations without silently dropping or overwriting conflicts."""
+    station_ids = {o.provider_station_id for o in observations if o.provider_station_id}
+    if len(station_ids) > 1:
+        raise ValueError(
+            f"Mixed station identities in daily precipitation: {sorted(station_ids)}"
+        )
+
+    prcp_by_date: dict[date, float] = {}
+    exact_dups = 0
+    trace_cnt = 0
+    multiday_cnt = 0
+    quarantined_cnt = 0
+
+    for o in observations:
+        if o.variable_id != "precipitation":
+            continue
+        if o.is_multi_day_accumulation:
+            multiday_cnt += 1
+            continue
+        if not o.scientific_eligible or o.value is None:
+            quarantined_cnt += 1
+            continue
+        if not math.isfinite(o.value) or o.value < 0.0:
+            raise ValueError(
+                f"Invalid negative or non-finite precipitation value {o.value} on {o.observation_date}"
+            )
+        val = float(o.value)
+        dt = o.observation_date
+        if dt in prcp_by_date:
+            if abs(prcp_by_date[dt] - val) < 1e-6:
+                exact_dups += 1
+                continue
+            raise ValueError(
+                f"Conflicting duplicate precipitation on {dt} for {entity_id}: {prcp_by_date[dt]} vs {val}"
+            )
+        if o.is_trace:
+            trace_cnt += 1
+        prcp_by_date[dt] = val
+
+    return (
+        prcp_by_date,
+        DailyPrecipitationInputAccounting(
+            entity_id=entity_id,
+            total_input_records=len(observations),
+            valid_unique_days=len(prcp_by_date),
+            exact_duplicate_count=exact_dups,
+            trace_day_count=trace_cnt,
+            excluded_multiday_count=multiday_cnt,
+            quarantined_invalid_qc_count=quarantined_cnt,
+        ),
+    )
+
+
+class SeasonalPrecipitationSummary(Contract):
+    """Per-season precipitation summary with true cross-year DJF winter and explicit completeness."""
+
+    season_code: Literal["DJF_cross_year", "MAM", "JJA", "SON"]
+    expected_days: Annotated[StrictInt, Field(ge=89, le=92)]
+    valid_days: Annotated[StrictInt, Field(ge=0, le=92)]
+    missing_days: Annotated[StrictInt, Field(ge=0, le=92)]
+    completeness_status: IndexCompletenessStatus
+    fully_observed_total_mm: FiniteFloat | None = None
+    observed_partial_total_mm: FiniteFloat | None = None
+
+
 class AnnualDailyPrecipitationSummary(Contract):
-    """Comprehensive annual daily precipitation summary aligned with MET-3R completeness."""
+    """MET-5R hardened annual daily precipitation summary with comparable Rx1/Rx5 support & seasonal semantics."""
 
     entity_id: Text
     year: Annotated[StrictInt, Field(ge=1900, le=2100)]
@@ -308,10 +394,32 @@ class AnnualDailyPrecipitationSummary(Contract):
     max_monthly_missing_days: Annotated[StrictInt, Field(ge=0, le=31)]
     strict_complete_months_zero_missing: Annotated[StrictInt, Field(ge=0, le=12)]
     completeness_status: IndexCompletenessStatus
+    # Separated totals (Section 6)
+    observed_partial_total_mm: FiniteFloat | None
+    fully_observed_annual_total_mm: FiniteFloat | None
+    etccdi_eligible_research_total_mm: FiniteFloat | None
+    wmo_compliant_climatological_total_mm: FiniteFloat | None
+    # Backward-compatible aliases
     strict_annual_total_mm: FiniteFloat | None
     raw_exploratory_total_mm: FiniteFloat | None
+    # Wet day & SDII
     wet_day_count: Annotated[StrictInt, Field(ge=0)]
     sdii_mm_per_wet_day: FiniteFloat | None
+    sdii_eligible: bool = False
+    # Rx1day & Rx5day comparable-window support (Section 5)
+    observed_daily_max_mm: FiniteFloat | None
+    observed_daily_max_date: date | None = None
+    strict_eligible_rx1day_mm: FiniteFloat | None = None
+    max_complete_five_day_mm: FiniteFloat | None
+    max_five_day_start_date: date | None = None
+    max_five_day_end_date: date | None = None
+    strict_eligible_rx5day_mm: FiniteFloat | None = None
+    valid_five_day_window_count: Annotated[StrictInt, Field(ge=0)] = 0
+    expected_five_day_window_count: Annotated[StrictInt, Field(ge=361, le=362)] = 361
+    five_day_window_coverage_fraction: Annotated[FiniteFloat, Field(ge=0.0, le=1.0)] = (
+        0.0
+    )
+    daily_max_included_in_valid_five_day_window: bool = False
     rx1day_mm: FiniteFloat | None
     rx5day_mm: FiniteFloat | None
     max_consecutive_wet_accum_mm: FiniteFloat | None
@@ -320,6 +428,9 @@ class AnnualDailyPrecipitationSummary(Contract):
     exceedance_days_ge_25mm: Annotated[StrictInt, Field(ge=0)]
     exceedance_days_ge_50mm: Annotated[StrictInt, Field(ge=0)]
     exceedance_days_ge_100mm: Annotated[StrictInt, Field(ge=0)]
+    seasonal_summaries: dict[str, SeasonalPrecipitationSummary] = Field(
+        default_factory=dict
+    )
     seasonal_raw_totals_mm: dict[str, float | None]
 
 
@@ -332,13 +443,18 @@ def compute_daily_precipitation_research_summary(
     max_annual_missing_days: int = 15,
     max_monthly_missing_days: int = 3,
 ) -> AnnualDailyPrecipitationSummary:
-    """Compute annual/seasonal/monthly precipitation research metrics without zero-filling missing days."""
+    """Compute MET-5R annual/seasonal/monthly precipitation metrics with strict support separation."""
     exp_days = 366 if calendar.isleap(year) else 365
-    yr_map = {
-        d: float(v)
-        for d, v in prcp_by_date.items()
-        if d.year == year and np.isfinite(v) and v >= 0.0
-    }
+    exp_5d_windows = exp_days - 4
+
+    # Validate non-negative finite values (fail closed on bad input)
+    for dt, raw_v in prcp_by_date.items():
+        if not math.isfinite(raw_v) or raw_v < 0.0:
+            raise ValueError(
+                f"Invalid precipitation value {raw_v} on {dt} for {entity_id}"
+            )
+
+    yr_map = {d: float(v) for d, v in prcp_by_date.items() if d.year == year}
     dates_sorted = sorted(yr_map.keys())
     vals_arr = np.array([yr_map[d] for d in dates_sorted], dtype=np.float64)
 
@@ -357,23 +473,49 @@ def compute_daily_precipitation_research_summary(
         if sum(1 for dy in range(1, nd + 1) if date(year, mo, dy) in yr_map) == nd:
             strict_months += 1
 
-    raw_total = round(float(np.sum(vals_arr)), 4) if val_d > 0 else None
-    strict_total = raw_total if status == IndexCompletenessStatus.COMPLETE else None
+    obs_partial_total = round(float(np.sum(vals_arr)), 4) if val_d > 0 else None
+    fully_obs_total = obs_partial_total if miss_d == 0 else None
+    etccdi_total = (
+        obs_partial_total if status == IndexCompletenessStatus.COMPLETE else None
+    )
+    wmo_total = obs_partial_total if strict_months == 12 else None
+
     wet_vals = vals_arr[vals_arr >= wet_day_threshold_mm]
     wet_cnt = int(len(wet_vals))
     sdii = round(float(np.mean(wet_vals)), 4) if wet_cnt > 0 else None
-    rx1 = round(float(np.max(vals_arr)), 4) if val_d > 0 else None
+    sdii_elig = status == IndexCompletenessStatus.COMPLETE and wet_cnt > 0
 
-    # Rx5day: 5 true consecutive calendar days
+    obs_rx1: float | None = None
+    obs_rx1_date: date | None = None
+    if dates_sorted:
+        max_idx = int(np.argmax(vals_arr))
+        obs_rx1 = round(float(vals_arr[max_idx]), 4)
+        obs_rx1_date = dates_sorted[max_idx]
+    strict_rx1 = obs_rx1 if status == IndexCompletenessStatus.COMPLETE else None
+
+    # Rx5day: 5 true consecutive calendar days + track whether obs_rx1_date falls in any valid 5-day window
     rx5_best: float | None = None
+    rx5_start: date | None = None
+    rx5_end: date | None = None
+    valid_5d_count = 0
+    rx1_in_5d = False
     for i in range(len(dates_sorted) - 4):
-        if (dates_sorted[i + 4] - dates_sorted[i]).days == 4:
+        s_d = dates_sorted[i]
+        e_d = dates_sorted[i + 4]
+        if (e_d - s_d).days == 4:
+            valid_5d_count += 1
+            if obs_rx1_date is not None and s_d <= obs_rx1_date <= e_d:
+                rx1_in_5d = True
             s = float(np.sum(vals_arr[i : i + 5]))
             if rx5_best is None or s > rx5_best:
                 rx5_best = s
-    rx5 = round(rx5_best, 4) if rx5_best is not None else None
+                rx5_start = s_d
+                rx5_end = e_d
+    obs_rx5 = round(rx5_best, 4) if rx5_best is not None else None
+    strict_rx5 = obs_rx5 if status == IndexCompletenessStatus.COMPLETE else None
+    win_5d_cov = round(min(1.0, valid_5d_count / max(1, exp_5d_windows)), 4)
 
-    # Max consecutive wet-day accumulation (missing day or date gap breaks spell)
+    # Max consecutive wet-day accumulation
     max_wet_accum: float | None = None
     cur_accum = 0.0
     prev_d: date | None = None
@@ -389,16 +531,47 @@ def compute_daily_precipitation_research_summary(
             cur_accum = 0.0
         prev_d = dt
 
-    seasons = {
-        "DJF_in_year": [12, 1, 2],
-        "MAM": [3, 4, 5],
-        "JJA": [6, 7, 8],
-        "SON": [9, 10, 11],
-    }
-    seas_totals: dict[str, float | None] = {}
-    for s_name, mos in seasons.items():
-        s_vals = [v for d, v in yr_map.items() if d.month in mos]
-        seas_totals[s_name] = round(sum(s_vals), 4) if s_vals else None
+    # True meteorological seasons including cross-year DJF (Dec year-1 + Jan/Feb year)
+    season_ranges: list[
+        tuple[Literal["DJF_cross_year", "MAM", "JJA", "SON"], date, date]
+    ] = [
+        (
+            "DJF_cross_year",
+            date(year - 1, 12, 1),
+            date(year, 2, calendar.monthrange(year, 2)[1]),
+        ),
+        ("MAM", date(year, 3, 1), date(year, 5, 31)),
+        ("JJA", date(year, 6, 1), date(year, 8, 31)),
+        ("SON", date(year, 9, 1), date(year, 11, 30)),
+    ]
+    seas_summaries: dict[str, SeasonalPrecipitationSummary] = {}
+    seas_raw: dict[str, float | None] = {}
+    for s_code, s_start, s_end in season_ranges:
+        s_exp = (s_end - s_start).days + 1
+        s_vals = [float(v) for d, v in prcp_by_date.items() if s_start <= d <= s_end]
+        s_val_cnt = len(s_vals)
+        s_miss = s_exp - s_val_cnt
+        s_part = round(sum(s_vals), 4) if s_val_cnt > 0 else None
+        s_full = s_part if s_miss == 0 else None
+        s_stat = (
+            IndexCompletenessStatus.NOT_AVAILABLE
+            if s_val_cnt == 0
+            else (
+                IndexCompletenessStatus.COMPLETE
+                if s_miss == 0
+                else IndexCompletenessStatus.PARTIAL
+            )
+        )
+        seas_summaries[s_code] = SeasonalPrecipitationSummary(
+            season_code=s_code,
+            expected_days=s_exp,
+            valid_days=s_val_cnt,
+            missing_days=s_miss,
+            completeness_status=s_stat,
+            fully_observed_total_mm=s_full,
+            observed_partial_total_mm=s_part,
+        )
+        seas_raw[s_code] = s_part
 
     return AnnualDailyPrecipitationSummary(
         entity_id=entity_id,
@@ -409,12 +582,28 @@ def compute_daily_precipitation_research_summary(
         max_monthly_missing_days=mo_miss,
         strict_complete_months_zero_missing=strict_months,
         completeness_status=status,
-        strict_annual_total_mm=strict_total,
-        raw_exploratory_total_mm=raw_total,
+        observed_partial_total_mm=obs_partial_total,
+        fully_observed_annual_total_mm=fully_obs_total,
+        etccdi_eligible_research_total_mm=etccdi_total,
+        wmo_compliant_climatological_total_mm=wmo_total,
+        strict_annual_total_mm=etccdi_total,
+        raw_exploratory_total_mm=obs_partial_total,
         wet_day_count=wet_cnt,
         sdii_mm_per_wet_day=sdii,
-        rx1day_mm=rx1,
-        rx5day_mm=rx5,
+        sdii_eligible=sdii_elig,
+        observed_daily_max_mm=obs_rx1,
+        observed_daily_max_date=obs_rx1_date,
+        strict_eligible_rx1day_mm=strict_rx1,
+        max_complete_five_day_mm=obs_rx5,
+        max_five_day_start_date=rx5_start,
+        max_five_day_end_date=rx5_end,
+        strict_eligible_rx5day_mm=strict_rx5,
+        valid_five_day_window_count=valid_5d_count,
+        expected_five_day_window_count=exp_5d_windows,
+        five_day_window_coverage_fraction=win_5d_cov,
+        daily_max_included_in_valid_five_day_window=rx1_in_5d,
+        rx1day_mm=obs_rx1,
+        rx5day_mm=obs_rx5,
         max_consecutive_wet_accum_mm=(
             round(max_wet_accum, 4) if max_wet_accum is not None else None
         ),
@@ -423,7 +612,8 @@ def compute_daily_precipitation_research_summary(
         exceedance_days_ge_25mm=int(np.sum(vals_arr >= 25.0)),
         exceedance_days_ge_50mm=int(np.sum(vals_arr >= 50.0)),
         exceedance_days_ge_100mm=int(np.sum(vals_arr >= 100.0)),
-        seasonal_raw_totals_mm=seas_totals,
+        seasonal_summaries=seas_summaries,
+        seasonal_raw_totals_mm=seas_raw,
     )
 
 
@@ -447,6 +637,7 @@ class MultiDurationWindowResult(Contract):
     overlap_conflicts_count: Annotated[StrictInt, Field(ge=0)] = 0
     observed_accumulation_mm: FiniteFloat | None = None
     strict_complete_max_mm: FiniteFloat | None = None
+    period_fully_observed_max_mm: FiniteFloat | None = None
     complete_windows_evaluated: Annotated[StrictInt, Field(ge=0)] = 0
     partial_windows_evaluated: Annotated[StrictInt, Field(ge=0)] = 0
     window_completeness: Literal[
@@ -463,28 +654,47 @@ def compute_multi_duration_precipitation_windows(
     *,
     durations_hours: tuple[int, ...] = SUPPORTED_ACCUMULATION_DURATIONS_HOURS,
 ) -> list[MultiDurationWindowResult]:
-    """Evaluate 1h, 3h, 6h, 12h, 24h, 48h, 72h precipitation accumulations from ISD AA1-AA4 intervals.
+    """Evaluate 1h..72h accumulations with strict single-station, timezone, and duration consistency checks."""
+    station_ids = {o.provider_station_id for o in observations if o.provider_station_id}
+    if len(station_ids) > 1:
+        raise ValueError(
+            f"Mixed station identities in multi-duration precipitation windows: {sorted(station_ids)}"
+        )
 
-    - Reuses MET-1R `aggregate_precipitation_intervals()` (never sums overlaps, never divides 3h->1h).
-    - Only COMPLETE windows (covered == expected, 0 overlap conflicts) qualify for `strict_complete_max_mm`.
-    """
-    prcp_obs = [
-        o
-        for o in observations
-        if o.variable_id == "precipitation"
-        and o.scientific_eligible
-        and o.value is not None
-        and not o.is_multi_day_accumulation
-        and o.observation_interval_start_utc is not None
-        and o.observation_interval_end_utc is not None
-    ]
+    prcp_obs: list[NormalizedStationObservation] = []
+    for o in observations:
+        if (
+            o.variable_id != "precipitation"
+            or not o.scientific_eligible
+            or o.value is None
+            or o.is_multi_day_accumulation
+            or o.observation_interval_start_utc is None
+            or o.observation_interval_end_utc is None
+        ):
+            continue
+        istart = datetime.fromisoformat(o.observation_interval_start_utc)
+        iend = datetime.fromisoformat(o.observation_interval_end_utc)
+        if istart.tzinfo is None or iend.tzinfo is None:
+            raise ValueError(
+                "Multi-duration precipitation intervals require timezone-aware UTC timestamps"
+            )
+        if iend <= istart:
+            raise ValueError(f"Invalid interval start >= end: {istart} >= {iend}")
+        actual_h = (iend - istart).total_seconds() / 3600.0
+        if (
+            o.interval_hours is not None
+            and abs(actual_h - float(o.interval_hours)) > 1e-3
+        ):
+            raise ValueError(
+                f"Interval duration mismatch: bounds={actual_h}h vs declared={o.interval_hours}h"
+            )
+        prcp_obs.append(o)
+
     resolutions = tuple(
         sorted(
             {float(o.interval_hours) for o in prcp_obs if o.interval_hours is not None}
         )
     )
-
-    # Candidate window end timestamps from observed interval ends
     end_times = sorted(
         {
             datetime.fromisoformat(o.observation_interval_end_utc).astimezone(UTC)
@@ -492,8 +702,6 @@ def compute_multi_duration_precipitation_windows(
             if o.observation_interval_end_utc is not None
         }
     )
-
-    # Pre-index observations by end timestamp for bounded sliding window lookup
     obs_with_bounds = sorted(
         [
             (
@@ -526,7 +734,6 @@ def compute_multi_duration_precipitation_windows(
             )
             continue
 
-        # Cannot fabricate shorter duration than minimum observed native interval!
         if resolutions and dur_h < min(resolutions):
             results.append(
                 MultiDurationWindowResult(
@@ -593,6 +800,9 @@ def compute_multi_duration_precipitation_windows(
                     best_any_win = (summ.window_start_utc, summ.window_end_utc)
 
         if complete_cnt > 0 and best_complete_win is not None:
+            period_full = (
+                best_complete_mm if (partial_cnt == 0 and overlap_cnt == 0) else None
+            )
             results.append(
                 MultiDurationWindowResult(
                     entity_id=entity_id,
@@ -605,6 +815,7 @@ def compute_multi_duration_precipitation_windows(
                     overlap_conflicts_count=overlap_cnt,
                     observed_accumulation_mm=best_complete_mm,
                     strict_complete_max_mm=best_complete_mm,
+                    period_fully_observed_max_mm=period_full,
                     complete_windows_evaluated=complete_cnt,
                     partial_windows_evaluated=partial_cnt,
                     window_completeness="COMPLETE",
@@ -625,6 +836,7 @@ def compute_multi_duration_precipitation_windows(
                     overlap_conflicts_count=overlap_cnt,
                     observed_accumulation_mm=best_any_mm,
                     strict_complete_max_mm=None,
+                    period_fully_observed_max_mm=None,
                     complete_windows_evaluated=0,
                     partial_windows_evaluated=partial_cnt,
                     window_completeness="PARTIAL",
@@ -874,25 +1086,35 @@ MET5_WIND_DEFINITIONS: tuple[WindThresholdDefinition, ...] = (
 
 
 class CircularWindDirectionStats(Contract):
-    """True circular / U-V vector wind direction statistics separating calm, variable, and unknown."""
+    """MET-5R true circular / U-V vector wind statistics with undefined-direction guard & separated scalar means."""
 
     entity_id: Text
+    total_records_evaluated: Annotated[StrictInt, Field(ge=0)] = 0
     valid_direction_count: Annotated[StrictInt, Field(ge=0)]
     calm_count: Annotated[StrictInt, Field(ge=0)]
     variable_direction_count: Annotated[StrictInt, Field(ge=0)]
     unknown_direction_count: Annotated[StrictInt, Field(ge=0)]
+    calm_fraction: Annotated[FiniteFloat, Field(ge=0.0, le=1.0)] = 0.0
+    variable_direction_fraction: Annotated[FiniteFloat, Field(ge=0.0, le=1.0)] = 0.0
+    unknown_direction_fraction: Annotated[FiniteFloat, Field(ge=0.0, le=1.0)] = 0.0
+    circular_mean_defined: bool = False
     unit_circular_mean_deg: FiniteFloat | None = None
     resultant_vector_length_r: Annotated[FiniteFloat, Field(ge=0.0, le=1.0)] | None = (
         None
     )
     vector_mean_direction_deg: FiniteFloat | None = None
     vector_mean_speed_ms: FiniteFloat | None = None
-    scalar_mean_speed_ms: FiniteFloat | None = None
+    all_valid_scalar_mean_speed_ms: FiniteFloat | None = None
+    direction_paired_scalar_mean_speed_ms: FiniteFloat | None = None
+    scalar_mean_speed_ms: FiniteFloat | None = (
+        None  # backward-compatible alias to all_valid_scalar_mean_speed_ms
+    )
     sector_8_counts: dict[str, int]
     calm_assigned_fake_north: Literal[False] = False
 
 
 _SECTORS_8 = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+_RESULTANT_MIN_DEFINED = 1e-3
 
 
 def _deg_to_sector8(deg: float) -> str:
@@ -904,19 +1126,23 @@ def compute_circular_wind_direction_stats(
     entity_id: str,
     speed_dir_records: list[tuple[float | None, float | None, str | None]],
 ) -> CircularWindDirectionStats:
-    """Compute circular mean direction, resultant length R, and U/V vector vs scalar mean speed.
-
-    Each tuple is `(speed_ms, direction_deg, condition_code)` where `condition_code` may be
-    `'CALM'`/`'C'`, `'V'` (variable), or normal. Calm winds are NEVER assigned 0° North.
-    """
+    """Compute circular mean direction (None when R < 1e-3), U/V vector magnitude, and separated scalar means."""
     calm_cnt = 0
     var_cnt = 0
     unk_cnt = 0
     valid_dirs: list[float] = []
     valid_pairs: list[tuple[float, float]] = []
+    all_valid_speeds: list[float] = []
     sectors = {s: 0 for s in _SECTORS_8}
 
     for spd, deg, cond in speed_dir_records:
+        if spd is not None:
+            if not math.isfinite(spd) or spd < 0.0:
+                raise ValueError(f"Invalid negative or non-finite wind speed: {spd}")
+            all_valid_speeds.append(float(spd))
+        if deg is not None and (not math.isfinite(deg) or not (0.0 <= deg <= 360.0)):
+            raise ValueError(f"Invalid wind direction outside [0, 360]: {deg}")
+
         c = (cond or "").strip().upper()
         if c in {"C", "CALM"} or (spd is not None and spd == 0.0):
             calm_cnt += 1
@@ -924,22 +1150,34 @@ def compute_circular_wind_direction_stats(
         if c == "V":
             var_cnt += 1
             continue
-        if deg is None or not math.isfinite(deg) or not (0.0 <= deg <= 360.0):
+        if deg is None:
             unk_cnt += 1
             continue
         norm_deg = deg % 360.0
         valid_dirs.append(norm_deg)
         sectors[_deg_to_sector8(norm_deg)] += 1
-        if spd is not None and math.isfinite(spd) and spd > 0.0:
-            valid_pairs.append((spd, norm_deg))
+        if spd is not None and spd > 0.0:
+            valid_pairs.append((float(spd), norm_deg))
+
+    total_n = len(speed_dir_records)
+    denom = max(1, total_n)
+    all_scalar = (
+        round(float(np.mean(all_valid_speeds)), 4) if all_valid_speeds else None
+    )
 
     if not valid_dirs:
         return CircularWindDirectionStats(
             entity_id=entity_id,
+            total_records_evaluated=total_n,
             valid_direction_count=0,
             calm_count=calm_cnt,
             variable_direction_count=var_cnt,
             unknown_direction_count=unk_cnt,
+            calm_fraction=round(calm_cnt / denom, 4),
+            variable_direction_fraction=round(var_cnt / denom, 4),
+            unknown_direction_fraction=round(unk_cnt / denom, 4),
+            all_valid_scalar_mean_speed_ms=all_scalar,
+            scalar_mean_speed_ms=all_scalar,
             sector_8_counts=sectors,
         )
 
@@ -947,48 +1185,60 @@ def compute_circular_wind_direction_stats(
     sin_mean = float(np.mean(np.sin(rads)))
     cos_mean = float(np.mean(np.cos(rads)))
     r_len = math.hypot(sin_mean, cos_mean)
-    circ_mean_deg = (math.degrees(math.atan2(sin_mean, cos_mean)) + 360.0) % 360.0
+    circ_defined = r_len >= _RESULTANT_MIN_DEFINED
+    circ_mean_deg = (
+        round((math.degrees(math.atan2(sin_mean, cos_mean)) + 360.0) % 360.0, 2)
+        if circ_defined
+        else None
+    )
 
     vec_dir_deg: float | None = None
     vec_mag: float | None = None
-    scalar_mean: float | None = None
+    paired_scalar: float | None = None
     if valid_pairs:
         spds = np.asarray([p[0] for p in valid_pairs], dtype=np.float64)
         p_rads = np.deg2rad(np.asarray([p[1] for p in valid_pairs], dtype=np.float64))
-        # Meteorological convention: u = -speed * sin(dir), v = -speed * cos(dir)
         u_mean = float(np.mean(-spds * np.sin(p_rads)))
         v_mean = float(np.mean(-spds * np.cos(p_rads)))
-        vec_mag = round(math.hypot(u_mean, v_mean), 4)
-        vec_dir_deg = round(
-            (math.degrees(math.atan2(-u_mean, -v_mean)) + 360.0) % 360.0, 2
-        )
-        scalar_mean = round(float(np.mean(spds)), 4)
+        vm = math.hypot(u_mean, v_mean)
+        vec_mag = round(vm, 4)
+        paired_scalar = round(float(np.mean(spds)), 4)
+        if vm >= _RESULTANT_MIN_DEFINED:
+            vec_dir_deg = round(
+                (math.degrees(math.atan2(-u_mean, -v_mean)) + 360.0) % 360.0, 2
+            )
 
     return CircularWindDirectionStats(
         entity_id=entity_id,
+        total_records_evaluated=total_n,
         valid_direction_count=len(valid_dirs),
         calm_count=calm_cnt,
         variable_direction_count=var_cnt,
         unknown_direction_count=unk_cnt,
-        unit_circular_mean_deg=round(circ_mean_deg, 2),
+        calm_fraction=round(calm_cnt / denom, 4),
+        variable_direction_fraction=round(var_cnt / denom, 4),
+        unknown_direction_fraction=round(unk_cnt / denom, 4),
+        circular_mean_defined=circ_defined,
+        unit_circular_mean_deg=circ_mean_deg,
         resultant_vector_length_r=round(min(1.0, r_len), 4),
         vector_mean_direction_deg=vec_dir_deg,
         vector_mean_speed_ms=vec_mag,
-        scalar_mean_speed_ms=scalar_mean,
+        all_valid_scalar_mean_speed_ms=all_scalar,
+        direction_paired_scalar_mean_speed_ms=paired_scalar,
+        scalar_mean_speed_ms=all_scalar,
         sector_8_counts=sectors,
     )
 
 
 class WindEpisodeContinuityStatus(StrEnum):
     OBSERVED_EXCEEDANCE = "OBSERVED_EXCEEDANCE"
-    VERIFIED_CONTINUOUS_INTERVAL = "VERIFIED_CONTINUOUS_INTERVAL"
     IRREGULAR_EXCEEDANCE_SEQUENCE = "IRREGULAR_EXCEEDANCE_SEQUENCE"
-    UNKNOWN_DURATION = "UNKNOWN_DURATION"
-    MISSING_OBSERVATION_INTERVAL = "MISSING_OBSERVATION_INTERVAL"
+    CONTINUITY_UNKNOWN = "CONTINUITY_UNKNOWN"
+    VERIFIED_CONTINUOUS_INTERVAL = "VERIFIED_CONTINUOUS_INTERVAL"
 
 
 class WindStationSummary(Contract):
-    """ISD station wind & gust research summary respecting irregular reporting intervals."""
+    """MET-5R ISD station wind & gust summary refusing to fabricate continuous storms from point reports."""
 
     entity_id: Text
     valid_wind_observations: Annotated[StrictInt, Field(ge=0)]
@@ -1000,12 +1250,14 @@ class WindStationSummary(Contract):
     max_observed_gust_kmh: FiniteFloat | None = None
     wind_exceedances_by_threshold: dict[str, int]
     gust_exceedances_by_threshold: dict[str, int]
+    observed_point_exceedances_ge_15ms: Annotated[StrictInt, Field(ge=0)] = 0
     irregular_wind_sequences_ge_15ms: Annotated[StrictInt, Field(ge=0)] = 0
+    continuity_unknown_sequences_ge_15ms: Annotated[StrictInt, Field(ge=0)] = 0
     verified_continuous_wind_episodes_ge_15ms: Annotated[StrictInt, Field(ge=0)] = 0
     circular_direction: CircularWindDirectionStats
     irregular_reporting_caveat: Text = (
-        "Irregular SYNOP/METAR reporting intervals mean observed maxima are lower bounds; "
-        "multi-hour gaps are never treated as continuous severe wind episodes."
+        "Point SYNOP/METAR observations do NOT verify continuous wind between reports; "
+        "VERIFIED_CONTINUOUS_INTERVAL requires explicit full-interval measurement support."
     )
 
 
@@ -1013,10 +1265,18 @@ def analyze_station_wind_and_gusts(
     entity_id: str,
     observations: list[NormalizedStationObservation],
     *,
-    max_continuous_gap_hours: float = 1.5,
+    sequence_grouping_max_gap_hours: float = 1.5,
 ) -> WindStationSummary:
-    """Analyze ISD sustained wind, gusts, conflicts, circular direction, and irregular exceedance sequences."""
-    spd_by_ts: dict[datetime, tuple[float, str | None]] = {}
+    """Analyze ISD wind/gusts with single-station validation, conflict checks, and honest continuity classes."""
+    station_ids = {o.provider_station_id for o in observations if o.provider_station_id}
+    if len(station_ids) > 1:
+        raise ValueError(
+            f"Mixed station identities in wind analysis: {sorted(station_ids)}"
+        )
+
+    spd_by_ts: dict[
+        datetime, tuple[float, str | None, bool]
+    ] = {}  # (val, cond, has_interval_support)
     dir_by_ts: dict[datetime, tuple[float | None, str | None]] = {}
     gust_by_ts: dict[datetime, float] = {}
 
@@ -1029,12 +1289,26 @@ def analyze_station_wind_and_gusts(
             and o.scientific_eligible
             and o.value is not None
         ):
-            spd_by_ts[ts] = (float(o.value), o.measurement_condition)
+            v = float(o.value)
+            if not math.isfinite(v) or v < 0.0:
+                raise ValueError(f"Invalid wind speed {v} at {ts}")
+            if ts in spd_by_ts and abs(spd_by_ts[ts][0] - v) > 1e-6:
+                raise ValueError(
+                    f"Conflicting duplicate wind speed at {ts}: {spd_by_ts[ts][0]} vs {v}"
+                )
+            has_iv = bool(
+                o.observation_interval_start_utc and o.observation_interval_end_utc
+            )
+            spd_by_ts[ts] = (v, o.measurement_condition, has_iv)
         elif o.variable_id == "wind_direction_10m":
             if o.measurement_condition == "CALM":
                 dir_by_ts[ts] = (None, "CALM")
             elif o.scientific_eligible and o.value is not None:
-                dir_by_ts[ts] = (float(o.value), o.measurement_condition)
+                d_v = float(o.value)
+                prev_dir = dir_by_ts[ts][0] if ts in dir_by_ts else None
+                if prev_dir is not None and abs(prev_dir - d_v) > 1e-6:
+                    raise ValueError(f"Conflicting duplicate wind direction at {ts}")
+                dir_by_ts[ts] = (d_v, o.measurement_condition)
             else:
                 dir_by_ts[ts] = (None, o.measurement_condition)
         elif (
@@ -1042,14 +1316,21 @@ def analyze_station_wind_and_gusts(
             and o.scientific_eligible
             and o.value is not None
         ):
-            gust_by_ts[ts] = float(o.value)
+            g = float(o.value)
+            if not math.isfinite(g) or g < 0.0:
+                raise ValueError(f"Invalid wind gust {g} at {ts}")
+            if ts in gust_by_ts and abs(gust_by_ts[ts] - g) > 1e-6:
+                raise ValueError(
+                    f"Conflicting duplicate wind gust at {ts}: {gust_by_ts[ts]} vs {g}"
+                )
+            gust_by_ts[ts] = g
 
     gust_lt_sustained = 0
     for ts, g_val in gust_by_ts.items():
         if ts in spd_by_ts and g_val < spd_by_ts[ts][0]:
             gust_lt_sustained += 1
 
-    spds = [v for v, _ in spd_by_ts.values()]
+    spds = [v for v, _, _ in spd_by_ts.values()]
     gusts = list(gust_by_ts.values())
     max_w = round(max(spds), 4) if spds else None
     max_g = round(max(gusts), 4) if gusts else None
@@ -1061,38 +1342,44 @@ def analyze_station_wind_and_gusts(
         f"ge_{th}ms": sum(1 for v in gusts if v >= th) for th in (15, 20, 25, 30)
     }
 
-    # Irregular vs verified continuous >=15 m/s sustained wind sequences
+    # MET-5R honest wind continuity: point observations NEVER become VERIFIED_CONTINUOUS_INTERVAL
     sorted_ts = sorted(spd_by_ts.keys())
     verified_cont = 0
+    continuity_unknown = 0
     irregular_seq = 0
-    cur_run: list[datetime] = []
+    obs_point_ge15 = 0
+    cur_run: list[tuple[datetime, bool]] = []
+
+    def _classify_run() -> None:
+        nonlocal verified_cont, continuity_unknown, irregular_seq
+        if not cur_run:
+            return
+        if len(cur_run) == 1:
+            irregular_seq += 1
+        elif all(has_iv for _, has_iv in cur_run):
+            verified_cont += 1
+        else:
+            # Point SYNOP/METAR observations within 1.5h have UNKNOWN continuity between reports!
+            continuity_unknown += 1
+
     for ts in sorted_ts:
-        val, _ = spd_by_ts[ts]
+        val, _, has_iv = spd_by_ts[ts]
         if val >= 15.0:
+            obs_point_ge15 += 1
             if (
                 cur_run
-                and (ts - cur_run[-1]).total_seconds() / 3600.0
-                <= max_continuous_gap_hours
+                and (ts - cur_run[-1][0]).total_seconds() / 3600.0
+                <= sequence_grouping_max_gap_hours
             ):
-                cur_run.append(ts)
+                cur_run.append((ts, has_iv))
             else:
-                if len(cur_run) >= 2:
-                    verified_cont += 1
-                elif len(cur_run) == 1:
-                    irregular_seq += 1
-                cur_run = [ts]
+                _classify_run()
+                cur_run = [(ts, has_iv)]
         else:
-            if len(cur_run) >= 2:
-                verified_cont += 1
-            elif len(cur_run) == 1:
-                irregular_seq += 1
+            _classify_run()
             cur_run = []
-    if len(cur_run) >= 2:
-        verified_cont += 1
-    elif len(cur_run) == 1:
-        irregular_seq += 1
+    _classify_run()
 
-    # Pair speed and direction by exact timestamp for circular statistics
     all_ts = sorted(set(spd_by_ts.keys()) | set(dir_by_ts.keys()))
     pair_list: list[tuple[float | None, float | None, str | None]] = []
     for ts in all_ts:
@@ -1115,35 +1402,56 @@ def analyze_station_wind_and_gusts(
         max_observed_gust_kmh=ms_to_kmh(max_g) if max_g is not None else None,
         wind_exceedances_by_threshold=wind_exc,
         gust_exceedances_by_threshold=gust_exc,
+        observed_point_exceedances_ge_15ms=obs_point_ge15,
         irregular_wind_sequences_ge_15ms=irregular_seq,
+        continuity_unknown_sequences_ge_15ms=continuity_unknown,
         verified_continuous_wind_episodes_ge_15ms=verified_cont,
         circular_direction=circ,
     )
 
 
 # ---------------------------------------------------------------------------
-# Section 25 — Compound Wind–Rainfall Research Candidates
+# Section 25 — Compound Wind–Rainfall Research Candidates (MET-5R Hardened)
 # ---------------------------------------------------------------------------
 
 
+class CompoundTemporalAlignment(StrEnum):
+    POINT_OBSERVATION_WITHIN_ACCUMULATION_WINDOW = (
+        "POINT_OBSERVATION_WITHIN_ACCUMULATION_WINDOW"
+    )
+    COMPATIBLE_INTERVAL_OVERLAP = "COMPATIBLE_INTERVAL_OVERLAP"
+    VERIFIED_SIMULTANEOUS_OBSERVATION_SUPPORT = (
+        "VERIFIED_SIMULTANEOUS_OBSERVATION_SUPPORT"
+    )
+    DAILY_COOCCURRENCE_ONLY = "DAILY_COOCCURRENCE_ONLY"
+    UNKNOWN_TEMPORAL_ALIGNMENT = "UNKNOWN_TEMPORAL_ALIGNMENT"
+
+
 class CompoundWindRainfallCandidate(Contract):
-    """Exact-overlap compound wind/gust + precipitation candidate (never a verified storm)."""
+    """MET-5R compound wind/gust + precipitation candidate distinguishing point-in-window from true simultaneity."""
 
     candidate_id: Text
+    definition_version: Text = "met5r.compound_wind_rain.v2"
+    source_revision: Text = "noaa-isd-global-hourly-s3"
     entity_id: Text
     overlap_start_utc: Text
     overlap_end_utc: Text
-    overlap_hours: FiniteFloat
+    precipitation_window_hours: FiniteFloat
+    verified_simultaneous_overlap_hours: FiniteFloat | None = None
+    overlap_hours: (
+        FiniteFloat  # backward-compatible alias to precipitation_window_hours
+    )
     precipitation_mm: FiniteFloat
     precipitation_interval_hours: FiniteFloat
     max_overlapping_wind_ms: FiniteFloat | None = None
     max_overlapping_gust_ms: FiniteFloat | None = None
-    temporal_alignment_class: Literal[
-        "TRUE_SUBDAILY_INTERVAL_OVERLAP", "DAILY_COOCCURRENCE_ONLY"
-    ]
+    temporal_alignment_class: CompoundTemporalAlignment
     verified_storm: Literal[False] = False
     official_warning: Literal[False] = False
-    scientific_note: Text = "Compound observation candidate only; daily co-occurrence is not simultaneous convective storm proof."
+    scientific_note: Text = (
+        "Point wind/gust observation inside a multi-hour rainfall accumulation window does NOT prove "
+        "exact sub-hour simultaneity; candidate only, not a verified physical storm."
+    )
 
 
 def detect_compound_wind_rainfall_candidates(
@@ -1152,13 +1460,22 @@ def detect_compound_wind_rainfall_candidates(
     *,
     min_precip_mm: float = 10.0,
     min_wind_or_gust_ms: float = 15.0,
+    source_revision: str = "noaa-isd-global-hourly-s3",
+    definition_version: str = "met5r.compound_wind_rain.v2",
 ) -> list[CompoundWindRainfallCandidate]:
-    """Match precipitation intervals with overlapping wind/gust observations at the same station."""
+    """Match precipitation intervals with wind/gust observations at the SAME station with honest temporal alignment."""
+    station_ids = {o.provider_station_id for o in observations if o.provider_station_id}
+    if len(station_ids) > 1:
+        raise ValueError(
+            f"Mixed station identities in compound wind-rainfall analysis: {sorted(station_ids)}"
+        )
+
     prcp_intervals = [
         o
         for o in observations
         if o.variable_id == "precipitation"
         and o.scientific_eligible
+        and not o.is_multi_day_accumulation
         and o.value is not None
         and o.value >= min_precip_mm
         and o.observation_interval_start_utc is not None
@@ -1187,24 +1504,52 @@ def detect_compound_wind_rainfall_candidates(
         ws = datetime.fromisoformat(po.observation_interval_start_utc).astimezone(UTC)
         we = datetime.fromisoformat(po.observation_interval_end_utc).astimezone(UTC)
         dur_h = round((we - ws).total_seconds() / 3600.0, 4)
+        if dur_h <= 0.0:
+            continue
 
-        ov_w = [v for ts, v in wind_pts if ws <= ts <= we]
-        ov_g = [v for ts, v in gust_pts if ws <= ts <= we]
+        # Strictly half-open (ws, we] boundary convention (accumulation ending at we covers (ws, we])
+        ov_w = [v for ts, v in wind_pts if ws < ts <= we]
+        ov_g = [v for ts, v in gust_pts if ws < ts <= we]
         max_w = max(ov_w) if ov_w else None
         max_g = max(ov_g) if ov_g else None
 
         if (max_w is not None and max_w >= min_wind_or_gust_ms) or (
             max_g is not None and max_g >= min_wind_or_gust_ms
         ):
-            raw_id = f"{entity_id}|{ws.isoformat()}|{we.isoformat()}|{po.value}".encode(
-                "utf-8"
-            )
+            if dur_h <= 1.0:
+                align = (
+                    CompoundTemporalAlignment.VERIFIED_SIMULTANEOUS_OBSERVATION_SUPPORT
+                )
+                ver_ov_h: float | None = dur_h
+            elif dur_h < 24.0:
+                align = CompoundTemporalAlignment.POINT_OBSERVATION_WITHIN_ACCUMULATION_WINDOW
+                ver_ov_h = None
+            else:
+                align = CompoundTemporalAlignment.DAILY_COOCCURRENCE_ONLY
+                ver_ov_h = None
+
+            raw_id = "|".join(
+                [
+                    entity_id,
+                    definition_version,
+                    source_revision,
+                    f"p{min_precip_mm}",
+                    f"w{min_wind_or_gust_ms}",
+                    ws.isoformat(),
+                    we.isoformat(),
+                    f"{po.value:.4f}",
+                ]
+            ).encode("utf-8")
             candidates.append(
                 CompoundWindRainfallCandidate(
-                    candidate_id=f"cwr_{hashlib.sha256(raw_id).hexdigest()[:14]}",
+                    candidate_id=f"cwr_{hashlib.sha256(raw_id).hexdigest()[:16]}",
+                    definition_version=definition_version,
+                    source_revision=source_revision,
                     entity_id=entity_id,
                     overlap_start_utc=ws.isoformat(),
                     overlap_end_utc=we.isoformat(),
+                    precipitation_window_hours=dur_h,
+                    verified_simultaneous_overlap_hours=ver_ov_h,
                     overlap_hours=dur_h,
                     precipitation_mm=round(float(po.value), 4),
                     precipitation_interval_hours=dur_h,
@@ -1214,11 +1559,7 @@ def detect_compound_wind_rainfall_candidates(
                     max_overlapping_gust_ms=round(max_g, 4)
                     if max_g is not None
                     else None,
-                    temporal_alignment_class=(
-                        "TRUE_SUBDAILY_INTERVAL_OVERLAP"
-                        if dur_h < 24.0
-                        else "DAILY_COOCCURRENCE_ONLY"
-                    ),
+                    temporal_alignment_class=align,
                 )
             )
     return candidates
@@ -1230,15 +1571,21 @@ def detect_compound_wind_rainfall_candidates(
 
 
 class ExtremeValueReadinessRecord(Contract):
-    """GEV/GPD adequacy assessment — blocks return-level estimation when data is inadequate."""
+    """GEV/GPD adequacy assessment — explicitly AFET360 candidate research criteria; blocks real return levels."""
 
     entity_id: Text
     variable_id: Text
     method: Literal["GEV_BLOCK_MAXIMA", "GPD_PEAKS_OVER_THRESHOLD"]
+    criteria_classification: Literal["AFET360_CANDIDATE_RESEARCH_CRITERIA"] = (
+        "AFET360_CANDIDATE_RESEARCH_CRITERIA"
+    )
     complete_eligible_years: Annotated[StrictInt, Field(ge=0)]
     min_years_required: Annotated[StrictInt, Field(ge=1)]
     declustered_exceedance_count: Annotated[StrictInt, Field(ge=0)] = 0
     homogenization_applied: bool = False
+    stationarity_assessed: bool = False
+    goodness_of_fit_assessed: bool = False
+    parameter_uncertainty_assessed: bool = False
     readiness_status: Literal[
         "ADEQUATE_SYNTHETIC_ONLY", "INSUFFICIENT_DATA", "NOT_VALIDATED"
     ]
@@ -1255,6 +1602,9 @@ def evaluate_extreme_value_readiness(
     complete_eligible_years: int,
     declustered_exceedance_count: int = 0,
     homogenization_applied: bool = False,
+    stationarity_assessed: bool = False,
+    goodness_of_fit_assessed: bool = False,
+    parameter_uncertainty_assessed: bool = False,
     min_years_required: int = 24,
     min_exceedances_required: int = 30,
     is_synthetic_fixture: bool = False,
@@ -1263,17 +1613,23 @@ def evaluate_extreme_value_readiness(
     reasons: list[str] = []
     if complete_eligible_years < min_years_required:
         reasons.append(
-            f"Only {complete_eligible_years} complete eligible years (< {min_years_required} required)"
+            f"Only {complete_eligible_years} complete eligible years (< {min_years_required} candidate minimum)"
         )
     if (
         method == "GPD_PEAKS_OVER_THRESHOLD"
         and declustered_exceedance_count < min_exceedances_required
     ):
         reasons.append(
-            f"Only {declustered_exceedance_count} declustered exceedances (< {min_exceedances_required} required)"
+            f"Only {declustered_exceedance_count} declustered exceedances (< {min_exceedances_required} candidate minimum)"
         )
     if not homogenization_applied and not is_synthetic_fixture:
         reasons.append("Station homogenization and relocation history not verified")
+    if not stationarity_assessed and not is_synthetic_fixture:
+        reasons.append("Non-stationarity and trend sensitivity not yet assessed")
+    if not goodness_of_fit_assessed and not is_synthetic_fixture:
+        reasons.append(
+            "Goodness-of-fit and parameter uncertainty diagnostics not performed"
+        )
 
     if reasons:
         status: Literal[
@@ -1294,6 +1650,9 @@ def evaluate_extreme_value_readiness(
         min_years_required=min_years_required,
         declustered_exceedance_count=declustered_exceedance_count,
         homogenization_applied=homogenization_applied,
+        stationarity_assessed=stationarity_assessed,
+        goodness_of_fit_assessed=goodness_of_fit_assessed,
+        parameter_uncertainty_assessed=parameter_uncertainty_assessed,
         readiness_status=status,
         return_levels_computed=False,
         blocking_reasons=tuple(reasons),
