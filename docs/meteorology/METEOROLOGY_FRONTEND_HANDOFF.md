@@ -58,3 +58,16 @@ Aşağıdaki rotalar yalnız bilgi mimarisi adaylarıdır; gerçek ekranlar ilgi
 - **Toplam Salt Okunur Meteorology API:** `50` endpoint (`9` MET-0 + `15` MET-1 + `13` MET-2 + `13` MET-3).
 - **Yeni Aday Ekranlar:** Climate Normal Explorer (`/climatology/overview`, `/climatology/baselines`), Province Climate Summaries (`/extremes/provinces`), Extreme Index Laboratory (`/extremes/indices`, `/extremes/annual`, `/extremes/seasonal`), Station Climatology (`/climatology/stations`), Evaluation Anomaly Atlas (`/extremes/evaluation`), Coverage & Uncertainty (`/climatology/coverage`, `/climatology/quality`).
 - **Sabit UI Uyarıları:** `baseline_frozen=false`, `provisional=true` (10 km grid), `MODEL_NOT_TRAINED`, `ERA5_REANALYSIS_CLIMATOLOGY != STATION_OBSERVED_CLIMATOLOGY`.
+
+
+## MET-7 Kış Meteorolojisi, Sis, Atmosferik Toz & Çığ Handoff Frontend Yetenekleri (2026-12-16)
+- **`apps/web/` Değişikliği:** `0` dosya. Ortak tasarım referansları: Earthquake PR #7, Flood PR #13 (`77f5d853`), Landslide PR #25 (`e5b079a640feb6311c76dfbcde05b865a3ee0aa5`, CI `49843771905` SUCCESS, `USER_VISUAL_ACCEPTED`) ve `FRONTEND_DESIGN_SYSTEM.md`.
+- **Gelecek Codex Meteoroloji Frontend'i için 16 Yeni Salt Okunur API Yeteneği:**
+  1. Kış Meteorolojisi Genel Bakış & Hazırlık (`/winter/overview`, `/winter/definitions`)
+  2. Kar Yağışı & Kar Derinliği İstasyon Atlası (`/winter/snowfall`, `/winter/snow-depth`, `/winter/snow-episodes`) — `SNOW=0/59` `NOT_AVAILABLE` dürüst gösterimi
+  3. Tipi Araştırma Laboratuvarı (`/winter/blizzard`)
+  4. Donan Yağmur & Yağış Fazı Dikey Profili (`/winter/freezing-rain`, `/winter/precipitation-phase`)
+  5. Sis, Görüş Mesafesi & Present-Weather İnceleyici (`/atmosphere/visibility`, `/atmosphere/fog`, `/atmosphere/present-weather`)
+  6. Atmosferik Mineral Toz Vaka Gezgini & CAMS Kapsamı (`/atmosphere/dust`, `/atmosphere/dust/cases`) — `AUTH_REQUIRED` / `METADATA_ONLY` rozeti
+  7. Çığ Meteorolojik Hazırlık Paneli (`/winter/avalanche-readiness` — `avalanche_susceptibility_score = NULL`)
+  8. Kapsam, Kaynak & Kalite Denetçisi (`/winter/coverage`, `/winter/quality`)

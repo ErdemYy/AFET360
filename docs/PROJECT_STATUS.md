@@ -91,3 +91,10 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
   - `convective_environments.py` (15 kavram, 21 değişken, $\Phi \to Z$ dönüşümü, yeraltı basınç dışlama, gerçek `0-6/0-1 km AGL` shear vs `10m-500hPa` proxy, 5 durumlu $0\,^\circ\text{C}$ donma seviyesi, Bunkers SRH çözünürlük kapısı, eksik girdisiz SCP/STP/EHI, uzaktan algılama/hazırlık kayıtları).
   - Kontrollü 4 vaka açık kaynak pilotu (Open-Meteo 12 basınç seviyesi, CC BY 4.0, non-CDS): `59.546 B` (%0,1136 / 50 MiB), `232,12 MiB` peak traced Python RAM, 231 yeraltı seviyesi dışlandı, 0 paralel CDS isteği. CDS `5c1d87e1-7f92-4246-9ead-00fc81c45d33` hâlâ `QUEUED` (`1/3` smoke, `0/105` ulusal ERA5).
   - Additive migration `met_0006_convective_environments` (10 tablo, `BYTEA` yok, `afet360_app` SELECT-only), `scripts/quality_recovery.py` güncellendi, 15 yeni salt okunur `/api/v1/meteorology/convection/*` endpoint (`91` toplam). `apps/web/` = **0**. `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `negative_label_count=0`, `official_warning=false`.
+
+
+## Meteoroloji & Heyelan Güncel Durum Özeti (16 Aralık 2026)
+- **Landslide Frontend (PR #25, HEAD `e5b079a640feb6311c76dfbcde05b865a3ee0aa5`, CI `49843771905` SUCCESS):** `USER_VISUAL_ACCEPTED` (16 Aralık 2026); bilimsel/teknik: `REVIEW_REQUIRED_WITH_LIMITATIONS`.
+- **Meteorology PR #26 (MET-6 + MET-6R, HEAD `0cb3ddffe4479675b10f63d580147403a16a0de6`, CI `49853709870` SUCCESS):** `REVIEW_REQUIRED_WITH_LIMITATIONS` (Open-Meteo provenance, terrain/AGL, 1500m/600m dikey boşluk kapısı, CIN işaret çelişkisi, Bunkers sıfır-shear reddi, `ZERO_TEMPERATURE_LAYER`).
+- **Meteorology MET-7 (`antigravity/meteorology-met7-winter-atmospheric-hazards`):** `REVIEW_REQUIRED_WITH_LIMITATIONS` (59 GHCN `SNOW 0/59`, `SNWD 43/59`; 14 ISD station-year present-weather/VIS/sis/toz; CAMS `AUTH_REQUIRED`; Çığ 16-özellik handoff; `met_0007_winter_atmosphere`; 16 salt okunur API; `0 B` ek dış transfer; `apps/web/` `0` değişiklik).
+- **ERA5 CDS Checkpoint:** `5c1d87e1-7f92-4246-9ead-00fc81c45d33` hâlâ `accepted` (`QUEUED`), 1/3 smoke, 0/105 üretim, 75.273.766 B / 1,25 GiB.
