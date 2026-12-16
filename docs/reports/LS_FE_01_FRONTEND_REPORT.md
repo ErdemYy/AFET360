@@ -1,6 +1,14 @@
 # LS-FE-01 Heyelan araştırma çalışma alanı
 
-16 Aralık 2026 · **REVIEW_REQUIRED_WITH_LIMITATIONS** · [Yerel önizleme](http://127.0.0.1:3018/landslide)
+16 Aralık 2026 · **USER_VISUAL_ACCEPTED** · **REVIEW_REQUIRED_WITH_LIMITATIONS** · [Yerel önizleme](http://127.0.0.1:3018/landslide)
+
+## Görsel kabul kaydı
+
+Erdem, 16 Aralık 2026 tarihinde yerel Heyelan frontend’ini inceleyerek “Bu da tamamdır inceledim güzel.” beyanıyla görsel kabul verdi. Görsel durum **`USER_VISUAL_ACCEPTED`**. Bilimsel ve teknik durum **`REVIEW_REQUIRED_WITH_LIMITATIONS`**.
+
+İncelenen [Heyelan PR #25](https://github.com/ErdemYy/AFET360/pull/25) taslak dalı `codex/landslide-ls-fe-01-research-workspace`. Görsel kabulün dayandığı commit `07c6f768015fbd85e3f1678522f093a440659709` ve [CI 49837185460](https://github.com/ErdemYy/AFET360/actions/runs/49837185460) sonucu **SUCCESS (19/19)**. PR #18 taban ucu `44bc0b6d0055cd35a8713452a38b8845cdcc333e`. Bu kabul kaydı yalnız dokümantasyon değişikliği içerir. Yedi ekran, ana harita bağlantısı, 45 GET API sözleşmesi ve Deprem/Flood tasarım tutarlılığı korunur. PR #25 açık ve taslak kalır.
+
+Dolu canlı PostGIS tarayıcı doğrulaması açık. Raster sunumu `METADATA_ONLY`. Üç hidrolojik faktörün ayrı API tanımı ve beş piksel desteği alanı eksik. Model durumu `MODEL_NOT_TRAINED` ve `NOT_MODEL_READY`. Bilimsel model doğrulaması ve tam WCAG AA denetimi açık. Graphify kapsam doğrulaması ve güncellemesi `NOT_RUN`. Tek-graf politikası korunur.
 
 ## Başlangıç ve korunan kapsam
 
@@ -45,6 +53,6 @@ Arazi faktör sicili 15 tanım içerir. Koşullandırılmış DEM, D8 ve SCA ayr
 | Playwright | 4/4 geçti. Yedi rota, 4 genişlik, tema, filtreler, bağlı boş/503, saatlik fixture ve ana çalışma alanının açılışı |
 | Full / Integration | Kalıcı PostGIS ve recovery yerelde çalıştırılmadı. İzole DB, migration drift, backup/restore ve tam gerçek platform regresyonu GitHub CI kapsamındadır |
 
-Graphify’da Deprem ve Flood raporları referans uçlarına karşı incelendi. Flood grafında `FloodLayout` sorgulandı. Heyelan LS-4 yerel grafı için kapsam hash manifesti yok. Bu çalışma ağacında kaynak manifesti doğrulanmış bir LS-FE-01 grafı bulunmadığından sonuçlar güncel kaynak ve OpenAPI üzerinden doğrulandı. Aşama kullanıcı incelemesinde. Paylaşılan graf ve yerel güvenli kapsam dosyaları değiştirilmedi.
+Graphify’da Deprem ve Flood raporları referans uçlarına karşı incelendi. Flood grafında `FloodLayout` sorgulandı. Heyelan LS-4 yerel grafı için kapsam hash manifesti yok. Bu çalışma ağacında kaynak manifesti doğrulanmış bir LS-FE-01 grafı bulunmadığından sonuçlar güncel kaynak ve OpenAPI üzerinden doğrulandı. Kabul kaydında kapsam doğrulaması ve graf güncellemesi `NOT_RUN`. Mevcut tek-graf politikası sürer.
 
 [Ekran kabulü](LS_FE_01_ACCEPTANCE_MATRIX.md) · [Görsel QA](LS_FE_01_VISUAL_QA_REPORT.md) · [Deprem ve Flood karşılaştırması](LS_FE_01_EARTHQUAKE_FLOOD_PARITY_MATRIX.md)

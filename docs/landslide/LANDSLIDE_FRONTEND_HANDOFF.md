@@ -66,7 +66,7 @@ Tüm `/api/v1/landslide/*` yanıtları standart `LandslideEnvelope` (`contract_v
 | --- | --- | --- | --- |
 | **Genel Bakış** | `/landslide` | `/capabilities`, `/scientific-readiness`, `/model-status`, `/analysis/readiness` | `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `forecast_active=false`, `official_warning=false` |
 | **Ulusal Heyelan Atlası** | `/landslide/atlas` | `/geography/{overview,provinces,coverage,pilot-areas,crs-zones,crosswalk}`, `/map/layers` | Envanter boşluğu heyelan yokluğu değildir |
-| **Tarihsel Envanter** | `/landslide/history` | `/events`, `/events/{id}`, `/inventory`, `/inventory/{id}`, `/inventory/{id}/terrain`, `/quality` | `confirmed_independent_event_count=NULL`, `negative_label_count=0` |
+| **Tarihsel Envanter** | `/landslide/history` | `/events`, `/events/{id}`, `/inventory`, `/inventory/{id}`, `/inventory/{id}/terrain`, `/data-quality` | `confirmed_independent_event_count=NULL`, `negative_label_count=0` |
 | **Arazi ve Yamaç Birimleri** | `/landslide/terrain` | `/terrain/{overview,factors,assets,assets/{id},coverage,quality,slope-units,slope-units/{id}}` | DSM ≠ DTM; `CANDIDATE_RESEARCH_SLOPE_UNITS_ALTERNATIVE` (`3.998` parçalı çoklu poligon); `METADATA_ONLY` |
 | **Yağış ve Tetikleyiciler** | `/landslide/triggers` | `/episodes`, `/episodes/{id}`, `/episodes/{id}/temporal-evidence`, `/episodes/{id}/weather`, `/episodes/{id}/antecedent-factors` | `0,25°` ERA5 yeniden analizi istasyon gözlemi değildir; `YEAR`-only 3 epizot bloklu; `as_of_eligible=false` |
 | **Bilimsel Analiz Laboratuvarı** | `/landslide/analysis` | `/analysis/{spatiotemporal,episode-distribution,terrain-associations,trigger-associations,readiness,limitations}` | `N=8` epizot (pseudo-replication engeli); `Dogankent_2020=%58,37`; `EXPLORATORY` / `NOT_VALIDATED` |
@@ -81,3 +81,11 @@ Tüm `/api/v1/landslide/*` yanıtları standart `LandslideEnvelope` (`contract_v
 ## LS-FE-01 arayüz teslimi
 
 PR #18 temelli yedi rota, 45 GET yolunun OpenAPI denetimi ile geliştirildi. PostGIS değeri, araştırma sicili ve çevrimdışı özet arayüzde kapsam etiketi taşır. Lisansa tabi havza çapraz bağlantı yolu tarayıcıya açılmaz. Tekil arazi kaydı için piksel desteğinin beş alanı eksik. Koşullandırılmış DEM, D8 ve SCA ayrı faktör tanımı olarak sunulmuyor. Aday bölge sınırları dondurulmadığından adaylar sicil metadata’sı olarak erişilir. [Teslim](../reports/LS_FE_01_FRONTEND_REPORT.md)
+
+### Görsel kabul ve açık inceleme kapsamı
+
+Erdem, 16 Aralık 2026 tarihinde yerel Heyelan frontend’ini inceleyerek “Bu da tamamdır inceledim güzel.” beyanıyla görsel kabul verdi. Görsel durum **`USER_VISUAL_ACCEPTED`**. Bilimsel ve teknik durum **`REVIEW_REQUIRED_WITH_LIMITATIONS`**. [Heyelan PR #25](https://github.com/ErdemYy/AFET360/pull/25) açık ve taslak. İncelenen commit `07c6f768015fbd85e3f1678522f093a440659709`, [CI 49837185460](https://github.com/ErdemYy/AFET360/actions/runs/49837185460) **SUCCESS (19/19)**.
+
+Yedi ekran, ana harita bağlantısı ve 45 GET API sözleşmesi korunur. Gelecekteki modüller için ortak tasarım referansları [Deprem PR #7](https://github.com/ErdemYy/AFET360/pull/7), [Flood PR #13](https://github.com/ErdemYy/AFET360/pull/13) ve [Heyelan PR #25](https://github.com/ErdemYy/AFET360/pull/25). [Ortak tasarım sistemi](../FRONTEND_DESIGN_SYSTEM.md)
+
+Dolu canlı PostGIS tarayıcı doğrulaması açık. Raster sunumu `METADATA_ONLY`. Üç hidrolojik faktörün ayrı API tanımı ve beş piksel desteği alanı eksik. Model durumu `MODEL_NOT_TRAINED` ve `NOT_MODEL_READY`. Bilimsel model doğrulaması ve tam WCAG AA denetimi açık. Graphify kapsam doğrulaması ve güncellemesi `NOT_RUN`. Tek-graf politikası korunur.
