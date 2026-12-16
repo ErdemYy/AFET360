@@ -100,7 +100,13 @@ def parse_grib2_idx(idx_text: str) -> list[Grib2IdxEntry]:
         )
 
     entries: list[Grib2IdxEntry] = []
+    prev_offset = -1
     for i, (msg_num, offset, init_tok, var, lvl, step, raw) in enumerate(raw_rows):
+        if offset < 0 or offset <= prev_offset:
+            raise ValueError(
+                f"Non-monotonic or invalid GRIB2 .idx byte offset at msg {msg_num}: {offset} <= {prev_offset}"
+            )
+        prev_offset = offset
         end_byte = raw_rows[i + 1][1] - 1 if i + 1 < len(raw_rows) else None
         entries.append(
             Grib2IdxEntry(
@@ -217,8 +223,11 @@ def fetch_grib2_byte_range(
             )
         hasher = hashlib.sha256()
         total_written = 0
+        header_magic = b""
         with tmp_path.open("wb") as fh:
             for chunk in resp.iter_bytes(chunk_size=65536):
+                if len(header_magic) < 4:
+                    header_magic += chunk[: 4 - len(header_magic)]
                 total_written += len(chunk)
                 if total_written > expected_len + 1024:
                     fh.close()
@@ -228,6 +237,17 @@ def fetch_grib2_byte_range(
                     )
                 fh.write(chunk)
                 hasher.update(chunk)
+        if total_written != expected_len:
+            tmp_path.unlink(missing_ok=True)
+            raise RuntimeError(
+                f"Truncated or mismatched byte-range payload for {url}: "
+                f"expected {expected_len} B, got {total_written} B."
+            )
+        if header_magic != b"GRIB":
+            tmp_path.unlink(missing_ok=True)
+            raise RuntimeError(
+                f"Invalid GRIB2 message signature for {url}: expected b'GRIB', got {header_magic!r}."
+            )
         etag = resp.headers.get("etag")
         last_mod = resp.headers.get("last-modified")
 

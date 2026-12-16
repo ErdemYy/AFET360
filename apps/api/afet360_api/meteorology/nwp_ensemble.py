@@ -23,9 +23,26 @@ from pydantic import Field, FiniteFloat, StrictInt
 
 from afet360_api.science.common import Contract, Text
 
-MET8_ENGINE_VERSION: str = "met8.nwp_ensemble.v1"
-MET8_ENSEMBLE_POLICY_VERSION: str = "met8.ensemble_stats.v1"
-MET8_STRICT_AS_OF_VERSION: str = "met8.strict_as_of.v1"
+MET8_ENGINE_VERSION: str = "met8r.nwp_ensemble.v2"
+MET8_ENSEMBLE_POLICY_VERSION: str = "met8r.ensemble_stats.v2"
+MET8_STRICT_AS_OF_VERSION: str = "met8r.strict_as_of.v2"
+
+PROVIDER_CONTROL_MEMBER_IDS: dict[str, frozenset[str]] = {
+    "noaa_gefs": frozenset({"gec00"}),
+    "ecmwf_ens": frozenset({"cf", "control"}),
+    "ecmwf_aifs_ens": frozenset({"cf", "control"}),
+}
+
+ACCUMULATED_PRECIP_VARIABLE_IDS: frozenset[str] = frozenset(
+    {
+        "total_precipitation",
+        "apcp",
+        "tp",
+        "precipitation_6h",
+        "precipitation_24h",
+        "convective_precipitation",
+    }
+)
 
 
 # ---------------------------------------------------------------------------
@@ -648,16 +665,48 @@ def compute_interval_precip_from_cumulative(
     step_curr_h: float,
     cum_prev_mm: float,
     cum_curr_mm: float,
+    model_id_prev: str = "same",
+    model_id_curr: str = "same",
+    member_id_prev: str = "deterministic",
+    member_id_curr: str = "deterministic",
+    grid_id_prev: str = "same",
+    grid_id_curr: str = "same",
+    accumulation_origin_prev_h: float = 0.0,
+    accumulation_origin_curr_h: float = 0.0,
+    source_revision_prev: str = "same",
+    source_revision_curr: str = "same",
 ) -> ForecastAccumulationStep:
-    """Compute interval precipitation strictly within the same forecast run; rejects cross-run diffs."""
+    """Compute interval precipitation enforcing run/model/member/grid/origin/revision compatibility."""
     if run_id_prev != run_id_curr:
         raise ValueError(
             f"Refusing cross-run precipitation difference: {run_id_prev} != {run_id_curr}"
         )
-    if step_curr_h <= step_prev_h:
-        raise ValueError("step_curr_h must be strictly greater than step_prev_h")
+    if (
+        model_id_prev != model_id_curr
+        or member_id_prev != member_id_curr
+        or grid_id_prev != grid_id_curr
+        or source_revision_prev != source_revision_curr
+    ):
+        raise ValueError(
+            "Refusing precipitation difference across incompatible model, member, grid, or revision"
+        )
+    if not (
+        math.isfinite(step_prev_h)
+        and math.isfinite(step_curr_h)
+        and math.isfinite(accumulation_origin_prev_h)
+        and math.isfinite(accumulation_origin_curr_h)
+    ):
+        raise ValueError("Forecast steps and accumulation origins must be finite")
+    if step_prev_h < 0.0 or step_curr_h <= step_prev_h:
+        raise ValueError("Steps must be non-negative and step_curr_h > step_prev_h")
+    if abs(accumulation_origin_prev_h - accumulation_origin_curr_h) > 1e-6:
+        raise ValueError(
+            f"Bucket reset boundary: accumulation origin changed ({accumulation_origin_prev_h}h -> {accumulation_origin_curr_h}h)"
+        )
     if not (math.isfinite(cum_prev_mm) and math.isfinite(cum_curr_mm)):
         raise ValueError("Cumulative precipitation values must be finite")
+    if cum_prev_mm < 0.0 or cum_curr_mm < 0.0:
+        raise ValueError("Cumulative precipitation cannot be negative")
     if cum_curr_mm < cum_prev_mm - 1e-4:
         raise ValueError(
             f"Cumulative precipitation decreased ({cum_prev_mm} -> {cum_curr_mm} mm); bucket reset boundary detected!"
@@ -674,26 +723,97 @@ def compute_interval_precip_from_cumulative(
     )
 
 
+class EnsembleMemberObservation(Contract):
+    """Typed single ensemble member observation enforcing full run/lead/grid/variable identity."""
+
+    member_id: Text
+    member_role: Literal["CONTROL", "PERTURBED"]
+    model_id: Text
+    model_version: Text = "UNKNOWN"
+    forecast_run_id: Text
+    initialization_time_utc: datetime
+    lead_hours: Annotated[FiniteFloat, Field(ge=0.0)]
+    valid_time_utc: datetime
+    variable_id: Text
+    units: Text
+    level_desc: Text
+    grid_id: Text
+    accumulation_interval_hours: FiniteFloat | None = None
+    source_revision: Text
+    source_asset_id: Text
+    qc_eligible: bool = True
+    value: FiniteFloat | None = None
+
+
+def validate_ensemble_member_observations(
+    observations: list[EnsembleMemberObservation],
+    *,
+    expected_member_roster: tuple[str, ...],
+) -> tuple[list[EnsembleMemberObservation], list[str], list[str]]:
+    """Validate single run/lead/grid/variable, reject duplicates, and quarantine unexpected members."""
+    if not expected_member_roster or len(set(expected_member_roster)) != len(
+        expected_member_roster
+    ):
+        raise ValueError(
+            "expected_member_roster must be non-empty with unique member IDs"
+        )
+    if not observations:
+        return [], [], []
+    ref = observations[0]
+    expected_set = set(expected_member_roster)
+    seen: set[str] = set()
+    eligible: list[EnsembleMemberObservation] = []
+    duplicates: list[str] = []
+    unexpected: list[str] = []
+
+    for obs in observations:
+        if (
+            obs.forecast_run_id != ref.forecast_run_id
+            or obs.model_id != ref.model_id
+            or obs.lead_hours != ref.lead_hours
+            or obs.variable_id != ref.variable_id
+            or obs.grid_id != ref.grid_id
+            or obs.units != ref.units
+        ):
+            raise ValueError(
+                f"Mixed ensemble scope rejected: {obs.forecast_run_id}/{obs.lead_hours}/{obs.variable_id}/{obs.grid_id} "
+                f"vs {ref.forecast_run_id}/{ref.lead_hours}/{ref.variable_id}/{ref.grid_id}"
+            )
+        if obs.member_id not in expected_set:
+            unexpected.append(obs.member_id)
+            continue
+        if obs.member_id in seen:
+            duplicates.append(obs.member_id)
+            continue
+        seen.add(obs.member_id)
+        if obs.qc_eligible and obs.value is not None and math.isfinite(obs.value):
+            eligible.append(obs)
+    return eligible, sorted(set(duplicates)), sorted(set(unexpected))
+
+
 class EnsembleCompletenessReport(Contract):
-    """Honest accounting of expected vs available vs decoded ensemble members."""
+    """Honest separate accounting of expected, selected, acquired, decoded, eligible, duplicate & unexpected members."""
 
     forecast_run_id: Text
     variable_id: Text
     lead_hours: FiniteFloat
     expected_member_count: Annotated[StrictInt, Field(ge=1)]
+    selected_subset_count: Annotated[StrictInt, Field(ge=0)]
     available_member_count: Annotated[StrictInt, Field(ge=0)]
+    acquired_member_count: Annotated[StrictInt, Field(ge=0)] = 0
     decoded_member_count: Annotated[StrictInt, Field(ge=0)]
     valid_member_count: Annotated[StrictInt, Field(ge=0)]
-    selected_subset_count: Annotated[StrictInt, Field(ge=0)]
     control_member_available: bool
     perturbed_member_count: Annotated[StrictInt, Field(ge=0)]
     missing_member_ids: tuple[Text, ...]
     duplicate_member_ids: tuple[Text, ...]
+    unexpected_member_ids: tuple[Text, ...] = ()
     completeness_fraction: FiniteFloat
     completeness_status: Literal[
         "FULL_ENSEMBLE",
         "PARTIAL_SUBSET_EXPLORATORY",
         "INCOMPLETE_DEGRADED",
+        "ROSTER_CONFLICT",
     ]
     member_selection_policy: Text
     control_inclusion_policy: Text = "CONTROL_INCLUDED_EXPLICITLY"
@@ -706,30 +826,57 @@ def evaluate_ensemble_completeness(
     lead_hours: float,
     expected_member_ids: tuple[str, ...],
     decoded_member_ids: list[str],
-    member_selection_policy: str = "deterministic_first_k_plus_control_v1",
+    provider_key: str = "noaa_gefs",
+    selected_member_ids: list[str] | None = None,
+    available_member_ids: list[str] | None = None,
+    acquired_member_ids: list[str] | None = None,
+    qc_eligible_member_ids: list[str] | None = None,
+    member_selection_policy: str = "deterministic_first_k_plus_control_v2",
 ) -> EnsembleCompletenessReport:
-    """Audit ensemble member completeness without ever labeling a partial subset FULL_ENSEMBLE."""
+    """Audit ensemble member completeness with explicit provider control-member registry & conflict guard."""
+    if not expected_member_ids or any(not m.strip() for m in expected_member_ids):
+        raise ValueError("expected_member_ids must be non-empty")
+    if len(set(expected_member_ids)) != len(expected_member_ids):
+        raise ValueError("expected_member_ids must contain unique member IDs")
+
     expected_set = set(expected_member_ids)
+    control_ids = PROVIDER_CONTROL_MEMBER_IDS.get(
+        provider_key, frozenset({"gec00", "cf"})
+    )
+
     seen: set[str] = set()
     dups: list[str] = []
-    valid_unique: list[str] = []
+    unexpected: list[str] = []
+    decoded_expected: list[str] = []
     for mid in decoded_member_ids:
+        if mid not in expected_set:
+            unexpected.append(mid)
+            continue
         if mid in seen:
             dups.append(mid)
         else:
             seen.add(mid)
-            if mid in expected_set:
-                valid_unique.append(mid)
+            decoded_expected.append(mid)
 
-    missing = tuple(sorted(expected_set - seen))
-    ctrl_avail = any("c00" in m or m == "control" for m in valid_unique)
-    pert_cnt = sum(1 for m in valid_unique if not ("c00" in m or m == "control"))
+    if qc_eligible_member_ids is not None:
+        valid_unique = [m for m in decoded_expected if m in set(qc_eligible_member_ids)]
+    else:
+        valid_unique = decoded_expected
+
+    missing = tuple(sorted(expected_set - set(valid_unique)))
+    ctrl_avail = any(m in control_ids for m in valid_unique)
+    pert_cnt = sum(1 for m in valid_unique if m not in control_ids)
     frac = round(len(valid_unique) / len(expected_member_ids), 4)
 
-    if len(valid_unique) == len(expected_member_ids) and not dups:
+    if dups or unexpected:
         status: Literal[
-            "FULL_ENSEMBLE", "PARTIAL_SUBSET_EXPLORATORY", "INCOMPLETE_DEGRADED"
-        ] = "FULL_ENSEMBLE"
+            "FULL_ENSEMBLE",
+            "PARTIAL_SUBSET_EXPLORATORY",
+            "INCOMPLETE_DEGRADED",
+            "ROSTER_CONFLICT",
+        ] = "ROSTER_CONFLICT"
+    elif len(valid_unique) == len(expected_member_ids):
+        status = "FULL_ENSEMBLE"
     elif len(valid_unique) >= 2:
         status = "PARTIAL_SUBSET_EXPLORATORY"
     else:
@@ -740,14 +887,22 @@ def evaluate_ensemble_completeness(
         variable_id=variable_id,
         lead_hours=lead_hours,
         expected_member_count=len(expected_member_ids),
-        available_member_count=len(valid_unique),
-        decoded_member_count=len(decoded_member_ids),
+        selected_subset_count=len(selected_member_ids)
+        if selected_member_ids is not None
+        else len(decoded_expected),
+        available_member_count=len(available_member_ids)
+        if available_member_ids is not None
+        else len(decoded_expected),
+        acquired_member_count=len(acquired_member_ids)
+        if acquired_member_ids is not None
+        else len(decoded_expected),
+        decoded_member_count=len(decoded_expected),
         valid_member_count=len(valid_unique),
-        selected_subset_count=len(valid_unique),
         control_member_available=ctrl_avail,
         perturbed_member_count=pert_cnt,
         missing_member_ids=missing,
         duplicate_member_ids=tuple(sorted(set(dups))),
+        unexpected_member_ids=tuple(sorted(set(unexpected))),
         completeness_fraction=frac,
         completeness_status=status,
         member_selection_policy=member_selection_policy,
@@ -804,11 +959,18 @@ def compute_ensemble_statistics(
     member_values: list[float | None],
     expected_member_count: int,
 ) -> EnsembleStatisticsResult:
-    """Compute ensemble min/max/mean/median/std/quantiles excluding missing values (never zero-filled)."""
+    """Compute ensemble min/max/mean/median/std/quantiles; ddof=1 yields std=None for n<=1."""
+    if expected_member_count < 1:
+        raise ValueError("expected_member_count must be >= 1")
     valid = sorted(
         float(v) for v in member_values if v is not None and math.isfinite(v)
     )
     n = len(valid)
+    if n > expected_member_count:
+        raise ValueError(
+            f"Valid member count ({n}) exceeds expected_member_count ({expected_member_count}); "
+            "duplicate or unexpected members must be quarantined before computing statistics."
+        )
     if n == 0:
         return EnsembleStatisticsResult(
             forecast_run_id=forecast_run_id,
@@ -820,14 +982,15 @@ def compute_ensemble_statistics(
             distribution_scope="INSUFFICIENT_MEMBERS",
         )
     mean_v = sum(valid) / n
-    std_v = (
-        math.sqrt(sum((x - mean_v) ** 2 for x in valid) / (n - 1)) if n >= 2 else 0.0
+    # ddof=1: n=1 has undefined sample std -> None (NEVER 0.0!)
+    std_v: float | None = (
+        math.sqrt(sum((x - mean_v) ** 2 for x in valid) / (n - 1)) if n >= 2 else None
     )
     scope: Literal[
         "FULL_ENSEMBLE", "EXPLORATORY_SMALL_SUBSET", "INSUFFICIENT_MEMBERS"
     ] = (
         "FULL_ENSEMBLE"
-        if n >= expected_member_count
+        if n == expected_member_count
         else ("EXPLORATORY_SMALL_SUBSET" if n >= 2 else "INSUFFICIENT_MEMBERS")
     )
     return EnsembleStatisticsResult(
@@ -841,13 +1004,109 @@ def compute_ensemble_statistics(
         member_max=round(valid[-1], 4),
         ensemble_mean=round(mean_v, 4),
         ensemble_median=round(_linear_quantile(valid, 0.50), 4),
-        ensemble_std=round(std_v, 4),
+        ensemble_std=round(std_v, 4) if std_v is not None else None,
         p10=round(_linear_quantile(valid, 0.10), 4),
         p25=round(_linear_quantile(valid, 0.25), 4),
         p50=round(_linear_quantile(valid, 0.50), 4),
         p75=round(_linear_quantile(valid, 0.75), 4),
         p90=round(_linear_quantile(valid, 0.90), 4),
         distribution_scope=scope,
+    )
+
+
+class SpatialEnsembleSpreadComparison(Contract):
+    """Distinguishes rectangular BBOX mean, cos(lat) area-weighted mean, cell-level spread & regional-mean spread."""
+
+    forecast_run_id: Text
+    variable_id: Text
+    units: Text
+    member_count: Annotated[StrictInt, Field(ge=2)]
+    cell_count: Annotated[StrictInt, Field(ge=1)]
+    bbox_arithmetic_mean: FiniteFloat
+    bbox_cos_lat_area_weighted_mean: FiniteFloat
+    spatial_mean_of_cell_level_spread: FiniteFloat
+    area_weighted_mean_of_cell_level_spread: FiniteFloat
+    spread_across_member_regional_means: FiniteFloat
+    is_exact_turkiye_polygon_masked: bool = False
+    scientific_note: Text = (
+        "Rectangular BBOX mean includes non-Türkiye border cells; cell-level spread (mean local uncertainty) "
+        "is strictly distinct from spread across member-level regional means."
+    )
+
+
+def compute_spatial_ensemble_spread_comparison(
+    *,
+    forecast_run_id: str,
+    variable_id: str,
+    units: str,
+    member_grids: list[list[list[float]]],
+    latitudes_deg: list[float],
+) -> SpatialEnsembleSpreadComparison:
+    """Compare BBOX arithmetic mean, cos(lat) area-weighted mean, cell-level spread, and regional-mean spread."""
+    if len(member_grids) < 2:
+        raise ValueError(
+            "At least 2 ensemble members required for spatial spread comparison"
+        )
+    m = len(member_grids)
+    nrows = len(latitudes_deg)
+    ncols = len(member_grids[0][0])
+    cos_w = [max(0.0, math.cos(math.radians(lat))) for lat in latitudes_deg]
+
+    # Per-member arithmetic and cos(lat) area-weighted means
+    mem_arith_means: list[float] = []
+    mem_aw_means: list[float] = []
+    for g in member_grids:
+        s_arith = 0.0
+        s_aw = 0.0
+        w_sum = 0.0
+        cnt = 0
+        for r in range(nrows):
+            w = cos_w[r]
+            for c in range(ncols):
+                v = g[r][c]
+                if math.isfinite(v):
+                    s_arith += v
+                    s_aw += v * w
+                    w_sum += w
+                    cnt += 1
+        mem_arith_means.append(s_arith / cnt)
+        mem_aw_means.append(s_aw / w_sum)
+
+    # Cell-level sample std (ddof=1) across members
+    cell_std_sum = 0.0
+    cell_std_aw_sum = 0.0
+    cell_w_sum = 0.0
+    cell_cnt = 0
+    for r in range(nrows):
+        w = cos_w[r]
+        for c in range(ncols):
+            vals = [
+                member_grids[k][r][c]
+                for k in range(m)
+                if math.isfinite(member_grids[k][r][c])
+            ]
+            if len(vals) >= 2:
+                mu = sum(vals) / len(vals)
+                sd = math.sqrt(sum((x - mu) ** 2 for x in vals) / (len(vals) - 1))
+                cell_std_sum += sd
+                cell_std_aw_sum += sd * w
+                cell_w_sum += w
+                cell_cnt += 1
+
+    reg_mu = sum(mem_aw_means) / m
+    reg_std = math.sqrt(sum((x - reg_mu) ** 2 for x in mem_aw_means) / (m - 1))
+
+    return SpatialEnsembleSpreadComparison(
+        forecast_run_id=forecast_run_id,
+        variable_id=variable_id,
+        units=units,
+        member_count=m,
+        cell_count=cell_cnt,
+        bbox_arithmetic_mean=round(sum(mem_arith_means) / m, 4),
+        bbox_cos_lat_area_weighted_mean=round(reg_mu, 4),
+        spatial_mean_of_cell_level_spread=round(cell_std_sum / cell_cnt, 4),
+        area_weighted_mean_of_cell_level_spread=round(cell_std_aw_sum / cell_w_sum, 4),
+        spread_across_member_regional_means=round(reg_std, 4),
     )
 
 
@@ -881,10 +1140,15 @@ def compute_raw_exceedance_fraction(
     expected_member_count: int,
     accumulation_or_averaging_duration_hours: float | None = None,
 ) -> RawExceedanceResult:
-    """Compute raw ensemble exceedance fraction enforcing duration for precipitation thresholds."""
-    if "precip" in variable_id.lower() or variable_id.lower() in ("apcp", "tp"):
+    """Compute raw ensemble exceedance fraction enforcing finite threshold, operator allowlist & registry duration."""
+    if not math.isfinite(threshold_value):
+        raise ValueError(f"threshold_value must be finite: {threshold_value}")
+    if threshold_operator not in (">=", ">", "<=", "<"):
+        raise ValueError(f"Unsupported threshold_operator: {threshold_operator}")
+    if variable_id.lower() in ACCUMULATED_PRECIP_VARIABLE_IDS:
         if (
             accumulation_or_averaging_duration_hours is None
+            or not math.isfinite(accumulation_or_averaging_duration_hours)
             or accumulation_or_averaging_duration_hours <= 0.0
         ):
             raise ValueError(
@@ -892,6 +1156,10 @@ def compute_raw_exceedance_fraction(
             )
     valid = [float(v) for v in member_values if v is not None and math.isfinite(v)]
     denom = len(valid)
+    if denom > expected_member_count:
+        raise ValueError(
+            f"Exceedance denominator ({denom}) exceeds expected_member_count ({expected_member_count})"
+        )
     if denom == 0:
         return RawExceedanceResult(
             forecast_run_id=forecast_run_id,

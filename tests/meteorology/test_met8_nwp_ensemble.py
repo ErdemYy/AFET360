@@ -296,3 +296,111 @@ def test_met8_16_readonly_api_endpoints_and_empty_db_honesty() -> None:
     assert sao.status_code == 200
     assert sao.json()["fail_closed_policy"] is True
     assert sao.json()["last_modified_alone_eligible"] is False
+
+
+def test_met8r_scientific_qa_roster_single_member_std_bucket_reset_and_area_weighting() -> (
+    None
+):
+    from afet360_api.meteorology.nwp_ensemble import (
+        EnsembleMemberObservation,
+        compute_spatial_ensemble_spread_comparison,
+        validate_ensemble_member_observations,
+    )
+
+    init_t = datetime(2026, 12, 15, 0, 0, tzinfo=timezone.utc)
+    valid_t = datetime(2026, 12, 16, 0, 0, tzinfo=timezone.utc)
+    roster = ("gec00", "gep01", "gep02")
+
+    # 1. Mixed run rejected; duplicate & unexpected member quarantined
+    obs_ok = EnsembleMemberObservation(
+        member_id="gec00",
+        member_role="CONTROL",
+        model_id="NOAA_GEFS",
+        forecast_run_id="r1",
+        initialization_time_utc=init_t,
+        lead_hours=24.0,
+        valid_time_utc=valid_t,
+        variable_id="t2m",
+        units="degC",
+        level_desc="2m",
+        grid_id="gefs_0p50",
+        source_revision="v1",
+        source_asset_id="a1",
+        value=2.5,
+    )
+    obs_dup = obs_ok.model_copy(update={"source_asset_id": "a2", "value": 2.6})
+    obs_unexp = obs_ok.model_copy(
+        update={"member_id": "gep99", "member_role": "PERTURBED"}
+    )
+    elig, dups, unexp = validate_ensemble_member_observations(
+        [obs_ok, obs_dup, obs_unexp], expected_member_roster=roster
+    )
+    assert len(elig) == 1
+    assert dups == ["gec00"]
+    assert unexp == ["gep99"]
+
+    obs_mixed = obs_ok.model_copy(
+        update={"forecast_run_id": "r2", "member_id": "gep01"}
+    )
+    with pytest.raises(ValueError, match="Mixed ensemble scope"):
+        validate_ensemble_member_observations(
+            [obs_ok, obs_mixed], expected_member_roster=roster
+        )
+
+    # 2. Completeness conflict guard & explicit provider control member
+    comp_conflict = evaluate_ensemble_completeness(
+        forecast_run_id="r1",
+        variable_id="t2m",
+        lead_hours=24.0,
+        expected_member_ids=roster,
+        decoded_member_ids=["gec00", "gep01", "gep02", "gep99"],
+        provider_key="noaa_gefs",
+    )
+    assert comp_conflict.completeness_status == "ROSTER_CONFLICT"
+    assert comp_conflict.unexpected_member_ids == ("gep99",)
+
+    # 3. Single-member sample std (ddof=1) MUST be None (NOT 0.0!) & n > expected rejected
+    st1 = compute_ensemble_statistics(
+        forecast_run_id="r1",
+        variable_id="t2m",
+        units="degC",
+        lead_hours=24.0,
+        member_values=[5.0],
+        expected_member_count=3,
+    )
+    assert st1.ensemble_std is None
+    assert st1.distribution_scope == "INSUFFICIENT_MEMBERS"
+    with pytest.raises(ValueError, match="exceeds expected_member_count"):
+        compute_ensemble_statistics(
+            forecast_run_id="r1",
+            variable_id="t2m",
+            units="degC",
+            lead_hours=24.0,
+            member_values=[1.0, 2.0, 3.0, 4.0],
+            expected_member_count=3,
+        )
+
+    # 4. Bucket reset caught via accumulation_origin change even when new > old!
+    with pytest.raises(ValueError, match="accumulation origin changed"):
+        compute_interval_precip_from_cumulative(
+            run_id_prev="r1",
+            run_id_curr="r1",
+            step_prev_h=6.0,
+            step_curr_h=12.0,
+            cum_prev_mm=2.0,
+            cum_curr_mm=5.0,
+            accumulation_origin_prev_h=0.0,
+            accumulation_origin_curr_h=6.0,
+        )
+
+    # 5. Spatial cos(lat) area-weighted mean vs cell-level spread vs regional-mean spread
+    sp = compute_spatial_ensemble_spread_comparison(
+        forecast_run_id="r1",
+        variable_id="t2m",
+        units="degC",
+        member_grids=[[[0.0, 10.0], [10.0, 0.0]], [[10.0, 0.0], [0.0, 10.0]]],
+        latitudes_deg=[42.0, 36.0],
+    )
+    assert sp.spread_across_member_regional_means == 0.0
+    assert sp.spatial_mean_of_cell_level_spread > 5.0
+    assert sp.is_exact_turkiye_polygon_masked is False
