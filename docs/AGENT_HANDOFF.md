@@ -121,3 +121,11 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - CDS `smoke_tmin_2024_07` (`5c1d87e1-7f92-4246-9ead-00fc81c45d33`) resmî read-only kontrolünde hâlâ `QUEUED` (`1/3` smoke PASS, `0/105` ulusal ERA5).
   - `apps/web/` değişikliği = **0**. Kalıcı yerel DB'ye yazma yapılmadı. Wildfire Colab/Drive, Earthquake PR #7, Flood PR #13 ve Landslide PR #14–#18 korundu.
   - Sonraki adım: Kullanıcı incelemesi, ERA5 `3/3` smoke tamamlanması ve kullanıcı açık onayıyla MET-6 şiddetli konvektif fırtına/hortum/dolu/yıldırım fazına geçiş.
+
+- **2026-12-16 — Antigravity (MET-5R + MET-6):**
+  - PR #24 (`antigravity/meteorology-met5-precipitation-wind`) üzerinde MET-5R bilimsel QA sertleştirmesi tamamlandı ve exact-head CI `49846416438` PASS doğrulandı (`e19017a33798874bae761a3913e9a224bbd37fcc`).
+  - Stacked `antigravity/meteorology-met6-convective-environments` worktree'sinde MET-6 şiddetli konvektif ortam motoru (`convective_environments.py`), `met_0006_convective_environments` migration (10 tablo, `afet360_app` SELECT-only), 15 yeni salt okunur `/convection/*` endpoint (`91` toplam), `test_met6_convective_environments.py`, kontrollü 4 vaka Open-Meteo pilotu (`59.546 B`, non-CDS) ve 12 teknik rapor/plan (MET-7 planı dahil) teslim edildi.
+  - Landslide Frontend PR #25 (`codex/landslide-ls-fe-01-research-workspace`, `07c6f768015fbd85e3f1678522f093a440659709`): kullanıcı görsel kabulü `USER_VISUAL_ACCEPTED` (bilimsel/teknik durum `REVIEW_REQUIRED_WITH_LIMITATIONS`) olarak kaydedildi; PR #25'e dokunulmadı.
+  - CDS `5c1d87e1-7f92-4246-9ead-00fc81c45d33` hâlâ `QUEUED` (`1/3` smoke, `0/105` ulusal ERA5); paralel CDS isteği gönderilmedi.
+  - `apps/web/` = **0** değişiklik. Graphify `NOT_RUN`. Wildfire Colab/Drive, Earthquake PR #7, Flood PR #13 ve Landslide PR #14–#18 / PR #25 korundu.
+  - Sonraki adım: Kullanıcı incelemesi, ERA5 `3/3` smoke tamamlanması ve kullanıcı açık onayıyla MET-7 (kar/tipi/donan yağmur/sis/toz) fazına geçiş.
