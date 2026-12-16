@@ -52,4 +52,28 @@ Tüm `/api/v1/landslide/*` yanıtları standart `LandslideEnvelope` (`contract_v
    - `plan_curvature` / `profile_curvature`: Çift kutuplu (diverging) renk skalası (`+` dışbükey/sırt, `-` içbükey/çukur).
    - `twi` / `spi`: Lejant başlığında açıkça **"Topografik İndeks — Gözlenmiş Toprak Nemi / Heyelan Olasılığı Değildir"** uyarısı yer almalıdır.
    - `slope-units`: `WATERSHED_DIVIDE_VALLEY_SIDE_HALF_BASIN` (`r.slopeunits` değil); seçilen birimde alan, eğim ort/std/maks ve dairesel bakı varyansı gösterilmelidir.
-   - `insufficient_pixel_support = True` bayraklı footprint'lerde (`800/1.211`) 30 m piksel çözünürlük uyarısı görünür olmalıdır.
+   - `insufficient_pixel_support = True` bayraklı footprint'lerde (`1.209/1.211` alan-ağırlıklı efektif piksel < 4) 30 m piksel çözünürlük uyarısı görünür olmalıdır.
+
+---
+
+## LS-3R + LS-4 Codex Frontend Handoff (Dinamik Tetikleyiciler ve Mekânsal-Zamansal Analiz)
+
+> **Not:** LS-3R ve LS-4 kapsamında `apps/web/` altında **0 değişiklik** yapılmıştır. Earthquake PR #7 ve Flood PR #13 (`77f5d85378033de4301f37698abc9d542a2d1814`) ortak tasarım sistemi (`docs/FRONTEND_DESIGN_SYSTEM.md`) korunur; frontend geliştirmesi Codex sorumluluğundadır.
+
+### 1. Güncel 7 Aday Ekran ve Toplam 45 Salt Okunur API Envanteri
+
+| Aday Yüzey | Rota | Salt Okunur Backend Uç Noktaları | Zorunlu Bilimsel Rozet / Uyarı |
+| --- | --- | --- | --- |
+| **Genel Bakış** | `/landslide` | `/capabilities`, `/scientific-readiness`, `/model-status`, `/analysis/readiness` | `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `forecast_active=false`, `official_warning=false` |
+| **Ulusal Heyelan Atlası** | `/landslide/atlas` | `/geography/{overview,provinces,coverage,pilot-areas,crs-zones,crosswalk}`, `/map/layers` | Envanter boşluğu heyelan yokluğu değildir |
+| **Tarihsel Envanter** | `/landslide/history` | `/events`, `/events/{id}`, `/inventory`, `/inventory/{id}`, `/inventory/{id}/terrain`, `/quality` | `confirmed_independent_event_count=NULL`, `negative_label_count=0` |
+| **Arazi ve Yamaç Birimleri** | `/landslide/terrain` | `/terrain/{overview,factors,assets,assets/{id},coverage,quality,slope-units,slope-units/{id}}` | DSM ≠ DTM; `CANDIDATE_RESEARCH_SLOPE_UNITS_ALTERNATIVE` (`3.998` parçalı çoklu poligon); `METADATA_ONLY` |
+| **Yağış ve Tetikleyiciler** | `/landslide/triggers` | `/episodes`, `/episodes/{id}`, `/episodes/{id}/temporal-evidence`, `/episodes/{id}/weather`, `/episodes/{id}/antecedent-factors` | `0,25°` ERA5 yeniden analizi istasyon gözlemi değildir; `YEAR`-only 3 epizot bloklu; `as_of_eligible=false` |
+| **Bilimsel Analiz Laboratuvarı** | `/landslide/analysis` | `/analysis/{spatiotemporal,episode-distribution,terrain-associations,trigger-associations,readiness,limitations}` | `N=8` epizot (pseudo-replication engeli); `Dogankent_2020=%58,37`; `EXPLORATORY` / `NOT_VALIDATED` |
+| **Veri ve Kaynak Merkezi** | `/landslide/sources` | `/sources`, `/taxonomy` | Fail-closed (`PURCHASE_REQUIRED`, `LICENSE_REVIEW_REQUIRED`, `ACCESS_UNREACHABLE_BLOCKED`, `NO_TURKEY_COVERAGE`) |
+
+### 2. LS-4 Arayüz Güvenlik ve Durum Semantiği
+- **Bağlam ayrımı:** Çevrimdışı edinim manifesti (`OFFLINE_ACQUISITION_MANIFEST`) ile canlı DB (`LIVE_DATABASE_CONNECTED_EMPTY` / `503`) açıkça ayrılır.
+- **Sızıntı ve zaman penceresi:** Öncül pencereler (`24h/72h/7d/30d`) yalnız `cutoff_utc` öncesi saatleri içerir; `event_period` ayrı seri olarak gösterilir.
+- **Deprem çapraz afet sözleşmesi:** Kahramanmaraş (`LICENSE_REVIEW_REQUIRED`) ham envanterleri kapalıdır; geçerli sallantı ürünü olmadan PGA/PGV kartı çizilmez.
+- **Tam sözleşme:** [LANDSLIDE_TRIGGER_API_CONTRACT.md](LANDSLIDE_TRIGGER_API_CONTRACT.md) · [LS-5 Modelleme Planı](LANDSLIDE_LS5_MODELING_PLAN.md).

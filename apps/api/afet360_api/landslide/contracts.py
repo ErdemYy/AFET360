@@ -341,7 +341,7 @@ class LandslideEnvelope(Contract):
 
     contract_version: Literal["landslide-ls0.v1"] = "landslide-ls0.v1"
     module: Literal["landslide"] = "landslide"
-    phase: Literal["LS-0", "LS-1", "LS-2", "LS-3"] = "LS-0"
+    phase: Literal["LS-0", "LS-1", "LS-2", "LS-3", "LS-4"] = "LS-0"
     hazard_type: Literal[HazardType.LANDSLIDE] = HazardType.LANDSLIDE
     data_origin: DataOrigin
     concept_class: LandslideConceptClass

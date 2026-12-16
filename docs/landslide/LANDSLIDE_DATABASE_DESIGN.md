@@ -56,3 +56,20 @@ Mevcut `science.data_sources`, `science.source_datasets`, `science.source_revisi
 - **Revizyon Zinciri:** `0010_terrain_raster_foundation` → `ls_0001_landslide_foundation` → `ls_0002_license_allowlist` → **`ls_0003_historical_inventory`**.
 - **Yeni Tablolar (8):** `landslide_inventory_records`, `landslide_events`, `landslide_event_source_records`, `landslide_geometries`, `landslide_duplicate_relations`, `landslide_trigger_evidence`, `landslide_mapping_coverage`, `landslide_data_quality`.
 - **Rol & Koruma:** `afet360_app` yalnız `SELECT` yetkisine sahiptir; `is_negative_observation=FALSE`, `causal_claim_allowed=FALSE`, `negative_label_eligible=FALSE` ve `MAPPING_COVERAGE <> EXACT_FOOTPRINT` kısıtları DB seviyesinde zorunludur. Kalıcı yerel DB'ye migration uygulanmamıştır.
+
+---
+
+## LS-2R, LS-3 ve LS-4 Additive Migration Zinciri (`ls_0004` → `ls_0006`)
+
+- **Güncel Revizyon Zinciri:** `0010_terrain_raster_foundation` → `ls_0001_landslide_foundation` → `ls_0002_license_allowlist` → `ls_0003_historical_inventory` → `ls_0004_inventory_hardening` → `ls_0005_terrain_foundation` → **`ls_0006_spatiotemporal_triggers`** (`31` karakter ≤ `varchar(32)`).
+- **`ls_0004_inventory_hardening` (LS-2R):** Dataset–revision çapraz bütünlük kısıtı, boş geometri engeli ve lisans izolasyonu sertleştirmeleri.
+- **`ls_0005_terrain_foundation` (LS-3, 5 tablo):** `landslide_terrain_assets`, `landslide_terrain_processing_runs`, `landslide_slope_units`, `landslide_inventory_terrain_features`, `landslide_terrain_quality`. Mutlak yerel dosya yolu POSIX regex `!~ '^(/|\\\\|[A-Za-z]:)'` ile DB düzeyinde reddedilir; büyük rasterlar `bytea` olarak saklanmaz.
+- **`ls_0006_spatiotemporal_triggers` (LS-4, 7 tablo):**
+  1. `landslide_rainfall_episodes` (8 epizot, dominant ağırlık ve örnekleme bağımsızlık kısıtları)
+  2. `landslide_episode_temporal_evidence` (kaynak DOI/URL, tarih hassasiyeti `EXACT_DATE`/`YEAR`/`UNKNOWN`, belirsizlik)
+  3. `landslide_meteorological_assets` (`CC BY 4.0` ERA5 yerel JSON manifest meta-referansı, SHA-256, mutlak yol engeli, `as_of_eligible=FALSE` varsayılanı)
+  4. `landslide_trigger_time_series` (saatlik seri özeti, beklenen vs geçerli saat sayısı, eksik veri sıfır doldurulmaz)
+  5. `landslide_antecedent_features` (`24h`/`72h`/`7d`/`30d` sıkı `< cutoff_utc` öncül pencereleri ve ayrı `event_period`; pencere sıralama CHECK kısıtı)
+  6. `landslide_spatiotemporal_analysis_runs` (epizot-dengeli betimleyici çalıştırma kayıtları, pseudo-replication koruma bayrağı)
+  7. `landslide_model_readiness_assessments` (13 boyutlu fail-closed LS-5 hazırlık değerlendirmesi, `model_trained=FALSE`, `negative_label_count=0`)
+- **Güvenlik ve İzolasyon:** Tüm yeni tablolarda `afet360_app` yalnız `SELECT` yetkisine sahiptir; `SYNTHETIC` fixture kayıtları gerçek katalog sorgularından ayrılmıştır. Kalıcı yerel DB'ye migration veya yazma yapılmamış, tüm upgrade/downgrade ve kısıt doğrulamaları izole CI PostGIS üzerinde çalıştırılmıştır.
