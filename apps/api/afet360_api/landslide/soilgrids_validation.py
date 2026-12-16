@@ -1,19 +1,20 @@
-"""LS-2R SoilGrids 2.0 pilot raster mask, unit, alignment, and quantile validation.
+"""LS-2R / LS-3R SoilGrids 2.0 pilot raster mask, unit, alignment, and quantile validation.
 
 Enforces AFET360 scientific integrity rules for SoilGrids 2.0:
 - Never modifies raw SoilGrids GeoTIFF files.
-- Never treats `clay + sand + silt == 0` alone as a verified land/water mask when raster
-  `nodata` is None; explicitly separates:
-    * `valid_soil_pixel_count`
-    * `water_pixel_count` (ONLY populated when an independent land/water mask is supplied)
-    * `unknown_nodata_pixel_count` (explicit raster nodata / NaN)
-    * `unresolved_zero_coded_pixel_count` (zero-coded pixels without independent mask proof)
+- Never treats `clay + sand + silt == 0` alone OR `elevation <= 0 m` alone as verified water.
+- Explicitly separates 6 mutually exclusive pixel states:
+    1. `valid_soil_pixel_count` (valid SoilGrids values)
+    2. `verified_land_zero_coded_pixel_count` (official WBM==0 land where SoilGrids is zero-coded)
+    3. `verified_water_pixel_count` (official WBM in {1: ocean, 2: lake, 3: river})
+    4. `candidate_water_pixel_count` (heuristic elevation <= 0 m ONLY when official WBM is absent)
+    5. `unknown_nodata_pixel_count` (explicit raster nodata / NaN / outside mask)
+    6. `unresolved_zero_coded_pixel_count` (zero-coded pixels without official mask resolution)
 - Validates CRS, affine transform, pixel dimensions, native resolution, extent, unit,
-  scale factor, physical valid range, quantile ordering (`Q0.05 <= Q0.95` and statistical
-  semantics vs `mean`), and texture closure (`clay + sand + silt ~= 100%`) strictly over
-  valid soil pixels.
-- Explicitly prohibits converting SoilGrids estimates into measured cohesion, friction
-  angle, or slope stability parameters.
+  scale factor, physical valid range, quantile ordering (`Q0.05 <= Q0.95`), and texture
+  closure (`clay + sand + silt ~= 100%`) strictly over `valid_soil_pixel_count`.
+- Prohibits converting SoilGrids estimates into measured cohesion, friction angle, or
+  slope stability parameters.
 """
 
 from __future__ import annotations
@@ -83,7 +84,12 @@ class SoilGridsRasterAudit(Contract):
     converted_unit: str
     total_pixels: int = Field(gt=0)
     valid_soil_pixel_count: int = Field(ge=0)
-    water_pixel_count: int = Field(ge=0)
+    verified_land_zero_coded_pixel_count: int = Field(default=0, ge=0)
+    verified_water_pixel_count: int = Field(default=0, ge=0)
+    candidate_water_pixel_count: int = Field(default=0, ge=0)
+    water_pixel_count: int = Field(
+        ge=0
+    )  # alias of verified_water_pixel_count for LS-2R compat
     unknown_nodata_pixel_count: int = Field(ge=0)
     unresolved_zero_coded_pixel_count: int = Field(ge=0)
     valid_min_converted: float | None = None
@@ -106,6 +112,9 @@ class SoilGridsQuantileCheck(Contract):
 class SoilGridsTextureClosureCheck(Contract):
     depth_interval: str
     valid_soil_pixel_count: int = Field(ge=0)
+    verified_land_zero_coded_pixel_count: int = Field(default=0, ge=0)
+    verified_water_pixel_count: int = Field(default=0, ge=0)
+    candidate_water_pixel_count: int = Field(default=0, ge=0)
     unresolved_zero_coded_pixel_count: int = Field(ge=0)
     water_pixel_count: int = Field(ge=0)
     unknown_nodata_pixel_count: int = Field(ge=0)
@@ -120,7 +129,11 @@ class SoilGridsPilotValidationReport(Contract):
     grid_aligned: bool
     alignment_violations: tuple[str, ...] = ()
     independent_land_water_mask_used: bool
+    mask_authority: Literal["NONE", "CANDIDATE_ELEVATION_HEURISTIC", "OFFICIAL_WBM"] = (
+        "NONE"
+    )
     mask_source: str | None = None
+    wbm_water_class_breakdown: dict[str, int] = Field(default_factory=dict)
     pixel_classification_policy: str
     geotechnical_conversion_prohibited: Literal[True] = True
     geotechnical_boundary_note: str = (
@@ -144,14 +157,20 @@ def validate_soilgrids_pilot_directory(
     sg_dir: Path,
     *,
     independent_water_mask: np.ndarray | None = None,
+    official_wbm_array: np.ndarray | None = None,
+    candidate_water_mask: np.ndarray | None = None,
     mask_source: str | None = None,
 ) -> SoilGridsPilotValidationReport:
     """Audit the 24 SoilGrids 2.0 pilot GeoTIFFs without mutating any source files.
 
-    When `independent_water_mask` (boolean array of shape `(height, width)` where True
-    means confirmed water from an external source such as Copernicus DEM GLO-30 sea mask)
-    is omitted, zero-coded pixels (`clay+sand+silt == 0` with `nodata=None`) are classified
-    as `unresolved_zero_coded_pixel_count` rather than falsely claiming confirmed water.
+    Mask authority precedence:
+    1. `official_wbm_array` (Copernicus DEM WBM uint8: 0=land, 1=ocean, 2=lake, 3=river)
+       -> produces `verified_water_pixel_count` and `verified_land_zero_coded_pixel_count`.
+    2. `independent_water_mask` (boolean verified water mask for backwards compatibility)
+       -> produces `verified_water_pixel_count`.
+    3. `candidate_water_mask` (e.g. elevation <= 0 m heuristic)
+       -> produces `candidate_water_pixel_count` ONLY (NEVER `verified_water_pixel_count`!).
+    4. None -> all zero-coded pixels remain `unresolved_zero_coded_pixel_count`.
     """
     loaded: dict[tuple[str, str, str], dict[str, Any]] = {}
     alignment_violations: list[str] = []
@@ -197,15 +216,27 @@ def validate_soilgrids_pilot_directory(
                         "arr": arr,
                     }
 
-    if independent_water_mask is not None and ref_grid is not None:
+    if ref_grid is not None:
         expected_shape = (ref_grid[2], ref_grid[1])
-        if independent_water_mask.shape != expected_shape:
-            raise ValueError(
-                f"independent_water_mask shape {independent_water_mask.shape} != {expected_shape}"
-            )
+        for label, mask_arr in (
+            ("official_wbm_array", official_wbm_array),
+            ("independent_water_mask", independent_water_mask),
+            ("candidate_water_mask", candidate_water_mask),
+        ):
+            if mask_arr is not None and mask_arr.shape != expected_shape:
+                raise ValueError(f"{label} shape {mask_arr.shape} != {expected_shape}")
 
-    # Build per-depth pixel classification masks
+    mask_authority: Literal["NONE", "CANDIDATE_ELEVATION_HEURISTIC", "OFFICIAL_WBM"] = (
+        "NONE"
+    )
+    if official_wbm_array is not None or independent_water_mask is not None:
+        mask_authority = "OFFICIAL_WBM"
+    elif candidate_water_mask is not None:
+        mask_authority = "CANDIDATE_ELEVATION_HEURISTIC"
+
+    wbm_breakdown: dict[str, int] = {}
     depth_masks: dict[str, dict[str, np.ndarray]] = {}
+
     for depth in SOILGRIDS_DEPTHS:
         keys = [
             ("clay", depth, "mean"),
@@ -234,17 +265,41 @@ def validate_soilgrids_pilot_directory(
         )
         zero_coded = (~explicit_nodata) & (tex_sum == 0) & (b_arr == 0)
 
-        if independent_water_mask is not None:
-            water_mask = zero_coded & independent_water_mask.astype(bool)
-            unresolved_zero = zero_coded & (~water_mask)
+        verified_water = np.zeros(c_arr.shape, dtype=bool)
+        verified_land_zero = np.zeros(c_arr.shape, dtype=bool)
+        candidate_water = np.zeros(c_arr.shape, dtype=bool)
+
+        if official_wbm_array is not None:
+            wbm_ocean = official_wbm_array == 1
+            wbm_lake = official_wbm_array == 2
+            wbm_river = official_wbm_array == 3
+            wbm_land = official_wbm_array == 0
+            verified_water = zero_coded & (wbm_ocean | wbm_lake | wbm_river)
+            verified_land_zero = zero_coded & wbm_land
+            unresolved_zero = zero_coded & (~verified_water) & (~verified_land_zero)
+            if depth == "0-5cm":
+                wbm_breakdown = {
+                    "ocean_zero_coded": int((zero_coded & wbm_ocean).sum()),
+                    "lake_zero_coded": int((zero_coded & wbm_lake).sum()),
+                    "river_zero_coded": int((zero_coded & wbm_river).sum()),
+                    "verified_land_zero_coded": int(verified_land_zero.sum()),
+                    "outside_wbm_unresolved": int(unresolved_zero.sum()),
+                }
+        elif independent_water_mask is not None:
+            verified_water = zero_coded & independent_water_mask.astype(bool)
+            unresolved_zero = zero_coded & (~verified_water)
+        elif candidate_water_mask is not None:
+            candidate_water = zero_coded & candidate_water_mask.astype(bool)
+            unresolved_zero = zero_coded & (~candidate_water)
         else:
-            water_mask = np.zeros(c_arr.shape, dtype=bool)
             unresolved_zero = zero_coded
 
         valid_soil = (~explicit_nodata) & (~zero_coded)
         depth_masks[depth] = {
             "valid_soil": valid_soil,
-            "water": water_mask,
+            "verified_land_zero": verified_land_zero,
+            "verified_water": verified_water,
+            "candidate_water": candidate_water,
             "unknown_nodata": explicit_nodata,
             "unresolved_zero": unresolved_zero,
         }
@@ -264,7 +319,9 @@ def validate_soilgrids_pilot_directory(
                 valid_mask = masks["valid_soil"]
                 total_px = int(arr.size)
                 valid_cnt = int(valid_mask.sum())
-                water_cnt = int(masks["water"].sum())
+                vland_cnt = int(masks["verified_land_zero"].sum())
+                vwater_cnt = int(masks["verified_water"].sum())
+                cwater_cnt = int(masks["candidate_water"].sum())
                 nodata_cnt = int(masks["unknown_nodata"].sum())
                 unresolved_cnt = int(masks["unresolved_zero"].sum())
 
@@ -301,7 +358,10 @@ def validate_soilgrids_pilot_directory(
                         converted_unit=str(meta["converted_unit"]),
                         total_pixels=total_px,
                         valid_soil_pixel_count=valid_cnt,
-                        water_pixel_count=water_cnt,
+                        verified_land_zero_coded_pixel_count=vland_cnt,
+                        verified_water_pixel_count=vwater_cnt,
+                        candidate_water_pixel_count=cwater_cnt,
+                        water_pixel_count=vwater_cnt,
                         unknown_nodata_pixel_count=nodata_cnt,
                         unresolved_zero_coded_pixel_count=unresolved_cnt,
                         valid_min_converted=v_min,
@@ -373,12 +433,18 @@ def validate_soilgrids_pilot_directory(
         else:
             ok = False
 
+        vwater_cnt = int(masks["verified_water"].sum())
         texture_checks.append(
             SoilGridsTextureClosureCheck(
                 depth_interval=depth,
                 valid_soil_pixel_count=vcnt,
+                verified_land_zero_coded_pixel_count=int(
+                    masks["verified_land_zero"].sum()
+                ),
+                verified_water_pixel_count=vwater_cnt,
+                candidate_water_pixel_count=int(masks["candidate_water"].sum()),
                 unresolved_zero_coded_pixel_count=int(masks["unresolved_zero"].sum()),
-                water_pixel_count=int(masks["water"].sum()),
+                water_pixel_count=vwater_cnt,
                 unknown_nodata_pixel_count=int(masks["unknown_nodata"].sum()),
                 sum_pct_min=s_min,
                 sum_pct_mean=s_mean,
@@ -387,18 +453,31 @@ def validate_soilgrids_pilot_directory(
             )
         )
 
-    policy_desc = (
-        f"Independent land/water mask applied ({mask_source}); remaining zero-coded pixels marked unresolved."
-        if independent_water_mask is not None
-        else "No independent land/water mask supplied; zero-coded pixels (clay+sand+silt==0, bdod==0 with nodata=None) are classified as unresolved_zero_coded_pixel_count rather than assumed water."
-    )
+    if mask_authority == "OFFICIAL_WBM":
+        policy_desc = (
+            f"Official water body mask applied ({mask_source}); zero-coded pixels separated "
+            "into verified_water (ocean/lake/river), verified_land_zero_coded (urban/rock/coastal), "
+            "and unresolved_zero_coded."
+        )
+    elif mask_authority == "CANDIDATE_ELEVATION_HEURISTIC":
+        policy_desc = (
+            f"Elevation heuristic ({mask_source}) classifies zero-coded pixels as candidate_water ONLY "
+            "(NEVER verified_water); remaining zero-coded pixels are unresolved_zero_coded."
+        )
+    else:
+        policy_desc = (
+            "No independent land/water mask supplied; zero-coded pixels (clay+sand+silt==0, bdod==0 "
+            "with nodata=None) are classified as unresolved_zero_coded_pixel_count rather than assumed water."
+        )
 
     return SoilGridsPilotValidationReport(
         raster_count=len(raster_audits),
         grid_aligned=len(alignment_violations) == 0,
         alignment_violations=tuple(alignment_violations),
-        independent_land_water_mask_used=independent_water_mask is not None,
+        independent_land_water_mask_used=(mask_authority == "OFFICIAL_WBM"),
+        mask_authority=mask_authority,
         mask_source=mask_source,
+        wbm_water_class_breakdown=wbm_breakdown,
         pixel_classification_policy=policy_desc,
         rasters=tuple(raster_audits),
         quantile_checks=tuple(quantile_checks),

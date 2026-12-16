@@ -96,3 +96,16 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - SoilGrids 2.0 250 m Rize pilotu (`CC BY 4.0`, `24` GeoTIFF, `612.154 B`): kara maskeli `clay+sand+silt = %100,00`.
 - **Açık Engeller:** NASA COOLR erişilemez (`ACCESS_UNREACHABLE_BLOCKED`), Kahramanmaraş `18532071`/`17662343` (`LICENSE_REVIEW_REQUIRED`, `license: null`), MTA (`PURCHASE_REQUIRED`), yerel Docker daemon kapalı (otomatik başlatılmadı).
 - **Korunan Alanlar:** `apps/web/` (`0` değişiklik), `main`, PR #6–#13, yerel kalıcı DB, Docker volume'ları ve Wildfire Colab edinimi korunmuştur.
+
+
+## LS-2R_AND_LS3_TERRAIN_CONDITIONING_HANDOFF (2026-12-16)
+
+- **Tarih ve ajan:** 16 Aralık 2026 · Google Antigravity.
+- **PR #16 (LS-2R — `antigravity/landslide-ls2-historical-inventory`):**
+  - Exact HEAD: `4e8fb480c15e8162089674d13ff46fccb09dcf0b` · Exact-head CI: **`49734124826` (19/19 SUCCESS)**.
+  - Düzeltmeler: 5 bağımsız boyutlu `CanonicalAccountingSummary` (`10.206 / 10.194 / 12` çift sayımsız), fail-closed geometri rol/tip + `GeometryCollection` politikası + sonlu/WGS84/alan kontrolü, ZIP erken iptal + sınırlı akış dekompresyonu + beklenen checksum yokluğunda `upstream_parity_verified=False`, additive `ls_0004_inventory_hardening` migrasyonu, tüm `/events*` ve `/inventory*` uç noktalarında birleşik lisans izolasyonu ve `soilgrids_validation.py` (`27.110` geçerli / `17.145` çözümlenmemiş sıfır-kodlu piksel ayrımı).
+- **LS-3 (`antigravity/landslide-ls3-terrain-conditioning`, stacked on PR #16 HEAD `4e8fb480`):**
+  - Gerçek Copernicus DEM GLO-30 Rize pilotu: `2` pafta (`N40_00_E040_00`, `N41_00_E040_00`), `42,52 MiB <= 100 MiB` bütçe, 2/2 ETag/MD5 + SHA-256 doğrulandı.
+  - `EPSG:32637` `30 m` ızgarada `17` COG (`146,48 MiB <= 1 GiB`, `96,60 s`), Priority-Flood (`16.530` çukur), `4.449` havza/su-bölümü yamaç birimi (`0` geçersiz, `0` çakışma; `r.slopeunits` ortamda yok), `1.211 / 10.206` kapsamdaki footprint zenginleştirmesi (`800` `<4` px bayraklı, `8.995` dışarıda sıfır-doldurmasız), SoilGrids native `250 m` + GLO-30 deniz maskesi (`10.808` su / `6.337` çözümlenmemiş), ulusal `90 m` teorik tahmin (`~115` pafta, `~5,34 GiB`, `~60,1 dk`).
+  - Migration `ls_0005_terrain_foundation` (`5` tablo, `afet360_app` yalnız `SELECT`), `9` yeni salt okunur LS-3 uç noktası (toplam `34`), `apps/web/` `0` değişiklik.
+- **Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (`MODEL_NOT_TRAINED`, `negative_label_count = 0`, `forecast_active = false`, `official_warning = false`).

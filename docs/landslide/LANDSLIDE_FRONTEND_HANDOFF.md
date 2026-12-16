@@ -36,3 +36,20 @@ Tüm `/api/v1/landslide/*` yanıtları standart `LandslideEnvelope` (`contract_v
 - Codex'in `/landslide/history`, `/landslide/atlas` ve `/landslide/sources` ekranlarında kullanacağı 11 yeni salt okunur uç nokta [LANDSLIDE_HISTORICAL_API_CONTRACT.md](LANDSLIDE_HISTORICAL_API_CONTRACT.md) belgesinde tanımlanmıştır.
 - Görsel tasarım, Earthquake PR #7, Flood PR #13 (`77f5d85378033de4301f37698abc9d542a2d1814`) ve `docs/FRONTEND_DESIGN_SYSTEM.md` ile uyumlu kalmalıdır.
 - Arayüz, `/events` (tarihli olaylar) ile `/inventory` (tarihsiz ayak izleri dâhil kaynak kayıtları) ve `CONNECTED_EMPTY` ile `503` (DB erişilemez) durumlarını görsel olarak kesin biçimde ayırmalıdır.
+
+
+---
+
+## LS-3 Codex Frontend Handoff (Arazi Katmanları ve Yamaç Birimi Sözleşmesi)
+
+> **Not:** LS-3 kapsamında `apps/web/` altında **0 değişiklik** yapılmıştır. Bu bölüm gelecekteki Codex görselleştirme fazı için sözleşme aktarımıdır.
+
+1. **Veri Kaynağı Uç Noktaları:** `/api/v1/landslide/terrain/{overview,factors,assets,assets/{id},coverage,quality,slope-units,slope-units/{id}}` ve `/api/v1/landslide/inventory/{record_id}/terrain`.
+2. **Raster Karo Durumu:** Şu aşamada `METADATA_ONLY_NO_LIVE_LANDSLIDE_TILE_SERVER`; sahte raster karo çizilmemelidir.
+3. **Lejant ve Bilimsel Uyarı Semantiği:**
+   - `elevation`: DSM (çıplak zemin DTM değil), birim `m` (`EGM2008`).
+   - `aspect_deg`: Düzlük (`< 0,01°`) şeffaf/`Tanımsız` gösterilmeli; asla `0° (Kuzey)` ile boyanmamalıdır.
+   - `plan_curvature` / `profile_curvature`: Çift kutuplu (diverging) renk skalası (`+` dışbükey/sırt, `-` içbükey/çukur).
+   - `twi` / `spi`: Lejant başlığında açıkça **"Topografik İndeks — Gözlenmiş Toprak Nemi / Heyelan Olasılığı Değildir"** uyarısı yer almalıdır.
+   - `slope-units`: `WATERSHED_DIVIDE_VALLEY_SIDE_HALF_BASIN` (`r.slopeunits` değil); seçilen birimde alan, eğim ort/std/maks ve dairesel bakı varyansı gösterilmelidir.
+   - `insufficient_pixel_support = True` bayraklı footprint'lerde (`800/1.211`) 30 m piksel çözünürlük uyarısı görünür olmalıdır.
