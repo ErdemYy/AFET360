@@ -58,7 +58,8 @@ router = APIRouter(
 
 Limit = Annotated[int, Query(ge=1, le=200)]
 Offset = Annotated[int, Query(ge=0, le=50_000)]
-DbStatus = Literal["CONNECTED_POPULATED", "CONNECTED_EMPTY"]
+DbStatus = Literal["CONNECTED_POPULATED", "CONNECTED_EMPTY", "FILTERED_EMPTY"]
+MAX_GEOMETRY_RESPONSE_BYTES = 2 * 1024 * 1024
 
 
 def _parse_bbox(bbox: str | None) -> tuple[float, float, float, float] | None:
@@ -331,6 +332,18 @@ async def get_province_geometry(
         raise HTTPException(status_code=503, detail="Database unavailable") from exc
     if row is None:
         raise HTTPException(status_code=404, detail="Province geometry not found")
+    raw_geojson = str(row["geojson"] or "")
+    if not raw_geojson:
+        raise HTTPException(status_code=422, detail="Empty province geometry")
+    if len(raw_geojson.encode("utf-8")) > MAX_GEOMETRY_RESPONSE_BYTES:
+        raise HTTPException(
+            status_code=413, detail="Geometry payload exceeds 2 MiB limit"
+        )
+    geom_obj = json.loads(raw_geojson)
+    if not geom_obj.get("coordinates"):
+        raise HTTPException(
+            status_code=422, detail="Invalid empty geometry coordinates"
+        )
     return {
         "type": "Feature",
         "id": row["province_id"],
@@ -340,7 +353,7 @@ async def get_province_geometry(
             "geometry_sha256": row["geometry_sha256"],
             "source_revision": row["source_revision"],
         },
-        "geometry": json.loads(str(row["geojson"])),
+        "geometry": geom_obj,
     }
 
 

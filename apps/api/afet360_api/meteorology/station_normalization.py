@@ -1,15 +1,16 @@
-"""MET-1 NOAA GHCN-Daily & ISD/Global Hourly Bounded Streaming Normalization,
-Quality Control, Station Reconciliation, Climatology Readiness, and ERA5 Collocation."""
+"""MET-1 / MET-1R NOAA GHCN-Daily & ISD/Global Hourly Bounded Streaming Normalization,
+Field-Specific Quality Control, Duplicate/Conflict Accounting, Non-Overlapping
+Precipitation Aggregation, Station Reconciliation, Climatology Readiness, and ERA5 Collocation."""
 
 from collections.abc import Iterable
-from dataclasses import dataclass
-from datetime import UTC, date, datetime
-from enum import StrEnum
 import csv
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from enum import StrEnum
 import math
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import FiniteFloat, StrictInt
+from pydantic import FiniteFloat, StrictInt, model_validator
 
 from afet360_api.science.common import Contract, Text
 
@@ -19,6 +20,24 @@ class ObservationQualityStatus(StrEnum):
     SUSPECT = "SUSPECT"
     REJECTED = "REJECTED"
     UNASSESSED = "UNASSESSED"
+
+
+class ObservationConflictType(StrEnum):
+    EXACT_DUPLICATE = "EXACT_DUPLICATE"
+    CONFLICTING_VALUE = "CONFLICTING_VALUE"
+    DIFFERENT_QUALITY_FLAG = "DIFFERENT_QUALITY_FLAG"
+    DIFFERENT_REPORT_TYPE = "DIFFERENT_REPORT_TYPE"
+    REVISED_SOURCE_OBSERVATION = "REVISED_SOURCE_OBSERVATION"
+    DIFFERENT_ACCUMULATION_INTERVAL = "DIFFERENT_ACCUMULATION_INTERVAL"
+    UNRESOLVED_CONFLICT = "UNRESOLVED_CONFLICT"
+
+
+class PrecipitationAggregationStatus(StrEnum):
+    COMPLETE = "COMPLETE"
+    PARTIAL = "PARTIAL"
+    CONFLICTING_OVERLAP = "CONFLICTING_OVERLAP"
+    TRACE_ONLY = "TRACE_ONLY"
+    MISSING_DATA = "MISSING_DATA"
 
 
 class StationRegistryRecord(Contract):
@@ -33,18 +52,42 @@ class StationRegistryRecord(Contract):
     province_id: Text | None = None
     province_name: Text | None = None
     wmo_id: Text | None = None
+    wmo_id_derivation_method: Literal[
+        "PROVIDER_EXPLICIT_WMO_COLUMN",
+        "DERIVED_CANDIDATE_FROM_USAF_PREFIX_UNVERIFIED",
+        "NONE",
+    ] = "NONE"
     icao_id: Text | None = None
     usaf_wban: Text | None = None
     record_start: Text | None = None
     record_end: Text | None = None
     variable_availability: tuple[Text, ...] = ()
-    station_history_note: Text = (
-        "Single catalog entry; relocation/elevation changes preserved"
+    station_relocation_evidence: Literal["NOT_AVAILABLE_IN_CATALOG"] = (
+        "NOT_AVAILABLE_IN_CATALOG"
     )
-    location_uncertainty_note: Text = "Provider catalog coordinates (WGS84)"
+    station_history_note: Text = "Catalog snapshot only; station relocation history is NOT verified in this catalog"
+    location_uncertainty_note: Text = (
+        "Provider catalog coordinates (WGS84; nominal precision)"
+    )
     observation_type: Literal["DAILY_STATION", "HOURLY_SYNOP_METAR"]
     license: Text
     attribution: Text
+
+    @model_validator(mode="after")
+    def validate_station_bounds(self) -> Self:
+        if not (-90.0 <= self.latitude <= 90.0) or not (
+            -180.0 <= self.longitude <= 180.0
+        ):
+            raise ValueError("Station coordinates out of WGS84 bounds")
+        if (
+            self.record_start is not None
+            and self.record_end is not None
+            and self.record_start > self.record_end
+        ):
+            raise ValueError(
+                f"Invalid station history range: {self.record_start} > {self.record_end}"
+            )
+        return self
 
 
 class StationAliasCandidate(Contract):
@@ -64,15 +107,28 @@ class NormalizedStationObservation(Contract):
     provider_station_id: Text
     source_dataset_id: Literal["noaa_ghcn_daily", "noaa_isd_global_hourly"]
     variable_id: Text
-    observation_time_utc: Text
     observation_date: date
+    provider_climatological_day: date | None = None
+    actual_observation_timestamp_utc: Text | None = None
+    observation_interval_start_utc: Text | None = None
+    observation_interval_end_utc: Text | None = None
+    time_precision: Literal[
+        "EXACT_UTC",
+        "DAILY_LOCAL_NO_TIMESTAMP",
+        "DAILY_WITH_OBS_TIME_LOCAL",
+        "UNKNOWN",
+    ]
+    timezone_evidence: Text
+    obs_time_raw: Text | None = None
     value: FiniteFloat | None
     unit: Text
     interval_hours: FiniteFloat | None = None
     is_trace: bool = False
     is_multi_day_accumulation: bool = False
     measurement_flag: Text | None = None
+    measurement_condition: Text | None = None
     quality_flag: Text | None = None
+    provider_qc_interpretation: Text = "UNASSESSED"
     source_flag: Text | None = None
     report_type: Text | None = None
     quality_status: ObservationQualityStatus
@@ -81,18 +137,67 @@ class NormalizedStationObservation(Contract):
     quality_note: Text
 
 
+class ObservationConflictRecord(Contract):
+    conflict_type: ObservationConflictType
+    provider_station_id: Text
+    variable_id: Text
+    identity_key: Text
+    first_value: FiniteFloat | None
+    conflicting_value: FiniteFloat | None
+    first_quality_flag: Text | None
+    conflicting_quality_flag: Text | None
+    resolution_status: Literal[
+        "UNRESOLVED_CONFLICT_RETAINED", "EXACT_DUPLICATE_ACCOUNTED"
+    ]
+
+
+@dataclass(frozen=True)
+class NormalizationAccountingResult:
+    observations: list[NormalizedStationObservation]
+    source_record_count: int
+    exact_duplicate_count: int
+    conflicts: list[ObservationConflictRecord]
+    malformed_row_count: int
+    quarantined_count: int
+
+
+class PrecipitationWindowSummary(Contract):
+    window_start_utc: Text
+    window_end_utc: Text
+    total_mm: FiniteFloat | None
+    coverage_hours: FiniteFloat
+    expected_hours: FiniteFloat
+    status: PrecipitationAggregationStatus
+    used_intervals_count: StrictInt
+    overlapping_conflicts_count: StrictInt
+    excluded_multiday_count: StrictInt
+    trace_only_count: StrictInt
+    note: Text
+
+
 class ClimatologyReadinessSummary(Contract):
     provider_station_id: Text
     variable_id: Text
     baseline_period: Literal["1991-2020"] = "1991-2020"
+    valid_observations: StrictInt
+    eligible_observations: StrictInt
+    unique_observing_days: StrictInt
     available_years: StrictInt
     complete_years: StrictInt
     missing_years: StrictInt
+    max_consecutive_missing_years: StrictInt
+    monthly_completeness_avg: FiniteFloat
     daily_completeness_fraction: FiniteFloat
     longest_gap_days: StrictInt
     leap_day_count: StrictInt
+    homogenization_applied: Literal[False] = False
+    provider_date_precision: Text = "DAILY_LOCAL_NO_TIMESTAMP"
+    wmo_1203_rule_note: Text = (
+        "AFET360 conservative research threshold (>=350 days/yr, >=24/30 yrs) is distinct from "
+        "full WMO-No. 1203 monthly 80% / consecutive missing-day guidance."
+    )
     baseline_frozen: Literal[False] = False
-    met3_candidate_eligible: bool
+    af360_conservative_rule_met: bool
 
 
 class StationGridCollocationRecord(Contract):
@@ -124,7 +229,7 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 # ---------------------------------------------------------------------------
-# GHCN-Daily metadata & observation streaming parsers (Section 14 & 20)
+# GHCN-Daily metadata & observation streaming parsers (MET-1R hardened)
 # ---------------------------------------------------------------------------
 
 
@@ -148,6 +253,10 @@ def parse_ghcnd_stations_stream(
             elev_raw = float(line[31:37].strip())
         except ValueError:
             continue
+        if not (math.isfinite(lat) and math.isfinite(lon) and math.isfinite(elev_raw)):
+            continue
+        if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+            continue
         elev = None if elev_raw <= -999.0 else elev_raw
         name = line[41:71].strip() if len(line) >= 71 else line[41:].strip()
         wmo = line[80:85].strip() if len(line) >= 85 else ""
@@ -162,6 +271,9 @@ def parse_ghcnd_stations_stream(
                 longitude=lon,
                 elevation_m=elev,
                 wmo_id=wmo or None,
+                wmo_id_derivation_method=(
+                    "PROVIDER_EXPLICIT_WMO_COLUMN" if wmo else "NONE"
+                ),
                 observation_type="DAILY_STATION",
                 license="CC0 1.0 Universal (NOAA NCEI NODD; upstream WMO/NMHS attribution retained)",
                 attribution="NOAA NCEI GHCN-Daily (Menne et al., 2012) & contributing WMO NMHS networks.",
@@ -202,54 +314,63 @@ _GHCN_VAR_MAP: dict[str, tuple[str, str, float]] = {
 }
 
 
-def normalize_ghcn_station_csv_stream(
+def normalize_ghcn_station_csv_with_accounting(
     lines: Iterable[str],
     *,
     min_year: int = 1991,
     max_year: int = 2025,
     is_synthetic: bool = False,
-) -> list[NormalizedStationObservation]:
-    """Stream-parse NOAA NODD GHCN-Daily by_station CSV preserving all M/Q/S flags.
+) -> NormalizationAccountingResult:
+    """MET-1R hardened GHCN-Daily stream parser with daily temporal semantics & conflict accounting.
 
-    CSV columns: ID,DATE,ELEMENT,DATA_VALUE,M_FLAG,Q_FLAG,S_FLAG,OBS_TIME
-    - Tenths of degC (TMAX/TMIN) and tenths of mm (PRCP) converted per official GHCN readme.
-    - Trace (M_FLAG='T') kept distinct from true zero.
-    - Multi-day accumulations (M_FLAG in {'A','L'} or element MDPR) flagged separately.
-    - Non-blank Q_FLAG records are NEVER silently deleted: marked REJECTED, scientific_eligible=False.
-    - Missing sentinel (-9999) becomes value=None.
+    - NEVER fabricates `00:00:00+00:00` UTC timestamp for daily records (`actual_observation_timestamp_utc=None`).
+    - Preserves `OBS_TIME` (column 8) as `obs_time_raw` without fabricating UTC conversion.
+    - Tracks exact duplicates vs conflicting values/flags without silent data loss.
     """
     obs_list: list[NormalizedStationObservation] = []
-    seen_keys: set[tuple[str, str, str]] = set()
+    first_by_key: dict[tuple[str, str, str], NormalizedStationObservation] = {}
+    conflicts: list[ObservationConflictRecord] = []
+    source_count = 0
+    exact_dups = 0
+    malformed = 0
+    quarantined = 0
+
     reader = csv.reader(lines)
     for row in reader:
         if len(row) < 7:
+            if row and any(c.strip() for c in row):
+                malformed += 1
             continue
-        sid, ymd, elem, raw_val_str, m_flag, q_flag, s_flag = (
-            row[0].strip(),
-            row[1].strip(),
-            row[2].strip(),
-            row[3].strip(),
-            row[4].strip(),
-            row[5].strip(),
-            row[6].strip(),
-        )
-        if elem not in _GHCN_VAR_MAP or len(ymd) != 8 or not ymd.isdigit():
-            continue
-        year = int(ymd[0:4])
-        if year < min_year or year > max_year:
-            continue
-        dedup_key = (sid, ymd, elem)
-        if dedup_key in seen_keys:
-            continue
-        seen_keys.add(dedup_key)
+        sid = row[0].strip()
+        ymd = row[1].strip()
+        elem = row[2].strip()
+        raw_val_str = row[3].strip()
+        m_flag = row[4].strip()
+        q_flag = row[5].strip()
+        s_flag = row[6].strip()
+        obs_time_raw = row[7].strip() if len(row) >= 8 and row[7].strip() else None
 
-        var_id, unit, scale = _GHCN_VAR_MAP[elem]
-        obs_dt = date(year, int(ymd[4:6]), int(ymd[6:8]))
+        if elem not in _GHCN_VAR_MAP:
+            continue
+        if len(ymd) != 8 or not ymd.isdigit():
+            malformed += 1
+            continue
+        try:
+            obs_dt = date(int(ymd[0:4]), int(ymd[4:6]), int(ymd[6:8]))
+        except ValueError:
+            malformed += 1
+            continue
+        if obs_dt.year < min_year or obs_dt.year > max_year:
+            continue
+        source_count += 1
+
         try:
             raw_int = int(raw_val_str)
         except ValueError:
+            malformed += 1
             continue
 
+        var_id, unit, scale = _GHCN_VAR_MAP[elem]
         is_missing = raw_int == -9999
         is_trace = m_flag == "T"
         is_multiday = m_flag in {"A", "L"}
@@ -258,59 +379,128 @@ def normalize_ghcn_station_csv_stream(
         if is_missing:
             q_status = ObservationQualityStatus.UNASSESSED
             eligible = False
+            qc_interp = "GHCN_MISSING_SENTINEL_-9999"
             note = "GHCN missing sentinel (-9999); kept null"
         elif q_flag:
             q_status = ObservationQualityStatus.REJECTED
             eligible = False
+            quarantined += 1
+            qc_interp = f"GHCN_PROVIDER_FAILED_QC:{q_flag}"
             note = (
                 f"GHCN provider quality flag '{q_flag}'; quarantined without deletion"
             )
         elif is_multiday:
             q_status = ObservationQualityStatus.SUSPECT
             eligible = False
-            note = f"Multi-day accumulation flag '{m_flag}'; not treated as single-day total"
+            quarantined += 1
+            qc_interp = f"GHCN_MULTIDAY_ACCUMULATION:{m_flag}"
+            note = f"Multi-day accumulation flag '{m_flag}'; excluded from single-day totals"
         elif val is not None and (
             (var_id in {"daily_tmax", "daily_tmin"} and (val < -90.0 or val > 65.0))
             or (var_id in {"precipitation", "snowfall", "snow_depth"} and val < 0.0)
         ):
             q_status = ObservationQualityStatus.REJECTED
             eligible = False
+            quarantined += 1
+            qc_interp = "PHYSICAL_IMPOSSIBILITY_BOUND_VIOLATED"
             note = "Physical impossibility bound violated"
         else:
             q_status = ObservationQualityStatus.VALID
             eligible = True
+            qc_interp = "GHCN_PASSED_PROVIDER_QC"
             note = (
                 "Trace precipitation (M_FLAG='T'); distinct from measured 0.0 mm"
                 if is_trace
-                else "Valid GHCN-Daily observation (local station day; homogenization not applied)"
+                else "Valid GHCN-Daily observation (local station observing day; homogenization not applied)"
             )
 
-        obs_list.append(
-            NormalizedStationObservation(
-                provider_station_id=sid,
-                source_dataset_id="noaa_ghcn_daily",
-                variable_id=var_id,
-                observation_time_utc=f"{obs_dt.isoformat()}T00:00:00+00:00",
-                observation_date=obs_dt,
-                value=val,
-                unit=unit,
-                interval_hours=24.0 if elem in {"PRCP", "SNOW"} else None,
-                is_trace=is_trace,
-                is_multi_day_accumulation=is_multiday,
-                measurement_flag=m_flag or None,
-                quality_flag=q_flag or None,
-                source_flag=s_flag or None,
-                quality_status=q_status,
-                scientific_eligible=eligible,
-                is_synthetic=is_synthetic,
-                quality_note=note,
-            )
+        rec = NormalizedStationObservation(
+            provider_station_id=sid,
+            source_dataset_id="noaa_ghcn_daily",
+            variable_id=var_id,
+            observation_date=obs_dt,
+            provider_climatological_day=obs_dt,
+            actual_observation_timestamp_utc=None,
+            time_precision=(
+                "DAILY_WITH_OBS_TIME_LOCAL"
+                if obs_time_raw
+                else "DAILY_LOCAL_NO_TIMESTAMP"
+            ),
+            timezone_evidence="UNKNOWN_PROVIDER_LOCAL_OBSERVING_DAY",
+            obs_time_raw=obs_time_raw,
+            value=val,
+            unit=unit,
+            interval_hours=24.0 if elem in {"PRCP", "SNOW"} else None,
+            is_trace=is_trace,
+            is_multi_day_accumulation=is_multiday,
+            measurement_flag=m_flag or None,
+            quality_flag=q_flag or None,
+            provider_qc_interpretation=qc_interp,
+            source_flag=s_flag or None,
+            quality_status=q_status,
+            scientific_eligible=eligible,
+            is_synthetic=is_synthetic,
+            quality_note=note,
         )
-    return obs_list
+
+        key = (sid, ymd, elem)
+        if key in first_by_key:
+            prev = first_by_key[key]
+            if (
+                prev.value == rec.value
+                and prev.quality_flag == rec.quality_flag
+                and prev.measurement_flag == rec.measurement_flag
+            ):
+                exact_dups += 1
+            else:
+                c_type = (
+                    ObservationConflictType.CONFLICTING_VALUE
+                    if prev.value != rec.value
+                    else ObservationConflictType.DIFFERENT_QUALITY_FLAG
+                )
+                conflicts.append(
+                    ObservationConflictRecord(
+                        conflict_type=c_type,
+                        provider_station_id=sid,
+                        variable_id=var_id,
+                        identity_key=f"{sid}:{ymd}:{elem}",
+                        first_value=prev.value,
+                        conflicting_value=rec.value,
+                        first_quality_flag=prev.quality_flag,
+                        conflicting_quality_flag=rec.quality_flag,
+                        resolution_status="UNRESOLVED_CONFLICT_RETAINED",
+                    )
+                )
+            continue
+
+        first_by_key[key] = rec
+        obs_list.append(rec)
+
+    return NormalizationAccountingResult(
+        observations=obs_list,
+        source_record_count=source_count,
+        exact_duplicate_count=exact_dups,
+        conflicts=conflicts,
+        malformed_row_count=malformed,
+        quarantined_count=quarantined,
+    )
+
+
+def normalize_ghcn_station_csv_stream(
+    lines: Iterable[str],
+    *,
+    min_year: int = 1991,
+    max_year: int = 2025,
+    is_synthetic: bool = False,
+) -> list[NormalizedStationObservation]:
+    """Backward-compatible wrapper returning normalized GHCN-Daily observations."""
+    return normalize_ghcn_station_csv_with_accounting(
+        lines, min_year=min_year, max_year=max_year, is_synthetic=is_synthetic
+    ).observations
 
 
 # ---------------------------------------------------------------------------
-# NOAA ISD / Global Hourly metadata & observation parsers (Section 15 & 21)
+# NOAA ISD / Global Hourly metadata & field-specific QC parsers (MET-1R)
 # ---------------------------------------------------------------------------
 
 
@@ -339,8 +529,17 @@ def parse_isd_history_stream(
             lon = float(lon_s)
         except ValueError:
             continue
+        if not (math.isfinite(lat) and math.isfinite(lon)):
+            continue
+        if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+            continue
         try:
-            elev: float | None = float(elev_s) if elev_s else None
+            elev_raw = float(elev_s) if elev_s else None
+            elev = (
+                None
+                if elev_raw is None or not math.isfinite(elev_raw) or elev_raw <= -999.0
+                else elev_raw
+            )
         except ValueError:
             elev = None
         sid = f"{usaf}{wban}"
@@ -351,6 +550,8 @@ def parse_isd_history_stream(
         )
         begin = (row.get("BEGIN") or "").strip() or None
         end = (row.get("END") or "").strip() or None
+        if begin and end and begin > end:
+            continue
         records.append(
             StationRegistryRecord(
                 provider_station_id=sid,
@@ -362,6 +563,9 @@ def parse_isd_history_stream(
                 longitude=lon,
                 elevation_m=elev,
                 wmo_id=wmo,
+                wmo_id_derivation_method=(
+                    "DERIVED_CANDIDATE_FROM_USAF_PREFIX_UNVERIFIED" if wmo else "NONE"
+                ),
                 icao_id=icao,
                 usaf_wban=f"{usaf}-{wban}",
                 record_start=begin,
@@ -374,33 +578,70 @@ def parse_isd_history_stream(
     return records
 
 
-_ISD_GOOD_QC = {"0", "1", "4", "5", "9"}
+_ISD_VERIFIED_GOOD_QC = {"0", "1", "4", "5"}
 _ISD_SUSPECT_QC = {"2", "6", "A", "C", "I", "M", "P", "R", "U"}
+_ISD_ERRONEOUS_QC = {"3", "7"}
 
 
-def _isd_qc_status(qc: str) -> tuple[ObservationQualityStatus, bool]:
-    if qc in _ISD_GOOD_QC:
-        return ObservationQualityStatus.VALID, True
-    if qc in _ISD_SUSPECT_QC:
-        return ObservationQualityStatus.SUSPECT, False
-    return ObservationQualityStatus.REJECTED, False
+def interpret_isd_quality_code(
+    field_name: str, qc_code: str, *, value_is_missing: bool
+) -> tuple[ObservationQualityStatus, bool, str]:
+    """Field-aware NOAA Global Hourly QC interpretation (fail-closed; code '9' NOT blindly VALID)."""
+    if value_is_missing:
+        return (
+            ObservationQualityStatus.UNASSESSED,
+            False,
+            f"{field_name}:MISSING_SENTINEL(qc={qc_code or 'EMPTY'})",
+        )
+    if qc_code in _ISD_VERIFIED_GOOD_QC:
+        return (
+            ObservationQualityStatus.VALID,
+            True,
+            f"{field_name}:PASSED_NCEI_OR_USAF_QC(qc={qc_code})",
+        )
+    if qc_code == "9":
+        # Official ISD manual: '9' = Passed gross limits check if element is present (NOT full NCEI QC!)
+        return (
+            ObservationQualityStatus.UNASSESSED,
+            False,
+            f"{field_name}:GROSS_LIMITS_ONLY_NOT_FULL_QC(qc=9)",
+        )
+    if qc_code in _ISD_SUSPECT_QC:
+        return (
+            ObservationQualityStatus.SUSPECT,
+            False,
+            f"{field_name}:SUSPECT_PROVIDER_FLAG(qc={qc_code})",
+        )
+    if qc_code in _ISD_ERRONEOUS_QC:
+        return (
+            ObservationQualityStatus.REJECTED,
+            False,
+            f"{field_name}:ERRONEOUS_PROVIDER_FLAG(qc={qc_code})",
+        )
+    return (
+        ObservationQualityStatus.UNASSESSED,
+        False,
+        f"{field_name}:UNKNOWN_QC_CODE_FAIL_CLOSED(qc={qc_code or 'EMPTY'})",
+    )
 
 
-def normalize_isd_global_hourly_csv_stream(
+def normalize_isd_global_hourly_csv_with_accounting(
     lines: Iterable[str],
     *,
     max_rows: int = 50_000,
     is_synthetic: bool = False,
-) -> list[NormalizedStationObservation]:
-    """Stream-parse NOAA Global Hourly CSV (mandatory + additional sections).
-
-    - Separates TMP, DEW, WND (speed/dir + calm semantics), SLP, VIS, AA1 (precip with explicit
-      interval_hours so overlapping 1h/3h/6h/24h periods are NEVER double-counted), OC1 (gust).
-    - Preserves REPORT_TYPE (FM-12 SYNOP vs FM-15 METAR) and raw ISD quality codes.
-    - Missing sentinels (+9999, 9999, 99999, 999999) become None; missing hours are NEVER zero-filled.
-    """
+) -> NormalizationAccountingResult:
+    """MET-1R hardened Global Hourly parser with field-specific QC, interval start/end, & conflict accounting."""
     obs: list[NormalizedStationObservation] = []
-    seen: set[tuple[str, str, str, float | None]] = set()
+    first_by_key: dict[
+        tuple[str, str, str, float | None], NormalizedStationObservation
+    ] = {}
+    conflicts: list[ObservationConflictRecord] = []
+    source_count = 0
+    exact_dups = 0
+    malformed = 0
+    quarantined = 0
+
     reader = csv.DictReader(lines)
     for row_idx, row in enumerate(reader):
         if row_idx >= max_rows:
@@ -409,6 +650,7 @@ def normalize_isd_global_hourly_csv_stream(
         dt_str = (row.get("DATE") or "").strip()
         rep_type = (row.get("REPORT_TYPE") or "").strip() or None
         if not sid or len(dt_str) < 19:
+            malformed += 1
             continue
         try:
             ts = datetime.fromisoformat(dt_str.replace("Z", "+00:00"))
@@ -416,130 +658,387 @@ def normalize_isd_global_hourly_csv_stream(
                 ts = ts.replace(tzinfo=UTC)
             ts = ts.astimezone(UTC)
         except ValueError:
+            malformed += 1
             continue
         ts_iso = ts.isoformat()
         obs_d = ts.date()
 
         def _emit(
+            field_name: str,
             var_id: str,
             val: float | None,
             unit: str,
             qc_code: str,
             interval_h: float | None = None,
             is_trace: bool = False,
+            cond_code: str | None = None,
             note_override: str | None = None,
         ) -> None:
-            key = (sid, ts_iso, var_id, interval_h)
-            if key in seen:
-                return
-            seen.add(key)
-            if val is None:
-                q_stat, elig = ObservationQualityStatus.UNASSESSED, False
-                note = note_override or "ISD missing sentinel; kept null"
-            else:
-                q_stat, elig = _isd_qc_status(qc_code)
-                note = (
-                    note_override
-                    or f"ISD Global Hourly qc={qc_code} (report={rep_type})"
-                )
-            obs.append(
-                NormalizedStationObservation(
-                    provider_station_id=sid,
-                    source_dataset_id="noaa_isd_global_hourly",
-                    variable_id=var_id,
-                    observation_time_utc=ts_iso,
-                    observation_date=obs_d,
-                    value=val,
-                    unit=unit,
-                    interval_hours=interval_h,
-                    is_trace=is_trace,
-                    quality_flag=qc_code or None,
-                    report_type=rep_type,
-                    quality_status=q_stat,
-                    scientific_eligible=elig,
-                    is_synthetic=is_synthetic,
-                    quality_note=note,
-                )
+            nonlocal source_count, exact_dups, quarantined
+            source_count += 1
+            q_stat, elig, qc_interp = interpret_isd_quality_code(
+                field_name, qc_code, value_is_missing=(val is None)
+            )
+            if q_stat in {
+                ObservationQualityStatus.REJECTED,
+                ObservationQualityStatus.SUSPECT,
+            }:
+                quarantined += 1
+            interval_start: str | None = None
+            interval_end: str | None = None
+            if interval_h is not None and interval_h > 0:
+                interval_end = ts_iso
+                interval_start = (ts - timedelta(hours=interval_h)).isoformat()
+
+            rec = NormalizedStationObservation(
+                provider_station_id=sid,
+                source_dataset_id="noaa_isd_global_hourly",
+                variable_id=var_id,
+                observation_date=obs_d,
+                provider_climatological_day=None,
+                actual_observation_timestamp_utc=ts_iso,
+                observation_interval_start_utc=interval_start,
+                observation_interval_end_utc=interval_end,
+                time_precision="EXACT_UTC",
+                timezone_evidence="VERIFIED_UTC_SYNOP_METAR",
+                value=val,
+                unit=unit,
+                interval_hours=interval_h,
+                is_trace=is_trace,
+                measurement_condition=cond_code,
+                quality_flag=qc_code or None,
+                provider_qc_interpretation=qc_interp,
+                report_type=rep_type,
+                quality_status=q_stat,
+                scientific_eligible=elig,
+                is_synthetic=is_synthetic,
+                quality_note=note_override or f"{qc_interp} (report={rep_type})",
             )
 
-        # TMP: "+0152,1" -> 15.2 degC
+            key = (sid, ts_iso, var_id, interval_h)
+            if key in first_by_key:
+                prev = first_by_key[key]
+                if (
+                    prev.value == rec.value
+                    and prev.quality_flag == rec.quality_flag
+                    and prev.report_type == rec.report_type
+                ):
+                    exact_dups += 1
+                else:
+                    if prev.value != rec.value:
+                        c_type = ObservationConflictType.CONFLICTING_VALUE
+                    elif prev.report_type != rec.report_type:
+                        c_type = ObservationConflictType.DIFFERENT_REPORT_TYPE
+                    else:
+                        c_type = ObservationConflictType.DIFFERENT_QUALITY_FLAG
+                    conflicts.append(
+                        ObservationConflictRecord(
+                            conflict_type=c_type,
+                            provider_station_id=sid,
+                            variable_id=var_id,
+                            identity_key=f"{sid}:{ts_iso}:{var_id}:{interval_h}",
+                            first_value=prev.value,
+                            conflicting_value=rec.value,
+                            first_quality_flag=prev.quality_flag,
+                            conflicting_quality_flag=rec.quality_flag,
+                            resolution_status="UNRESOLVED_CONFLICT_RETAINED",
+                        )
+                    )
+                return
+
+            first_by_key[key] = rec
+            obs.append(rec)
+
+        def _safe_int(text_val: str) -> int | None:
+            nonlocal malformed
+            try:
+                return int(text_val)
+            except ValueError:
+                malformed += 1
+                return None
+
+        # TMP
         tmp_raw = (row.get("TMP") or "").split(",")
         if len(tmp_raw) >= 2:
             t_s, t_q = tmp_raw[0].strip(), tmp_raw[1].strip()
-            t_val = None if t_s in {"+9999", "9999", ""} else round(int(t_s) / 10.0, 2)
-            _emit("temperature_2m", t_val, "degC", t_q)
+            if t_s in {"+9999", "9999", ""}:
+                _emit("TMP", "temperature_2m", None, "degC", t_q)
+            else:
+                iv = _safe_int(t_s)
+                if iv is not None:
+                    _emit("TMP", "temperature_2m", round(iv / 10.0, 2), "degC", t_q)
 
-        # DEW: "+0100,1" -> 10.0 degC
+        # DEW
         dew_raw = (row.get("DEW") or "").split(",")
         if len(dew_raw) >= 2:
             d_s, d_q = dew_raw[0].strip(), dew_raw[1].strip()
-            d_val = None if d_s in {"+9999", "9999", ""} else round(int(d_s) / 10.0, 2)
-            _emit("dew_point_2m", d_val, "degC", d_q)
+            if d_s in {"+9999", "9999", ""}:
+                _emit("DEW", "dew_point_2m", None, "degC", d_q)
+            else:
+                iv = _safe_int(d_s)
+                if iv is not None:
+                    _emit("DEW", "dew_point_2m", round(iv / 10.0, 2), "degC", d_q)
 
-        # WND: "dir,dir_qc,type,speed_tenths_ms,speed_qc"
+        # WND
         wnd_raw = (row.get("WND") or "").split(",")
         if len(wnd_raw) >= 5:
             wdir_s, wdir_q, wtype, wspd_s, wspd_q = [x.strip() for x in wnd_raw[:5]]
-            spd_val = None if wspd_s in {"9999", ""} else round(int(wspd_s) / 10.0, 2)
-            _emit("wind_speed_10m", spd_val, "m/s", wspd_q)
+            spd_val: float | None = None
+            if wspd_s not in {"9999", ""}:
+                iv = _safe_int(wspd_s)
+                if iv is not None:
+                    spd_val = round(iv / 10.0, 2)
+            _emit(
+                "WND_SPEED",
+                "wind_speed_10m",
+                spd_val,
+                "m/s",
+                wspd_q,
+                cond_code=wtype or None,
+            )
             if wtype == "C" or spd_val == 0.0:
                 _emit(
+                    "WND_DIR",
                     "wind_direction_10m",
                     None,
                     "deg",
                     wdir_q,
+                    cond_code="CALM",
                     note_override="Calm wind (direction undefined; kept null)",
                 )
+            elif wdir_s in {"999", ""}:
+                _emit("WND_DIR", "wind_direction_10m", None, "deg", wdir_q)
             else:
-                dir_val = None if wdir_s in {"999", ""} else float(int(wdir_s))
-                _emit("wind_direction_10m", dir_val, "deg", wdir_q)
+                iv = _safe_int(wdir_s)
+                if iv is not None:
+                    _emit("WND_DIR", "wind_direction_10m", float(iv), "deg", wdir_q)
 
-        # SLP: "10132,1" -> 1013.2 hPa
+        # SLP
         slp_raw = (row.get("SLP") or "").split(",")
         if len(slp_raw) >= 2:
             p_s, p_q = slp_raw[0].strip(), slp_raw[1].strip()
-            p_val = None if p_s in {"99999", ""} else round(int(p_s) / 10.0, 2)
-            _emit("mean_sea_level_pressure", p_val, "hPa", p_q)
+            if p_s in {"99999", ""}:
+                _emit("SLP", "mean_sea_level_pressure", None, "hPa", p_q)
+            else:
+                iv = _safe_int(p_s)
+                if iv is not None:
+                    _emit(
+                        "SLP",
+                        "mean_sea_level_pressure",
+                        round(iv / 10.0, 2),
+                        "hPa",
+                        p_q,
+                    )
 
-        # VIS: "010000,1,N,1" -> 10000 m
+        # VIS
         vis_raw = (row.get("VIS") or "").split(",")
         if len(vis_raw) >= 2:
             v_s, v_q = vis_raw[0].strip(), vis_raw[1].strip()
-            v_val = None if v_s in {"999999", ""} else float(int(v_s))
-            _emit("visibility", v_val, "m", v_q)
+            if v_s in {"999999", ""}:
+                _emit("VIS", "visibility", None, "m", v_q)
+            else:
+                iv = _safe_int(v_s)
+                if iv is not None:
+                    _emit("VIS", "visibility", float(iv), "m", v_q)
 
-        # AA1 additional section: "period_h,depth_tenths_mm,cond_code,qc"
-        aa1_raw = (row.get("AA1") or "").split(",")
-        if len(aa1_raw) >= 4:
-            per_s, dep_s, cond, aa_q = [x.strip() for x in aa1_raw[:4]]
-            if per_s.isdigit() and per_s != "99":
-                per_h = float(int(per_s))
-                is_tr = cond == "2"
-                dep_val = None if dep_s in {"9999", ""} else round(int(dep_s) / 10.0, 2)
-                _emit(
-                    "precipitation",
-                    dep_val,
-                    "mm",
-                    aa_q,
-                    interval_h=per_h,
-                    is_trace=is_tr,
-                    note_override=(
-                        f"ISD AA1 {per_h:g}h interval precipitation (do not double-count overlapping periods)"
-                    ),
-                )
+        # AA1..AA4 additional precipitation sections (explicit interval start/end)
+        for aa_col in ("AA1", "AA2", "AA3", "AA4"):
+            aa_val = row.get(aa_col)
+            if not aa_val:
+                continue
+            aa_raw = aa_val.split(",")
+            if len(aa_raw) >= 4:
+                per_s, dep_s, cond, aa_q = [x.strip() for x in aa_raw[:4]]
+                if per_s.isdigit() and per_s != "99":
+                    per_h = float(int(per_s))
+                    is_tr = cond == "2"
+                    if dep_s in {"9999", ""}:
+                        dep_val: float | None = None
+                    else:
+                        iv = _safe_int(dep_s)
+                        dep_val = round(iv / 10.0, 2) if iv is not None else None
+                    _emit(
+                        aa_col,
+                        "precipitation",
+                        dep_val,
+                        "mm",
+                        aa_q,
+                        interval_h=per_h,
+                        is_trace=is_tr,
+                        cond_code=cond or None,
+                        note_override=(
+                            f"ISD {aa_col} {per_h:g}h interval precip (cond={cond}; do not sum overlaps)"
+                        ),
+                    )
 
-        # OC1 wind gust: "gust_tenths_ms,qc"
+        # OC1 wind gust
         oc1_raw = (row.get("OC1") or "").split(",")
         if len(oc1_raw) >= 2:
             g_s, g_q = oc1_raw[0].strip(), oc1_raw[1].strip()
-            g_val = None if g_s in {"9999", ""} else round(int(g_s) / 10.0, 2)
-            _emit("wind_gust_10m", g_val, "m/s", g_q)
+            if g_s in {"9999", ""}:
+                _emit("OC1", "wind_gust_10m", None, "m/s", g_q)
+            else:
+                iv = _safe_int(g_s)
+                if iv is not None:
+                    _emit("OC1", "wind_gust_10m", round(iv / 10.0, 2), "m/s", g_q)
 
-    return obs
+    return NormalizationAccountingResult(
+        observations=obs,
+        source_record_count=source_count,
+        exact_duplicate_count=exact_dups,
+        conflicts=conflicts,
+        malformed_row_count=malformed,
+        quarantined_count=quarantined,
+    )
+
+
+def normalize_isd_global_hourly_csv_stream(
+    lines: Iterable[str],
+    *,
+    max_rows: int = 50_000,
+    is_synthetic: bool = False,
+) -> list[NormalizedStationObservation]:
+    """Backward-compatible wrapper returning normalized ISD Global Hourly observations."""
+    return normalize_isd_global_hourly_csv_with_accounting(
+        lines, max_rows=max_rows, is_synthetic=is_synthetic
+    ).observations
 
 
 # ---------------------------------------------------------------------------
-# GHCN <-> ISD Reconciliation & 1991-2020 Climatology Readiness
+# Non-overlapping Precipitation Accumulation Aggregator (Section 9)
+# ---------------------------------------------------------------------------
+
+
+def aggregate_precipitation_intervals(
+    observations: Iterable[NormalizedStationObservation],
+    *,
+    window_start_utc: datetime,
+    window_end_utc: datetime,
+) -> PrecipitationWindowSummary:
+    """Deterministically aggregate precipitation intervals without double-counting overlaps.
+
+    - Excludes GHCN multi-day accumulations (`is_multi_day_accumulation=True`).
+    - Detects identical, fully overlapping, and partially overlapping intervals.
+    - NEVER sums overlapping intervals; marks conflicts as `CONFLICTING_OVERLAP`.
+    - NEVER zero-fills missing intervals; marks incomplete coverage as `PARTIAL`.
+    """
+    ws = window_start_utc.astimezone(UTC)
+    we = window_end_utc.astimezone(UTC)
+    expected_h = round((we - ws).total_seconds() / 3600.0, 6)
+    if expected_h <= 0:
+        raise ValueError("window_end_utc must be after window_start_utc")
+
+    excluded_multiday = 0
+    trace_count = 0
+    intervals: list[tuple[datetime, datetime, float, bool]] = []
+
+    for o in observations:
+        if o.variable_id != "precipitation":
+            continue
+        if o.is_multi_day_accumulation:
+            excluded_multiday += 1
+            continue
+        if not o.scientific_eligible or o.value is None:
+            continue
+        if not o.observation_interval_start_utc or not o.observation_interval_end_utc:
+            continue
+        istart = datetime.fromisoformat(o.observation_interval_start_utc).astimezone(
+            UTC
+        )
+        iend = datetime.fromisoformat(o.observation_interval_end_utc).astimezone(UTC)
+        if iend <= ws or istart >= we:
+            continue
+        if istart < ws or iend > we:
+            # Interval crosses target window boundary -> cannot split without assumption
+            continue
+        if o.is_trace:
+            trace_count += 1
+        intervals.append((istart, iend, o.value, o.is_trace))
+
+    if not intervals:
+        return PrecipitationWindowSummary(
+            window_start_utc=ws.isoformat(),
+            window_end_utc=we.isoformat(),
+            total_mm=None,
+            coverage_hours=0.0,
+            expected_hours=expected_h,
+            status=PrecipitationAggregationStatus.MISSING_DATA,
+            used_intervals_count=0,
+            overlapping_conflicts_count=0,
+            excluded_multiday_count=excluded_multiday,
+            trace_only_count=trace_count,
+            note="No eligible bounded precipitation intervals in window; missing hours NOT zero-filled",
+        )
+
+    # Sort by start ascending, then longer duration first
+    intervals.sort(key=lambda x: (x[0], -(x[1] - x[0]).total_seconds()))
+    selected: list[tuple[datetime, datetime, float, bool]] = []
+    overlap_conflicts = 0
+
+    for item in intervals:
+        istart, iend, val, is_tr = item
+        if not selected:
+            selected.append(item)
+            continue
+        last_s, last_e, last_v, _ = selected[-1]
+        if istart >= last_e:
+            # Adjacent or gapped non-overlapping
+            selected.append(item)
+        elif istart == last_s and iend == last_e and abs(val - last_v) < 1e-6:
+            # Exact duplicate interval -> ignore without double counting
+            continue
+        else:
+            # Fully overlapping (e.g., 1h inside 6h) or partially overlapping or conflicting value
+            overlap_conflicts += 1
+
+    if overlap_conflicts > 0:
+        return PrecipitationWindowSummary(
+            window_start_utc=ws.isoformat(),
+            window_end_utc=we.isoformat(),
+            total_mm=None,
+            coverage_hours=round(
+                sum((e - s).total_seconds() / 3600.0 for s, e, _, _ in selected), 6
+            ),
+            expected_hours=expected_h,
+            status=PrecipitationAggregationStatus.CONFLICTING_OVERLAP,
+            used_intervals_count=len(selected),
+            overlapping_conflicts_count=overlap_conflicts,
+            excluded_multiday_count=excluded_multiday,
+            trace_only_count=trace_count,
+            note="Overlapping or conflicting precipitation intervals detected; sum withheld to prevent double counting",
+        )
+
+    cov_h = round(sum((e - s).total_seconds() / 3600.0 for s, e, _, _ in selected), 6)
+    total_mm = round(sum(v for _, _, v, _ in selected), 4)
+    all_trace = all(tr for _, _, _, tr in selected)
+    if all_trace and total_mm == 0.0:
+        status = PrecipitationAggregationStatus.TRACE_ONLY
+    elif abs(cov_h - expected_h) < 1e-6:
+        status = PrecipitationAggregationStatus.COMPLETE
+    else:
+        status = PrecipitationAggregationStatus.PARTIAL
+
+    return PrecipitationWindowSummary(
+        window_start_utc=ws.isoformat(),
+        window_end_utc=we.isoformat(),
+        total_mm=total_mm,
+        coverage_hours=cov_h,
+        expected_hours=expected_h,
+        status=status,
+        used_intervals_count=len(selected),
+        overlapping_conflicts_count=0,
+        excluded_multiday_count=excluded_multiday,
+        trace_only_count=trace_count,
+        note=(
+            "Complete non-overlapping accumulation"
+            if status == PrecipitationAggregationStatus.COMPLETE
+            else "Partial window coverage; missing hours NOT zero-filled"
+        ),
+    )
+
+
+# ---------------------------------------------------------------------------
+# GHCN <-> ISD Reconciliation & 1991-2020 Climatology Readiness (MET-1R)
 # ---------------------------------------------------------------------------
 
 
@@ -559,7 +1058,9 @@ def reconcile_ghcn_and_isd_stations(
                 continue
             evidence: list[str] = []
             if wmo_match:
-                evidence.append(f"WMO_ID_MATCH:{g.wmo_id}")
+                evidence.append(
+                    f"WMO_CANDIDATE_MATCH:{g.wmo_id}({i.wmo_id_derivation_method})"
+                )
             if dist <= max_distance_km:
                 evidence.append(f"COORDINATE_PROXIMITY_KM:{dist:.2f}")
             elev_diff = (
@@ -593,26 +1094,46 @@ def evaluate_climatology_baseline_readiness(
     *,
     start_year: int = 1991,
     end_year: int = 2020,
+    total_valid_observations: int | None = None,
 ) -> ClimatologyReadinessSummary:
-    """Compute 1991-2020 WMO normal candidate completeness (does NOT freeze baseline)."""
-    in_window = sorted({d for d in valid_dates if start_year <= d.year <= end_year})
+    """Compute 1991-2020 completeness explicitly distinguishing AFET360 rule from WMO-No. 1203."""
+    raw_list = [d for d in valid_dates if start_year <= d.year <= end_year]
+    in_window = sorted(set(raw_list))
     total_years = end_year - start_year + 1
     by_year: dict[int, int] = {}
+    by_ym: dict[tuple[int, int], int] = {}
     leap_days = 0
     for d in in_window:
         by_year[d.year] = by_year.get(d.year, 0) + 1
+        by_ym[(d.year, d.month)] = by_ym.get((d.year, d.month), 0) + 1
         if d.month == 2 and d.day == 29:
             leap_days += 1
 
     avail_years = len(by_year)
-    # ETCCDI/WMO completeness rule: <=15 missing days/year -> >=350 days/year
     complete_years = sum(1 for cnt in by_year.values() if cnt >= 350)
     missing_years = total_years - avail_years
+
+    # Max consecutive missing years
+    max_consec_missing = 0
+    cur_consec = 0
+    for y in range(start_year, end_year + 1):
+        if y not in by_year:
+            cur_consec += 1
+            max_consec_missing = max(max_consec_missing, cur_consec)
+        else:
+            cur_consec = 0
+
+    # Average monthly completeness across all 360 months
+    monthly_fracs = [
+        min(1.0, by_ym.get((y, m), 0) / 30.0)
+        for y in range(start_year, end_year + 1)
+        for m in range(1, 13)
+    ]
+    monthly_avg = round(sum(monthly_fracs) / len(monthly_fracs), 6)
 
     total_expected_days = (date(end_year, 12, 31) - date(start_year, 1, 1)).days + 1
     daily_comp = round(len(in_window) / total_expected_days, 6)
 
-    longest_gap = 0
     if not in_window:
         longest_gap = total_expected_days
     else:
@@ -625,17 +1146,23 @@ def evaluate_climatology_baseline_readiness(
             if gap > longest_gap:
                 longest_gap = gap
 
-    # WMO-No. 1203: >=80% years (>=24/30 complete years) candidate for MET-3
     return ClimatologyReadinessSummary(
         provider_station_id=station_id,
         variable_id=variable_id,
+        valid_observations=total_valid_observations
+        if total_valid_observations is not None
+        else len(raw_list),
+        eligible_observations=len(in_window),
+        unique_observing_days=len(in_window),
         available_years=avail_years,
         complete_years=complete_years,
         missing_years=missing_years,
+        max_consecutive_missing_years=max_consec_missing,
+        monthly_completeness_avg=monthly_avg,
         daily_completeness_fraction=daily_comp,
         longest_gap_days=longest_gap,
         leap_day_count=leap_days,
-        met3_candidate_eligible=(complete_years >= 24),
+        af360_conservative_rule_met=(complete_years >= 24),
     )
 
 
