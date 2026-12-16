@@ -79,3 +79,11 @@ Bütçe: Toplam `<= 50 MiB`, tekil `<= 5 MiB`, CPU-only. Gerçekleşen toplam tr
 ## 6. MET-2 Güncellemesi (2026-12-16)
 - Tarihsel şiddetli hava olayları kaynak probları (`0 B` izinsiz transfer, TLS açık): MGM (`HEAD 200`, `PUBLIC_VIEW_ONLY_NO_BULK`, yıllık toplu referanslar `2023: 1.475` / `2025: 1.011`), ESSL ESWD (`HEAD 200`, `LICENSE_REVIEW_REQUIRED`), AFAD TABB (`URLError`, `LICENSE_REVIEW_REQUIRED`), Kahraman & Markowski (2014) ve Kahraman et al. (2016) (`HEAD 403` AMS paywall; metadata-only).
 - MET-3 için `derived-era5-single-levels-daily-statistics` (`DOI: 10.24381/cds.4991cf48`) erişilebilir (`HEAD 200`) olarak doğrulandı.
+
+
+## MET-7 Atmosferik Toz & Kış Gözlem Kaynakları (2026-12-16)
+- **NOAA GHCN-Daily (59 Türkiye İstasyonu, Yerel Yeniden Kullanım `0 B`):** `SNWD` `43/59` istasyon (`27.490` temiz), `SNOW` `0/59` (`NOT_AVAILABLE`), Public Domain.
+- **NOAA ISD Global Hourly (7 İstasyon / 14 İstasyon-Yılı, Yerel Yeniden Kullanım `0 B`):** `VIS`, `MW1/MW2` (WMO 4677), `AW1` (WMO 4680), Public Domain.
+- **Copernicus CAMS ADS (`cams-global-reanalysis-eac4`, `cams-global-atmospheric-composition-forecasts`, `cams-european-air-quality-forecasts`):** Türkiye BBOX doğrulandı, CC BY 4.0 / Copernicus Lisansı, erişim durumu **`AUTH_REQUIRED` / `METADATA_ONLY`**.
+- **T.C. ÇŞİDB Hava Kalitesi (PM10):** `LICENSE_REVIEW_REQUIRED` (mineral toz yerine ikame edilmez).
+- **ERA5 CDS Checkpoint:** `5c1d87e1-7f92-4246-9ead-00fc81c45d33` salt okunur kontrolde hâlâ `accepted` (`QUEUED`); 1/3 smoke, 0/105 üretim, MET-3 defteri `75.273.766 B / 1,25 GiB`.

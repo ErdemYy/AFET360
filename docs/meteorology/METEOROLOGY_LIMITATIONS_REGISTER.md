@@ -19,3 +19,11 @@
 
 | `MET-LIM-14` | Olay Envanteri Lisans Kapısı | Açık yeniden dağıtılabilir Türkiye olay-düzeyi hortum/dolu/fırtına kataloğu yok (ESWD/AFAD/MGM/AMS kapalı) | Canlı olay tablosu `0` uydurma olay içerir; `duplicate_assessment=NOT_ASSESSED` | Fail-closed korundu; MGM yıllık toplamlar `meteorology_aggregate_statistics` tablosunda izole |
 | `MET-LIM-15` | Raporlama Yanlılığı | Nüfus, medya ve arşiv değişimleri tarihsel olay raporlarını sistematik yanlı kılar | Kayıt yokluğu olay yokluğu sayılamaz; ham artış fiziksel trend değildir | `negative_labels_generated=false`, `absence_of_record_means_zero_events=false` DB kısıtıyla kilitlendi |
+
+
+## MET-6R & MET-7 Ek Bilimsel Sınırlamalar (2026-12-16)
+- **MET-6R Open-Meteo Provenance & Dikey Boşluk:** `best_match` çoklu-model kesintisiz serisi tek model veya `strict_as_of_eligible=true` değildir; 12 basınç seviyesinde `500–400 hPa` boşluğu (`1.617–1.692 m > 1.500 m`) nedeniyle gerçek `0–6 km AGL` shear ve Bunkers SRH 4 vakada `NULL` döndürülür.
+- **MET-7 Kar (`SNOW` vs `SNWD`):** Türkiye 59 GHCN-Daily istasyonunda `SNOW = 0/59` (`NOT_AVAILABLE`); `SNWD` değişimlerinden yeni kar yağışı veya SWE üretilmez.
+- **MET-7 Tipi, Donan Yağmur & Sis:** 14 ISD istasyon-yılında `0` kar savrulması/tipi gözlemi vardır. Kütahya `2024-11-26` sıcak burnu (`2` saat) doğrulanmış donan yağmur değildir; Bourgouin yağış fazı `NOT_VALIDATED`. Düşük görüş tek başına sis/toz kanıtı değildir.
+- **MET-7 CAMS Mineral Toz & Çığ Handoff:** Copernicus ADS kimlik doğrulaması `AUTH_REQUIRED` (`METADATA_ONLY`), sahte PM10 pilotu yapılmamıştır; rüzgâr yönünden Sahra/Mezopotamya kaynağı iddia edilmez. Çığ modülü için `avalanche_susceptibility_score = NULL`, `snowpack_stability_verified = false`.
+- **Korunan Sabitler:** `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `baseline_frozen=false`, `forecast_active=false`, `official_warning=false`, `negative_label_count=0`.

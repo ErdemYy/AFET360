@@ -32,3 +32,9 @@
 ## MET-3 Durum Notu (2026-12-16)
 - **Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (Altyapı, `met_0003` migration, 13 API, 15 ETCCDI motoru ve 59/59 GHCN arşivi tamamlandı; 35 yıllık ERA5 çekimi ECMWF CDS koruma kuyruğu nedeniyle `PARTIAL`).
 - **MET-4 Ön Koşulu:** Kullanıcı onayı + ERA5 `1991–2020` baseline chunk'larının tamamlanması (`docs/meteorology/METEOROLOGY_MET4_RESEARCH_PLAN.md`).
+
+
+## MET-6R & MET-7 Güncellemesi (2026-12-16)
+- **MET-6R (PR #26 HEAD `0cb3ddffe4479675b10f63d580147403a16a0de6`, CI `49853709870` SUCCESS):** Open-Meteo `best_match` provenance, model orography vs istasyon rakımı, `1500 m` / `600 m` dikey boşluk kapısı (4 gerçek vakada `500–400 hPa` boşluğu `1.617–1.692 m` nedeniyle 0–6 km shear & SRH dürüstçe `NULL`), CIN işaret çelişkisi (`SOURCE_CONVENTION_CONFLICT`), Bunkers sıfır-shear reddi, ardışık `0 °C` katmanı (`ZERO_TEMPERATURE_LAYER`) ve `AFET360_EXPLORATORY_PROXY` bileşik ayrımı tamamlandı (`REVIEW_REQUIRED_WITH_LIMITATIONS`).
+- **MET-7 (`antigravity/meteorology-met7-winter-atmospheric-hazards`):** Kar/kar derinliği (`SNOW 0/59`, `SNWD 43/59`), ISD present-weather (WMO 4677/4680 ayrık), görüş/sis (`684` sis, `104` donan sis), tipi (`0` gözlem), donan yağmur (`3` MW66 + Kütahya `2` saat sıcak burun), CAMS toz (`AUTH_REQUIRED` + `14` ISD toz gözlemi), Çığ 16-özellik handoff, `met_0007_winter_atmospheric_hazards` migration ve 16 salt okunur API teslim edildi (`REVIEW_REQUIRED_WITH_LIMITATIONS`).
+- **MET-8 (NWP & Ensemble):** `METEOROLOGY_MET8_NWP_RESEARCH_PLAN.md` hazırlandı (`PROPOSED_NOT_APPROVED`).

@@ -4117,3 +4117,810 @@ async def list_convection_quality(
         next_offset=offset + limit if len(items) > limit else None,
         items=items[:limit],
     )
+
+
+# ---------------------------------------------------------------------------
+# MET-7 Read-Only Winter Weather, Fog, Visibility, Dust & Avalanche Handoff APIs (16 Endpoints)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/winter/definitions")
+async def get_winter_definitions() -> dict[str, object]:
+    from afet360_api.meteorology.atmospheric_dust import (
+        CAMS_DUST_SOURCE_REGISTRY,
+        MET7_DUST_VARIABLE_REGISTRY,
+    )
+    from afet360_api.meteorology.winter_hazards import (
+        LOW_VISIBILITY_RESEARCH_THRESHOLDS_M,
+        MET7_CONCEPT_REGISTRY,
+        MET7_ENGINE_VERSION,
+        MET7_HEAVY_SNOWFALL_THRESHOLDS,
+    )
+
+    return {
+        "engine_version": MET7_ENGINE_VERSION,
+        "concept_count": len(MET7_CONCEPT_REGISTRY),
+        "concepts": [c.model_dump(mode="json") for c in MET7_CONCEPT_REGISTRY],
+        "heavy_snowfall_research_thresholds": [
+            t.model_dump(mode="json") for t in MET7_HEAVY_SNOWFALL_THRESHOLDS
+        ],
+        "low_visibility_research_thresholds_m": list(
+            LOW_VISIBILITY_RESEARCH_THRESHOLDS_M
+        ),
+        "dust_variables": [
+            v.model_dump(mode="json") for v in MET7_DUST_VARIABLE_REGISTRY
+        ],
+        "dust_sources": [s.model_dump(mode="json") for s in CAMS_DUST_SOURCE_REGISTRY],
+        "model_status": "MODEL_NOT_TRAINED",
+        "ml_readiness": "NOT_MODEL_READY",
+        "official_warning": False,
+    }
+
+
+@router.get("/winter/overview")
+async def get_winter_overview(connection: Database) -> dict[str, object]:
+    from afet360_api.meteorology.atmospheric_dust import check_cams_ads_access_readonly
+    from afet360_api.meteorology.winter_hazards import evaluate_winter_hazard_readiness
+
+    try:
+        await _set_query_timeout(connection)
+        snow_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_snow_observation_summaries "
+                        "WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+        pw_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_present_weather_records "
+                        "WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+        dust_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_dust_case_studies "
+                        "WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+
+    total_live = snow_cnt + pw_cnt + dust_cnt
+    return {
+        "database_status": "CONNECTED_POPULATED"
+        if total_live > 0
+        else "CONNECTED_EMPTY",
+        "persisted_snow_summaries": snow_cnt,
+        "persisted_present_weather_records": pw_cnt,
+        "persisted_dust_cases": dust_cnt,
+        "cams_ads_status": check_cams_ads_access_readonly().status,
+        "model_status": "MODEL_NOT_TRAINED",
+        "ml_readiness": "NOT_MODEL_READY",
+        "negative_label_count": 0,
+        "official_warning": False,
+        "avalanche_susceptibility_score": None,
+        "hazard_readiness": [
+            r.model_dump(mode="json") for r in evaluate_winter_hazard_readiness()
+        ],
+    }
+
+
+@router.get("/winter/snowfall")
+async def list_winter_snowfall(
+    connection: Database,
+    station_id: str | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        where = [
+            "element = 'SNOW'",
+            "is_synthetic = FALSE",
+            "license_status IN ('PUBLIC_DOMAIN', 'CC_BY_4_0', 'PERMITTED_WITH_ATTRIBUTION')",
+        ]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if station_id:
+            where.append("station_id = :station_id")
+            params["station_id"] = station_id
+        w_sql = " AND ".join(where)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_snow_observation_summaries WHERE {w_sql}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT summary_id, station_id, element, period_label, source_dataset_id, source_revision,
+                           units, valid_observation_count, missing_day_count, trace_observation_count,
+                           rejected_qc_count, max_observed_cm, median_observed_cm, availability_status, method_version
+                    FROM meteorology.meteorology_snow_observation_summaries
+                    WHERE {w_sql}
+                    ORDER BY station_id, period_label
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/winter/snow-depth")
+async def list_winter_snow_depth(
+    connection: Database,
+    station_id: str | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        where = [
+            "element = 'SNWD'",
+            "is_synthetic = FALSE",
+            "license_status IN ('PUBLIC_DOMAIN', 'CC_BY_4_0', 'PERMITTED_WITH_ATTRIBUTION')",
+        ]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if station_id:
+            where.append("station_id = :station_id")
+            params["station_id"] = station_id
+        w_sql = " AND ".join(where)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_snow_observation_summaries WHERE {w_sql}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT summary_id, station_id, element, period_label, source_dataset_id, source_revision,
+                           units, valid_observation_count, missing_day_count, rejected_qc_count,
+                           max_observed_cm, median_observed_cm, snow_cover_days, availability_status, method_version
+                    FROM meteorology.meteorology_snow_observation_summaries
+                    WHERE {w_sql}
+                    ORDER BY station_id, period_label
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/winter/snow-episodes")
+async def list_winter_snow_episodes(
+    connection: Database,
+    station_id: str | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        where = ["is_synthetic = FALSE"]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if station_id:
+            where.append("station_id = :station_id")
+            params["station_id"] = station_id
+        w_sql = " AND ".join(where)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_snow_research_episodes WHERE {w_sql}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT episode_id, station_id, episode_kind, season_scheme, season_label,
+                           start_date, end_date, duration_days, peak_value_cm, threshold_id,
+                           is_official_warning, method_version
+                    FROM meteorology.meteorology_snow_research_episodes
+                    WHERE {w_sql}
+                    ORDER BY start_date DESC, episode_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/winter/blizzard")
+async def list_winter_blizzard(
+    connection: Database,
+    station_id: str | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        where = ["hazard_kind IN ('BLIZZARD', 'BLOWING_SNOW')", "is_synthetic = FALSE"]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if station_id:
+            where.append("station_id = :station_id")
+            params["station_id"] = station_id
+        w_sql = " AND ".join(where)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_winter_weather_candidates WHERE {w_sql}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT candidate_id, station_id, hazard_kind, evidence_class, observed_at_utc,
+                           temporal_support_class, supported_duration_hours, is_official_warning, scientific_note
+                    FROM meteorology.meteorology_winter_weather_candidates
+                    WHERE {w_sql}
+                    ORDER BY observed_at_utc DESC, candidate_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/winter/freezing-rain")
+async def list_winter_freezing_rain(
+    connection: Database,
+    station_id: str | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        where = ["hazard_kind = 'FREEZING_RAIN'", "is_synthetic = FALSE"]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if station_id:
+            where.append("station_id = :station_id")
+            params["station_id"] = station_id
+        w_sql = " AND ".join(where)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_winter_weather_candidates WHERE {w_sql}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT candidate_id, station_id, hazard_kind, evidence_class, observed_at_utc,
+                           temporal_support_class, supported_duration_hours, is_official_warning, scientific_note
+                    FROM meteorology.meteorology_winter_weather_candidates
+                    WHERE {w_sql}
+                    ORDER BY observed_at_utc DESC, candidate_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/winter/precipitation-phase")
+async def list_winter_precipitation_phase(
+    connection: Database,
+    entity_id: str | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        where = ["is_synthetic = FALSE"]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if entity_id:
+            where.append("entity_id = :entity_id")
+            params["entity_id"] = entity_id
+        w_sql = " AND ".join(where)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_precipitation_phase_profiles WHERE {w_sql}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT phase_profile_id, profile_id, entity_id, valid_time_utc, classification,
+                           surface_temp_c, surface_wet_bulb_c, has_elevated_warm_nose,
+                           warm_nose_depth_m, near_surface_cold_depth_m, is_verified_ground_freezing_rain, policy_version
+                    FROM meteorology.meteorology_precipitation_phase_profiles
+                    WHERE {w_sql}
+                    ORDER BY valid_time_utc DESC, phase_profile_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/atmosphere/visibility")
+async def list_atmosphere_visibility(
+    connection: Database,
+    station_id: str | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        where = ["is_synthetic = FALSE"]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if station_id:
+            where.append("station_id = :station_id")
+            params["station_id"] = station_id
+        w_sql = " AND ".join(where)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_visibility_research_runs WHERE {w_sql}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT run_id, station_id, window_start_utc, window_end_utc, valid_measured_count,
+                           right_censored_count, missing_sentinel_count, below_1000m_count,
+                           below_500m_count, below_200m_count, below_50m_count, policy_version
+                    FROM meteorology.meteorology_visibility_research_runs
+                    WHERE {w_sql}
+                    ORDER BY window_start_utc DESC, run_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/atmosphere/fog")
+async def list_atmosphere_fog(
+    connection: Database,
+    station_id: str | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        where = ["hazard_kind IN ('FOG', 'FREEZING_FOG')", "is_synthetic = FALSE"]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if station_id:
+            where.append("station_id = :station_id")
+            params["station_id"] = station_id
+        w_sql = " AND ".join(where)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_winter_weather_candidates WHERE {w_sql}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT candidate_id, station_id, hazard_kind, evidence_class, observed_at_utc,
+                           temporal_support_class, supported_duration_hours, scientific_note
+                    FROM meteorology.meteorology_winter_weather_candidates
+                    WHERE {w_sql}
+                    ORDER BY observed_at_utc DESC, candidate_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/atmosphere/present-weather")
+async def list_atmosphere_present_weather(
+    connection: Database,
+    station_id: str | None = None,
+    code_system: str | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        where = ["is_synthetic = FALSE"]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if station_id:
+            where.append("station_id = :station_id")
+            params["station_id"] = station_id
+        if code_system:
+            where.append("code_system = :code_system")
+            params["code_system"] = code_system
+        w_sql = " AND ".join(where)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_present_weather_records WHERE {w_sql}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT pw_record_id, station_id, observation_time_utc, raw_field_name, raw_weather_code,
+                           code_system, source_report_type, provider_qc_flag, normalized_phenomenon, is_unknown_code
+                    FROM meteorology.meteorology_present_weather_records
+                    WHERE {w_sql}
+                    ORDER BY observation_time_utc DESC, pw_record_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/atmosphere/dust")
+async def get_atmosphere_dust(connection: Database) -> dict[str, object]:
+    from afet360_api.meteorology.atmospheric_dust import (
+        CAMS_DUST_SOURCE_REGISTRY,
+        MET7_DUST_VARIABLE_REGISTRY,
+        check_cams_ads_access_readonly,
+    )
+
+    try:
+        await _set_query_timeout(connection)
+        persisted_assets = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_atmospheric_dust_assets "
+                        "WHERE is_synthetic = FALSE AND redistribution_rights IN ('PUBLIC_DOMAIN', 'PERMITTED_WITH_ATTRIBUTION')"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+
+    ads_check = check_cams_ads_access_readonly()
+    return {
+        "database_status": "CONNECTED_POPULATED"
+        if persisted_assets > 0
+        else "CONNECTED_EMPTY",
+        "persisted_dust_assets": persisted_assets,
+        "cams_ads_access": ads_check.model_dump(mode="json"),
+        "availability_status": "METADATA_ONLY"
+        if persisted_assets == 0
+        else "AVAILABLE",
+        "dust_source_registry": [
+            s.model_dump(mode="json") for s in CAMS_DUST_SOURCE_REGISTRY
+        ],
+        "dust_variable_registry": [
+            v.model_dump(mode="json") for v in MET7_DUST_VARIABLE_REGISTRY
+        ],
+    }
+
+
+@router.get("/atmosphere/dust/cases")
+async def list_atmosphere_dust_cases(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        where = "is_synthetic = FALSE AND license_status IN ('PUBLIC_DOMAIN', 'CC_BY_4_0', 'PERMITTED_WITH_ATTRIBUTION')"
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_dust_case_studies WHERE {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT dust_case_id, entity_id, evidence_class, window_start_utc, window_end_utc,
+                           source_region_attributed, source_region_label, source_dataset_id, source_revision, scientific_note
+                    FROM meteorology.meteorology_dust_case_studies
+                    WHERE {where}
+                    ORDER BY window_start_utc DESC, dust_case_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/winter/avalanche-readiness")
+async def get_winter_avalanche_readiness(connection: Database) -> dict[str, object]:
+    from afet360_api.meteorology.winter_hazards import evaluate_winter_hazard_readiness
+
+    try:
+        await _set_query_timeout(connection)
+        handoff_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_avalanche_feature_handoffs "
+                        "WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+
+    rec = next(
+        r
+        for r in evaluate_winter_hazard_readiness()
+        if r.hazard == "AVALANCHE_METEOROLOGICAL_HANDOFF"
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED"
+        if handoff_cnt > 0
+        else "CONNECTED_EMPTY",
+        "persisted_handoff_records": handoff_cnt,
+        "avalanche_susceptibility_score": None,
+        "snowpack_stability_verified": False,
+        "official_warning": False,
+        "readiness": rec.model_dump(mode="json"),
+    }
+
+
+@router.get("/winter/coverage")
+async def get_winter_coverage(connection: Database) -> dict[str, object]:
+    from afet360_api.meteorology.winter_hazards import evaluate_winter_hazard_readiness
+
+    try:
+        await _set_query_timeout(connection)
+        snow_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_snow_observation_summaries "
+                        "WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+        vis_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_visibility_research_runs "
+                        "WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+
+    return {
+        "database_status": "CONNECTED_POPULATED"
+        if (snow_cnt + vis_cnt) > 0
+        else "CONNECTED_EMPTY",
+        "persisted_snow_summaries": snow_cnt,
+        "persisted_visibility_runs": vis_cnt,
+        "hazard_readiness": [
+            r.model_dump(mode="json") for r in evaluate_winter_hazard_readiness()
+        ],
+    }
+
+
+@router.get("/winter/quality")
+async def list_winter_quality(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_winter_atmosphere_quality"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT quality_id, hazard_scope, source_dataset_id, source_revision,
+                           total_records, rejected_or_flagged_records, missing_or_unavailable_variables,
+                           quality_status, model_status, ml_readiness, negative_label_count,
+                           scientific_note, recorded_at_utc
+                    FROM meteorology.meteorology_winter_atmosphere_quality
+                    ORDER BY recorded_at_utc DESC, quality_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
