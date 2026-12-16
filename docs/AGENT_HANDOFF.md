@@ -123,3 +123,11 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - Migration `ls_0006_spatiotemporal_triggers` (`7` tablo, `afet360_app` yalnız `SELECT`), `11` yeni salt okunur LS-4 API uç noktası (toplam `45`), `apps/web/` `0` değişiklik.
 - **Açık Engeller ve Korunan Sınırlar:** `NASA COOLR` (`ACCESS_UNREACHABLE_BLOCKED`), `Kahramanmaraş` (`LICENSE_REVIEW_REQUIRED`), `MTA`/`MGM` (`PURCHASE_REQUIRED`), `AFAD` (`LICENSE_REVIEW_REQUIRED`), `EGMS` (`NO_TURKEY_COVERAGE`), `GRASS r.slopeunits` yok, `confirmed_independent_event_count=NULL`, `negative_label_count=0`, `MODEL_NOT_TRAINED`, `forecast_active=false`, `official_warning=false`.
 - **Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (kullanıcı kabulü ve LS-5 başlangıç onayı beklenir).
+
+## 16 Aralık 2026 · Codex LS-FE-01
+
+İzole dal `codex/landslide-ls-fe-01-research-workspace` PR #18’in `44bc0b6` ucunu baz alır. Yedi Heyelan araştırma rotası, salt okunur BFF ve TR/EN tema tercihleri hazır. Backend dosyalarında diff yok. Deprem ve Flood çalışma ağaçları temiz.
+
+Görsel durum **`USER_VISUAL_ACCEPTED`**. Bilimsel ve teknik durum **`REVIEW_REQUIRED_WITH_LIMITATIONS`**. Erdem, 16 Aralık 2026 tarihinde yerel frontend’i görsel olarak kabul etti. İncelenen commit `07c6f768015fbd85e3f1678522f093a440659709`, [CI 49837185460](https://github.com/ErdemYy/AFET360/actions/runs/49837185460) **SUCCESS (19/19)**. [Heyelan PR #25](https://github.com/ErdemYy/AFET360/pull/25) açık ve taslak. Bu kayıt yalnız dokümantasyon içerir. Yedi ekran, ana harita bağlantısı, 45 GET API sözleşmesi ve üç bağlayıcı tasarım referansı korunur.
+
+Dolu canlı PostGIS tarayıcı doğrulaması açık. Raster sunumu `METADATA_ONLY`. Üç hidrolojik faktörün ayrı API tanımı ve beş piksel desteği alanı eksik. Model durumu `MODEL_NOT_TRAINED` ve `NOT_MODEL_READY`. Bilimsel model doğrulaması ve tam WCAG AA denetimi açık. Graphify kapsam doğrulaması ve güncellemesi `NOT_RUN`. Tek-graf politikası korunur. [Testler ve kanıtlar](reports/LS_FE_01_FRONTEND_REPORT.md) · [Ortak tasarım standardı](FRONTEND_DESIGN_SYSTEM.md)

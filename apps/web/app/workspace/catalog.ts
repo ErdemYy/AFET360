@@ -1,6 +1,8 @@
 import type { Feature, FeatureCollection, Geometry, Point } from "geojson";
 import type { BoundingBox, CoverageStatus, SourceRevision } from "../../../../packages/contracts/scientific";
 
+export const preferenceStorageKey = "afet360-workspace-preferences-v1";
+
 export const modes = ["map", "wildfire", "weather", "earthquake", "quality", "sources"] as const;
 export type Mode = typeof modes[number];
 export const observations = ["firms-historical", "firms-live", "weather-live", "weather-historical", "usgs"] as const;
