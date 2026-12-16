@@ -58,3 +58,17 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **Aktif geliştirme ajanı (Plan değişikliği — 25 Kasım 2026):** Kullanıcı şimdilik Codex'e geçilmemesine karar vermiştir. **Google Antigravity** aktif geliştirme ajanı olarak kalacaktır ve Phase 4 bilimsel geliştirme alanlarını (tarihsel veri edinimi, veri kalitesi, meteorolojik veri hazırlığı, uydu gözlem kapsamı araştırması, bilimsel etiketleme, feature engineering, Fire Weather Index, referans modeller, makine öğrenmesi, kalibrasyon, belirsizlik analizi, mekânsal-zamansal doğrulama) yürütecektir.
 - **Ortak ajan protokolünün korunumu:** Mevcut ortak Graphify grafı ve ajan devir teslim kuralları korunur; kullanıcı ileride talep ederse Codex bağımsız kod denetimi veya frontend geliştirmesi için yeniden devreye alınabilir.
 - **Sonraki aşama:** Phase 4 ve Phase 4A **`NOT_STARTED`** (kullanıcı açık başlangıç onayı beklenir). [Phase 3 nihai kabulü](reports/PHASE_3_FINAL_ACCEPTANCE.md) · [Phase 3C nihai kabulü](reports/PHASE_3C_FINAL_ACCEPTANCE.md) · [Phase 4A hazırlığı](PHASE_4A_READINESS.md)
+
+
+## MET_0_METEOROLOGY_FOUNDATION_HANDOFF (2026-12-16)
+
+- **Tarih ve ajan:** 16 Aralık 2026 · Google Antigravity · İzole branch `antigravity/meteorology-met0-foundation` (`main` `01c7b99b` tabanlı, bağımsız worktree).
+- **Durum:** `MET-0`: **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · `MODEL_NOT_TRAINED` · `NOT_MODEL_READY` · `operational_research_forecast=INACTIVE` · `official_warning_integration=INACTIVE`.
+- **Korunan diğer çalışma hatları:** PR #6/#8/#9 Wildfire (Colab/Drive dahil), PR #7 Earthquake (FROZEN), PR #10–#13 Flood (`77f5d853` `USER_VISUAL_ACCEPTED`), PR #14–#18 Landslide (`44bc0b6d`) ve Codex `LS-FE-01` müdahale edilmeden korundu.
+- **Teslimat kapsamı:**
+  - Backend domain (`apps/api/afet360_api/meteorology/`): `taxonomy.py` (19 tehlike, 13 kavram, 8 cross-hazard ilişkisi), `contracts.py` (birim dönüşümleri, ERA5-Land deaccumulation, 7 zaman alanlı `ForecastTemporalEnvelope`, strict as-of, `EnsembleSummaryContract`, tarihsel olay/kaynak kayıt ayrımı, resmî uyarı koruması), `source_registry.py` (18 fail-closed kaynak), `variable_registry.py` (27 değişken), `capabilities.py`, `scientific_readiness.py`, `routes.py` (9 salt okunur `/api/v1/meteorology/*` endpoint'i; mevcut `/api/v1/weather/*` korundu).
+  - Veritabanı: `DESIGN_ONLY_NO_MET0_MIGRATION` (12 tablo `meteorology` şeması tasarlandı; `0010_terrain_raster_foundation` head korundu; kalıcı DB'ye yazılmadı).
+  - Güvenlik tabanı: PR #14'teki doğrulanmış `pnpm-workspace.yaml` scoped override, `pnpm-lock.yaml` ve `scripts/quality_security.py` Gitleaks verified false-positive politikası minimum diff ile uygulandı.
+  - Sınırlı metadata probları: 7 prob, toplam `12.726 B` (`12,43 KiB` <= `50 MiB` bütçe); 6/7 `ACCESS_VERIFIED`, `ecmwf_open_data_index` yerel SSL hatası nedeniyle fail-closed `TLS_OR_ACCESS_BLOCKED`.
+  - Dokümantasyon: 14 `docs/meteorology/*.md` + 2 `docs/reports/MET_0_*.md` = 16 belge; `apps/web/` değişikliği `0`.
+- **Sonraki adım:** Kullanıcı MET-0 kabulü ve `MET-1` (Türkiye 81 il ulusal coğrafya + açık NOAA GHCN-Daily/ISD istasyon + hedefli ERA5 altyapısı) başlangıç onayı.

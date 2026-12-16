@@ -1,6 +1,6 @@
 # Proje durumu
 
-Güncelleme 25 Kasım 2026.
+Güncelleme 16 Aralık 2026.
 
 | Faz | Durum | Açıklama |
 | --- | --- | --- |
@@ -25,9 +25,12 @@ Güncelleme 25 Kasım 2026.
 | Phase 3C Backend (3C.1–3C.4) | CLOSED | PR #4 merge (`b78ad1e7ce9139c68611b7054f07d4d8ae554795`) ve Main CI (`45658580522`) 19/19 PASS ile kapatıldı. Copernicus DEM GLO-30 (6 Muğla paftası), `EPSG:32635` 30 m 4 COG, 229+813=1.042 grid özeti, migration `0010_terrain_raster_foundation` ve salt okunur `/api/v1/terrain/*` API doğrulandı. [Rapor](reports/PHASE_3C_BACKEND_REPORT.md) · [80 maddelik matris](reports/PHASE_3C_BACKEND_ACCEPTANCE.md) |
 | Phase 3C Frontend | CLOSED (PR #5 merge & Main CI koşuluyla) | Kullanıcı 25 Kasım 2026'da görsel teslimi onayladı. 3B Terrarium arazi, 5 topografya katmanı, Grid Topografya sekmesi, nokta örnekleme, SVG arazi profili, 19/19 kalite kapısı ve 20/20 canlı Muğla ekran görüntüsü doğrulandı. [Nihai kabul](reports/PHASE_3C_FINAL_ACCEPTANCE.md) · [Rapor](reports/PHASE_3C_FRONTEND_REPORT.md) · [45 maddelik matris](reports/PHASE_3C_FRONTEND_ACCEPTANCE_MATRIX.md) |
 | Phase 3C genel | CLOSED (PR #5 merge & Main CI koşuluyla) | Backend ve Frontend kabul edildi. [Phase 3C nihai kabulü](reports/PHASE_3C_FINAL_ACCEPTANCE.md) |
-| Phase 4 | NOT_STARTED | Aktif geliştirme ajanı Antigravity ile sürdürülecektir; kullanıcı başlangıç onayı beklenir. [Phase 4A hazırlığı](PHASE_4A_READINESS.md) |
-| Phase 4A | NOT_STARTED | Orman yangını tarihsel veri edinimi ve bilimsel doğrulama hazırlık raporu hazır; kod/veri edinimi başlatılmadı. [Phase 4A hazırlığı](PHASE_4A_READINESS.md) |
-| Phase 5–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |
+| Phase 4 (Wildfire PR #6, #8, #9) | IN_PROGRESS (Bağımsız PR hatlarında) | Yerel birincil edinim tamamlandı (PR #6), ML hazırlığı donduruldu (PR #8), bulut edinim hattı aktif (PR #9); VIIRS Colab kullanıcı yönetiminde. |
+| Phase 6 (Flood PR #10–#13) | REVIEW_REQUIRED / USER_VISUAL_ACCEPTED | Backend PR #10–#12 tamamlandı; Flood Frontend PR #13 (`77f5d853`) `USER_VISUAL_ACCEPTED`. |
+| Phase 7 (Earthquake PR #7) | ACCEPTED / CLOSED (FROZEN) | `LOCAL_RESEARCH_READY` (`0b73b711`), dondurulmuştur. |
+| Phase 8A–8B (Landslide PR #14–#18) | REVIEW_REQUIRED_WITH_LIMITATIONS | LS-0..LS-4 backend tamamlandı (PR #18 `44bc0b6d`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`); Codex bağımsız hatta `LS-FE-01` geliştirmektedir. |
+| Phase 8C — Meteorology MET-0 | REVIEW_REQUIRED_WITH_LIMITATIONS | Türkiye 81 il meteorolojik afetler bilimsel ve teknik temeli (`antigravity/meteorology-met0-foundation`): 19 tehlike taksonomisi, 13 kavram ayrımı, 18 fail-closed kaynak, 27 değişken, 9 salt okunur `/api/v1/meteorology/*` API, 16 belge, `12,43 KiB` metadata probu, `MODEL_NOT_TRAINED`, `apps/web/` = 0 değişiklik. [MET-0 Raporu](reports/MET_0_FOUNDATION_REPORT.md) · [Kabul Matrisi](reports/MET_0_ACCEPTANCE_MATRIX.md) |
+| Phase 5, 9–14 | Planlandı | İlgili faz başlangıç onayı beklenir. |
 
 Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript, MapLibre, FastAPI modüler monolit ve bağımsız işçiler, PostgreSQL/PostGIS, Python 3.12, Node.js 24 LTS, Docker Compose ve WSL 2, CPU önceliği, 24/48/72 saat, TR/EN ve proje kapsamlı Graphify. Bilimsel eşikler adaydır. FIRMS erişimi ile meteorolojik arşiv, yayın zamanı ve bilimsel geçerleme riskleri açıktır. [Teslim raporu](reports/PHASE_0_REPORT.md) · [Risk kaydı](RISK_REGISTER.md)
 
