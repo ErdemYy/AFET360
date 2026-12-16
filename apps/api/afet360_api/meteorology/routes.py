@@ -984,3 +984,616 @@ async def get_map_layers(connection: Database) -> dict[str, object]:
             },
         ],
     }
+
+
+# ---------------------------------------------------------------------------
+# MET-2 Live Database-Backed Historical Severe Weather Inventory (13 endpoints)
+# Static routes declared strictly BEFORE dynamic `/events/{event_id}` routes!
+# ---------------------------------------------------------------------------
+
+
+@router.get("/events/statistics")
+async def get_events_statistics(
+    connection: Database, include_synthetic: bool = Query(default=False)
+) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        syn_clause = "" if include_synthetic else "WHERE is_synthetic = FALSE"
+        total_events = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_extreme_events {syn_clause}"
+                    )
+                )
+            ).scalar_one()
+        )
+        by_hazard_rows = (
+            await connection.execute(
+                text(
+                    f"SELECT hazard_type, COUNT(*) AS cnt FROM meteorology.meteorology_extreme_events "
+                    f"{syn_clause} GROUP BY hazard_type ORDER BY 1"
+                )
+            )
+        ).mappings()
+        src_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_event_source_records {syn_clause}"
+                    )
+                )
+            ).scalar_one()
+        )
+        agg_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_aggregate_statistics"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": "CONNECTED_POPULATED"
+        if total_events > 0
+        else "CONNECTED_EMPTY",
+        "canonical_event_records": total_events,
+        "source_event_records": src_cnt,
+        "aggregate_summary_records": agg_cnt,
+        "confirmed_independent_physical_events": None,
+        "aggregate_mixed_with_event_records": False,
+        "by_hazard_type": {
+            str(r["hazard_type"]): int(r["cnt"]) for r in by_hazard_rows
+        },
+    }
+
+
+@router.get("/events/geojson")
+async def get_events_geojson(
+    connection: Database,
+    bbox: str | None = Query(default=None),
+    hazard_type: str | None = Query(default=None, max_length=64),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+) -> dict[str, object]:
+    parsed_bbox = _parse_bbox(bbox)
+    try:
+        await _set_query_timeout(connection)
+        clauses = ["g.geom IS NOT NULL", "e.is_within_turkiye_boundary = TRUE"]
+        params: dict[str, object] = {"limit": limit}
+        if not include_synthetic:
+            clauses.append("e.is_synthetic = FALSE")
+        if hazard_type:
+            clauses.append("e.hazard_type = :hazard_type")
+            params["hazard_type"] = hazard_type
+        if parsed_bbox is not None:
+            clauses.append(
+                "ST_Intersects(g.geom, ST_MakeEnvelope(:min_lon, :min_lat, :max_lon, :max_lat, 4326))"
+            )
+            params.update(
+                min_lon=parsed_bbox[0],
+                min_lat=parsed_bbox[1],
+                max_lon=parsed_bbox[2],
+                max_lat=parsed_bbox[3],
+            )
+        where = "WHERE " + " AND ".join(clauses)
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT e.event_id, e.hazard_type, e.occurrence_date_precision,
+                           e.occurrence_date_text, g.precision_class, g.geometry_role,
+                           g.is_district_centroid_fallback, ST_AsGeoJSON(g.geom) AS geojson
+                    FROM meteorology.meteorology_extreme_events e
+                    JOIN meteorology.meteorology_event_geometries g ON g.event_id = e.event_id
+                    {where}
+                    ORDER BY e.event_id
+                    LIMIT :limit
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        features = []
+        total_bytes = 0
+        for r in rows:
+            raw_g = str(r["geojson"] or "")
+            total_bytes += len(raw_g.encode("utf-8"))
+            if total_bytes > MAX_GEOMETRY_RESPONSE_BYTES:
+                raise HTTPException(
+                    status_code=413,
+                    detail="GeoJSON response exceeds 2 MiB payload limit",
+                )
+            features.append(
+                {
+                    "type": "Feature",
+                    "id": r["event_id"],
+                    "properties": {
+                        "event_id": r["event_id"],
+                        "hazard_type": r["hazard_type"],
+                        "occurrence_date_precision": r["occurrence_date_precision"],
+                        "occurrence_date_text": r["occurrence_date_text"],
+                        "precision_class": r["precision_class"],
+                        "geometry_role": r["geometry_role"],
+                        "is_district_centroid_fallback": r[
+                            "is_district_centroid_fallback"
+                        ],
+                    },
+                    "geometry": json.loads(raw_g),
+                }
+            )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "type": "FeatureCollection",
+        "database_status": "CONNECTED_POPULATED" if features else "CONNECTED_EMPTY",
+        "features": features,
+    }
+
+
+@router.get("/events/coverage")
+async def get_events_coverage(connection: Database) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT scope_id, geographic_scope, population_reporting_bias,
+                           media_reporting_bias, urban_rural_bias,
+                           radar_and_station_coverage_note, reporting_practice_change_note,
+                           negative_labels_generated, absence_of_record_means_zero_events
+                    FROM meteorology.meteorology_event_observation_coverage
+                    ORDER BY scope_id
+                    """
+                )
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": "CONNECTED_POPULATED" if items else "CONNECTED_EMPTY",
+        "negative_labels_generated": False,
+        "absence_of_record_means_zero_events": False,
+        "items": items,
+    }
+
+
+@router.get("/events/quality")
+async def get_events_quality(connection: Database) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, dimension, status, detail, evaluated_at
+                    FROM meteorology.meteorology_event_quality
+                    ORDER BY id DESC
+                    LIMIT 100
+                    """
+                )
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": "CONNECTED_POPULATED" if items else "CONNECTED_EMPTY",
+        "items": items,
+    }
+
+
+@router.get("/events", response_model=PaginatedDbResponse)
+async def list_events(
+    connection: Database,
+    hazard_type: str | None = Query(default=None, max_length=64),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        unfiltered_total = int(
+            (
+                await connection.execute(
+                    text("SELECT COUNT(*) FROM meteorology.meteorology_extreme_events")
+                )
+            ).scalar_one()
+        )
+        clauses = ["is_within_turkiye_boundary = TRUE"]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if hazard_type:
+            clauses.append("hazard_type = :hazard_type")
+            params["hazard_type"] = hazard_type
+        where = "WHERE " + " AND ".join(clauses)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_extreme_events {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT event_id, hazard_type, concept_class, occurrence_date_precision,
+                           occurrence_window_start_utc, occurrence_window_end_utc,
+                           occurrence_date_text, observation_coverage, reporting_bias_note,
+                           verification_status, independent_event_count, is_official_warning,
+                           is_synthetic
+                    FROM meteorology.meteorology_extreme_events
+                    {where}
+                    ORDER BY event_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    db_status: DbStatus = (
+        "CONNECTED_POPULATED"
+        if total > 0
+        else ("FILTERED_EMPTY" if unfiltered_total > 0 else "CONNECTED_EMPTY")
+    )
+    return PaginatedDbResponse(
+        database_status=db_status,
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/events/{event_id}")
+async def get_event_detail(event_id: str, connection: Database) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        row = (
+            (
+                await connection.execute(
+                    text(
+                        """
+                    SELECT event_id, hazard_type, concept_class, occurrence_date_precision,
+                           occurrence_window_start_utc, occurrence_window_end_utc,
+                           occurrence_date_text, is_within_turkiye_boundary,
+                           observation_coverage, reporting_bias_note, verification_status,
+                           reconciliation_evidence, independent_event_count,
+                           is_official_warning, is_synthetic
+                    FROM meteorology.meteorology_extreme_events
+                    WHERE event_id = :eid
+                    """
+                    ),
+                    {"eid": event_id},
+                )
+            )
+            .mappings()
+            .first()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    if row is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+    return dict(row)
+
+
+@router.get("/events/{event_id}/sources")
+async def get_event_sources(event_id: str, connection: Database) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT r.source_record_id, r.source_dataset_id, r.source_revision,
+                           r.hazard_type, r.occurrence_date_precision, r.occurrence_date_text,
+                           r.report_date, r.publication_date, r.verification_evidence,
+                           r.quality_level, l.link_role
+                    FROM meteorology.meteorology_event_source_links l
+                    JOIN meteorology.meteorology_event_source_records r
+                      ON r.source_record_id = l.source_record_id
+                    WHERE l.event_id = :eid
+                    ORDER BY r.source_record_id
+                    """
+                ),
+                {"eid": event_id},
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "event_id": event_id,
+        "database_status": "CONNECTED_POPULATED" if items else "CONNECTED_EMPTY",
+        "items": items,
+    }
+
+
+@router.get("/events/{event_id}/geometry")
+async def get_event_geometry(event_id: str, connection: Database) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT geometry_id, precision_class, geometry_role,
+                           is_district_centroid_fallback, is_buffer_footprint,
+                           is_within_turkiye_boundary, spatial_uncertainty_km,
+                           location_description, ST_AsGeoJSON(geom) AS geojson
+                    FROM meteorology.meteorology_event_geometries
+                    WHERE event_id = :eid
+                    ORDER BY geometry_id
+                    """
+                ),
+                {"eid": event_id},
+            )
+        ).mappings()
+        items = []
+        for r in rows:
+            raw_g = r["geojson"]
+            items.append(
+                {
+                    "geometry_id": r["geometry_id"],
+                    "precision_class": r["precision_class"],
+                    "geometry_role": r["geometry_role"],
+                    "is_district_centroid_fallback": r["is_district_centroid_fallback"],
+                    "is_buffer_footprint": r["is_buffer_footprint"],
+                    "is_within_turkiye_boundary": r["is_within_turkiye_boundary"],
+                    "spatial_uncertainty_km": r["spatial_uncertainty_km"],
+                    "location_description": r["location_description"],
+                    "geometry": json.loads(str(raw_g)) if raw_g else None,
+                }
+            )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "event_id": event_id,
+        "database_status": "CONNECTED_POPULATED" if items else "CONNECTED_EMPTY",
+        "items": items,
+    }
+
+
+@router.get("/events/{event_id}/impacts")
+async def get_event_impacts(event_id: str, connection: Database) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT impact_id, source_dataset_id, source_revision, fatalities, injuries,
+                           agricultural_damage_note, infrastructure_damage_note,
+                           building_damage_note, transportation_disruption_note,
+                           economic_loss_amount, economic_loss_currency, economic_loss_price_year,
+                           affected_population, conflict_evidence, is_synthetic
+                    FROM meteorology.meteorology_impact_reports
+                    WHERE event_id = :eid
+                    ORDER BY impact_id
+                    """
+                ),
+                {"eid": event_id},
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "event_id": event_id,
+        "database_status": "CONNECTED_POPULATED" if items else "CONNECTED_EMPTY",
+        "unknown_impact_coerced_to_zero": False,
+        "items": items,
+    }
+
+
+@router.get("/events/{event_id}/verification")
+async def get_event_verification(
+    event_id: str, connection: Database
+) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT verification_id, verification_level, verifier_source,
+                           evidence_summary, verified_at
+                    FROM meteorology.meteorology_event_verification
+                    WHERE event_id = :eid
+                    ORDER BY verification_id
+                    """
+                ),
+                {"eid": event_id},
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "event_id": event_id,
+        "database_status": "CONNECTED_POPULATED" if items else "CONNECTED_EMPTY",
+        "items": items,
+    }
+
+
+@router.get("/inventory", response_model=PaginatedDbResponse)
+async def list_inventory(
+    connection: Database,
+    source_dataset_id: str | None = Query(default=None, max_length=128),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses: list[str] = []
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if source_dataset_id:
+            clauses.append("source_dataset_id = :source_dataset_id")
+            params["source_dataset_id"] = source_dataset_id
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_event_source_records {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT source_record_id, source_dataset_id, source_revision, hazard_type,
+                           concept_class, is_aggregate_summary, occurrence_date_precision,
+                           occurrence_date_text, report_date, publication_date, province_id,
+                           intensity_scale, intensity_rating, max_hail_diameter_cm,
+                           verification_evidence, quality_level, is_synthetic
+                    FROM meteorology.meteorology_event_source_records
+                    {where}
+                    ORDER BY source_record_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/inventory/statistics")
+async def get_inventory_statistics(connection: Database) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        src_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_event_source_records"
+                    )
+                )
+            ).scalar_one()
+        )
+        ev_cnt = int(
+            (
+                await connection.execute(
+                    text("SELECT COUNT(*) FROM meteorology.meteorology_extreme_events")
+                )
+            ).scalar_one()
+        )
+        dup_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_duplicate_relations"
+                    )
+                )
+            ).scalar_one()
+        )
+        agg_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_aggregate_statistics"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": (
+            "CONNECTED_POPULATED"
+            if (src_cnt + ev_cnt + agg_cnt) > 0
+            else "CONNECTED_EMPTY"
+        ),
+        "source_record_count": src_cnt,
+        "candidate_canonical_event_count": ev_cnt,
+        "duplicate_relation_count": dup_cnt,
+        "aggregate_summary_count": agg_cnt,
+        "confirmed_independent_physical_events": None,
+        "aggregate_mixed_with_event_records": False,
+    }
+
+
+@router.get("/aggregate-statistics", response_model=PaginatedDbResponse)
+async def list_aggregate_statistics(
+    connection: Database,
+    publication_year: int | None = Query(default=None, ge=1900, le=2100),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        where = ""
+        if publication_year is not None:
+            where = "WHERE publication_year = :pub_year"
+            params["pub_year"] = publication_year
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_aggregate_statistics {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT stat_id, source_dataset_id, source_revision, publication_year,
+                           reporting_period, hazard_category, national_total,
+                           province_totals_available, reporting_definition, source_reference,
+                           methodology_change_limitation, is_aggregate_summary,
+                           can_generate_event_level_records
+                    FROM meteorology.meteorology_aggregate_statistics
+                    {where}
+                    ORDER BY publication_year DESC, stat_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )

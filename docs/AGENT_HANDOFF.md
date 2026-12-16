@@ -83,3 +83,13 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - Kontrollü gerçek pilot (`60,289 MiB <= 150 MiB`, Peak RSS `927,43 MiB`, `160,12 s`): `14` GHCN istasyonu (`319.547` gözlem; `0/42` seri 1991–2020 WMO `>=24/30` tam yıl şartını sağladı), `7` ISD istasyonu × `2` yıl (`344.209` gözlem), `7` ERA5 2024 karşılaştırması (Burdur `-294 m` yükseklik farkında `-2,115 °C` T2m sapması).
   - Migration `met_0001_foundation` (12 tablo, `afet360_app` yalnız `SELECT`, `scripts/quality_recovery.py` güncellendi) + 15 yeni canlı DB salt okunur `/api/v1/meteorology/*` endpoint'i; `apps/web/` = `0` değişiklik.
 - **Sonraki adım:** Kullanıcı MET-0R & MET-1 incelemesi ve açık onayıyla **MET-2 (Historical Severe Weather Inventory)**.
+
+
+## MET_1R_AND_MET_2_HANDOFF (2026-12-16)
+
+- **MET-1R (PR #20):** `aeb3bb891c3e6e51ab2db78c8a9b836b50c9c825` · Exact-head CI **`49798074482` SUCCESS** (GHCN günlük zamansal semantik, duplicate/çatışma muhasebesi, ISD alan bazlı QC [`9` körü körüne `VALID` değil], örtüşmesiz yağış birikimi, 2 MiB geometri limiti).
+- **MET-2 (`antigravity/meteorology-met2-historical-inventory`, stacked on PR #20):**
+  - `apps/api/afet360_api/meteorology/events.py` (11 olay kavramı, 8 coğrafi hassasiyet sınıfı, hortum `F`≠`EF`, dolu bilinmeyen çap≠`0`, duplicate `auto_merged=False`, etki para birimi/fiyat yılı koruması, MGM toplu özetler `2023: 1.475` & `2025: 1.011`, istasyon-olay eşleştirme, 15 boyutlu kalite kapısı).
+  - Migration `met_0002_historical_inventory` (11 yeni tablo, toplam `23` meteorology tablosu, `afet360_app` yalnız `SELECT`, `scripts/quality_recovery.py` güncellendi) + 13 yeni canlı DB salt okunur API endpoint'i (`37` toplam); `apps/web/` = `0` değişiklik.
+  - Kaynak probları (`0 B` izinsiz transfer, TLS açık): ESWD/AFAD/MGM PDF/AMS fail-closed korundu; MET-3 için `derived-era5-single-levels-daily-statistics` (`DOI: 10.24381/cds.4991cf48`) doğrulandı.
+- **Sonraki adım:** Kullanıcı MET-1R & MET-2 incelemesi ve açık onayıyla **MET-3 (Climatology & Extreme Indices)**.

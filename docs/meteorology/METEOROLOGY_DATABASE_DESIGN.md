@@ -37,3 +37,8 @@
 - `met_0001_foundation` (`down_revision = 0010_terrain_raster_foundation`) additive Alembic migration dosyası (`infrastructure/alembic/versions/met_0001_foundation.{py,sql}`) uygulandı.
 - `meteorology` şemasında 12 foundation tablosu, kompozit `(dataset_id, revision)` bütünlüğü, fail-closed lisans allowlist `CHECK` kısıtları, `is_synthetic` ayrımı, `is_downscaling_model = FALSE` ve `auto_merged = FALSE` korumaları ile `afet360_app` salt okunur `SELECT` yetkisi tanımlandı.
 - `scripts/quality_recovery.py` içinde `REQUIRED_HEAD = "met_0001_foundation"` ve `meteorology` şema parmak izi güncellendi. Kalıcı kullanıcı DB'sine yazılmadı; doğrulama izole CI PostGIS ortamında yürütülür.
+
+
+## MET-2 Güncellemesi (2026-12-16)
+- `met_0002_historical_inventory` (`down_revision = met_0001_foundation`) additive migration ile `meteorology` şemasına 11 tarihsel olay, etki, doğrulama, duplicate, toplu istatistik, gözlem kapsamı, kalite ve istasyon-olay bağlantı tablosu eklendi (toplam `23` meteorology tablosu).
+- `scripts/quality_recovery.py` içinde `REQUIRED_HEAD = "met_0002_historical_inventory"` güncellendi; `afet360_app` yalnız `SELECT` yetkisi korundu.

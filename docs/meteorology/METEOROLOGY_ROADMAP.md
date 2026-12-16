@@ -21,3 +21,9 @@
 - **MET-0R:** PR #19 (`f93b6779c573bdbd5c08f27c104a7636a753a5a4`, CI `49789727201` SUCCESS) ile ERA5-Land timestamp-aware deaccumulation, finite birim dönüşümleri, `bulk_shear_10m_500hpa_proxy` vs `vertical_wind_shear_0_6km_agl`, tarihsel olay hassasiyeti, ensemble muhasebesi/kalibrasyon kökeni ve strict as-of cutoff tamamlandı.
 - **MET-1:** `antigravity/meteorology-met1-national-infrastructure` dalında 81 il, `1.467` native ERA5 `0,25°` hücresi, `8.285` provisional `10 km` `EPSG:3035` hücresi, `2.403+18.094` crosswalk, `59` GHCN / `150` ISD Türkiye istasyon sicili, `663.756` gerçek normalize pilot gözlemi (`60,289 MiB <= 150 MiB`), `met_0001_foundation` migration ve 15 yeni canlı DB API endpoint'i tamamlandı (`REVIEW_REQUIRED_WITH_LIMITATIONS`).
 - **Sıradaki Faz:** Kullanıcı kabulü ve açık onayıyla **MET-2 (Historical Severe Weather Inventory)** — planı [METEOROLOGY_MET2_ACQUISITION_PLAN.md](METEOROLOGY_MET2_ACQUISITION_PLAN.md) içindedir.
+
+
+## MET-1R + MET-2 Durum Güncellemesi (2026-12-16)
+- **MET-1R (PR #20):** `aeb3bb891c3e6e51ab2db78c8a9b836b50c9c825` (CI `49798074482` SUCCESS) ile GHCN günlük zamansal semantik, duplicate/çatışma muhasebesi, ISD alan bazlı QC (`9` körü körüne `VALID` değil) ve örtüşmesiz yağış birikim bütünlüğü tamamlandı.
+- **MET-2 (`antigravity/meteorology-met2-historical-inventory`):** Tarihsel olay sözleşmeleri (`events.py`), 11 tabloluk `met_0002_historical_inventory` migration, 13 yeni salt okunur API endpoint'i, 15 boyutlu kalite kapısı, MGM toplu özet izolasyonu ve [METEOROLOGY_MET3_ACQUISITION_PLAN.md](METEOROLOGY_MET3_ACQUISITION_PLAN.md) tamamlandı (`REVIEW_REQUIRED_WITH_LIMITATIONS`).
+- **Sıradaki Faz:** Kullanıcı kabulü ve açık onayıyla **MET-3 (Climatology & Extreme Indices)** — `derived-era5-single-levels-daily-statistics` (`DOI: 10.24381/cds.4991cf48`) ile `1991–2020` + `2021–2025` günlük klimatoloji altyapısı.
