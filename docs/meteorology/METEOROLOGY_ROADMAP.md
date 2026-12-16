@@ -27,3 +27,8 @@
 - **MET-1R (PR #20):** `aeb3bb891c3e6e51ab2db78c8a9b836b50c9c825` (CI `49798074482` SUCCESS) ile GHCN günlük zamansal semantik, duplicate/çatışma muhasebesi, ISD alan bazlı QC (`9` körü körüne `VALID` değil) ve örtüşmesiz yağış birikim bütünlüğü tamamlandı.
 - **MET-2 (`antigravity/meteorology-met2-historical-inventory`):** Tarihsel olay sözleşmeleri (`events.py`), 11 tabloluk `met_0002_historical_inventory` migration, 13 yeni salt okunur API endpoint'i, 15 boyutlu kalite kapısı, MGM toplu özet izolasyonu ve [METEOROLOGY_MET3_ACQUISITION_PLAN.md](METEOROLOGY_MET3_ACQUISITION_PLAN.md) tamamlandı (`REVIEW_REQUIRED_WITH_LIMITATIONS`).
 - **Sıradaki Faz:** Kullanıcı kabulü ve açık onayıyla **MET-3 (Climatology & Extreme Indices)** — `derived-era5-single-levels-daily-statistics` (`DOI: 10.24381/cds.4991cf48`) ile `1991–2020` + `2021–2025` günlük klimatoloji altyapısı.
+
+
+## MET-3 Durum Notu (2026-12-16)
+- **Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (Altyapı, `met_0003` migration, 13 API, 15 ETCCDI motoru ve 59/59 GHCN arşivi tamamlandı; 35 yıllık ERA5 çekimi ECMWF CDS koruma kuyruğu nedeniyle `PARTIAL`).
+- **MET-4 Ön Koşulu:** Kullanıcı onayı + ERA5 `1991–2020` baseline chunk'larının tamamlanması (`docs/meteorology/METEOROLOGY_MET4_RESEARCH_PLAN.md`).

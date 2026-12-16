@@ -93,3 +93,12 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - Migration `met_0002_historical_inventory` (11 yeni tablo, toplam `23` meteorology tablosu, `afet360_app` yalnız `SELECT`, `scripts/quality_recovery.py` güncellendi) + 13 yeni canlı DB salt okunur API endpoint'i (`37` toplam); `apps/web/` = `0` değişiklik.
   - Kaynak probları (`0 B` izinsiz transfer, TLS açık): ESWD/AFAD/MGM PDF/AMS fail-closed korundu; MET-3 için `derived-era5-single-levels-daily-statistics` (`DOI: 10.24381/cds.4991cf48`) doğrulandı.
 - **Sonraki adım:** Kullanıcı MET-1R & MET-2 incelemesi ve açık onayıyla **MET-3 (Climatology & Extreme Indices)**.
+
+
+## MET-2R + MET-3 Oturum Devir Özeti (2026-12-16)
+- **PR #21 (MET-2R):** `2b219cedb2b6f1449958df75d6e0144e8f22f951` — CI `49803320926` **SUCCESS**.
+- **MET-3 Branch:** `antigravity/meteorology-met3-climatology-extremes` (stacked on PR #21).
+  - Yeni modüller: `climatology_acquisition.py`, `climatology_engine.py`, `met_0003_climatology_extremes.{py,sql}`, 13 yeni API (toplam 50).
+  - Gerçek veriler (`.local/` — Git/Graphify dışı): 59/59 Türkiye GHCN-Daily (`71,76 MiB`, WMO-No.1203 `9/177`, AFET360 `0/177`), CDS smoke `1/3` (`smoke_tmax_2024_07.nc`, `27.686 B`, `0,25°` tam uyum; 35 yıllık ERA5 çekimi ECMWF koruma kuyruğu nedeniyle `PARTIAL`).
+  - Frontend (`apps/web/`): **0** değişiklik. Graphify: **`NOT_RUN`** (tek-graf politikası).
+  - Sonraki adım: Kullanıcı onayı ile ECMWF CDS kuyruğu rahatladığında 35 yıllık chunked ERA5 çekiminin tamamlanması ve MET-4 başlatma kararı.

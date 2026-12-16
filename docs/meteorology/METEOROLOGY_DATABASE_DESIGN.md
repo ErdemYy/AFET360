@@ -42,3 +42,9 @@
 ## MET-2 Güncellemesi (2026-12-16)
 - `met_0002_historical_inventory` (`down_revision = met_0001_foundation`) additive migration ile `meteorology` şemasına 11 tarihsel olay, etki, doğrulama, duplicate, toplu istatistik, gözlem kapsamı, kalite ve istasyon-olay bağlantı tablosu eklendi (toplam `23` meteorology tablosu).
 - `scripts/quality_recovery.py` içinde `REQUIRED_HEAD = "met_0002_historical_inventory"` güncellendi; `afet360_app` yalnız `SELECT` yetkisi korundu.
+
+
+## MET-3 Eklemeli Şema (`met_0003_climatology_extremes`)
+- **Down revision:** `met_0002_historical_inventory`.
+- **9 Yeni Tablo (`meteorology` şeması):** `meteorology_daily_grid_assets`, `meteorology_climatology_runs`, `meteorology_climatology_assets`, `meteorology_extreme_index_definitions`, `meteorology_extreme_index_runs`, `meteorology_extreme_index_assets`, `meteorology_regional_summaries`, `meteorology_station_climatology`, `meteorology_climatology_quality`.
+- Büyük NetCDF/GeoTIFF rasterları `bytea` olarak gömülmez; `relative_asset_key` + `sha256` saklanır; `afet360_app` yalnız `SELECT` yetkisine sahiptir.

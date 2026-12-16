@@ -30,6 +30,13 @@ from .capabilities import (
     get_meteorology_capabilities,
     get_model_status,
 )
+from .climatology_engine import (
+    BASELINE_TARGET_DAYS,
+    EVALUATION_TARGET_DAYS,
+    MET3_CROSS_HAZARD_HANDOFFS,
+    MET3_ETCCDI_INDEX_REGISTRY,
+    TOTAL_TARGET_DAYS,
+)
 from .contracts import NationalGeographyOverview
 from .scientific_readiness import (
     ScientificReadinessResponse,
@@ -1603,6 +1610,604 @@ async def list_aggregate_statistics(
                     FROM meteorology.meteorology_aggregate_statistics
                     {where}
                     ORDER BY publication_year DESC, stat_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+# ---------------------------------------------------------------------------
+# MET-3 Read-Only National Climatology & Extreme Indices API (13 endpoints)
+# Preserves all 37 MET-0/MET-1/MET-2 endpoints = 50 total endpoints.
+# Never exposes local absolute filesystem paths; never hard-codes offline counts.
+# ---------------------------------------------------------------------------
+
+
+@router.get("/climatology/overview")
+async def get_climatology_overview(connection: Database) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        run_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_climatology_runs WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+        asset_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_climatology_assets WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+        st_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_station_climatology WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": (
+            "CONNECTED_POPULATED"
+            if (run_cnt + asset_cnt + st_cnt) > 0
+            else "CONNECTED_EMPTY"
+        ),
+        "baseline_period": "1991-01-01/2020-12-31",
+        "baseline_target_days": BASELINE_TARGET_DAYS,
+        "evaluation_period": "2021-01-01/2025-12-31",
+        "evaluation_target_days": EVALUATION_TARGET_DAYS,
+        "total_target_days": TOTAL_TARGET_DAYS,
+        "baseline_frozen": False,
+        "research_grid_provisional": True,
+        "model_status": "MODEL_NOT_TRAINED",
+        "persisted_climatology_runs": run_cnt,
+        "persisted_climatology_assets": asset_cnt,
+        "persisted_station_climatologies": st_cnt,
+        "cross_hazard_handoffs": [h.model_dump() for h in MET3_CROSS_HAZARD_HANDOFFS],
+    }
+
+
+@router.get("/climatology/baselines", response_model=PaginatedDbResponse)
+async def list_climatology_baselines(
+    connection: Database,
+    product_class: str | None = Query(default=None, max_length=64),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses: list[str] = []
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if product_class:
+            clauses.append("product_class = :product_class")
+            params["product_class"] = product_class
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_climatology_runs {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT run_id, product_class, source_dataset_id, source_revision,
+                           baseline_start, baseline_end, evaluation_start, evaluation_end,
+                           baseline_frozen, method_version, status, is_synthetic, created_at
+                    FROM meteorology.meteorology_climatology_runs
+                    {where}
+                    ORDER BY created_at DESC, run_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/climatology/assets", response_model=PaginatedDbResponse)
+async def list_climatology_assets(
+    connection: Database,
+    variable_id: str | None = Query(default=None, max_length=128),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses: list[str] = []
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if variable_id:
+            clauses.append("variable_id = :variable_id")
+            params["variable_id"] = variable_id
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_climatology_assets {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT asset_id, run_id, variable_id, statistic_kind, crs,
+                           native_resolution_deg, unit, completeness_fraction,
+                           sha256, relative_asset_key, is_synthetic, created_at
+                    FROM meteorology.meteorology_climatology_assets
+                    {where}
+                    ORDER BY created_at DESC, asset_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/climatology/assets/{asset_id}")
+async def get_climatology_asset_detail(
+    asset_id: str, connection: Database
+) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        row = (
+            (
+                await connection.execute(
+                    text(
+                        """
+                        SELECT asset_id, run_id, variable_id, statistic_kind, crs,
+                               native_resolution_deg, unit, completeness_fraction,
+                               sha256, relative_asset_key, is_synthetic, created_at
+                        FROM meteorology.meteorology_climatology_assets
+                        WHERE asset_id = :aid
+                        """
+                    ),
+                    {"aid": asset_id},
+                )
+            )
+            .mappings()
+            .first()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    if row is None:
+        raise HTTPException(status_code=404, detail="Climatology asset not found")
+    return dict(row)
+
+
+@router.get("/climatology/stations", response_model=PaginatedDbResponse)
+async def list_climatology_stations(
+    connection: Database,
+    variable_id: str | None = Query(default=None, max_length=64),
+    wmo_eligible_only: bool = Query(default=False),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses: list[str] = []
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if variable_id:
+            clauses.append("variable_id = :variable_id")
+            params["variable_id"] = variable_id
+        if wmo_eligible_only:
+            clauses.append("wmo_no1203_eligible = TRUE")
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_station_climatology {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT station_clim_id, station_uid, variable_id, baseline_period,
+                           valid_day_count, complete_months_count, complete_years_afet360_count,
+                           longest_consecutive_missing_days, wmo_no1203_eligible,
+                           afet360_conservative_eligible, homogenization_applied,
+                           baseline_mean, unit, is_synthetic
+                    FROM meteorology.meteorology_station_climatology
+                    {where}
+                    ORDER BY station_uid, variable_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/climatology/coverage")
+async def get_climatology_coverage(connection: Database) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT variable_id, period_role,
+                           COUNT(*) AS chunk_count,
+                           COALESCE(SUM(actual_day_count), 0) AS total_days,
+                           COALESCE(SUM(expected_day_count), 0) AS expected_days,
+                           COALESCE(SUM(actual_bytes), 0) AS total_bytes
+                    FROM meteorology.meteorology_daily_grid_assets
+                    WHERE is_synthetic = FALSE
+                    GROUP BY variable_id, period_role
+                    ORDER BY 1, 2
+                    """
+                )
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": "CONNECTED_POPULATED" if items else "CONNECTED_EMPTY",
+        "baseline_frozen": False,
+        "items": items,
+    }
+
+
+@router.get("/climatology/quality")
+async def get_climatology_quality(connection: Database) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, run_id, dimension, scope, status, detail, evaluated_at
+                    FROM meteorology.meteorology_climatology_quality
+                    ORDER BY id DESC
+                    LIMIT 100
+                    """
+                )
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": "CONNECTED_POPULATED" if items else "CONNECTED_EMPTY",
+        "items": items,
+    }
+
+
+@router.get("/extremes/indices")
+async def list_extreme_indices() -> dict[str, object]:
+    return {
+        "metadata_only": True,
+        "baseline_period": "1991-2020",
+        "baseline_frozen": False,
+        "count": len(MET3_ETCCDI_INDEX_REGISTRY),
+        "indices": [idx.model_dump() for idx in MET3_ETCCDI_INDEX_REGISTRY],
+    }
+
+
+@router.get("/extremes/indices/{index_id}")
+async def get_extreme_index_detail(index_id: str) -> dict[str, object]:
+    for idx in MET3_ETCCDI_INDEX_REGISTRY:
+        if idx.index_id.lower() == index_id.lower():
+            return {
+                "metadata_only": True,
+                "baseline_frozen": False,
+                "index": idx.model_dump(),
+            }
+    raise HTTPException(status_code=404, detail="Extreme index definition not found")
+
+
+@router.get("/extremes/annual", response_model=PaginatedDbResponse)
+async def list_annual_extremes(
+    connection: Database,
+    index_id: str | None = Query(default=None, max_length=32),
+    period_year: int | None = Query(default=None, ge=1940, le=2030),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses = ["aggregation_period = 'ANNUAL'"]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if index_id:
+            clauses.append("index_id = :index_id")
+            params["index_id"] = index_id
+        if period_year is not None:
+            clauses.append("period_year = :period_year")
+            params["period_year"] = period_year
+        where = "WHERE " + " AND ".join(clauses)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_extreme_index_assets {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT asset_id, run_id, index_id, aggregation_period, period_year,
+                           unit, completeness_fraction, sha256, relative_asset_key, is_synthetic
+                    FROM meteorology.meteorology_extreme_index_assets
+                    {where}
+                    ORDER BY period_year DESC, index_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/extremes/seasonal", response_model=PaginatedDbResponse)
+async def list_seasonal_extremes(
+    connection: Database,
+    index_id: str | None = Query(default=None, max_length=32),
+    season_code: str | None = Query(default=None, max_length=16),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses = ["aggregation_period = 'SEASONAL'"]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if index_id:
+            clauses.append("index_id = :index_id")
+            params["index_id"] = index_id
+        if season_code:
+            clauses.append("season_code = :season_code")
+            params["season_code"] = season_code
+        where = "WHERE " + " AND ".join(clauses)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_extreme_index_assets {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT asset_id, run_id, index_id, aggregation_period, period_year,
+                           season_code, unit, completeness_fraction, sha256,
+                           relative_asset_key, is_synthetic
+                    FROM meteorology.meteorology_extreme_index_assets
+                    {where}
+                    ORDER BY period_year DESC, season_code, index_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/extremes/provinces", response_model=PaginatedDbResponse)
+async def list_province_extreme_summaries(
+    connection: Database,
+    province_id: str | None = Query(default=None, max_length=64),
+    index_id: str | None = Query(default=None, max_length=32),
+    period_year: int | None = Query(default=None, ge=1940, le=2030),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses = ["target_type = 'PROVINCE_ADM1'"]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if province_id:
+            clauses.append("target_id = :province_id")
+            params["province_id"] = province_id
+        if index_id:
+            clauses.append("index_id = :index_id")
+            params["index_id"] = index_id
+        if period_year is not None:
+            clauses.append("period_year = :period_year")
+            params["period_year"] = period_year
+        where = "WHERE " + " AND ".join(clauses)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_regional_summaries {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT summary_id, run_id, index_id, target_type, target_id,
+                           period_year, season_code, valid_contributing_cells,
+                           total_intersecting_cells, coverage_fraction,
+                           area_weighted_mean, cell_max, cell_min, unit,
+                           generates_new_physical_resolution, is_synthetic
+                    FROM meteorology.meteorology_regional_summaries
+                    {where}
+                    ORDER BY period_year DESC, target_id, index_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/extremes/evaluation", response_model=PaginatedDbResponse)
+async def list_evaluation_period_extremes(
+    connection: Database,
+    index_id: str | None = Query(default=None, max_length=32),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses = ["r.period_role = 'EVALUATION_2021_2025'"]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("a.is_synthetic = FALSE")
+        if index_id:
+            clauses.append("a.index_id = :index_id")
+            params["index_id"] = index_id
+        where = "WHERE " + " AND ".join(clauses)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"""
+                        SELECT COUNT(*)
+                        FROM meteorology.meteorology_extreme_index_assets a
+                        JOIN meteorology.meteorology_extreme_index_runs r ON r.run_id = a.run_id
+                        {where}
+                        """
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT a.asset_id, a.run_id, a.index_id, a.aggregation_period,
+                           a.period_year, a.season_code, a.unit, a.completeness_fraction,
+                           a.sha256, a.relative_asset_key, r.period_role, a.is_synthetic
+                    FROM meteorology.meteorology_extreme_index_assets a
+                    JOIN meteorology.meteorology_extreme_index_runs r ON r.run_id = a.run_id
+                    {where}
+                    ORDER BY a.period_year DESC, a.index_id
                     LIMIT :limit OFFSET :offset
                     """
                 ),
