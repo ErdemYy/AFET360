@@ -88,4 +88,12 @@ test("proxy rejects invalid query and write, main workspace remains accessible",
  expect((await request.post(base+"/api/landslide/sources")).status()).toBe(405);
  await page.goto(base+"/");
  await expect(page.locator(".workspace")).toBeVisible();
+ for(const width of [1440,768,390,320]){
+  await page.setViewportSize({width,height:900});
+  const entry=page.getByRole("link",{name:"Heyelan araştırmaları"});
+  await expect(entry).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ }
+ await page.getByRole("link",{name:"Heyelan araştırmaları"}).click();
+ await expect(page).toHaveURL(base+"/landslide");
 });

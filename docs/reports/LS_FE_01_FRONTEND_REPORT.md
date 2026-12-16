@@ -6,7 +6,7 @@
 
 Yerel Git çalışma ağacı temizdi. Main ve üç PR için yerel ve uzak referanslar karşılaştırıldı. Main ucu `01c7b99b243de47cac9e4471cf4b19e30781a492`. Deprem PR #7 ucu `0b73b711016fd99483de24836abb0ea8c3161784` ve Flood PR #13 ucu `77f5d85378033de4301f37698abc9d542a2d1814`. Bu iki dalın PR #18 ile ortak atası main ucu. PR #18 tabanı `44bc0b6d0055cd35a8713452a38b8845cdcc333e`; CI 49775886632 başarıyla sonuçlandı. Deprem yedi, Flood altı rota sunuyor. PR #18 web tabanında ana çalışma alanı ve sistem ekranı bulunuyordu.
 
-Dal `codex/landslide-ls-fe-01-research-workspace`, çalışma ağacı `AFET360-Landslide-Frontend/AFET360`. Commit kapsamı yedi Next.js rotası, salt okunur BFF, sözleşme ve geometri doğrulama, frontend testleri ve teslim belgeleri. Ortak `catalog.ts` ve `map-view.tsx` dosyaları Flood’daki tercih anahtarı ve isteğe bağlı MapLibre yaşam döngüsü geri çağrısını alır. Backend diff sayısı sıfır. Deprem ve Flood dallarında değişiklik yok.
+Dal `codex/landslide-ls-fe-01-research-workspace`, çalışma ağacı `AFET360-Landslide-Frontend/AFET360`. Commit kapsamı yedi Next.js rotası, salt okunur BFF, sözleşme ve geometri doğrulama, frontend testleri ve teslim belgeleri. Ortak `catalog.ts` ve `map-view.tsx` dosyaları Flood’daki tercih anahtarı ve isteğe bağlı MapLibre yaşam döngüsü geri çağrısını alır. Ana harita menüsü Heyelan girişini Flood’un yedi öğeli mobil yerleşimiyle sunar. Backend diff sayısı sıfır. Deprem ve Flood dallarında değişiklik yok.
 
 ## Yedi ekran
 
@@ -41,6 +41,7 @@ Arazi faktör sicili 15 tanım içerir. Koşullandırılmış DEM, D8 ve SCA ayr
 | `pnpm run test` (Quick) | 20 Vitest testi geçti |
 | `AFET360_QUALITY_BUILD=1 pnpm run build` | Next.js üretim derlemesi geçti |
 | `python -m scripts.quality Security` | Gitleaks, uv-audit, pnpm-audit, actionlint geçti |
+| Deprem ve Flood referans regresyonu | Deprem klavye ve mobil menü testi 1/1. Flood fixture paketi 7/7. Ayrı referans çalışma ağaçları ve mevcut derlemeler kullanıldı |
 | Playwright | 4/4 geçti. Yedi rota, 4 genişlik, tema, filtreler, bağlı boş/503, saatlik fixture ve ana çalışma alanının açılışı |
 | Full / Integration | Kalıcı PostGIS ve recovery yerelde çalıştırılmadı. İzole DB, migration drift, backup/restore ve tam gerçek platform regresyonu GitHub CI kapsamındadır |
 
