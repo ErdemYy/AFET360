@@ -71,3 +71,14 @@ Aşağıdaki rotalar yalnız bilgi mimarisi adaylarıdır; gerçek ekranlar ilgi
   6. Atmosferik Mineral Toz Vaka Gezgini & CAMS Kapsamı (`/atmosphere/dust`, `/atmosphere/dust/cases`) — `AUTH_REQUIRED` / `METADATA_ONLY` rozeti
   7. Çığ Meteorolojik Hazırlık Paneli (`/winter/avalanche-readiness` — `avalanche_susceptibility_score = NULL`)
   8. Kapsam, Kaynak & Kalite Denetçisi (`/winter/coverage`, `/winter/quality`)
+
+
+## MET-8 NWP & Ensemble Frontend Bilgi Mimarisi (2026-12-16)
+- **`apps/web/` Değişikliği:** `0` dosya. Bağlayıcı ortak tasarım referansları: Earthquake PR #7, Flood PR #13 (`77f5d853`), Landslide PR #25 (`e5b079a640feb6311c76dfbcde05b865a3ee0aa5`, CI `49843771905`, `USER_VISUAL_ACCEPTED`) ve `FRONTEND_DESIGN_SYSTEM.md`.
+- **Gelecek Codex NWP Araştırma Ekranı İçin 16 Yeni Salt Okunur API Yeteneği:**
+  1. Model Kaynak Gezgini & Doğal Grid Atlası (`/forecasts/models`, `/forecasts/coverage`)
+  2. Koşu & Vade Seçici, Zaman Çizelgesi (`/forecasts/runs`, `/forecasts/runs/{run_id}`, `/forecasts/deterministic`)
+  3. Ensemble Spaghetti, Kuantil Yelpazesi (`P10..P90`) & Yayılım (`/forecasts/ensemble/members`, `/forecasts/ensemble/statistics`, `/forecasts/uncertainty`)
+  4. Ham Eşik Aşım Paneli (`/forecasts/ensemble/exceedance` — kalibre olasılık değildir rozeti zorunlu!)
+  5. Yayın Erişilebilirliği & Strict As-Of Denetçisi (`/forecasts/availability`, `/forecasts/strict-as-of`, `/forecasts/assets`)
+  6. Hazırlık & Kalite Paneli (`/forecasts/overview`, `/forecasts/readiness`, `/forecasts/quality`) — MET-9 doğrulama grafikleri *gelecekteki yetenek* olarak işaretlenir.

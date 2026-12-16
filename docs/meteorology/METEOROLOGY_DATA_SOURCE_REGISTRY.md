@@ -87,3 +87,11 @@ Bütçe: Toplam `<= 50 MiB`, tekil `<= 5 MiB`, CPU-only. Gerçekleşen toplam tr
 - **Copernicus CAMS ADS (`cams-global-reanalysis-eac4`, `cams-global-atmospheric-composition-forecasts`, `cams-european-air-quality-forecasts`):** Türkiye BBOX doğrulandı, CC BY 4.0 / Copernicus Lisansı, erişim durumu **`AUTH_REQUIRED` / `METADATA_ONLY`**.
 - **T.C. ÇŞİDB Hava Kalitesi (PM10):** `LICENSE_REVIEW_REQUIRED` (mineral toz yerine ikame edilmez).
 - **ERA5 CDS Checkpoint:** `5c1d87e1-7f92-4246-9ead-00fc81c45d33` salt okunur kontrolde hâlâ `accepted` (`QUEUED`); 1/3 smoke, 0/105 üretim, MET-3 defteri `75.273.766 B / 1,25 GiB`.
+
+
+## MET-8 Sayısal Hava Tahmini (NWP) & Ensemble Kaynakları (2026-12-16)
+- **NOAA GFS 0,25° (AWS `noaa-gfs-bdp-pds`, Public Domain):** `HTTP 200` / `206` byte-range doğrulandı; `2026-12-15 00Z` `f012/24/48/72` (`16` mesaj, `12,09 MiB`, `1.925` Türkiye hücresi, GDAL `3.12.2` decode).
+- **NOAA GEFS 0,50° / 0,25° (AWS `noaa-gefs-pds`, Public Domain):** `31` üye (`gec00` + `gep01..30`); `2026-12-15 00Z` `f024` `8/31` üye smoke (`1,86 MiB`, `494` Türkiye hücresi).
+- **ECMWF IFS / ENS (`0,10°` 20 Ekim 2026+ & `0,25°`) & AIFS (`0,25°`, CC BY 4.0):** `data.ecmwf.int` ve `ecmwf-forecasts.s3.eu-central-1.amazonaws.com` `verify=True` `HTTP 200` doğrulandı (`METADATA_ONLY`).
+- **Open-Meteo Single Runs & Previous Runs (CC BY 4.0):** `Historical Weather` / `Historical Forecast`'ten ayrı kayıtlı (`METADATA_ONLY`).
+- **Wildfire WF-4A GFS (`990/990` gün, Muğla AOI):** Salt okunur referans (`strict_as_of = 0` korundu).

@@ -139,3 +139,13 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **Gerçek Kaynak & Bütçe:** `0 B` ek dış transfer (59 GHCN + 14 ISD + Kütahya MET-6 yeniden kullanımı), `23,22 s` CPU, `7,90 MiB` traced peak memory. CAMS ADS: `AUTH_REQUIRED` / `METADATA_ONLY`. ERA5 CDS Tmin smoke `5c1d87e1-7f92-4246-9ead-00fc81c45d33`: `accepted` (`QUEUED`).
 - **Korunan Sınırlar:** `apps/web/` `0` değişiklik, Landslide PR #25 (`e5b079a640feb6311c76dfbcde05b865a3ee0aa5`, CI `49843771905` SUCCESS, `USER_VISUAL_ACCEPTED`) korundu, Wildfire Colab/Drive müdahale edilmedi, Graphify `NOT_RUN`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `negative_label_count = 0`, `official_warning = false`.
 - **Nihai Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS`. Sonraki onay bekleyen faz: MET-8 (NWP & Ensemble).
+
+
+## MET_7R_AND_MET_8_HANDOFF (2026-12-16)
+- **Tarih ve ajan:** 16 Aralık 2026 · Google Antigravity.
+- **PR #27 (MET-7R):** `antigravity/meteorology-met7-winter-atmospheric-hazards`, final HEAD `e1196c8250672ffa7d21f4ce57faa5a18c8e78c2`, exact-head CI `49861311284` **SUCCESS**.
+- **MET-8 Stacked Branch:** `antigravity/meteorology-met8-nwp-ensemble` (worktree `AFET360-Meteorology-MET8`, base = PR #27 `e1196c8250672ffa7d21f4ce57faa5a18c8e78c2`).
+- **Teslimatlar:** `nwp_ensemble.py`, `nwp_acquisition.py`, `met_0008_nwp_ensemble` migration (10 tablo, `afet360_app` SELECT-only), 16 yeni salt okunur MET-8 API (toplam 123 MET endpoint), `test_met8_nwp_ensemble.py`, 14 yeni rapor/sözleşme + MET-9 doğrulama planı.
+- **Gerçek Smoke Pilot & Bütçe:** `14.622.885 B` (`13,95 MiB / 50 MiB`, `%27,9` — GFS `12,09 MiB` + GEFS `1,86 MiB`, MET-3 defterinden ayrı), `47,44 s` CPU, `OS Peak RSS = 161,13 MiB`, `traced peak = 17,86 MiB`. GFS `16/16` (`1.925` hücre) & GEFS `8/31` (`494` hücre) GDAL `3.12.2` ile decode edildi. ECMWF `data.ecmwf.int` ve AWS S3 mirror `verify=True` `HTTP 200`. `strict_as_of_eligible = 0/24`.
+- **Korunan Sınırlar:** `apps/web/` `0` değişiklik, Landslide PR #25 (`USER_VISUAL_ACCEPTED`) korundu, Wildfire Colab/Drive müdahale edilmedi, Graphify `NOT_RUN`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `forecast_active = false`, `official_warning = false`, `negative_label_count = 0`.
+- **Nihai Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS`. Sonraki onay bekleyen faz: MET-9 (Forecast Verification & Calibration).
