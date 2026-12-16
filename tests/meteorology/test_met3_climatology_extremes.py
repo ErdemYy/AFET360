@@ -280,3 +280,298 @@ def test_station_reanalysis_crosswalk_and_met3_api_routes() -> None:
             f"Expected 503 for {path}, got {resp.status_code}"
         )
     app.dependency_overrides.clear()
+
+
+def test_met3r_baseline_bounds_duplicates_sorting_entity_and_qc_guards() -> None:
+    from afet360_api.meteorology.climatology_engine import (
+        assert_no_evaluation_leakage_in_baseline,
+        validate_baseline_series,
+    )
+
+    # Pre-1991 rejected
+    with pytest.raises(ValueError, match="before 1991-01-01"):
+        assert_no_evaluation_leakage_in_baseline([date(1990, 12, 31), date(1991, 1, 1)])
+
+    # Post-2020 rejected
+    with pytest.raises(ValueError, match="leakage"):
+        assert_no_evaluation_leakage_in_baseline([date(2020, 12, 31), date(2021, 1, 1)])
+
+    # Duplicate dates rejected
+    with pytest.raises(ValueError, match="Duplicate"):
+        assert_no_evaluation_leakage_in_baseline([date(2000, 5, 1), date(2000, 5, 1)])
+
+    # Unsorted dates rejected
+    with pytest.raises(ValueError, match="Unsorted"):
+        assert_no_evaluation_leakage_in_baseline([date(2000, 5, 2), date(2000, 5, 1)])
+
+    # Conflicting duplicate values rejected
+    with pytest.raises(ValueError, match="Conflicting duplicate"):
+        validate_baseline_series(
+            [date(2000, 5, 1), date(2000, 5, 1)],
+            np.array([20.0, 25.0]),
+        )
+
+    # Mixed station/grid identities rejected
+    with pytest.raises(ValueError, match="Mixed station/grid"):
+        validate_baseline_series(
+            [date(2000, 5, 1), date(2000, 5, 2)],
+            np.array([20.0, 21.0]),
+            entity_ids=["ghcn:A", "ghcn:B"],
+        )
+
+    # Invalid source QC rejected
+    with pytest.raises(ValueError, match="Invalid source QC"):
+        validate_baseline_series(
+            [date(2000, 5, 1), date(2000, 5, 2)],
+            np.array([20.0, 21.0]),
+            qc_eligible_mask=[True, False],
+        )
+
+
+def test_met3r_distinct_year_percentiles_quantile_methods_leap_day_and_bootstrap() -> (
+    None
+):
+    from afet360_api.meteorology.climatology_engine import (
+        BootstrapStatus,
+        EtccdiParityStatus,
+        IndexCompletenessStatus,
+        PercentileAssessmentMode,
+        compare_quantile_estimators,
+        compute_calendar_day_percentiles_detailed,
+        compute_in_base_zhang2005_bootstrap,
+        compute_temperature_indices_detailed,
+        evaluate_percentile_assessment_mode,
+        evaluate_station_climatology_readiness,
+    )
+
+    # Registry must NOT claim unproven ETCCDI_EXACT or ETCCDI_BOOTSTRAP_PARITY
+    for entry in MET3_ETCCDI_INDEX_REGISTRY:
+        assert entry.parity_status not in {
+            EtccdiParityStatus.ETCCDI_EXACT,
+            EtccdiParityStatus.ETCCDI_BOOTSTRAP_PARITY,
+        }
+
+    # 8 years * 5 days = 40 pooled samples >= 30, BUT distinct_baseline_years = 8 < 24 -> MUST NOT BE ELIGIBLE
+    short_dates = _date_range(date(2000, 1, 1), date(2007, 12, 31))
+    short_vals = np.full(len(short_dates), 20.0)
+    suite_short = compute_calendar_day_percentiles_detailed(
+        short_dates, short_vals, 90.0, min_distinct_years=24
+    )
+    assert suite_short.eligible_doy_count == 0
+    assert suite_short.details[15].pooled_sample_count == 40
+    assert suite_short.details[15].distinct_baseline_years == 8
+    assert suite_short.details[15].eligible is False
+    assert suite_short.thresholds[15] is None
+
+    # Quantile estimator comparison (Hyndman-Fan R7 vs R8 vs R6)
+    cmp = compare_quantile_estimators(
+        np.array([1.0, 2.0, 3.0, 4.0, 10.0, 20.0, 30.0]), 90.0
+    )
+    assert cmp["linear_r7"] is not None
+    assert cmp["median_unbiased_r8"] is not None
+    assert cmp["weibull_r6"] is not None
+    assert cmp["median_unbiased_r8"] != cmp["linear_r7"]
+
+    # Leap-day policy v2 excludes Feb 29 from baseline pool vs v1 pools Feb 29 into DOY 59
+    full_dates = _date_range(date(1991, 1, 1), date(2020, 12, 31))
+    rng = np.random.default_rng(42)
+    full_vals = rng.normal(loc=15.0, scale=4.0, size=len(full_dates))
+    s_v2 = compute_calendar_day_percentiles_detailed(
+        full_dates, full_vals, 90.0, leap_day_policy="exclude_feb29_from_pool"
+    )
+    s_v1 = compute_calendar_day_percentiles_detailed(
+        full_dates, full_vals, 90.0, leap_day_policy="pool_feb29_into_doy59"
+    )
+    assert s_v2.eligible_doy_count == 365
+    assert s_v2.details[59].pooled_sample_count == 150
+    assert s_v1.details[59].pooled_sample_count == 158
+    assert s_v2.leap_day_method_version != s_v1.leap_day_method_version
+
+    # Assessment mode & bootstrap status separation
+    assert evaluate_percentile_assessment_mode(2024, bootstrap_applied=False) == (
+        PercentileAssessmentMode.OUT_OF_BASE_BASELINE_THRESHOLD,
+        BootstrapStatus.NOT_APPLICABLE_OUT_OF_BASE,
+    )
+    assert evaluate_percentile_assessment_mode(2010, bootstrap_applied=False) == (
+        PercentileAssessmentMode.IN_BASE_NON_BOOTSTRAP_EXPLORATORY,
+        BootstrapStatus.BOOTSTRAP_REQUIRED_NOT_IMPLEMENTED,
+    )
+    assert evaluate_percentile_assessment_mode(2010, bootstrap_applied=True) == (
+        PercentileAssessmentMode.IN_BASE_ZHANG2005_BOOTSTRAP,
+        BootstrapStatus.ZHANG2005_BOOTSTRAP_APPLIED,
+    )
+
+    # Zhang et al. (2005) leave-one-year-out bootstrap numerical test on stationary synthetic data
+    boot_res = compute_in_base_zhang2005_bootstrap(
+        full_dates, full_vals, 90.0, direction="ABOVE"
+    )
+    assert len(boot_res) == 30
+    mean_boot = float(
+        np.mean(
+            [
+                r.bootstrapped_exceedance_pct
+                for r in boot_res.values()
+                if r.bootstrapped_exceedance_pct is not None
+            ]
+        )
+    )
+    mean_non_boot = float(
+        np.mean(
+            [
+                r.non_bootstrap_exceedance_pct
+                for r in boot_res.values()
+                if r.non_bootstrap_exceedance_pct is not None
+            ]
+        )
+    )
+    # Zhang et al. (2005): bootstrap removes the in-base downward bias (~9.5% -> ~10.0%)
+    assert mean_boot > mean_non_boot
+    assert 9.5 <= mean_boot <= 10.6
+
+    # Missingness enforcement & date-gap spell breaking
+    d2024 = _date_range(date(2024, 1, 1), date(2024, 12, 31))
+    # Drop 20 days in July -> violates both >15/yr and >3/mo
+    d2024_partial = [d for d in d2024 if not (d.month == 7 and d.day <= 20)]
+    tx_partial = np.full(len(d2024_partial), 35.0)
+    tn_partial = np.full(len(d2024_partial), 15.0)
+    det = compute_temperature_indices_detailed(
+        2024, d2024_partial, tx_partial, tn_partial, enforce_completeness=True
+    )
+    assert det["TXx"].completeness_status == IndexCompletenessStatus.PARTIAL
+    assert det["TXx"].value is None
+    assert det["TXx"].raw_exploratory_value == 35.0
+    assert det["TXx"].missing_days == 20
+    assert det["TXx"].max_monthly_missing_days == 20
+
+    # Date gap inside a hot spell must BREAK the spell (3 days + gap + 3 days != 6-day WSDI)
+    gap_dates = [
+        date(2024, 7, 1),
+        date(2024, 7, 2),
+        date(2024, 7, 3),
+        # July 4 missing from dates list
+        date(2024, 7, 5),
+        date(2024, 7, 6),
+        date(2024, 7, 7),
+    ]
+    res_gap = compute_temperature_indices_for_year(
+        gap_dates,
+        np.full(6, 40.0),
+        np.full(6, 20.0),
+        tx90_thresholds={doy: 30.0 for doy in range(1, 366)},
+    )
+    assert res_gap["WSDI"] == 0
+
+    # Variable-aware WMO readiness: 1 missing day/month passes TMAX (11/5 rule) but FAILS PRCP (0-missing rule)
+    dates_missing_1_per_mo = [d for d in full_dates if d.day != 15]
+    r_tmax = evaluate_station_climatology_readiness(
+        "ghcn:TEST", "TMAX", full_dates, eligible_dates=dates_missing_1_per_mo
+    )
+    r_prcp = evaluate_station_climatology_readiness(
+        "ghcn:TEST", "PRCP", full_dates, eligible_dates=dates_missing_1_per_mo
+    )
+    assert r_tmax.valid_day_count > r_tmax.eligible_day_count
+    assert r_tmax.wmo_no1203_eligible is True
+    assert r_tmax.monthly_rule_applied == "WMO_NO1203_TEMP_11_5_RULE"
+    assert r_tmax.readiness_criteria_label == "WMO_INSPIRED_RESEARCH_CRITERIA"
+    assert r_prcp.wmo_no1203_eligible is False
+    assert r_prcp.monthly_rule_applied == "WMO_NO1203_PRCP_ZERO_MISSING_RULE"
+
+
+def test_met3r_era5_acquisition_runner_ledger_recovery_grid_and_colab_dry_run(
+    tmp_path: Path,
+) -> None:
+    import json
+    from unittest.mock import MagicMock
+
+    from afet360_api.meteorology.climatology_acquisition import (
+        MET3_PRIOR_TOTAL_BYTES,
+        ArtifactFileFormat,
+        CdsRequestState,
+        Era5AcquisitionRunner,
+        PersistentTransferLedger,
+        build_national_35yr_plan,
+        compute_file_sha256_streaming,
+        detect_artifact_format,
+    )
+
+    # Persistent ledger inherits MET-3 prior checkpoint (75,273,766 B) and never resets across reloads
+    ledger_path = tmp_path / "ledger.json"
+    led1 = PersistentTransferLedger(ledger_path, seed_met3_checkpoint=True)
+    assert led1.total_bytes == MET3_PRIOR_TOTAL_BYTES
+    led1.record_event(
+        category="metadata_probes",
+        transfer_kind="METADATA",
+        bytes_transferred=1024,
+        package_id="probe_1",
+    )
+    led2 = PersistentTransferLedger(ledger_path, seed_met3_checkpoint=True)
+    assert led2.total_bytes == MET3_PRIOR_TOTAL_BYTES + 1024
+
+    # Logical vs physical decoupling: 105 logical yearly packages, 420 quarterly physical requests
+    logical, phys = build_national_35yr_plan(months_per_physical_request=3)
+    assert len(logical) == 105
+    assert len(phys) == 420
+    assert sum(1 for p in logical if p.period_role == "BASELINE_1991_2020") == 90
+    assert sum(1 for p in logical if p.period_role == "EVALUATION_2021_2025") == 15
+
+    # Grid identity: non-monotonic, NaN, and wrong extent rejected
+    assert (
+        validate_native_era5_grid_alignment([40.5, 40.25, 40.5], [32.0, 32.25])[0]
+        is False
+    )
+    assert (
+        validate_native_era5_grid_alignment([40.5, float("nan")], [32.0, 32.25])[0]
+        is False
+    )
+    assert (
+        validate_native_era5_grid_alignment(
+            [40.5, 40.25, 40.0],
+            [32.0, 32.25, 32.5],
+            expected_bbox_nwse=(41.0, 32.0, 40.0, 32.5),
+        )[0]
+        is False
+    )
+
+    # Format detection & streaming SHA-256
+    f_grib = tmp_path / "sample.grib"
+    f_grib.write_bytes(b"GRIB\x00\x00\x00\x02payload")
+    assert detect_artifact_format(f_grib) == ArtifactFileFormat.GRIB
+    assert len(compute_file_sha256_streaming(f_grib, chunk_size=4)) == 64
+
+    # Runner: dry-run default, smoke gate blocks national submit, official get_remote recovery
+    runner = Era5AcquisitionRunner(tmp_path / "work")
+    blocked = runner.submit_single_request(
+        "era5_tr_tmax_2024", is_smoke=False, approve_real_acquisition=False
+    )
+    assert blocked["action"] == "BLOCKED_SMOKE_GATE"
+
+    mock_client = MagicMock()
+    mock_remote = MagicMock()
+    mock_remote.status = "accepted"
+    mock_remote.results_ready = False
+    mock_client.client.get_remote.return_value = mock_remote
+    rec = runner.recover_or_poll_request(
+        runner.smoke_records["smoke_tmin_2024_07"],
+        runner.smoke_requests["smoke_tmin_2024_07"],
+        is_smoke=True,
+        approve_real_acquisition=False,
+        client=mock_client,
+    )
+    assert rec.request_state == CdsRequestState.QUEUED
+
+    # Colab notebook dry-run safety verification (APPROVE_REAL_ACQUISITION=False default, zero secrets)
+    nb_path = (
+        Path(__file__).resolve().parents[2]
+        / "notebooks"
+        / "AFET360_Meteorology_ERA5_Acquisition_Colab.ipynb"
+    )
+    assert nb_path.exists()
+    nb_data = json.loads(nb_path.read_text(encoding="utf-8"))
+    all_src = "\n".join("".join(c.get("source", [])) for c in nb_data["cells"])
+    assert "APPROVE_REAL_ACQUISITION = False" in all_src
+    assert "AFET360_Meteorology_Outputs" in all_src
+    assert "AFET360_Cloud_Outputs" not in "".join(
+        "".join(c.get("source", []))
+        for c in nb_data["cells"]
+        if c["cell_type"] == "code"
+    )
