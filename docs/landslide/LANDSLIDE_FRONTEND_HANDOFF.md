@@ -26,3 +26,13 @@ Gelecekteki Heyelan çalışma alanı mevcut AFET360 tasarım dilini birebir kor
 
 Tüm `/api/v1/landslide/*` yanıtları standart `LandslideEnvelope` (`contract_version: "landslide-ls0.v1"`) ile döner:
 `{ contract_version, module, phase, hazard_type, data_origin, concept_class, capability_state, research_only, official_warning, forecast_active, generated_at, limitations, record_count, data }`.
+
+
+---
+
+## LS-2 Tarihsel Envanter API Handoff Güncellemesi (Codex Referansı)
+
+- `apps/web/` değişikliği **`0`** olarak korunmuştur.
+- Codex'in `/landslide/history`, `/landslide/atlas` ve `/landslide/sources` ekranlarında kullanacağı 11 yeni salt okunur uç nokta [LANDSLIDE_HISTORICAL_API_CONTRACT.md](LANDSLIDE_HISTORICAL_API_CONTRACT.md) belgesinde tanımlanmıştır.
+- Görsel tasarım, Earthquake PR #7, Flood PR #13 (`77f5d85378033de4301f37698abc9d542a2d1814`) ve `docs/FRONTEND_DESIGN_SYSTEM.md` ile uyumlu kalmalıdır.
+- Arayüz, `/events` (tarihli olaylar) ile `/inventory` (tarihsiz ayak izleri dâhil kaynak kayıtları) ve `CONNECTED_EMPTY` ile `503` (DB erişilemez) durumlarını görsel olarak kesin biçimde ayırmalıdır.

@@ -16,3 +16,14 @@
 | `LS-LIM-10` | Altyapı / Migration | Flood PR #10–#12 Alembic `0011`..`0014` revizyonlarını kullanmaktadır | Paralel dallar `main`'e birleşirken çoklu head (multiple heads) oluşur | LS-1 benzersiz `ls_0001_landslide_foundation` kimliği kullanır; birleşimde `alembic merge heads` uygulanır |
 | `LS-LIM-12` | Lisans (Zenodo) | Kahramanmaraş 2023 envanteri (`18532071`, `17662343`) Zenodo API'de `license: null` döndürür | Eş-sismik pilot envanteri otomatik üretime alınamaz | Fail-closed `LICENSE_REVIEW_REQUIRED` (`production_ingestion_eligible=false`) |
 | `LS-LIM-11` | Çalışma Ortamı | Yerel Docker Desktop daemon kapalıdır (otomatik başlatılmaz) | Canlı yerel PostGIS DB testleri bu oturumda çalıştırılmadı | Birim/API/güvenlik testleri çalıştırıldı; DB entegrasyonu CI üzerinde doğrulanır |
+
+
+---
+
+## LS-2 Eklenen Bilimsel Sınırlamalar (2026-12-15)
+
+- **LIM-LS2-01 (DBF Zaman/Taksonomi Eksikliği):** Zenodo `15017591` shapefile DBF tabloları yalnız `LS_ID` ve `Area_M2` içerir; poligon başına kesin tarih, hareket türü, malzeme veya aktivite sütunu yoktur (`movement_type=UNKNOWN`, epizot düzeyi `YEAR` hassasiyeti).
+- **LIM-LS2-02 (Besikduzu_2016 Compound CRS ve 12 Geçersiz Poligon):** `besikduzu_2016_landslide_poly.prj` Compound CRS (`WGS_1984_UTM_Zone_37N` + `VERTCS NVT1`) içerir; arşiv genelinde `12` geçersiz poligon `make_valid` onarımı gerektirir.
+- **LIM-LS2-03 (SoilGrids WCS Nodata=None / Deniz=0):** ISRIC WCS GeoTIFF başlığı `NODATA: None` döndürür ve Karadeniz piksellerini `0` kodlar; `clay+sand+silt == 0` maskesi zorunludur.
+- **LIM-LS2-04 (NASA COOLR Erişim Engeli & Çapraz Tekilleştirme Eksikliği):** NASA COOLR uç noktalarına erişilemediği ve MTA/Kahramanmaraş kilitli olduğu için çapraz kaynak tekilleştirmesi yapılmamıştır (`confirmed_independent_event_count=NULL`).
+- **LIM-LS2-05 (Negatif Etiket Yasağı):** LS-2 kapsamında `negative_label_count=0` sabittir; kayıt bulunmayan il/yamaç birimi kararlı kabul edilmez.

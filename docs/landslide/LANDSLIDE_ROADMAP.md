@@ -13,3 +13,13 @@
 | **LS-6** Rainfall & Earthquake Trigger Research | LS-2 + LS-5 + meteoroloji/deprem girdisi | ERA5-Land, GPM IMERG (auth), USGS/ShakeMap PGA, varsa MGM | Yağış I-D / öncül yağış eşikleri, eş-sismik tetikleyici analizi | Olay-grubu & ileriye dönük zamansal holdout; `causal_claim=False` | Pilot `~0,5–3 GiB` | MGM lisansı; 9–10 km yağış çözünürlüğü | Tetikleyici araştırma bulguları onayı |
 | **LS-7** Validation & Uncertainty | LS-5 + LS-6 | Bağımsız holdout & çoklu model artefaktları | Bootstrap belirsizlik bantları, OOD/abstention, model kartları | Bağımsız yeniden üretim, abstention negatif testleri | `~0,5–1 GiB` | Ulusal genelleme kanıtı | Bilimsel doğrulama raporu onayı |
 | **LS-FE** Frontend Research Workspace *(Codex)* | LS-1..LS-5 API hazır | Yalnız izinli salt okunur `/api/v1/landslide/*` API | `/landslide/*` 7 ekran (Codex tasarım sahipliğinde) | Vitest, Playwright TR/EN, WCAG AA, görsel QA | Minimal (tile cache) | Codex görsel tasarım & kullanıcı görsel kabulü | Görsel & erişilebilirlik kabulü |
+
+
+---
+
+## LS-2 Tamamlama Durumu ve LS-3 Önerisi (2026-12-15)
+
+- **LS-0R / PR #14:** `26a52ca87d14001c722602581e98ebd9c0ada492` — CI `49642804472` (`19/19 PASS`).
+- **LS-1 + LS-1R / PR #15:** `43e5848aca3729be6b5441609c6708d1edc93202` — CI `49643963971` (`19/19 PASS`).
+- **LS-2 (`antigravity/landslide-ls2-historical-inventory`):** Zenodo `15017591` (`8` epizot / `10.206` poligon) ve SoilGrids 2.0 250 m Rize pilotu (`24` GeoTIFF) edinildi ve doğrulandı; `ls_0003_historical_inventory` (8 tablo) ve 11 yeni salt okunur API uç noktası eklendi. Durum: `REVIEW_REQUIRED_WITH_LIMITATIONS` (NASA COOLR erişim engeli, Kahramanmaraş `LICENSE_REVIEW_REQUIRED`, MTA `PURCHASE_REQUIRED`).
+- **Önerilen Sonraki Aşama (LS-3 — Terrain & Conditioning Factors):** Kullanıcı LS-2 kabulü sonrasında, Doğu Karadeniz pilotu için 30 m Copernicus DEM GLO-30 kontrollü pilot edinimi, slope unit üretimi ve terrain türevleri (`slope`, `aspect`, `curvature`, `TWI`, `SPI`, `TRI`, `TPI`) + ulusal 90 m ön tarama mimarisi.

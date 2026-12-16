@@ -64,3 +64,15 @@
 | `afad_irap` | `https://www.afad.gov.tr/il-afet-risk-azaltma-planlari-irap` | — | — | 0 | — | `2026-12-15T16:18:26Z` | `SSL_CERTIFICATE_VERIFY_FAILED` (bilinen TLS zinciri) |
 
 *\*Sınırlı okuma tavanında (16 KiB / 64 KiB) kesildi.*
+
+
+---
+
+## LS-2 Kontrollü Veri Edinimi ve Lisans Denetimi Güncellemesi (2026-12-15)
+
+| Kaynak | Durum | Lisans / Checksum Kanıtı | Üretim Edinimi |
+|---|---|---|---|
+| **Zenodo `15017591`** (Çömert et al., 2025 — Doğu Karadeniz) | **EDİNİLDİ (Karantina)** | `CC BY 4.0`, `5.677.777 B`, MD5 `7f3f6f0b1aea228962df140f50408a97`, SHA-256 `bfb098e9b6b5059320ae76c45bbf198132d8cbfe5c8a1b6b643ff2254d39239c`, `8` epizot / `10.206` poligon + `10.206` eşleştirilmiş nokta | İzole PostGIS doğrulandı (kalıcı DB yazma yok) |
+| **ISRIC SoilGrids 2.0 (250 m)** (Rize çekirdek pilotu) | **EDİNİLDİ (Pilot)** | `CC BY 4.0`, `24/24` GeoTIFF (`612.154 B`), `27.110/44.255` kara pikseli (`clay+sand+silt=100,00%`) | Pilot kalite doğrulandı; geoteknik parametre değildir |
+| **NASA COOLR / GLC** (Türkiye altkümesi) | **`ACCESS_UNREACHABLE_BLOCKED`** | `maps.nccs.nasa.gov` DNS hata, eski Socrata `404`, CKAN timeout | Engelli; veri yokluğu olarak sunulmaz |
+| **Kahramanmaraş (`18532071`, `17662343`)** | **`LICENSE_REVIEW_REQUIRED`** | Zenodo API `license: null`, Crossref `10.1038/s41597-026-08188-x` makale `CC BY 4.0`; ham dosya indirilmedi | `production_ingestion_eligible=false` |

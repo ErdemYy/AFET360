@@ -57,3 +57,13 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
 [Muğla pilot referansı kabulü](MUGLA_PILOT_BOUNDARY.md). Phase 2 kapanış kayıtları PR #1 merge ve main kalite koşusunun başarısıyla yürürlüğe girer.
 
 [Phase 3A teslimi](reports/PHASE_3A_REPORT.md) · [90 maddelik kabul kaydı](reports/PHASE_3A_ACCEPTANCE.md) · [Phase 3B nihai kabulü](reports/PHASE_3B_FINAL_ACCEPTANCE.md) · [Phase 3C hazırlığı](PHASE_3_READINESS.md)
+
+
+---
+
+## Heyelan Modülü Güncellemesi — LS-1R + LS-2 (2026-12-15)
+
+- **PR #14 (LS-0R):** HEAD `26a52ca87d14001c722602581e98ebd9c0ada492` | CI `49642804472` (`19/19 PASS`) — Gitleaks SHA-256 tam satır sıkılaştırması ve güvenlik regresyon testi tamamlandı.
+- **PR #15 (LS-1 + LS-1R):** HEAD `43e5848aca3729be6b5441609c6708d1edc93202` | CI `49643963971` (`19/19 PASS`) — PostGIS tabanlı coğrafi runtime, idempotent ingestion, `ls_0002_license_allowlist` ve sertleştirilmiş `CanonicalLandslideEvent` tamamlandı.
+- **LS-2 (`antigravity/landslide-ls2-historical-inventory`):** Zenodo `15017591` (`10.206` poligon / `8` epizot) ve SoilGrids 2.0 Rize pilotu (`24` GeoTIFF) karantinada doğrulandı; `ls_0003_historical_inventory` (8 tablo) ve 11 yeni salt okunur tarihsel envanter API uç noktası geliştirildi (`apps/web/` değişikliği `0`, `MODEL_NOT_TRAINED`, `forecast_active=false`, `official_warning=false`). Durum: `REVIEW_REQUIRED_WITH_LIMITATIONS`.
+- **Flood PR #13 Referansı:** `77f5d85378033de4301f37698abc9d542a2d1814` (`USER_VISUAL_ACCEPTED`, CI `49587862180 SUCCESS`) korunmuştur.
