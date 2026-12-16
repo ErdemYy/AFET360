@@ -47,3 +47,8 @@ Aşağıdaki rotalar yalnız bilgi mimarisi adaylarıdır; gerçek ekranlar ilgi
 - MET-0'daki 9 metadata endpoint'ine ek olarak 15 canlı PostGIS/PostgreSQL salt okunur endpoint eklendi: `/geography/{provinces,provinces/{id},provinces/{id}/geometry,coverage}`, `/grids`, `/grids/{id}/cells`, `/grids/crosswalk`, `/stations`, `/stations/statistics`, `/stations/{id}`, `/stations/{id}/coverage`, `/stations/{id}/observations`, `/observations/coverage`, `/data-quality`, `/map/layers`.
 - Ayrıntılı sözleşmeler: [METEOROLOGY_GEOGRAPHIC_API_CONTRACT.md](METEOROLOGY_GEOGRAPHIC_API_CONTRACT.md) · [METEOROLOGY_STATION_API_CONTRACT.md](METEOROLOGY_STATION_API_CONTRACT.md).
 - `apps/web/` kaynak değişikliği: **`0`**.
+
+
+## MET-2 Tarihsel Envanter API Güncellemesi (Codex Handoff)
+- Toplam **37** salt okunur `/api/v1/meteorology/*` endpoint'i hazır (`9` MET-0 + `15` MET-1 + `13` MET-2: `/events`, `/events/{statistics,geojson,coverage,quality}`, `/events/{id}`, `/events/{id}/{sources,geometry,impacts,verification}`, `/inventory`, `/inventory/statistics`, `/aggregate-statistics`).
+- Ayrıntılı sözleşme: [METEOROLOGY_HISTORICAL_API_CONTRACT.md](METEOROLOGY_HISTORICAL_API_CONTRACT.md) · `apps/web/` kaynak değişikliği: **`0`**.

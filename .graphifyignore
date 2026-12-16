@@ -231,3 +231,6 @@
 !/infrastructure/alembic/versions/met_0001_foundation.py
 !/infrastructure/alembic/versions/met_0001_foundation.sql
 !/tests/meteorology/test_met1_infrastructure.py
+!/infrastructure/alembic/versions/met_0002_historical_inventory.py
+!/infrastructure/alembic/versions/met_0002_historical_inventory.sql
+!/tests/meteorology/test_met2_historical_inventory.py

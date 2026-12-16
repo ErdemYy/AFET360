@@ -74,3 +74,8 @@ Bütçe: Toplam `<= 50 MiB`, tekil `<= 5 MiB`, CPU-only. Gerçekleşen toplam tr
 ## 5. MET-0R & MET-1 Güncellemesi (2026-12-16)
 - `data_license`, `api_terms`, `acquisition_permission` ve `upstream_third_party_attribution_note` alanları ayrıştırıldı (Open-Meteo CC BY 4.0 vs ticari dışı API ve NOAA GHCN/ISD WMO/NMHS atıfları açık).
 - MET-1 gerçek kontrollü edinimi (`60,289 MiB <= 150 MiB`): NOAA GHCN-Daily (`TU Turkey`, 59 ulusal istasyon metadata + 14 pilot istasyon CSV), NOAA ISD Global Hourly (`150` ulusal istasyon metadata + `7` istasyon × `2` yıl `2023–2024` = `14` istasyon-yılı) ve Open-Meteo `models=era5` (`7` istasyon 2024 karşılaştırması) tamamlandı.
+
+
+## 6. MET-2 Güncellemesi (2026-12-16)
+- Tarihsel şiddetli hava olayları kaynak probları (`0 B` izinsiz transfer, TLS açık): MGM (`HEAD 200`, `PUBLIC_VIEW_ONLY_NO_BULK`, yıllık toplu referanslar `2023: 1.475` / `2025: 1.011`), ESSL ESWD (`HEAD 200`, `LICENSE_REVIEW_REQUIRED`), AFAD TABB (`URLError`, `LICENSE_REVIEW_REQUIRED`), Kahraman & Markowski (2014) ve Kahraman et al. (2016) (`HEAD 403` AMS paywall; metadata-only).
+- MET-3 için `derived-era5-single-levels-daily-statistics` (`DOI: 10.24381/cds.4991cf48`) erişilebilir (`HEAD 200`) olarak doğrulandı.
