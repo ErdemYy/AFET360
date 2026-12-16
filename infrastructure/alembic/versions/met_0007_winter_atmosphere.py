@@ -6,7 +6,7 @@ from pathlib import Path
 from alembic import op
 from sqlalchemy import text
 
-revision = "met_0007_winter_atmospheric_hazards"
+revision = "met_0007_winter_atmosphere"
 down_revision = "met_0006_convective_environments"
 branch_labels = None
 depends_on = None
@@ -15,7 +15,7 @@ depends_on = None
 def upgrade() -> None:
     op.get_bind().exec_driver_sql(
         Path(__file__)
-        .with_name("met_0007_winter_atmospheric_hazards.sql")
+        .with_name("met_0007_winter_atmosphere.sql")
         .read_text(encoding="utf-8")
     )
 

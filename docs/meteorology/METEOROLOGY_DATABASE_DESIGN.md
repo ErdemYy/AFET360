@@ -50,7 +50,7 @@
 - Büyük NetCDF/GeoTIFF rasterları `bytea` olarak gömülmez; `relative_asset_key` + `sha256` saklanır; `afet360_app` yalnız `SELECT` yetkisine sahiptir.
 
 
-## MET-7 Şema Uzantısı (`met_0007_winter_atmospheric_hazards`, 2026-12-16)
+## MET-7 Şema Uzantısı (`met_0007_winter_atmosphere`, 2026-12-16)
 `met_0006_convective_environments` üzerine eklemeli 10 yeni tablo eklenmiştir (`BYTEA` yok, `afet360_app` yalnızca `SELECT`):
 `meteorology_snow_observation_summaries`, `meteorology_snow_research_episodes`, `meteorology_present_weather_records`, `meteorology_visibility_research_runs`, `meteorology_winter_weather_candidates`, `meteorology_precipitation_phase_profiles`, `meteorology_dust_case_studies`, `meteorology_atmospheric_dust_assets`, `meteorology_avalanche_feature_handoffs`, `meteorology_winter_atmosphere_quality`.
 İzole test veritabanı downgrade koruması (`afet360_test_*`) ve `MODEL_NOT_TRAINED` / `official_warning = FALSE` / `avalanche_susceptibility_score IS NULL` `CHECK` kısıtları tanımlanmıştır.

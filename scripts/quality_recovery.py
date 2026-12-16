@@ -28,7 +28,7 @@ from .science_db import database_engine, identity, migration_config
 from .quality_security import Blocked, ROOT
 
 
-REQUIRED_HEAD = "met_0007_winter_atmospheric_hazards"
+REQUIRED_HEAD = "met_0007_winter_atmosphere"
 PREVIOUS_HEAD = "0002_scientific_integrity"
 ISOLATED = re.compile(r"afet360_test_[0-9a-f]{32}\Z")
 
