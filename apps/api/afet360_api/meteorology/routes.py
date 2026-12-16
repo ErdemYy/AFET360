@@ -3435,3 +3435,685 @@ async def list_precipitation_wind_quality(
         next_offset=offset + limit if len(items) > limit else None,
         items=items[:limit],
     )
+
+
+# ---------------------------------------------------------------------------
+# MET-6 Read-Only Severe Convective Storms, Tornado, Hail & Lightning Endpoints (15 endpoints)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/convection/overview")
+async def get_convection_overview(
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+) -> dict[str, object]:
+    """Live DB overview for MET-6 severe convective environments (offline pilot strictly separated)."""
+    try:
+        await _set_query_timeout(connection)
+        syn = "" if include_synthetic else "WHERE is_synthetic = FALSE"
+        cases_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_convective_case_studies {syn}"
+                    )
+                )
+            ).scalar_one()
+        )
+        assets_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_atmospheric_profile_assets {syn}"
+                    )
+                )
+            ).scalar_one()
+        )
+        runs_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_convective_environment_runs {syn}"
+                    )
+                )
+            ).scalar_one()
+        )
+        metrics_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_convective_environment_metrics {syn}"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    populated = (cases_cnt + assets_cnt + runs_cnt + metrics_cnt) > 0
+    return {
+        "database_status": "CONNECTED_POPULATED" if populated else "CONNECTED_EMPTY",
+        "persisted_cases": cases_cnt,
+        "persisted_profile_assets": assets_cnt,
+        "persisted_environment_runs": runs_cnt,
+        "persisted_environment_metrics": metrics_cnt,
+        "offline_research_status": "OFFLINE_4_CASE_OPEN_METEO_PILOT_SEPARATED_FROM_LIVE_DB",
+        "model_status": "MODEL_NOT_TRAINED",
+        "ml_readiness": "NOT_MODEL_READY",
+        "negative_label_count": 0,
+        "official_warning": False,
+        "calibrated_tornado_probability": None,
+        "predicted_hail_size_cm": None,
+    }
+
+
+@router.get("/convection/definitions")
+async def get_convection_definitions() -> dict[str, object]:
+    """Return MET-6 15-concept scientific taxonomy and 21-variable convective registry."""
+    from afet360_api.meteorology.convective_environments import (
+        MET6_CONCEPT_REGISTRY,
+        MET6_CONVECTIVE_VARIABLE_REGISTRY,
+        MET6_ENGINE_VERSION,
+    )
+
+    return {
+        "engine_version": MET6_ENGINE_VERSION,
+        "concept_count": len(MET6_CONCEPT_REGISTRY),
+        "variable_count": len(MET6_CONVECTIVE_VARIABLE_REGISTRY),
+        "concepts": [c.model_dump(mode="json") for c in MET6_CONCEPT_REGISTRY],
+        "variables": [
+            v.model_dump(mode="json") for v in MET6_CONVECTIVE_VARIABLE_REGISTRY
+        ],
+        "official_warning": False,
+    }
+
+
+@router.get("/convection/cases")
+async def list_convection_cases(
+    connection: Database,
+    case_classification: str | None = Query(default=None, max_length=64),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses: list[str] = []
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if case_classification:
+            clauses.append("case_classification = :cls")
+            params["cls"] = case_classification
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_convective_case_studies {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT case_id, entity_id, case_classification, window_start_utc, window_end_utc,
+                           latitude, longitude, anchor_source_dataset, anchor_source_revision,
+                           license_status, verified_tornado, verified_hail, official_warning, is_synthetic
+                    FROM meteorology.meteorology_convective_case_studies
+                    {where}
+                    ORDER BY window_start_utc DESC, case_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/convection/cases/{case_id}")
+async def get_convection_case_detail(
+    case_id: str,
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        syn = "" if include_synthetic else "AND is_synthetic = FALSE"
+        row = (
+            (
+                await connection.execute(
+                    text(
+                        f"""
+                    SELECT case_id, entity_id, case_classification, window_start_utc, window_end_utc,
+                           latitude, longitude, anchor_source_dataset, anchor_source_revision,
+                           license_status, verified_tornado, verified_hail, official_warning,
+                           scientific_note, is_synthetic
+                    FROM meteorology.meteorology_convective_case_studies
+                    WHERE case_id = :case_id {syn}
+                    """
+                    ),
+                    {"case_id": case_id},
+                )
+            )
+            .mappings()
+            .first()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    if row is None:
+        raise HTTPException(status_code=404, detail="Convective case study not found")
+    return dict(row)
+
+
+@router.get("/convection/profiles")
+async def list_convection_profiles(
+    connection: Database,
+    case_id: str | None = Query(default=None, max_length=128),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses: list[str] = []
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if case_id:
+            clauses.append("case_id = :case_id")
+            params["case_id"] = case_id
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_atmospheric_profile_assets {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT asset_id, case_id, source_dataset_id, source_revision, native_grid_identity,
+                           vertical_coordinate, valid_start_utc, valid_end_utc, actual_transfer_bytes,
+                           sha256, acquisition_status, license_note, is_synthetic
+                    FROM meteorology.meteorology_atmospheric_profile_assets
+                    {where}
+                    ORDER BY valid_start_utc DESC, asset_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/convection/profiles/{profile_id}")
+async def get_convection_profile_levels(
+    profile_id: str,
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        syn = "" if include_synthetic else "AND is_synthetic = FALSE"
+        params: dict[str, object] = {
+            "profile_id": profile_id,
+            "limit": limit + 1,
+            "offset": offset,
+        }
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_atmospheric_profile_levels "
+                        f"WHERE profile_id = :profile_id {syn}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT profile_level_id, asset_id, profile_id, valid_time_utc, pressure_hpa,
+                           geopotential_height_msl_m, terrain_elevation_m, height_agl_m,
+                           temperature_c, relative_humidity_pct, u_wind_ms, v_wind_ms,
+                           below_ground_excluded, is_synthetic
+                    FROM meteorology.meteorology_atmospheric_profile_levels
+                    WHERE profile_id = :profile_id {syn}
+                    ORDER BY height_agl_m ASC
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/convection/instability")
+async def list_convection_instability(
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        where = "" if include_synthetic else "WHERE is_synthetic = FALSE"
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_convective_environment_metrics {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT metric_row_id, run_id, profile_id, valid_time_utc, parcel_definition,
+                           cape_j_kg, cin_magnitude_j_kg, cape_x_shear_m3_s3, is_synthetic
+                    FROM meteorology.meteorology_convective_environment_metrics
+                    {where}
+                    ORDER BY valid_time_utc DESC, metric_row_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/convection/wind-shear")
+async def list_convection_wind_shear(
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        where = "" if include_synthetic else "WHERE is_synthetic = FALSE"
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_convective_environment_metrics {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT metric_row_id, run_id, profile_id, valid_time_utc,
+                           shear_0_6km_agl_ms, shear_0_1km_agl_ms, proxy_10m_500hpa_ms, is_synthetic
+                    FROM meteorology.meteorology_convective_environment_metrics
+                    {where}
+                    ORDER BY valid_time_utc DESC, metric_row_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/convection/freezing-level")
+async def list_convection_freezing_level(
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        where = "" if include_synthetic else "WHERE is_synthetic = FALSE"
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_convective_environment_metrics {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT metric_row_id, run_id, profile_id, valid_time_utc,
+                           freezing_level_status, freezing_level_lowest_agl_m,
+                           predicted_hail_size_cm, is_synthetic
+                    FROM meteorology.meteorology_convective_environment_metrics
+                    {where}
+                    ORDER BY valid_time_utc DESC, metric_row_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/convection/helicity")
+async def list_convection_helicity(
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        where = "" if include_synthetic else "WHERE is_synthetic = FALSE"
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_convective_environment_metrics {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT metric_row_id, run_id, profile_id, valid_time_utc,
+                           srh_0_1km_m2_s2, srh_0_3km_m2_s2, srh_status,
+                           scp_research_value, stp_research_value, ehi_0_1km_value,
+                           calibrated_probability, is_synthetic
+                    FROM meteorology.meteorology_convective_environment_metrics
+                    {where}
+                    ORDER BY valid_time_utc DESC, metric_row_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/convection/tornado-readiness")
+async def get_convection_tornado_readiness(
+    connection: Database,
+) -> dict[str, object]:
+    from afet360_api.meteorology.convective_environments import (
+        evaluate_convective_hazard_readiness,
+    )
+
+    try:
+        await _set_query_timeout(connection)
+        persisted = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_convective_readiness "
+                        "WHERE hazard = 'TORNADO'"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    rec = next(
+        r for r in evaluate_convective_hazard_readiness() if r.hazard == "TORNADO"
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED"
+        if persisted > 0
+        else "CONNECTED_EMPTY",
+        "persisted_readiness_rows": persisted,
+        "scientific_readiness_contract": rec.model_dump(mode="json"),
+    }
+
+
+@router.get("/convection/hail-readiness")
+async def get_convection_hail_readiness(
+    connection: Database,
+) -> dict[str, object]:
+    from afet360_api.meteorology.convective_environments import (
+        evaluate_convective_hazard_readiness,
+    )
+
+    try:
+        await _set_query_timeout(connection)
+        persisted = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_convective_readiness "
+                        "WHERE hazard = 'HAIL'"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    rec = next(r for r in evaluate_convective_hazard_readiness() if r.hazard == "HAIL")
+    return {
+        "database_status": "CONNECTED_POPULATED"
+        if persisted > 0
+        else "CONNECTED_EMPTY",
+        "persisted_readiness_rows": persisted,
+        "predicted_hail_size_cm": None,
+        "scientific_readiness_contract": rec.model_dump(mode="json"),
+    }
+
+
+@router.get("/convection/lightning")
+async def get_convection_lightning(
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+) -> dict[str, object]:
+    from afet360_api.meteorology.convective_environments import (
+        MET6_REMOTE_SENSING_REGISTRY,
+    )
+
+    try:
+        await _set_query_timeout(connection)
+        where = "" if include_synthetic else "WHERE is_synthetic = FALSE"
+        persisted = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_lightning_observation_assets {where}"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": "CONNECTED_POPULATED"
+        if persisted > 0
+        else "CONNECTED_EMPTY",
+        "persisted_lightning_assets": persisted,
+        "observed_flash_count": None,
+        "observed_flash_density_km2_yr": None,
+        "availability_status": "METADATA_ONLY" if persisted == 0 else "AVAILABLE",
+        "remote_sensing_registry": [
+            r.model_dump(mode="json") for r in MET6_REMOTE_SENSING_REGISTRY
+        ],
+    }
+
+
+@router.get("/convection/coverage")
+async def get_convection_coverage(
+    connection: Database,
+) -> dict[str, object]:
+    from afet360_api.meteorology.convective_environments import (
+        MET6_REMOTE_SENSING_REGISTRY,
+        evaluate_convective_hazard_readiness,
+    )
+
+    try:
+        await _set_query_timeout(connection)
+        cases_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_convective_case_studies "
+                        "WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": "CONNECTED_POPULATED"
+        if cases_cnt > 0
+        else "CONNECTED_EMPTY",
+        "persisted_real_cases": cases_cnt,
+        "hazard_readiness": [
+            r.model_dump(mode="json") for r in evaluate_convective_hazard_readiness()
+        ],
+        "remote_sensing_sources": [
+            r.model_dump(mode="json") for r in MET6_REMOTE_SENSING_REGISTRY
+        ],
+    }
+
+
+@router.get("/convection/quality")
+async def list_convection_quality(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_convective_quality"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT quality_id, run_id, below_ground_levels_excluded, sparse_srh_refusals,
+                           missing_cape_hours, quality_status, scientific_note, recorded_at_utc
+                    FROM meteorology.meteorology_convective_quality
+                    ORDER BY recorded_at_utc DESC, quality_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
