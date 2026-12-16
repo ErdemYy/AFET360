@@ -12,3 +12,7 @@
 | `MET-LIM-08` | Strict As-Of | Canlı Open-Meteo Forecast yayın/init zamanı döndürmez; ERA5 geçmiş tahmin değildir | Strict as-of backtesting şu an `BLOCKED` | Yalnız kanıtlı yayın zamanlı arşivlenmiş NWP (ör. NOAA GFS/GEFS, ECMWF) kabul edilir |
 | `MET-LIM-09` | ECMWF Open Data TLS | MET-0 probunda `data.ecmwf.int` yerel Windows Python SSL zinciri hatası verdi | Doğrudan `data.ecmwf.int` erişimi bloklu | Fail-closed `TLS_OR_ACCESS_BLOCKED`; MET-8'de CA/AWS mirror doğrulanacak |
 | `MET-LIM-10` | Toplam Kapsam | 81 il coğrafi kapsamı bilimsel doğrulanmış model kapsamı değildir | Ulusal kapsam yanılsaması riski | API'de `geographic_scope_equals_validated_model_scope=false` zorunlu alan |
+
+| `MET-LIM-11` | Açık GHCN Tamlığı | MET-1 `14` Türkiye GHCN-Daily pilot istasyonunda `0/42` seri 1991–2020 WMO `>=24/30` tam yıl şartını sağladı | Açık NOAA istasyonları tek başına ulusal 1991–2020 klimatoloji için yeterli değildir | `baseline_frozen=false` korundu; MET-3'te CDS ERA5 + (izinli) MGM MEVBİS gerekir |
+| `MET-LIM-12` | Orografik Lapse-Rate | 2024 ERA5–ISD pilotunda Burdur'da `-294 m` model yükseklik farkı `-2,115 °C` T2m sapması üretti | Kaba `0,25°` grid yerel vadi/dağ sıcaklığını doğrudan temsil etmez | İstasyon-grid eşleştirmede yükseklik farkı ve mekânsal destek uyarısı zorunlu taşınır |
+| `MET-LIM-13` | Homojenizasyon | Ham NOAA GHCN/ISD serilerinde homojenizasyon uygulanmamıştır | Uzun dönem trend analizlerinde istasyon taşınma/cihaz değişimi etkisi olabilir | `homogenization_applied=false` API ve kalite tablosunda açıkça raporlanır |

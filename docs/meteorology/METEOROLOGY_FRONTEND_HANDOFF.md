@@ -41,3 +41,9 @@ Aşağıdaki rotalar yalnız bilgi mimarisi adaylarıdır; gerçek ekranlar ilgi
 1. `MODEL_NOT_TRAINED`, `NOT_AVAILABLE` (radar/yıldırım/hortum/dolu), `INACTIVE` (resmî uyarı ve operasyonel tahmin) durumları UI'da kehribar/nötr bilimsel bağlam rozetleriyle açıkça gösterilmelidir.
 2. Resmî MGM MeteoUYARI uyarısı ile AFET360 deneysel araştırma çıktısı asla aynı görsel kart veya renk kodu altında karıştırılmamalıdır.
 3. Metadata-only yanıtlar gerçek canlı gözlem veya tahmin haritası gibi çizilmemelidir.
+
+
+## MET-1 Canlı API Güncellemesi (Codex Handoff)
+- MET-0'daki 9 metadata endpoint'ine ek olarak 15 canlı PostGIS/PostgreSQL salt okunur endpoint eklendi: `/geography/{provinces,provinces/{id},provinces/{id}/geometry,coverage}`, `/grids`, `/grids/{id}/cells`, `/grids/crosswalk`, `/stations`, `/stations/statistics`, `/stations/{id}`, `/stations/{id}/coverage`, `/stations/{id}/observations`, `/observations/coverage`, `/data-quality`, `/map/layers`.
+- Ayrıntılı sözleşmeler: [METEOROLOGY_GEOGRAPHIC_API_CONTRACT.md](METEOROLOGY_GEOGRAPHIC_API_CONTRACT.md) · [METEOROLOGY_STATION_API_CONTRACT.md](METEOROLOGY_STATION_API_CONTRACT.md).
+- `apps/web/` kaynak değişikliği: **`0`**.

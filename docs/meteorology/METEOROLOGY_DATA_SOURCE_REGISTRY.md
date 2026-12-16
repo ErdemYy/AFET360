@@ -69,3 +69,8 @@ Bütçe: Toplam `<= 50 MiB`, tekil `<= 5 MiB`, CPU-only. Gerçekleşen toplam tr
 | `ecmwf_open_data_index` | GET | — | 0 | `e3b0c44298fc1c14` | `ERROR_URLError` | Yerel Windows Python SSL zinciri hatası (`self-signed certificate in certificate chain`); fail-closed `TLS_OR_ACCESS_BLOCKED` |
 | `noaa_ghcn_daily_stations_head8k` | GET | 206 | 8.192 | `3419fcf999e2c71b` | `ACCESS_VERIFIED` | `Last-Modified: Fri, 11 Dec 2026 12:18:12 GMT` |
 | `mgm_meteouyari_head` | HEAD | 200 | 0 | `e3b0c44298fc1c14` | `ACCESS_VERIFIED` | Salt erişilebilirlik kontrolü; scraping yapılmadı |
+
+
+## 5. MET-0R & MET-1 Güncellemesi (2026-12-16)
+- `data_license`, `api_terms`, `acquisition_permission` ve `upstream_third_party_attribution_note` alanları ayrıştırıldı (Open-Meteo CC BY 4.0 vs ticari dışı API ve NOAA GHCN/ISD WMO/NMHS atıfları açık).
+- MET-1 gerçek kontrollü edinimi (`60,289 MiB <= 150 MiB`): NOAA GHCN-Daily (`TU Turkey`, 59 ulusal istasyon metadata + 14 pilot istasyon CSV), NOAA ISD Global Hourly (`150` ulusal istasyon metadata + `7` istasyon × `2` yıl `2023–2024` = `14` istasyon-yılı) ve Open-Meteo `models=era5` (`7` istasyon 2024 karşılaştırması) tamamlandı.
