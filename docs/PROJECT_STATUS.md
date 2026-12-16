@@ -98,3 +98,9 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
 - **Meteorology PR #26 (MET-6 + MET-6R, HEAD `0cb3ddffe4479675b10f63d580147403a16a0de6`, CI `49853709870` SUCCESS):** `REVIEW_REQUIRED_WITH_LIMITATIONS` (Open-Meteo provenance, terrain/AGL, 1500m/600m dikey boşluk kapısı, CIN işaret çelişkisi, Bunkers sıfır-shear reddi, `ZERO_TEMPERATURE_LAYER`).
 - **Meteorology MET-7 (`antigravity/meteorology-met7-winter-atmospheric-hazards`):** `REVIEW_REQUIRED_WITH_LIMITATIONS` (59 GHCN `SNOW 0/59`, `SNWD 43/59`; 14 ISD station-year present-weather/VIS/sis/toz; CAMS `AUTH_REQUIRED`; Çığ 16-özellik handoff; `met_0007_winter_atmosphere`; 16 salt okunur API; `0 B` ek dış transfer; `apps/web/` `0` değişiklik).
 - **ERA5 CDS Checkpoint:** `5c1d87e1-7f92-4246-9ead-00fc81c45d33` hâlâ `accepted` (`QUEUED`), 1/3 smoke, 0/105 üretim, 75.273.766 B / 1,25 GiB.
+
+
+## MET-7R & MET-8 Güncellemesi (16 Aralık 2026)
+- **Meteorology PR #27 (MET-7 + MET-7R, HEAD `e1196c8250672ffa7d21f4ce57faa5a18c8e78c2`, CI `49861311284` SUCCESS):** `REVIEW_REQUIRED_WITH_LIMITATIONS` (sis sürekliliği, SNWD yanlılığı, present-weather QC, VIS cap ve blizzard ortak süre kanıtı sertleştirildi).
+- **Meteorology MET-8 (`antigravity/meteorology-met8-nwp-ensemble`):** `REVIEW_REQUIRED_WITH_LIMITATIONS` (gerçek NOAA GFS `0,25°` 16 GRIB2 + GEFS `0,50°` 8/31 üye smoke pilotu `13,95 MiB / 50 MiB`, GDAL `3.12.2` decode, ECMWF TLS `HTTP 200`, `met_0008_nwp_ensemble`, 16 salt okunur API -> toplam `123` MET API, `apps/web/` `0` değişiklik).
+- **ERA5 CDS & CAMS Checkpoint:** CDS Tmin `5c1d87e1` hâlâ `accepted` (`QUEUED`); CAMS ADS `AUTH_REQUIRED`. Landslide PR #25 (`e5b079a640feb6311c76dfbcde05b865a3ee0aa5`, `USER_VISUAL_ACCEPTED`) korundu.

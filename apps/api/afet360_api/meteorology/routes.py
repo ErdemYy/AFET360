@@ -4924,3 +4924,689 @@ async def list_winter_quality(
         next_offset=offset + limit if len(items) > limit else None,
         items=items[:limit],
     )
+
+
+# ---------------------------------------------------------------------------
+# MET-8 Read-Only NWP & Ensemble Research APIs (16 Endpoints)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/forecasts/models")
+async def get_nwp_models() -> dict[str, object]:
+    from afet360_api.meteorology.nwp_ensemble import (
+        MET8_CROSS_HAZARD_HANDOFFS,
+        MET8_ENGINE_VERSION,
+        MET8_NATIVE_GRID_REGISTRY,
+        MET8_NWP_CONCEPT_REGISTRY,
+        MET8_NWP_SOURCE_REGISTRY,
+    )
+
+    return {
+        "engine_version": MET8_ENGINE_VERSION,
+        "concept_count": len(MET8_NWP_CONCEPT_REGISTRY),
+        "models": [m.model_dump(mode="json") for m in MET8_NWP_SOURCE_REGISTRY],
+        "native_grids": [g.model_dump(mode="json") for g in MET8_NATIVE_GRID_REGISTRY],
+        "cross_hazard_handoffs": [
+            h.model_dump(mode="json") for h in MET8_CROSS_HAZARD_HANDOFFS
+        ],
+        "forecast_active": False,
+        "official_warning": False,
+    }
+
+
+@router.get("/forecasts/overview")
+async def get_forecasts_overview(connection: Database) -> dict[str, object]:
+    from afet360_api.meteorology.nwp_ensemble import evaluate_nwp_scientific_readiness
+
+    try:
+        await _set_query_timeout(connection)
+        runs_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_forecast_runs "
+                        "WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+        assets_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_forecast_assets "
+                        "WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+        ens_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_ensemble_summaries "
+                        "WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+
+    return {
+        "database_status": "CONNECTED_POPULATED"
+        if (runs_cnt + assets_cnt) > 0
+        else "CONNECTED_EMPTY",
+        "persisted_forecast_runs": runs_cnt,
+        "persisted_forecast_assets": assets_cnt,
+        "persisted_ensemble_summaries": ens_cnt,
+        "model_status": "MODEL_NOT_TRAINED",
+        "ml_readiness": "NOT_MODEL_READY",
+        "calibration_status": "NOT_CALIBRATED",
+        "forecast_active": False,
+        "official_warning": False,
+        "negative_label_count": 0,
+        "readiness_dimensions": [
+            r.model_dump(mode="json") for r in evaluate_nwp_scientific_readiness()
+        ],
+    }
+
+
+@router.get("/forecasts/runs")
+async def list_forecast_runs(
+    connection: Database,
+    source_id: str | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        where = ["is_synthetic = FALSE"]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if source_id:
+            where.append("source_id = :source_id")
+            params["source_id"] = source_id
+        w_sql = " AND ".join(where)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_forecast_runs WHERE {w_sql}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT forecast_run_id, source_id, model_version, initialization_time_utc,
+                           issue_time_utc, cycle_utc, is_ensemble, expected_member_count,
+                           forecast_active, official_warning
+                    FROM meteorology.meteorology_forecast_runs
+                    WHERE {w_sql}
+                    ORDER BY initialization_time_utc DESC, forecast_run_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/forecasts/runs/{run_id}")
+async def get_forecast_run_detail(
+    run_id: str,
+    connection: Database,
+) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        row = (
+            (
+                await connection.execute(
+                    text(
+                        """
+                    SELECT forecast_run_id, source_id, model_version, initialization_time_utc,
+                           issue_time_utc, cycle_utc, is_ensemble, expected_member_count,
+                           forecast_active, official_warning
+                    FROM meteorology.meteorology_forecast_runs
+                    WHERE forecast_run_id = :run_id AND is_synthetic = FALSE
+                    """
+                    ),
+                    {"run_id": run_id},
+                )
+            )
+            .mappings()
+            .first()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    if row is None:
+        raise HTTPException(status_code=404, detail="Forecast run not found")
+    return dict(row)
+
+
+@router.get("/forecasts/assets")
+async def list_forecast_assets(
+    connection: Database,
+    forecast_run_id: str | None = None,
+    variable_short_name: str | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        where = [
+            "is_synthetic = FALSE",
+            "license_status IN ('PUBLIC_DOMAIN', 'CC_BY_4_0', 'PERMITTED_WITH_ATTRIBUTION')",
+        ]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if forecast_run_id:
+            where.append("forecast_run_id = :forecast_run_id")
+            params["forecast_run_id"] = forecast_run_id
+        if variable_short_name:
+            where.append("variable_short_name = :variable_short_name")
+            params["variable_short_name"] = variable_short_name
+        w_sql = " AND ".join(where)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_forecast_assets WHERE {w_sql}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT asset_id, forecast_run_id, grid_id, ensemble_member_id, variable_short_name,
+                           level_desc, valid_time_utc, lead_hours, accumulation_mode, http_status,
+                           actual_bytes, local_sha256, decoder_version, retrieved_at_utc
+                    FROM meteorology.meteorology_forecast_assets
+                    WHERE {w_sql}
+                    ORDER BY valid_time_utc DESC, asset_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/forecasts/assets/{asset_id}")
+async def get_forecast_asset_detail(
+    asset_id: str,
+    connection: Database,
+) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        row = (
+            (
+                await connection.execute(
+                    text(
+                        """
+                    SELECT asset_id, forecast_run_id, grid_id, ensemble_member_id, variable_short_name,
+                           level_desc, valid_time_utc, lead_hours, accumulation_mode, official_url,
+                           http_status, requested_byte_range, actual_bytes, local_sha256,
+                           upstream_etag, upstream_last_modified, decoder_version, retrieved_at_utc
+                    FROM meteorology.meteorology_forecast_assets
+                    WHERE asset_id = :asset_id AND is_synthetic = FALSE
+                    """
+                    ),
+                    {"asset_id": asset_id},
+                )
+            )
+            .mappings()
+            .first()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    if row is None:
+        raise HTTPException(status_code=404, detail="Forecast asset not found")
+    return dict(row)
+
+
+@router.get("/forecasts/availability")
+async def list_forecast_availability(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_forecast_availability_evidence "
+                        "WHERE is_synthetic = FALSE"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT evidence_id, asset_id, publication_time_utc, publication_evidence_type,
+                           publication_evidence_source, decision_cutoff_utc, strict_as_of_eligible,
+                           availability_status, recorded_at_utc
+                    FROM meteorology.meteorology_forecast_availability_evidence
+                    WHERE is_synthetic = FALSE
+                    ORDER BY recorded_at_utc DESC, evidence_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/forecasts/strict-as-of")
+async def get_forecasts_strict_as_of(connection: Database) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_forecast_availability_evidence "
+                        "WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+        eligible = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_forecast_availability_evidence "
+                        "WHERE is_synthetic = FALSE AND strict_as_of_eligible = TRUE"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": "CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        "total_evidence_records": total,
+        "strict_as_of_eligible_count": eligible,
+        "fail_closed_policy": True,
+        "last_modified_alone_eligible": False,
+    }
+
+
+@router.get("/forecasts/deterministic")
+async def list_deterministic_forecasts(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        where = "ensemble_member_id = 'deterministic' AND is_synthetic = FALSE"
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_forecast_assets WHERE {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT asset_id, forecast_run_id, grid_id, variable_short_name, level_desc,
+                           valid_time_utc, lead_hours, accumulation_mode, actual_bytes, local_sha256
+                    FROM meteorology.meteorology_forecast_assets
+                    WHERE {where}
+                    ORDER BY valid_time_utc DESC, asset_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/forecasts/ensemble/members")
+async def list_ensemble_members(
+    connection: Database,
+    forecast_run_id: str | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        where = ["is_synthetic = FALSE"]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if forecast_run_id:
+            where.append("forecast_run_id = :forecast_run_id")
+            params["forecast_run_id"] = forecast_run_id
+        w_sql = " AND ".join(where)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_ensemble_members WHERE {w_sql}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT member_row_id, forecast_run_id, member_id, member_role, variable_id,
+                           lead_hours, turkiye_mean_value, turkiye_min_value, turkiye_max_value,
+                           units, decoded_ok
+                    FROM meteorology.meteorology_ensemble_members
+                    WHERE {w_sql}
+                    ORDER BY forecast_run_id, member_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/forecasts/ensemble/statistics")
+async def list_ensemble_statistics(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_ensemble_summaries "
+                        "WHERE is_synthetic = FALSE"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT summary_id, forecast_run_id, variable_id, units, lead_hours,
+                           expected_member_count, valid_member_count, completeness_status,
+                           ensemble_mean, ensemble_median, ensemble_std, p10, p25, p50, p75, p90,
+                           quantile_estimator, std_convention, calibration_status
+                    FROM meteorology.meteorology_ensemble_summaries
+                    WHERE is_synthetic = FALSE
+                    ORDER BY computed_at_utc DESC, summary_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/forecasts/ensemble/exceedance")
+async def list_ensemble_exceedance(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_forecast_exceedance_research "
+                        "WHERE is_synthetic = FALSE"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT exceedance_id, forecast_run_id, variable_id, units,
+                           accumulation_duration_hours, threshold_operator, threshold_value,
+                           exceeding_member_count, valid_member_denominator,
+                           raw_exceedance_fraction, is_calibrated_probability
+                    FROM meteorology.meteorology_forecast_exceedance_research
+                    WHERE is_synthetic = FALSE
+                    ORDER BY computed_at_utc DESC, exceedance_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/forecasts/uncertainty")
+async def get_forecasts_uncertainty(connection: Database) -> dict[str, object]:
+    from afet360_api.meteorology.nwp_ensemble import MET8_UNCERTAINTY_DIMENSIONS
+
+    try:
+        await _set_query_timeout(connection)
+        ens_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_ensemble_summaries "
+                        "WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": "CONNECTED_POPULATED" if ens_cnt > 0 else "CONNECTED_EMPTY",
+        "persisted_ensemble_summaries": ens_cnt,
+        "calibration_status": "NOT_CALIBRATED",
+        "reliability_score": None,
+        "uncertainty_dimensions": list(MET8_UNCERTAINTY_DIMENSIONS),
+    }
+
+
+@router.get("/forecasts/coverage")
+async def get_forecasts_coverage(connection: Database) -> dict[str, object]:
+    from afet360_api.meteorology.nwp_ensemble import MET8_NWP_SOURCE_REGISTRY
+
+    try:
+        await _set_query_timeout(connection)
+        assets_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_forecast_assets "
+                        "WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": "CONNECTED_POPULATED"
+        if assets_cnt > 0
+        else "CONNECTED_EMPTY",
+        "persisted_real_assets": assets_cnt,
+        "source_registry": [
+            m.model_dump(mode="json") for m in MET8_NWP_SOURCE_REGISTRY
+        ],
+    }
+
+
+@router.get("/forecasts/quality")
+async def list_forecasts_quality(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text("SELECT COUNT(*) FROM meteorology.meteorology_nwp_quality"),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT quality_id, forecast_run_id, total_assets, decoded_assets,
+                           strict_as_of_eligible_assets, transfer_bytes, quality_status,
+                           model_status, ml_readiness, negative_label_count, scientific_note, recorded_at_utc
+                    FROM meteorology.meteorology_nwp_quality
+                    ORDER BY recorded_at_utc DESC, quality_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/forecasts/readiness")
+async def get_forecasts_readiness(connection: Database) -> dict[str, object]:
+    from afet360_api.meteorology.nwp_ensemble import evaluate_nwp_scientific_readiness
+
+    try:
+        await _set_query_timeout(connection)
+        runs_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_forecast_runs "
+                        "WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": "CONNECTED_POPULATED" if runs_cnt > 0 else "CONNECTED_EMPTY",
+        "persisted_runs": runs_cnt,
+        "model_status": "MODEL_NOT_TRAINED",
+        "ml_readiness": "NOT_MODEL_READY",
+        "calibration_status": "NOT_CALIBRATED",
+        "forecast_active": False,
+        "official_warning": False,
+        "negative_label_count": 0,
+        "dimensions": [
+            r.model_dump(mode="json") for r in evaluate_nwp_scientific_readiness()
+        ],
+    }

@@ -27,3 +27,10 @@
 - **MET-7 Tipi, Donan Yağmur & Sis:** 14 ISD istasyon-yılında `0` kar savrulması/tipi gözlemi vardır. Kütahya `2024-11-26` sıcak burnu (`2` saat) doğrulanmış donan yağmur değildir; Bourgouin yağış fazı `NOT_VALIDATED`. Düşük görüş tek başına sis/toz kanıtı değildir.
 - **MET-7 CAMS Mineral Toz & Çığ Handoff:** Copernicus ADS kimlik doğrulaması `AUTH_REQUIRED` (`METADATA_ONLY`), sahte PM10 pilotu yapılmamıştır; rüzgâr yönünden Sahra/Mezopotamya kaynağı iddia edilmez. Çığ modülü için `avalanche_susceptibility_score = NULL`, `snowpack_stability_verified = false`.
 - **Korunan Sabitler:** `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `baseline_frozen=false`, `forecast_active=false`, `official_warning=false`, `negative_label_count=0`.
+
+
+## MET-7R & MET-8 Ek Bilimsel Sınırlamalar (2026-12-16)
+- **MET-7R SNWD Raporlama Yanlılığı:** 1991–2020 referansında `0` ölçülmüş sıfır gün ve `18.644` pozitif gün `EVENT_ONLY_REPORTING_BIAS_SUSPECTED` gösterir; `full_period_snow_cover_fraction_eligible = false`. Van `TU000017170` `2022-03-20` `118,9 cm` 1 günlük artışı yeni kar yağışı/SWE değildir.
+- **MET-8 Strict As-Of & Ensemble Kapsamı:** S3 `Last-Modified` tek başına ilk yayın kanıtı değildir (`strict_as_of_eligible = 0/24`, WF-4A `0` korundu). GEFS `8/31` smoke altkümesi `PARTIAL_SUBSET_EXPLORATORY` ve `NOT_CALIBRATED` etiketlidir; `P10–P90` %80 güven aralığı değildir; ham eşik aşımı kalibre olasılık değildir.
+- **MET-8 Doğrulama Sınırı:** 2026 canlı NWP smoke koşusu 2023–2024 ISD gözlemleriyle karşılaştırılmaz; gerçek beceri/kalibrasyon MET-9 kapsamındadır.
+- **Korunan Sabitler:** `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `baseline_frozen=false`, `forecast_active=false`, `official_warning=false`, `negative_label_count=0`.

@@ -54,3 +54,9 @@
 `met_0006_convective_environments` üzerine eklemeli 10 yeni tablo eklenmiştir (`BYTEA` yok, `afet360_app` yalnızca `SELECT`):
 `meteorology_snow_observation_summaries`, `meteorology_snow_research_episodes`, `meteorology_present_weather_records`, `meteorology_visibility_research_runs`, `meteorology_winter_weather_candidates`, `meteorology_precipitation_phase_profiles`, `meteorology_dust_case_studies`, `meteorology_atmospheric_dust_assets`, `meteorology_avalanche_feature_handoffs`, `meteorology_winter_atmosphere_quality`.
 İzole test veritabanı downgrade koruması (`afet360_test_*`) ve `MODEL_NOT_TRAINED` / `official_warning = FALSE` / `avalanche_susceptibility_score IS NULL` `CHECK` kısıtları tanımlanmıştır.
+
+
+## MET-8 Şema Uzantısı (`met_0008_nwp_ensemble`, 2026-12-16)
+`met_0007_winter_atmosphere` üzerine eklemeli 10 yeni tablo eklenmiştir (`BYTEA` yok, `afet360_app` yalnızca `SELECT`):
+`meteorology_nwp_model_registry`, `meteorology_forecast_grid_definitions`, `meteorology_forecast_runs`, `meteorology_forecast_assets`, `meteorology_forecast_availability_evidence`, `meteorology_ensemble_members`, `meteorology_ensemble_summaries`, `meteorology_forecast_exceedance_research`, `meteorology_forecast_station_matches`, `meteorology_nwp_quality`.
+`forecast_active = FALSE`, `official_warning = FALSE`, `calibration_status = 'NOT_CALIBRATED'`, `is_calibrated_probability = FALSE` ve izole test DB downgrade koruması (`afet360_test_*`) tanımlanmıştır.
