@@ -284,7 +284,7 @@ METEOROLOGICAL_TAXONOMY: tuple[HazardTaxonomyEntry, ...] = (
         primary_variables=(
             "cape",
             "cin",
-            "vertical_wind_shear_0_6km",
+            "bulk_shear_10m_500hpa_proxy",
             "lifted_index",
             "convective_precipitation",
         ),
@@ -306,7 +306,7 @@ METEOROLOGICAL_TAXONOMY: tuple[HazardTaxonomyEntry, ...] = (
             "Violently rotating column of air in contact with the land surface beneath a "
             "cumuliform cloud, confirmed by visual, damage-survey, or Doppler radar evidence."
         ),
-        primary_variables=("cape", "cin", "vertical_wind_shear_0_6km"),
+        primary_variables=("cape", "cin", "bulk_shear_10m_500hpa_proxy"),
         capability_status=CapabilityStatus.NOT_AVAILABLE,
         scientific_boundary_note=(
             "No national Doppler radar feed or verified national tornado inventory is ingested; "
@@ -345,7 +345,7 @@ METEOROLOGICAL_TAXONOMY: tuple[HazardTaxonomyEntry, ...] = (
         ),
         primary_variables=(
             "cape",
-            "vertical_wind_shear_0_6km",
+            "bulk_shear_10m_500hpa_proxy",
             "freezing_level_height",
             "convective_precipitation",
         ),

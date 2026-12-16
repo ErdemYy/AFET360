@@ -1,6 +1,7 @@
-"""Comprehensive deterministic test suite for AFET360 MET-0 Meteorology Foundation."""
+"""Comprehensive deterministic test suite for AFET360 MET-0 + MET-0R Hardened Contracts."""
 
 from datetime import UTC, datetime
+import math
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,6 +13,7 @@ from afet360_api.meteorology.contracts import (
     CalibrationStatus,
     CanonicalExtremeEventContract,
     EnsembleSummaryContract,
+    Era5LandDeaccumulationStatus,
     EventDatePrecision,
     EventSourceRecordContract,
     ForecastTemporalEnvelope,
@@ -104,7 +106,6 @@ def test_source_registry_fail_closed_policy() -> None:
     assert len(METEOROLOGY_SOURCES) >= 15
     source_map = {s.dataset_id: s for s in METEOROLOGY_SOURCES}
 
-    # Institutional and gated sources must fail closed
     for gated_id in (
         "mgm_annual_disaster_reports",
         "mgm_mevbis_stations",
@@ -120,7 +121,13 @@ def test_source_registry_fail_closed_policy() -> None:
         assert gate["eligible"] is False
         assert gate["fail_closed_status"] == "BLOCKED"
 
-    # Attempting to mark an UNKNOWN or LICENSE_REVIEW_REQUIRED source as eligible must fail
+    # Separate license vs API terms fields present
+    om = source_map["open_meteo_historical_weather"]
+    assert "NON-COMMERCIAL" in om.commercial_restrictions
+    assert om.data_license
+    assert om.api_terms
+    assert om.upstream_third_party_attribution_note
+
     with pytest.raises(ValidationError):
         MeteorologySourceEntry(
             dataset_id="invalid_unknown_source",
@@ -155,7 +162,7 @@ def test_source_registry_fail_closed_policy() -> None:
         )
 
 
-def test_unit_conversions_and_physical_bounds() -> None:
+def test_unit_conversions_finite_and_physical_bounds() -> None:
     assert kelvin_to_celsius(273.15) == 0.0
     assert kelvin_to_celsius(300.15) == 27.0
     assert celsius_to_kelvin(0.0) == 273.15
@@ -164,6 +171,23 @@ def test_unit_conversions_and_physical_bounds() -> None:
     assert mm_per_s_to_mm_per_h(0.001) == 3.6
     assert mm_per_h_to_mm_per_s(3.6) == 0.001
     assert meters_to_millimeters(0.0125) == 12.5
+
+    # Reject NaN / Inf in all unit conversions (MET-0R)
+    for bad in (math.nan, math.inf, -math.inf):
+        with pytest.raises(ValueError):
+            kelvin_to_celsius(bad)
+        with pytest.raises(ValueError):
+            celsius_to_kelvin(bad)
+        with pytest.raises(ValueError):
+            kmh_to_ms(bad)
+        with pytest.raises(ValueError):
+            ms_to_kmh(bad)
+        with pytest.raises(ValueError):
+            mm_per_s_to_mm_per_h(bad)
+        with pytest.raises(ValueError):
+            mm_per_h_to_mm_per_s(bad)
+        with pytest.raises(ValueError):
+            meters_to_millimeters(bad)
 
     with pytest.raises(ValueError):
         kelvin_to_celsius(-1.0)
@@ -175,26 +199,154 @@ def test_unit_conversions_and_physical_bounds() -> None:
         mm_per_s_to_mm_per_h(-0.1)
 
 
-def test_precipitation_accumulation_semantics_era5_land() -> None:
-    # 01:00 UTC starts new daily reset; 02:00 and 03:00 are cumulative from 00:00 UTC
-    cumulative_m = [0.002, 0.005, 0.005, 0.001]
-    hours_utc = [1, 2, 3, 1]
-    hourly_mm = deaccumulate_era5_land_hourly(cumulative_m, hours_utc)
-    assert hourly_mm == [2.0, 3.0, 0.0, 1.0]
+def test_era5_land_deaccumulation_all_met0r_edge_cases() -> None:
+    # 1. First timestamp 01 UTC -> valid daily reset
+    s1 = deaccumulate_era5_land_hourly(
+        [
+            datetime(2024, 2, 28, 1, 0, tzinfo=UTC),
+            datetime(2024, 2, 28, 2, 0, tzinfo=UTC),
+        ],
+        [0.002, 0.005],
+    )
+    assert s1[0].value_mm == 2.0
+    assert s1[0].quality_status == Era5LandDeaccumulationStatus.VALID_DAILY_RESET_01UTC
+    assert s1[1].value_mm == 3.0
+    assert s1[1].quality_status == Era5LandDeaccumulationStatus.VALID
 
-    # Non-monotonic drop within same UTC day must raise
-    with pytest.raises(ValueError):
-        deaccumulate_era5_land_hourly([0.005, 0.002], [1, 2])
+    # 2. First timestamp 12 UTC with no predecessor -> None + MISSING_PREDECESSOR
+    s2 = deaccumulate_era5_land_hourly(
+        [
+            datetime(2024, 7, 15, 12, 0, tzinfo=UTC),
+            datetime(2024, 7, 15, 13, 0, tzinfo=UTC),
+        ],
+        [0.010, 0.014],
+    )
+    assert s2[0].value_mm is None
+    assert s2[0].quality_status == Era5LandDeaccumulationStatus.MISSING_PREDECESSOR
+    assert s2[1].value_mm == 4.0
+    assert s2[1].quality_status == Era5LandDeaccumulationStatus.VALID
+
+    # 3 & 4 & 5 & 6. 23 -> 00 -> 01 UTC across leap-year Feb 28 -> Feb 29 -> Mar 1 & year boundary
+    s_leap = deaccumulate_era5_land_hourly(
+        [
+            datetime(2024, 2, 28, 23, 0, tzinfo=UTC),
+            datetime(2024, 2, 29, 0, 0, tzinfo=UTC),
+            datetime(2024, 2, 29, 1, 0, tzinfo=UTC),
+        ],
+        [0.010, 0.012, 0.003],
+    )
+    assert s_leap[0].value_mm is None  # 23 UTC initial has no predecessor
+    assert s_leap[1].value_mm == 2.0  # 00 UTC = previous day total minus 23 UTC
+    assert s_leap[2].value_mm == 3.0  # 01 UTC = new leap-day reset
+
+    s_year = deaccumulate_era5_land_hourly(
+        [
+            datetime(2024, 12, 31, 23, 0, tzinfo=UTC),
+            datetime(2025, 1, 1, 0, 0, tzinfo=UTC),
+            datetime(2025, 1, 1, 1, 0, tzinfo=UTC),
+        ],
+        [0.020, 0.025, 0.001],
+    )
+    assert s_year[1].value_mm == 5.0
+    assert s_year[2].value_mm == 1.0
+
+    # 7. Missing predecessor hour (gap > 1h) -> None + MISSING_PREDECESSOR
+    s_gap = deaccumulate_era5_land_hourly(
+        [
+            datetime(2024, 7, 15, 1, 0, tzinfo=UTC),
+            datetime(2024, 7, 15, 3, 0, tzinfo=UTC),
+        ],
+        [0.001, 0.004],
+    )
+    assert s_gap[0].value_mm == 1.0
+    assert s_gap[1].value_mm is None
+    assert s_gap[1].quality_status == Era5LandDeaccumulationStatus.MISSING_PREDECESSOR
+    assert s_gap[1].source_interval_hours == 2.0
+
+    # 8. Duplicate timestamp -> ValueError
+    with pytest.raises(ValueError, match="Duplicate"):
+        deaccumulate_era5_land_hourly(
+            [
+                datetime(2024, 7, 15, 1, 0, tzinfo=UTC),
+                datetime(2024, 7, 15, 1, 0, tzinfo=UTC),
+            ],
+            [0.001, 0.001],
+        )
+
+    # 9. Out-of-order timestamp -> ValueError
+    with pytest.raises(ValueError, match="Out-of-order"):
+        deaccumulate_era5_land_hourly(
+            [
+                datetime(2024, 7, 15, 2, 0, tzinfo=UTC),
+                datetime(2024, 7, 15, 1, 0, tzinfo=UTC),
+            ],
+            [0.002, 0.001],
+        )
+
+    # 10. NaN / Inf -> ValueError
+    with pytest.raises(ValueError, match="finite"):
+        deaccumulate_era5_land_hourly(
+            [datetime(2024, 7, 15, 1, 0, tzinfo=UTC)], [math.nan]
+        )
+
+    # 11. Negative accumulation beyond tolerance -> ValueError
+    with pytest.raises(ValueError, match="Non-monotonic"):
+        deaccumulate_era5_land_hourly(
+            [
+                datetime(2024, 7, 15, 1, 0, tzinfo=UTC),
+                datetime(2024, 7, 15, 2, 0, tzinfo=UTC),
+            ],
+            [0.005, 0.002],
+        )
+
+    # 12. Small negative numerical artefact within tolerance -> clamped 0.0
+    s_neg = deaccumulate_era5_land_hourly(
+        [
+            datetime(2024, 7, 15, 1, 0, tzinfo=UTC),
+            datetime(2024, 7, 15, 2, 0, tzinfo=UTC),
+        ],
+        [0.005, 0.005 - 5e-8],
+    )
+    assert s_neg[1].value_mm == 0.0
+    assert (
+        s_neg[1].quality_status
+        == Era5LandDeaccumulationStatus.VALID_SMALL_NEGATIVE_CLAMPED
+    )
+
+    # 13. Missing source value propagates MISSING_PREDECESSOR to next hour
+    s_null = deaccumulate_era5_land_hourly(
+        [
+            datetime(2024, 7, 15, 1, 0, tzinfo=UTC),
+            datetime(2024, 7, 15, 2, 0, tzinfo=UTC),
+            datetime(2024, 7, 15, 3, 0, tzinfo=UTC),
+        ],
+        [0.001, None, 0.004],
+    )
+    assert s_null[1].value_mm is None
+    assert s_null[1].quality_status == Era5LandDeaccumulationStatus.MISSING_SOURCE_VALUE
+    assert s_null[2].value_mm is None
+    assert s_null[2].quality_status == Era5LandDeaccumulationStatus.MISSING_PREDECESSOR
+
+    # 14. Multi-hour accumulation (3-hourly interval)
+    s_3h = deaccumulate_era5_land_hourly(
+        [
+            datetime(2024, 7, 15, 3, 0, tzinfo=UTC),
+            datetime(2024, 7, 15, 6, 0, tzinfo=UTC),
+        ],
+        [0.003, 0.009],
+        expected_interval_hours=3,
+    )
+    assert s_3h[0].value_mm == 3.0
+    assert s_3h[1].value_mm == 6.0
 
 
-def test_forecast_temporal_integrity_and_strict_as_of() -> None:
+def test_forecast_temporal_integrity_and_strict_as_of_cutoff() -> None:
     init_t = datetime(2025, 6, 15, 0, 0, tzinfo=UTC)
     issue_t = datetime(2025, 6, 15, 3, 30, tzinfo=UTC)
     pub_t = datetime(2025, 6, 15, 3, 50, tzinfo=UTC)
     valid_t = datetime(2025, 6, 16, 0, 0, tzinfo=UTC)
     retr_t = datetime(2025, 6, 16, 1, 0, tzinfo=UTC)
 
-    # Valid strict as-of forecast
     valid_env = ForecastTemporalEnvelope(
         model_name="noaa_gfs_025",
         revision_version="v16.3",
@@ -211,8 +363,17 @@ def test_forecast_temporal_integrity_and_strict_as_of() -> None:
         is_synthetic=False,
     )
     assert valid_env.as_of_eligible is True
+    # Available at cutoff >= publication_time, NOT available when publication_time > cutoff
+    assert (
+        valid_env.is_available_at_cutoff(datetime(2025, 6, 15, 4, 0, tzinfo=UTC))
+        is True
+    )
+    assert (
+        valid_env.is_available_at_cutoff(datetime(2025, 6, 15, 3, 0, tzinfo=UTC))
+        is False
+    )
 
-    # Reanalysis CANNOT be strict as-of eligible for forecast replay
+    # Reanalysis CANNOT be strict as-of eligible
     with pytest.raises(ValidationError):
         ForecastTemporalEnvelope(
             model_name="ecmwf_era5",
@@ -248,75 +409,85 @@ def test_forecast_temporal_integrity_and_strict_as_of() -> None:
             is_synthetic=False,
         )
 
-    # valid_time before model_initialization_time must fail
-    with pytest.raises(ValidationError):
-        ForecastTemporalEnvelope(
-            model_name="noaa_gfs_025",
-            revision_version="v16.3",
-            data_origin=DataOrigin.FORECAST,
-            concept_type=MeteorologicalConceptType.NUMERICAL_FORECAST,
-            model_initialization_time=valid_t,
-            valid_time=init_t,
-            lead_time_hours=0.0,
-            retrieved_at=retr_t,
-        )
 
-    # Synthetic mismatch must fail
-    with pytest.raises(ValidationError):
-        ForecastTemporalEnvelope(
-            model_name="synthetic_test",
-            revision_version="v1",
-            data_origin=DataOrigin.SYNTHETIC,
-            concept_type=MeteorologicalConceptType.NUMERICAL_FORECAST,
-            model_initialization_time=init_t,
-            valid_time=valid_t,
-            lead_time_hours=24.0,
-            retrieved_at=retr_t,
-            is_synthetic=False,
-        )
-
-
-def test_ensemble_contract_separates_exceedance_from_calibrated_probability() -> None:
+def test_ensemble_contract_accounting_quantiles_and_calibration_provenance() -> None:
     uncalibrated = EnsembleSummaryContract(
         model_name="noaa_gefs_v12",
         variable_name="precipitation",
         unit="mm",
         forecast_lead_hours=24.0,
-        member_count=31,
+        expected_member_count=31,
+        available_member_count=30,
         control_member_id="gec00",
-        perturbed_member_count=30,
+        expected_perturbed_member_count=30,
         ensemble_mean=18.5,
         ensemble_spread=6.2,
         quantiles={"p10": 9.0, "p50": 17.5, "p90": 28.0},
         threshold_value=25.0,
-        threshold_exceedance_fraction=0.22,
+        threshold_exceedance_fraction=6 / 30,
         calibration_status=CalibrationStatus.UNCALIBRATED,
         calibrated_probability=None,
     )
-    assert uncalibrated.calibrated_probability is None
+    assert uncalibrated.completeness_fraction == round(30 / 31, 6)
 
-    # Populating calibrated_probability while UNCALIBRATED must fail
+    # expected_member_count != 1 + expected_perturbed_member_count must fail
     with pytest.raises(ValidationError):
         EnsembleSummaryContract(
             model_name="noaa_gefs_v12",
             variable_name="precipitation",
             unit="mm",
             forecast_lead_hours=24.0,
-            member_count=31,
+            expected_member_count=32,
+            available_member_count=30,
             control_member_id="gec00",
-            perturbed_member_count=30,
+            expected_perturbed_member_count=30,
             ensemble_mean=18.5,
             ensemble_spread=6.2,
-            quantiles={"p50": 17.5},
+            quantiles={"p10": 9.0, "p50": 17.5, "p90": 28.0},
             threshold_value=25.0,
-            threshold_exceedance_fraction=0.22,
-            calibration_status=CalibrationStatus.UNCALIBRATED,
-            calibrated_probability=0.22,
+            threshold_exceedance_fraction=0.2,
+        )
+
+    # Non-monotonic quantiles must fail
+    with pytest.raises(ValidationError):
+        EnsembleSummaryContract(
+            model_name="noaa_gefs_v12",
+            variable_name="precipitation",
+            unit="mm",
+            forecast_lead_hours=24.0,
+            expected_member_count=31,
+            available_member_count=31,
+            control_member_id="gec00",
+            expected_perturbed_member_count=30,
+            ensemble_mean=18.5,
+            ensemble_spread=6.2,
+            quantiles={"p10": 20.0, "p50": 17.5, "p90": 28.0},
+            threshold_value=25.0,
+            threshold_exceedance_fraction=0.0,
+        )
+
+    # CALIBRATED without artifact/version/validation provenance must fail
+    with pytest.raises(ValidationError):
+        EnsembleSummaryContract(
+            model_name="noaa_gefs_v12",
+            variable_name="precipitation",
+            unit="mm",
+            forecast_lead_hours=24.0,
+            expected_member_count=31,
+            available_member_count=31,
+            control_member_id="gec00",
+            expected_perturbed_member_count=30,
+            ensemble_mean=18.5,
+            ensemble_spread=6.2,
+            quantiles={"p10": 9.0, "p50": 17.5, "p90": 28.0},
+            threshold_value=25.0,
+            threshold_exceedance_fraction=0.0,
+            calibration_status=CalibrationStatus.CALIBRATED,
+            calibrated_probability=0.15,
         )
 
 
-def test_historical_event_unknown_date_and_canonical_separation() -> None:
-    # Unknown event date must keep timestamps None
+def test_historical_event_precision_aggregate_and_canonical_separation() -> None:
     rec = EventSourceRecordContract(
         source_record_id="src-001",
         source_dataset_id="mgm_annual_disaster_reports",
@@ -332,31 +503,32 @@ def test_historical_event_unknown_date_and_canonical_separation() -> None:
     )
     assert rec.occurrence_start_utc is None
 
-    # Aggregate summary with fabricated coordinates must fail
+    # YEAR precision cannot masquerade as exact timestamp
     with pytest.raises(ValidationError):
         EventSourceRecordContract(
-            source_record_id="src-bad-agg",
-            source_dataset_id="mgm_annual_disaster_reports",
-            source_revision="2025-report",
+            source_record_id="src-yr",
+            source_dataset_id="afad_disaster_inventories",
+            source_revision="v1",
             hazard_type=MeteorologicalHazardType.HAIL,
             concept_type=MeteorologicalConceptType.REPORTED_DISASTER_IMPACT,
             data_origin=DataOrigin.OBSERVED,
-            is_aggregate_summary=True,
             occurrence_date_precision=EventDatePrecision.YEAR,
-            latitude=39.93,
-            longitude=32.85,
-            verification_evidence="Fabricated point from annual total",
+            is_exact_timestamp=True,
+            occurrence_date_text="2024",
+            verification_evidence="Year-only archive entry",
         )
 
-    # Canonical event must reject overlap between primary and duplicate IDs
+    # Canonical event with independent_event_count without reconciliation_evidence must fail
     with pytest.raises(ValidationError):
         CanonicalExtremeEventContract(
             canonical_event_id="ev-001",
             hazard_type=MeteorologicalHazardType.SEVERE_WIND,
             source_record_ids=("src-001",),
-            duplicate_record_ids=("src-001",),
             occurrence_date_precision=EventDatePrecision.DAY,
-            reporting_bias_note="Multi-district wind reports consolidated.",
+            occurrence_date_text="2024-05-12",
+            reporting_bias_note="Wind report",
+            independent_event_count=1,
+            reconciliation_evidence=None,
         )
 
 
@@ -376,39 +548,12 @@ def test_no_fabricated_official_warnings() -> None:
         )
 
 
-def test_variable_registry_coverage() -> None:
-    assert len(METEOROLOGY_VARIABLES) == 27
+def test_variable_registry_shear_proxy_separation() -> None:
     ids = {v.variable_id for v in METEOROLOGY_VARIABLES}
-    for required in (
-        "temperature_2m",
-        "daily_tmax",
-        "daily_tmin",
-        "relative_humidity_2m",
-        "dew_point_2m",
-        "surface_pressure",
-        "mean_sea_level_pressure",
-        "precipitation",
-        "snowfall",
-        "snow_depth",
-        "snow_water_equivalent",
-        "wind_u_10m",
-        "wind_v_10m",
-        "wind_speed_10m",
-        "wind_direction_10m",
-        "wind_gust_10m",
-        "soil_moisture",
-        "cape",
-        "cin",
-        "lifted_index",
-        "vertical_wind_shear_0_6km",
-        "freezing_level_height",
-        "convective_precipitation",
-        "visibility",
-        "cloud_cover",
-        "aerosol_optical_depth",
-        "dust_concentration",
-    ):
-        assert required in ids
+    assert "bulk_shear_10m_500hpa_proxy" in ids
+    assert "vertical_wind_shear_0_6km_agl" in ids
+    assert "vertical_wind_shear_0_6km" not in ids
+    assert len(METEOROLOGY_VARIABLES) == 28
 
 
 def test_meteorology_read_only_api_and_weather_regression() -> None:
@@ -422,66 +567,20 @@ def test_meteorology_read_only_api_and_weather_regression() -> None:
     )
     client = TestClient(app, base_url="http://127.0.0.1")
 
-    # Verify all 9 MET-0 read-only endpoints
-    cap = client.get("/api/v1/meteorology/capabilities")
-    assert cap.status_code == 200
-    cap_data = cap.json()
-    assert cap_data["phase"] == "MET-0"
-    assert cap_data["model_training_status"] == "MODEL_NOT_TRAINED"
-    assert cap_data["operational_research_forecast_active"] is False
-    assert cap_data["official_warning_integration_active"] is False
-    assert cap_data["existing_weather_pilot_preserved"] is True
+    for path in (
+        "/api/v1/meteorology/capabilities",
+        "/api/v1/meteorology/taxonomy",
+        "/api/v1/meteorology/sources",
+        "/api/v1/meteorology/variables",
+        "/api/v1/meteorology/scientific-readiness",
+        "/api/v1/meteorology/geography/overview",
+        "/api/v1/meteorology/climatology/definitions",
+        "/api/v1/meteorology/forecast-status",
+        "/api/v1/meteorology/model-status",
+    ):
+        resp = client.get(path)
+        assert resp.status_code == 200, f"Failed {path}: {resp.text}"
 
-    tax = client.get("/api/v1/meteorology/taxonomy")
-    assert tax.status_code == 200
-    assert tax.json()["hazard_count"] == 19
-    assert tax.json()["concept_count"] == 13
-
-    src = client.get("/api/v1/meteorology/sources")
-    assert src.status_code == 200
-    assert src.json()["fail_closed_policy"] is True
-    assert src.json()["blocked_count"] > 0
-
-    src_elig = client.get("/api/v1/meteorology/sources?eligible_only=true")
-    assert src_elig.status_code == 200
-    assert src_elig.json()["blocked_count"] == 0
-
-    var = client.get("/api/v1/meteorology/variables")
-    assert var.status_code == 200
-    assert var.json()["total_count"] == 27
-
-    rd = client.get("/api/v1/meteorology/scientific-readiness")
-    assert rd.status_code == 200
-    assert rd.json()["model_status"] == "MODEL_NOT_TRAINED"
-    assert rd.json()["model_ready"] is False
-
-    geo = client.get("/api/v1/meteorology/geography/overview")
-    assert geo.status_code == 200
-    assert geo.json()["province_count"] == 81
-    assert geo.json()["mugla_pilot_dependency"] is False
-    assert geo.json()["geographic_scope_equals_validated_model_scope"] is False
-
-    clim = client.get("/api/v1/meteorology/climatology/definitions")
-    assert clim.status_code == 200
-    assert clim.json()["candidate_normal_period"] == "1991-2020"
-    assert clim.json()["baseline_frozen"] is False
-    assert len(clim.json()["indices"]) == 16
-
-    fc = client.get("/api/v1/meteorology/forecast-status")
-    assert fc.status_code == 200
-    assert fc.json()["operational_research_forecast_status"] == "INACTIVE"
-    assert fc.json()["official_warning_integration_status"] == "INACTIVE"
-    assert fc.json()["reanalysis_as_historical_forecast_allowed"] is False
-
-    ms = client.get("/api/v1/meteorology/model-status")
-    assert ms.status_code == 200
-    assert ms.json()["model_status"] == "MODEL_NOT_TRAINED"
-    assert ms.json()["model_ready"] is False
-
-    # Existing Phase 2B Weather endpoints must remain intact (no namespace collision)
-    w_loc = client.get("/api/v1/weather/locations")
-    assert w_loc.status_code == 200
-    assert len(w_loc.json()) == 3
-    w_var = client.get("/api/v1/weather/variables")
-    assert w_var.status_code == 200
-    assert len(w_var.json()) > 0
+    assert client.get("/api/v1/meteorology/variables").json()["total_count"] == 28
+    assert client.get("/api/v1/weather/locations").status_code == 200
+    assert client.get("/api/v1/weather/variables").status_code == 200

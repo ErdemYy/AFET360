@@ -74,6 +74,10 @@ class MeteorologySourceEntry(Contract):
     authentication: Text
     license: Text
     license_status: LicenseStatus
+    data_license: Text = "See license field"
+    api_terms: Text = "Subject to provider access terms"
+    acquisition_permission: Text = "Governed by license_status and fail-closed gate"
+    upstream_third_party_attribution_note: Text = "Retain upstream national meteorological service (WMO/NMHS) and provider attributions."
     attribution: Text
     commercial_restrictions: Text
     redistribution_rights: Text
@@ -393,7 +397,7 @@ METEOROLOGY_SOURCES: tuple[MeteorologySourceEntry, ...] = (
         data_origin=DataOrigin.REANALYSIS,
         concept_type=MeteorologicalConceptType.REANALYSIS,
         variables=(
-            "vertical_wind_shear_0_6km",
+            "bulk_shear_10m_500hpa_proxy",
             "freezing_level_height",
             "lifted_index",
         ),

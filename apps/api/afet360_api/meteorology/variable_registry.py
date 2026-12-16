@@ -23,6 +23,10 @@ class MeteorologicalVariableEntry(Contract):
     missing_value_policy: str
     scientific_usage: str
     unit_conversion_note: str = "Identity (native equals normalized)"
+    qc_extreme_outlier_policy: str = (
+        "Valid range represents physical impossibility bounds only; genuine statistical "
+        "extreme weather values are flagged for review and NEVER automatically deleted."
+    )
 
 
 METEOROLOGY_VARIABLES: tuple[MeteorologicalVariableEntry, ...] = (
@@ -386,23 +390,46 @@ METEOROLOGY_VARIABLES: tuple[MeteorologicalVariableEntry, ...] = (
         scientific_usage="Supplementary thermodynamic instability screening.",
     ),
     MeteorologicalVariableEntry(
-        variable_id="vertical_wind_shear_0_6km",
-        canonical_name="vertical_wind_shear_0_6km",
-        physical_definition="Vector magnitude difference between 500 hPa (approx. 6 km) and 10 m horizontal winds.",
+        variable_id="bulk_shear_10m_500hpa_proxy",
+        canonical_name="bulk_shear_10m_500hpa_proxy",
+        physical_definition=(
+            "Pressure-level bulk wind shear proxy: vector magnitude difference between "
+            "500 hPa horizontal wind and 10 m surface wind. NOTE: 500 hPa is NOT a fixed "
+            "6 km AGL altitude (varies with terrain elevation and atmospheric temperature)."
+        ),
         native_unit="m/s",
         normalized_unit="m/s",
         accumulation_semantics=AccumulationSemantics.INSTANTANEOUS,
         temporal_averaging="Instantaneous hourly snapshot",
-        vertical_level="10 m to 500 hPa (deep-layer shear)",
+        vertical_level="10 m to 500 hPa (pressure-level proxy, NOT true 6 km AGL)",
         source_models=(
             "Derived from ERA5 pressure levels",
             "Derived from NOAA-GFS/ECMWF-IFS",
         ),
         spatial_support="Native grid cell",
         valid_min=0.0,
-        valid_max=100.0,
-        missing_value_policy="Keep null when pressure-level U/V unavailable; do not fabricate from surface wind",
-        scientific_usage="Severe convective storm organization environment (Kahraman et al., 2017 methodology).",
+        valid_max=150.0,
+        missing_value_policy="Keep null when pressure-level U/V unavailable; do not present as true 0-6 km AGL shear",
+        scientific_usage="Convective environment proxy when 3D geopotential-height interpolation is unavailable.",
+    ),
+    MeteorologicalVariableEntry(
+        variable_id="vertical_wind_shear_0_6km_agl",
+        canonical_name="vertical_wind_shear_0_6km_agl",
+        physical_definition=(
+            "True 0-6 km Above Ground Level (AGL) bulk vertical wind shear requiring "
+            "3D geopotential height, local terrain elevation, and vertical wind interpolation."
+        ),
+        native_unit="m/s",
+        normalized_unit="m/s",
+        accumulation_semantics=AccumulationSemantics.INSTANTANEOUS,
+        temporal_averaging="Instantaneous hourly snapshot",
+        vertical_level="0 m to 6,000 m AGL (requires geopotential height + terrain elevation interpolation)",
+        source_models=("NOT_DIRECTLY_AVAILABLE_WITHOUT_3D_GEOPOTENTIAL_PROFILE",),
+        spatial_support="Native 3D atmospheric profile grid cell",
+        valid_min=0.0,
+        valid_max=150.0,
+        missing_value_policy="Keep null unless full 3D geopotential height + terrain elevation interpolation is executed",
+        scientific_usage="Severe convective storm organization diagnostics (MET-6 target once 3D profiles are acquired).",
     ),
     MeteorologicalVariableEntry(
         variable_id="freezing_level_height",
