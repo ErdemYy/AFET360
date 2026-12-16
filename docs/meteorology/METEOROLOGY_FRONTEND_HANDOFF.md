@@ -52,3 +52,9 @@ Aşağıdaki rotalar yalnız bilgi mimarisi adaylarıdır; gerçek ekranlar ilgi
 ## MET-2 Tarihsel Envanter API Güncellemesi (Codex Handoff)
 - Toplam **37** salt okunur `/api/v1/meteorology/*` endpoint'i hazır (`9` MET-0 + `15` MET-1 + `13` MET-2: `/events`, `/events/{statistics,geojson,coverage,quality}`, `/events/{id}`, `/events/{id}/{sources,geometry,impacts,verification}`, `/inventory`, `/inventory/statistics`, `/aggregate-statistics`).
 - Ayrıntılı sözleşme: [METEOROLOGY_HISTORICAL_API_CONTRACT.md](METEOROLOGY_HISTORICAL_API_CONTRACT.md) · `apps/web/` kaynak değişikliği: **`0`**.
+
+
+## MET-3 Frontend Handoff Eki (Codex İçin — `apps/web/` = 0 Değişiklik)
+- **Toplam Salt Okunur Meteorology API:** `50` endpoint (`9` MET-0 + `15` MET-1 + `13` MET-2 + `13` MET-3).
+- **Yeni Aday Ekranlar:** Climate Normal Explorer (`/climatology/overview`, `/climatology/baselines`), Province Climate Summaries (`/extremes/provinces`), Extreme Index Laboratory (`/extremes/indices`, `/extremes/annual`, `/extremes/seasonal`), Station Climatology (`/climatology/stations`), Evaluation Anomaly Atlas (`/extremes/evaluation`), Coverage & Uncertainty (`/climatology/coverage`, `/climatology/quality`).
+- **Sabit UI Uyarıları:** `baseline_frozen=false`, `provisional=true` (10 km grid), `MODEL_NOT_TRAINED`, `ERA5_REANALYSIS_CLIMATOLOGY != STATION_OBSERVED_CLIMATOLOGY`.

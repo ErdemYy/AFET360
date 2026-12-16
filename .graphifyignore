@@ -234,3 +234,10 @@
 !/infrastructure/alembic/versions/met_0002_historical_inventory.py
 !/infrastructure/alembic/versions/met_0002_historical_inventory.sql
 !/tests/meteorology/test_met2_historical_inventory.py
+
+# MET-3 Climatology & Extreme Indices allowlist
+!apps/api/afet360_api/meteorology/climatology_acquisition.py
+!apps/api/afet360_api/meteorology/climatology_engine.py
+!docs/meteorology/METEOROLOGY_CLIMATOLOGY_API_CONTRACT.md
+!docs/meteorology/METEOROLOGY_EXTREME_INDEX_REGISTRY.md
+!docs/meteorology/METEOROLOGY_MET4_RESEARCH_PLAN.md

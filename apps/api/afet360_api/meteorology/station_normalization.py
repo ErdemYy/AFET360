@@ -499,6 +499,95 @@ def normalize_ghcn_station_csv_stream(
     ).observations
 
 
+def normalize_ghcn_auto_csv_with_accounting(
+    lines: Iterable[str],
+    *,
+    min_year: int = 1991,
+    max_year: int = 2025,
+    is_synthetic: bool = False,
+) -> NormalizationAccountingResult:
+    """Auto-detect and normalize BOTH NOAA GHCN-Daily narrow (`by_station`) AND wide (`daily-summaries`) CSVs.
+
+    Wide format columns: STATION, DATE (YYYY-MM-DD), TMAX/TMAX_ATTRIBUTES, TMIN/TMIN_ATTRIBUTES,
+    PRCP/PRCP_ATTRIBUTES, SNOW/SNOW_ATTRIBUTES, SNWD/SNWD_ATTRIBUTES.
+    Attributes are comma-separated `M_FLAG,Q_FLAG,S_FLAG` (optional 4th `OBS_TIME`).
+    Converted to canonical narrow rows and passed through `normalize_ghcn_station_csv_with_accounting`
+    so QC, physical bounds, and duplicate/conflict accounting are 100% identical across both formats.
+    """
+    it = iter(lines)
+    first_line: str | None = None
+    for raw in it:
+        if raw.strip():
+            first_line = raw
+            break
+    if first_line is None:
+        return NormalizationAccountingResult(
+            observations=[],
+            source_record_count=0,
+            exact_duplicate_count=0,
+            conflicts=[],
+            malformed_row_count=0,
+            quarantined_count=0,
+        )
+
+    header_cells = next(csv.reader([first_line]))
+    upper_header = [c.strip().upper() for c in header_cells]
+    is_wide = (
+        len(upper_header) >= 2
+        and upper_header[0] == "STATION"
+        and upper_header[1] == "DATE"
+    )
+    if not is_wide:
+        # Narrow format: skip header row if present, else replay first_line
+        def _narrow_gen() -> Iterable[str]:
+            if upper_header[0] not in {"ID", "STATION"}:
+                yield first_line
+            yield from it
+
+        return normalize_ghcn_station_csv_with_accounting(
+            _narrow_gen(),
+            min_year=min_year,
+            max_year=max_year,
+            is_synthetic=is_synthetic,
+        )
+
+    # Wide format -> emit canonical narrow CSV lines
+    def _wide_to_narrow_gen() -> Iterable[str]:
+        def _all_lines() -> Iterable[str]:
+            yield first_line
+            yield from it
+
+        reader = csv.DictReader(_all_lines())
+        for row in reader:
+            sid = (row.get("STATION") or "").strip()
+            dt_raw = (row.get("DATE") or "").strip()
+            if not sid or len(dt_raw) < 10:
+                continue
+            ymd = dt_raw.replace("-", "")
+            if len(ymd) != 8 or not ymd.isdigit():
+                continue
+            yr = int(ymd[0:4])
+            if yr < min_year or yr > max_year:
+                continue
+            for elem in ("TMAX", "TMIN", "PRCP", "SNOW", "SNWD"):
+                val_s = (row.get(elem) or "").strip()
+                if not val_s:
+                    continue
+                attrs_raw = (row.get(f"{elem}_ATTRIBUTES") or "").split(",")
+                m_flag = attrs_raw[0].strip() if len(attrs_raw) >= 1 else ""
+                q_flag = attrs_raw[1].strip() if len(attrs_raw) >= 2 else ""
+                s_flag = attrs_raw[2].strip() if len(attrs_raw) >= 3 else ""
+                obs_t = attrs_raw[3].strip() if len(attrs_raw) >= 4 else ""
+                yield f"{sid},{ymd},{elem},{val_s},{m_flag},{q_flag},{s_flag},{obs_t}"
+
+    return normalize_ghcn_station_csv_with_accounting(
+        _wide_to_narrow_gen(),
+        min_year=min_year,
+        max_year=max_year,
+        is_synthetic=is_synthetic,
+    )
+
+
 # ---------------------------------------------------------------------------
 # NOAA ISD / Global Hourly metadata & field-specific QC parsers (MET-1R)
 # ---------------------------------------------------------------------------

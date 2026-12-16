@@ -59,3 +59,11 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
 [Muğla pilot referansı kabulü](MUGLA_PILOT_BOUNDARY.md). Phase 2 kapanış kayıtları PR #1 merge ve main kalite koşusunun başarısıyla yürürlüğe girer.
 
 [Phase 3A teslimi](reports/PHASE_3A_REPORT.md) · [90 maddelik kabul kaydı](reports/PHASE_3A_ACCEPTANCE.md) · [Phase 3B nihai kabulü](reports/PHASE_3B_FINAL_ACCEPTANCE.md) · [Phase 3C hazırlığı](PHASE_3_READINESS.md)
+
+
+## MET-2R + MET-3 Güncellemesi (2026-12-16)
+- **PR #21 (`antigravity/meteorology-met2-historical-inventory`, MET-2R):** `HEAD: 2b219cedb2b6f1449958df75d6e0144e8f22f951`, Exact-Head CI **`49803320926` SUCCESS**. Olay zamanı (`EXACT_UTC`/`DAY`/`MONTH`/`YEAR`/`UNKNOWN`), hortum `F`/`EF`/`IF` regex, dolu eşik operatörü, coğrafi `within_turkiye_boundary='UNKNOWN'` varsayılanı, 5 kalite değerlendirme kapsamı ve etki/lisans sızıntı engelleri sertleştirildi.
+- **MET-3 (`antigravity/meteorology-met3-climatology-extremes`):** `REVIEW_REQUIRED_WITH_LIMITATIONS`.
+  - Genişletilmiş Türkiye GHCN-Daily arşivi **59/59** istasyon tamamlandı (`71,76 MiB` yeni transfer, `0` hata); WMO-No. 1203 uygunluk **`9/177`**, AFET360 konservatif **`0/177`**; gerçek 2024 ETCCDI örnekleri üretildi.
+  - CDS `derived-era5-single-levels-daily-statistics` (`10.24381/cds.4991cf48`) smoke testi `1/3` parça doğrulandı (`smoke_tmax_2024_07.nc`, `27.686 B`, `0,25°` tam uyum); 2. istek ECMWF koruma kuyruğunda >5 dk bekledi; 35 yıllık ERA5 çekimi `PARTIAL`.
+  - `met_0003_climatology_extremes` (9 tablo, `afet360_app` SELECT-only) ve 13 yeni salt okunur API (toplam 50 endpoint) eklendi. `apps/web/` değişikliği = **0**. `MODEL_NOT_TRAINED`, `baseline_frozen=false`, `provisional=true`.
