@@ -55,6 +55,11 @@ from .taxonomy import (
     HazardTaxonomyEntry,
     MeteorologicalConceptDefinition,
 )
+from .temperature_extremes import (
+    MET4_CONCEPT_REGISTRY,
+    MET4_EPISODE_DEFINITIONS,
+    evaluate_ehf_and_heat_stress_feasibility,
+)
 from .variable_registry import METEOROLOGY_VARIABLES, MeteorologicalVariableEntry
 
 router = APIRouter(
@@ -2212,6 +2217,541 @@ async def list_evaluation_period_extremes(
                     """
                 ),
                 params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+# ---------------------------------------------------------------------------
+# MET-4 Read-Only Temperature Extremes Research Endpoints (11 endpoints)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/temperature/overview")
+async def get_temperature_overview(
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+) -> dict[str, object]:
+    """Live DB overview for MET-4 temperature extremes (never conflates offline research with live DB rows)."""
+    try:
+        await _set_query_timeout(connection)
+        syn_clause = "" if include_synthetic else "WHERE is_synthetic = FALSE"
+        runs_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_temperature_episode_runs {syn_clause}"
+                    )
+                )
+            ).scalar_one()
+        )
+        ep_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_temperature_episodes {syn_clause}"
+                    )
+                )
+            ).scalar_one()
+        )
+        met_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_temperature_episode_metrics {syn_clause}"
+                    )
+                )
+            ).scalar_one()
+        )
+        ready_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_temperature_readiness {syn_clause}"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    populated = (runs_cnt + ep_cnt + met_cnt + ready_cnt) > 0
+    return {
+        "database_status": "CONNECTED_POPULATED" if populated else "CONNECTED_EMPTY",
+        "persisted_runs": runs_cnt,
+        "persisted_episodes": ep_cnt,
+        "persisted_annual_metrics": met_cnt,
+        "persisted_readiness_records": ready_cnt,
+        "registered_episode_definitions": len(MET4_EPISODE_DEFINITIONS),
+        "era5_acquisition_status": "PARTIAL_PENDING_CDS_QUEUE",
+        "offline_station_research_separate_from_live_db": True,
+        "baseline_period_candidate": "1991-2020",
+        "baseline_frozen": False,
+        "forecast_active": False,
+        "official_warning": False,
+        "model_status": "MODEL_NOT_TRAINED",
+    }
+
+
+@router.get("/temperature/definitions")
+async def get_temperature_definitions() -> dict[str, object]:
+    """Metadata-only registry of MET-4 temperature hazard concepts, episode definitions, and EHF/heat-stress feasibility."""
+    return {
+        "registry_version": "met4.temperature_definitions.v1",
+        "concept_count": len(MET4_CONCEPT_REGISTRY),
+        "definition_count": len(MET4_EPISODE_DEFINITIONS),
+        "official_warning": False,
+        "health_risk_model_active": False,
+        "concepts": [c.model_dump(mode="json") for c in MET4_CONCEPT_REGISTRY],
+        "definitions": [d.model_dump(mode="json") for d in MET4_EPISODE_DEFINITIONS],
+        "heat_stress_feasibility": [
+            f.model_dump(mode="json")
+            for f in evaluate_ehf_and_heat_stress_feasibility()
+        ],
+    }
+
+
+async def _query_temperature_episodes(
+    connection: Database,
+    *,
+    hazard_type: Literal["HEATWAVE", "COLD_WAVE", "COMPOUND_HEAT"],
+    definition_id: str | None,
+    entity_id: str | None,
+    year: int | None,
+    include_synthetic: bool,
+    limit: int,
+    offset: int,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses = ["hazard_type = :hazard_type"]
+        params: dict[str, object] = {
+            "hazard_type": hazard_type,
+            "limit": limit + 1,
+            "offset": offset,
+        }
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if definition_id:
+            clauses.append("definition_id = :definition_id")
+            params["definition_id"] = definition_id
+        if entity_id:
+            clauses.append("entity_id = :entity_id")
+            params["entity_id"] = entity_id
+        if year is not None:
+            clauses.append("assigned_year = :year")
+            params["year"] = year
+        where = "WHERE " + " AND ".join(clauses)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_temperature_episodes {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT episode_id, run_id, definition_id, entity_id, entity_type,
+                           hazard_type, start_date, end_date, assigned_year, duration_days,
+                           crosses_calendar_year, peak_temperature_c, mean_temperature_c,
+                           max_threshold_exceedance_c, cumulative_exceedance_c,
+                           secondary_peak_tmin_c, secondary_mean_tmin_c,
+                           baseline_support_min_years, missing_days_adjacent_before,
+                           missing_days_adjacent_after, continuity_unverified_by_missing_neighbor,
+                           data_origin, is_synthetic, official_warning
+                    FROM meteorology.meteorology_temperature_episodes
+                    {where}
+                    ORDER BY start_date DESC, episode_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/temperature/heatwaves", response_model=PaginatedDbResponse)
+async def list_temperature_heatwaves(
+    connection: Database,
+    definition_id: str | None = Query(default=None, max_length=64),
+    entity_id: str | None = Query(default=None, max_length=128),
+    year: int | None = Query(default=None, ge=1991, le=2030),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    return await _query_temperature_episodes(
+        connection,
+        hazard_type="HEATWAVE",
+        definition_id=definition_id,
+        entity_id=entity_id,
+        year=year,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/temperature/cold-waves", response_model=PaginatedDbResponse)
+async def list_temperature_cold_waves(
+    connection: Database,
+    definition_id: str | None = Query(default=None, max_length=64),
+    entity_id: str | None = Query(default=None, max_length=128),
+    year: int | None = Query(default=None, ge=1991, le=2030),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    return await _query_temperature_episodes(
+        connection,
+        hazard_type="COLD_WAVE",
+        definition_id=definition_id,
+        entity_id=entity_id,
+        year=year,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/temperature/compound-heat", response_model=PaginatedDbResponse)
+async def list_temperature_compound_heat(
+    connection: Database,
+    definition_id: str | None = Query(default=None, max_length=64),
+    entity_id: str | None = Query(default=None, max_length=128),
+    year: int | None = Query(default=None, ge=1991, le=2030),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    return await _query_temperature_episodes(
+        connection,
+        hazard_type="COMPOUND_HEAT",
+        definition_id=definition_id,
+        entity_id=entity_id,
+        year=year,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/temperature/episodes/{episode_id}")
+async def get_temperature_episode(
+    episode_id: str, connection: Database
+) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        row = (
+            (
+                await connection.execute(
+                    text(
+                        """
+                        SELECT episode_id, run_id, definition_id, entity_id, entity_type,
+                               hazard_type, start_date, end_date, assigned_year, duration_days,
+                               crosses_calendar_year, peak_temperature_c, mean_temperature_c,
+                               max_threshold_exceedance_c, cumulative_exceedance_c,
+                               secondary_peak_tmin_c, secondary_mean_tmin_c,
+                               baseline_support_min_years, missing_days_adjacent_before,
+                               missing_days_adjacent_after, continuity_unverified_by_missing_neighbor,
+                               data_origin, is_synthetic, official_warning
+                        FROM meteorology.meteorology_temperature_episodes
+                        WHERE episode_id = :eid
+                        """
+                    ),
+                    {"eid": episode_id},
+                )
+            )
+            .mappings()
+            .first()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    if row is None:
+        raise HTTPException(status_code=404, detail="Temperature episode not found")
+    return dict(row)
+
+
+async def _query_temperature_metrics(
+    connection: Database,
+    *,
+    entity_id: str | None,
+    year: int | None,
+    include_synthetic: bool,
+    limit: int,
+    offset: int,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses: list[str] = []
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if entity_id:
+            clauses.append("entity_id = :entity_id")
+            params["entity_id"] = entity_id
+        if year is not None:
+            clauses.append("metric_year = :year")
+            params["year"] = year
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_temperature_episode_metrics {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, run_id, entity_id, entity_type, metric_year,
+                           valid_tmax_days, valid_tmin_days, frost_days_fd, ice_days_id,
+                           tropical_nights_tr, last_spring_frost_date, first_autumn_frost_date,
+                           frost_free_span_days, compound_tx90p_tn90p_days, compound_tx90p_tr20_days,
+                           completeness_status, data_origin, is_synthetic
+                    FROM meteorology.meteorology_temperature_episode_metrics
+                    {where}
+                    ORDER BY metric_year DESC, entity_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/temperature/frost", response_model=PaginatedDbResponse)
+async def list_temperature_frost(
+    connection: Database,
+    entity_id: str | None = Query(default=None, max_length=128),
+    year: int | None = Query(default=None, ge=1991, le=2030),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    return await _query_temperature_metrics(
+        connection,
+        entity_id=entity_id,
+        year=year,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/temperature/tropical-nights", response_model=PaginatedDbResponse)
+async def list_temperature_tropical_nights(
+    connection: Database,
+    entity_id: str | None = Query(default=None, max_length=128),
+    year: int | None = Query(default=None, ge=1991, le=2030),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    return await _query_temperature_metrics(
+        connection,
+        entity_id=entity_id,
+        year=year,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/temperature/stations", response_model=PaginatedDbResponse)
+async def list_temperature_stations(
+    connection: Database,
+    province_id: str | None = Query(default=None, max_length=32),
+    eligible_only: bool = Query(default=False),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses: list[str] = []
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if province_id:
+            clauses.append("province_id = :province_id")
+            params["province_id"] = province_id
+        if eligible_only:
+            clauses.append("(heatwave_eligible = TRUE OR cold_wave_eligible = TRUE)")
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_temperature_readiness {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, run_id, entity_id, entity_type, province_id,
+                           tx90_eligible_doys, tn10_eligible_doys, tn90_eligible_doys,
+                           eval_tx_days, eval_tn_days, heatwave_eligible,
+                           cold_wave_eligible, compound_heat_eligible,
+                           readiness_status, is_synthetic
+                    FROM meteorology.meteorology_temperature_readiness
+                    {where}
+                    ORDER BY entity_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/temperature/coverage")
+async def get_temperature_coverage(
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        syn_clause = "" if include_synthetic else "WHERE is_synthetic = FALSE"
+        total_entities = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_temperature_readiness {syn_clause}"
+                    )
+                )
+            ).scalar_one()
+        )
+        hw_elig = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_temperature_readiness "
+                        f"{'WHERE' if not syn_clause else syn_clause + ' AND'} heatwave_eligible = TRUE"
+                    )
+                )
+            ).scalar_one()
+        )
+        cw_elig = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_temperature_readiness "
+                        f"{'WHERE' if not syn_clause else syn_clause + ' AND'} cold_wave_eligible = TRUE"
+                    )
+                )
+            ).scalar_one()
+        )
+        comp_elig = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_temperature_readiness "
+                        f"{'WHERE' if not syn_clause else syn_clause + ' AND'} compound_heat_eligible = TRUE"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": "CONNECTED_POPULATED"
+        if total_entities > 0
+        else "CONNECTED_EMPTY",
+        "persisted_entities": total_entities,
+        "heatwave_eligible_entities": hw_elig,
+        "cold_wave_eligible_entities": cw_elig,
+        "compound_heat_eligible_entities": comp_elig,
+        "era5_acquisition_status": "PARTIAL_PENDING_CDS_QUEUE",
+        "national_continuous_grid_available": False,
+        "single_station_represents_whole_province": False,
+        "offline_station_research_separate_from_live_db": True,
+    }
+
+
+@router.get("/temperature/quality", response_model=PaginatedDbResponse)
+async def list_temperature_quality(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_temperature_quality"
+                    )
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, run_id, dimension, scope, status, detail, evaluated_at
+                    FROM meteorology.meteorology_temperature_quality
+                    ORDER BY id DESC
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                {"limit": limit + 1, "offset": offset},
             )
         ).mappings()
         items = [dict(r) for r in rows]

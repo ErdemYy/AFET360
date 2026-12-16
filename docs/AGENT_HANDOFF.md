@@ -102,3 +102,13 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - Gerçek veriler (`.local/` — Git/Graphify dışı): 59/59 Türkiye GHCN-Daily (`71,76 MiB`, WMO-No.1203 `9/177`, AFET360 `0/177`), CDS smoke `1/3` (`smoke_tmax_2024_07.nc`, `27.686 B`, `0,25°` tam uyum; 35 yıllık ERA5 çekimi ECMWF koruma kuyruğu nedeniyle `PARTIAL`).
   - Frontend (`apps/web/`): **0** değişiklik. Graphify: **`NOT_RUN`** (tek-graf politikası).
   - Sonraki adım: Kullanıcı onayı ile ECMWF CDS kuyruğu rahatladığında 35 yıllık chunked ERA5 çekiminin tamamlanması ve MET-4 başlatma kararı.
+
+
+## MET-3R + MET-4 Devir Teslimi (2026-12-16 — Google Antigravity)
+- **PR #22 (MET-3R):** `HEAD: fd36162b8fa952763f135a6e0d0964ccd7820baf`, Exact-Head CI **`49814957344` SUCCESS** (`19/19 PASS`).
+  - Bilimsel QA sertleştirmesi: çift yönlü `1991–2020` baseline sızıntı/mükerrer/sıralama/QC/kimlik koruması, `>=24/30` distinct baseline yılı, Hyndman-Fan R8 (`median_unbiased`), Zhang et al. (2005) leave-one-year-out bootstrap, yıllık eksik gün (`>15/yıl` veya `>3/ay` → `PARTIAL`, `value=None`), değişken-duyarlı `WMO_INSPIRED_RESEARCH_CRITERIA` (`9/177`: `TMAX 6`, `TMIN 3`, `PRCP 0`), geniş+dar GHCN otomatik normalize edici.
+  - Resumable ERA5 runner (`scripts/meteorology_era5_acquisition.py`, dry-run varsayılan, tek eşzamanlı istek, `get_remote` kurtarma, streaming SHA-256, kalıcı transfer defteri `75.273.766 B`) ve bağımsız Colab notebook (`notebooks/AFET360_Meteorology_ERA5_Acquisition_Colab.ipynb`, `MyDrive/AFET360_Meteorology_Outputs/`). `smoke_tmax_2024_07.nc` `VERIFIED_COMPLETE`, `smoke_tmin_2024_07` (`5c1d87e1-7f92-4246-9ead-00fc81c45d33`) ECMWF sunucusunda `QUEUED`, `smoke_prcp_2024_07` `NOT_SUBMITTED`.
+- **MET-4 (`antigravity/meteorology-met4-temperature-extremes`):** `REVIEW_REQUIRED_WITH_LIMITATIONS`.
+  - `temperature_extremes.py`, `met_0004_temperature_extremes` (6 tablo, `afet360_app` SELECT-only), 11 yeni salt okunur `/api/v1/meteorology/temperature/*` API (`61` toplam), `test_met4_temperature_extremes.py` ve 7 yeni teknik rapor/plan teslim edildi.
+  - `apps/web/` değişikliği = **0**. Kalıcı yerel DB'ye yazma/migration yapılmadı. Wildfire Colab/Drive, Earthquake PR #7, Flood PR #13 ve Landslide PR #14–#18 korundu.
+  - Sonraki adım: Kullanıcı incelemesi, ERA5 `3/3` smoke tamamlanması (`resume` / Colab) ve kullanıcı açık onayıyla MET-5 şiddetli yağış ve rüzgâr fazına geçiş.
