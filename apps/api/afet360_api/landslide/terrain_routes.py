@@ -435,6 +435,8 @@ async def list_landslide_slope_units(
     parsed_bbox = _parse_bbox(bbox)
     where_clauses = [
         "su.data_origin <> 'SYNTHETIC'",
+        "run.data_origin <> 'SYNTHETIC'",
+        _PERMITTED_SOURCE_SQL,
         "NOT ST_IsEmpty(su.geom)",
         "ST_IsValid(su.geom)",
     ]
@@ -460,7 +462,13 @@ async def list_landslide_slope_units(
         total = (
             await conn.execute(
                 text(
-                    f"SELECT count(*)::int FROM landslide.landslide_slope_units su WHERE {where_sql}"
+                    f"""
+                    SELECT count(*)::int
+                    FROM landslide.landslide_slope_units su
+                    JOIN landslide.landslide_terrain_processing_runs run ON run.run_id = su.run_id
+                    JOIN landslide.landslide_source_registry sr ON sr.dataset_id = run.source_dataset_id
+                    WHERE {where_sql}
+                    """
                 ),
                 params,
             )
@@ -488,6 +496,8 @@ async def list_landslide_slope_units(
                             su.aspect_circular_variance,
                             ST_AsGeoJSON(su.geom, 6) AS geom_json
                         FROM landslide.landslide_slope_units su
+                        JOIN landslide.landslide_terrain_processing_runs run ON run.run_id = su.run_id
+                        JOIN landslide.landslide_source_registry sr ON sr.dataset_id = run.source_dataset_id
                         WHERE {where_sql}
                         ORDER BY su.unit_id ASC
                         LIMIT :limit OFFSET :offset
@@ -550,7 +560,7 @@ async def get_landslide_slope_unit(
             (
                 await conn.execute(
                     text(
-                        """
+                        f"""
                         SELECT
                             su.unit_id,
                             su.run_id,
@@ -570,8 +580,12 @@ async def get_landslide_slope_unit(
                             su.provenance_json,
                             ST_AsGeoJSON(su.geom, 6) AS geom_json
                         FROM landslide.landslide_slope_units su
+                        JOIN landslide.landslide_terrain_processing_runs run ON run.run_id = su.run_id
+                        JOIN landslide.landslide_source_registry sr ON sr.dataset_id = run.source_dataset_id
                         WHERE su.unit_id = :uid
                           AND su.data_origin <> 'SYNTHETIC'
+                          AND run.data_origin <> 'SYNTHETIC'
+                          AND {_PERMITTED_SOURCE_SQL}
                           AND NOT ST_IsEmpty(su.geom)
                           AND ST_IsValid(su.geom)
                         """
@@ -646,10 +660,16 @@ async def get_inventory_record_terrain_features(
                         FROM landslide.landslide_inventory_terrain_features tf
                         JOIN landslide.landslide_inventory_records r ON r.record_id = tf.record_id
                         JOIN landslide.landslide_source_registry sr ON sr.dataset_id = r.source_dataset_id
+                        JOIN landslide.landslide_terrain_processing_runs run ON run.run_id = tf.run_id
+                        JOIN landslide.landslide_source_registry tsr ON tsr.dataset_id = run.source_dataset_id
                         WHERE tf.record_id = :rid
                           AND tf.data_origin <> 'SYNTHETIC'
                           AND r.data_origin <> 'SYNTHETIC'
+                          AND run.data_origin <> 'SYNTHETIC'
                           AND {_PERMITTED_SOURCE_SQL}
+                          AND tsr.redistribution_eligible = TRUE
+                          AND tsr.production_ingestion_eligible = TRUE
+                          AND tsr.license_status IN ('OPEN_VERIFIED', 'OPEN_WITH_ATTRIBUTION')
                         ORDER BY tf.created_at DESC
                         LIMIT 1
                         """

@@ -236,16 +236,16 @@ TERRAIN_FACTOR_CATALOG: tuple[TerrainFactorDefinition, ...] = (
     TerrainFactorDefinition(
         factor_id="drainage_distance_m",
         category="HYDROLOGICAL",
-        mathematical_definition="Euclidean distance to nearest D8 channel cell (FA >= threshold)",
-        algorithm="Multi-source chamfer distance transform on D8 channel mask",
+        mathematical_definition="Two-pass 3x3 chamfer approximation to Euclidean distance from nearest D8 channel cell (FA >= threshold); max ~5.5% diagonal error vs exact Euclidean",
+        algorithm="Two-pass chamfer approximate Euclidean distance transform (d1=cell_size, d2=sqrt(2)*cell_size) on D8 channel mask",
         kernel_window="Pilot grid (30 m)",
-        units="m",
+        units="m (chamfer_approx_euclidean_m)",
         expected_range="[0, 5000]",
-        edge_handling="Pilot boundary truncation noted",
-        nodata_handling="NaN on ocean/nodata cells",
+        edge_handling="Pilot boundary truncation and upstream uncertainty tracked via hydro_edge_status",
+        nodata_handling="NaN on ocean/water/nodata cells",
         source_resolution_m=30.0,
         resampling_policy="derived on projected 30 m UTM grid",
-        scientific_limitation="Channel network depends on chosen accumulation threshold (100 cells = 0.09 km^2).",
+        scientific_limitation="Approximate chamfer distance (not exact Euclidean) and sensitive to channel initiation threshold (100 cells = 0.09 km^2).",
     ),
     TerrainFactorDefinition(
         factor_id="drainage_density_km_per_km2",
@@ -293,6 +293,13 @@ class TerrainDerivatives:
     relative_relief: np.ndarray
 
 
+HYDRO_EDGE_NODATA_OR_WATER = 0
+HYDRO_EDGE_INTERIOR_VALID = 1
+HYDRO_EDGE_UPSTREAM_UNCERTAIN = 2
+HYDRO_EDGE_BOUNDARY_AFFECTED = 3
+HYDRO_EDGE_UNRESOLVED = 4
+
+
 @dataclass(frozen=True)
 class HydrologicalDerivatives:
     conditioned_dem: np.ndarray
@@ -303,7 +310,10 @@ class HydrologicalDerivatives:
     twi: np.ndarray
     spi: np.ndarray
     drainage_distance_m: np.ndarray
+    drainage_distance_method: str
     drainage_density_km_per_km2: np.ndarray
+    hydro_edge_status: np.ndarray
+    hydro_edge_counts: dict[str, int]
     filled_cell_count: int
     max_fill_depth_m: float
     channel_cell_count: int
@@ -570,17 +580,51 @@ def compute_hydrological_indicators(
         best_drop[r0:r1, c0:c1] = np.where(better, drop, best_drop[r0:r1, c0:c1])
         fdir[r0:r1, c0:c1] = np.where(better, code, fdir[r0:r1, c0:c1])
 
-    # Exact O(N) D8 flow accumulation via elevation-sorted order (highest to lowest)
+    # Exact O(N log N) D8 flow accumulation via elevation-sorted order (argsort + O(N) pass)
+    # Also propagate outer-boundary contact downstream to identify UPSTREAM_COVERAGE_UNCERTAIN cells.
     acc = np.where(valid_mask, 1.0, 0.0)
+    on_outer_boundary = np.zeros((rows, cols), dtype=bool)
+    on_outer_boundary[0, :] = True
+    on_outer_boundary[-1, :] = True
+    on_outer_boundary[:, 0] = True
+    on_outer_boundary[:, -1] = True
+    on_outer_boundary &= valid_mask
+
+    upstream_touches_boundary = on_outer_boundary.copy()
     flat_valid = np.flatnonzero(valid_mask)
     order = flat_valid[np.argsort(cond.ravel()[flat_valid])[::-1]]
     fdir_flat = fdir.ravel()
     acc_flat = acc.ravel()
+    up_bnd_flat = upstream_touches_boundary.ravel()
     offsets_flat = [dr * cols + dc for dr, dc, _ in _D8_OFFSETS]
     for idx in order:
         code = int(fdir_flat[idx])
         if code > 0:
-            acc_flat[idx + offsets_flat[code - 1]] += acc_flat[idx]
+            nxt_idx = idx + offsets_flat[code - 1]
+            acc_flat[nxt_idx] += acc_flat[idx]
+            if up_bnd_flat[idx]:
+                up_bnd_flat[nxt_idx] = True
+
+    # Classify every cell into 5 explicit hydrological edge-status categories
+    edge_status = np.full((rows, cols), HYDRO_EDGE_NODATA_OR_WATER, dtype=np.uint8)
+    edge_status[valid_mask] = HYDRO_EDGE_INTERIOR_VALID
+    edge_status[valid_mask & upstream_touches_boundary] = HYDRO_EDGE_UPSTREAM_UNCERTAIN
+    edge_status[on_outer_boundary] = HYDRO_EDGE_BOUNDARY_AFFECTED
+    # Interior valid cells with fdir == 0 (unresolved sink/flat not on outer edge)
+    unresolved_sink = valid_mask & (~on_outer_boundary) & (fdir == 0)
+    edge_status[unresolved_sink] = HYDRO_EDGE_UNRESOLVED
+
+    edge_counts = {
+        "nodata_or_water_excluded": int(
+            (edge_status == HYDRO_EDGE_NODATA_OR_WATER).sum()
+        ),
+        "interior_valid": int((edge_status == HYDRO_EDGE_INTERIOR_VALID).sum()),
+        "upstream_coverage_uncertain": int(
+            (edge_status == HYDRO_EDGE_UPSTREAM_UNCERTAIN).sum()
+        ),
+        "boundary_affected": int((edge_status == HYDRO_EDGE_BOUNDARY_AFFECTED).sum()),
+        "hydrologically_unresolved": int((edge_status == HYDRO_EDGE_UNRESOLVED).sum()),
+    }
 
     acc_out = np.where(valid_mask, acc, np.nan).astype(np.float32)
     sca = np.where(valid_mask, acc * cell_size_m, np.nan).astype(np.float32)
@@ -674,7 +718,10 @@ def compute_hydrological_indicators(
         twi=twi,
         spi=spi,
         drainage_distance_m=dist,
+        drainage_distance_method="two_pass_chamfer_approximate_euclidean",
         drainage_density_km_per_km2=dd,
+        hydro_edge_status=edge_status,
+        hydro_edge_counts=edge_counts,
         filled_cell_count=filled_cells,
         max_fill_depth_m=round(max_fill, 4),
         channel_cell_count=channel_count,
@@ -706,31 +753,50 @@ def delineate_watershed_slope_units(
     elevation: np.ndarray,
     transform: Any,
     *,
+    eligible_land_mask: np.ndarray | None = None,
+    water_mask: np.ndarray | None = None,
     drainage_threshold_cells: int = 400,
     min_unit_area_km2: float = 0.05,
     max_unit_area_km2: float = 5.0,
 ) -> tuple[np.ndarray, list[dict[str, Any]], dict[str, Any]]:
-    """Delineate watershed/divide-based valley-side slope units (documented alternative to r.slopeunits).
+    """Delineate candidate watershed/divide valley-side slope units (alternative to r.slopeunits).
 
-    Algorithm:
-    1. Identify D8 stream channels (`acc >= drainage_threshold_cells`) and assign each stream
-       junction-free reach a unique sub-basin label.
-    2. Trace every upslope valid land cell downstream along D8 flow direction to its receiving
-       stream reach label (exact watershed partitioning along topographic divides).
-    3. Split each sub-basin into two opposing valley-side facets by comparing pixel aspect
-       against the sub-basin's principal drainage axis (left-bank vs right-bank slope units).
-    4. Filter units below `min_unit_area_km2` as slivers (tracked in QA, never falsely merged
-       without audit), vectorize polygons with `rasterio.features.shapes`, and verify topology.
+    Scientific status: CANDIDATE_RESEARCH_SLOPE_UNITS_ALTERNATIVE (NOT GRASS r.slopeunits,
+    NOT accepted for production modeling without independent scientific validation).
+
+    Performs full LS-3R raster/vector QA:
+    - Cycle-safe unbounded D8 path tracing (no arbitrary `rows + cols` truncation).
+    - Explicit pixel accounting (eligible land, assigned, unassigned breakdown, water, unknown).
+    - Actual Shapely STRtree pairwise vector overlap area check (never assumed from raster).
+    - Gap area, coverage fraction, disconnected MultiPolygon components, and raster-vs-vector
+      area parity check.
     """
     from rasterio.features import shapes
+    from shapely.strtree import STRtree  # type: ignore[import-untyped]
 
     rows, cols = fdir.shape
     cell_size_m = abs(float(transform.a))
     cell_area_km2 = (cell_size_m * cell_size_m) / 1_000_000.0
-    valid = np.isfinite(elevation) & (elevation > 0.0)
+    finite_elev = np.isfinite(elevation)
+
+    if eligible_land_mask is not None:
+        valid = finite_elev & eligible_land_mask.astype(bool)
+        excluded_water_px = (
+            int((finite_elev & water_mask.astype(bool)).sum())
+            if water_mask is not None
+            else int((finite_elev & (~valid)).sum())
+        )
+        unknown_mask_px = int((~finite_elev).sum())
+        land_mask_source = "official_wbm_land_mask"
+    else:
+        valid = finite_elev & (elevation > 0.0)
+        excluded_water_px = int((finite_elev & (elevation <= 0.0)).sum())
+        unknown_mask_px = int((~finite_elev).sum())
+        land_mask_source = "fallback_elevation_gt_0m_heuristic"
+
+    total_eligible_land_px = int(valid.sum())
     channels = valid & np.isfinite(acc) & (acc >= float(drainage_threshold_cells))
 
-    # Label each channel segment between confluences / outlets
     inflow_channel_count = np.zeros((rows, cols), dtype=np.uint8)
     ch_coords = np.argwhere(channels)
     for r, c in ch_coords:
@@ -743,12 +809,9 @@ def delineate_watershed_slope_units(
 
     basin_id = np.zeros((rows, cols), dtype=np.int32)
     next_id = 1
-    # Assign unique ID to each channel confluence/head/outlet reach
     for r, c in ch_coords:
         if basin_id[r, c] != 0:
             continue
-        code = int(fdir[r, c])
-        # Start a new reach ID at channel headwaters or confluences
         if inflow_channel_count[r, c] != 1:
             rid = next_id
             next_id += 1
@@ -766,61 +829,72 @@ def delineate_watershed_slope_units(
                     break
                 cr, cc = nr, nc
 
-    # Label any remaining channel cells
     for r, c in ch_coords:
         if basin_id[r, c] == 0:
             basin_id[r, c] = next_id
             next_id += 1
 
-    # Propagate basin IDs upslope by tracing every valid cell downslope until hitting a labeled cell
+    # Cycle-safe, memoized D8 downslope tracing with NO artificial `rows + cols` truncation.
+    # Negative sentinel -1 marks cells verified to drain off-grid/sink without hitting a channel.
+    truncated_path_count = 0
+    cycle_detected_count = 0
+    drains_without_channel_px = 0
     for r in range(rows):
         for c in range(cols):
             if not valid[r, c] or basin_id[r, c] != 0:
                 continue
             path: list[tuple[int, int]] = []
+            visited_in_path: set[tuple[int, int]] = set()
             cr, cc = r, c
-            assigned = 0
-            steps = 0
-            max_steps = rows + cols
-            while steps < max_steps:
-                if basin_id[cr, cc] != 0:
-                    assigned = int(basin_id[cr, cc])
+            assigned = -1
+            while True:
+                bid_cur = int(basin_id[cr, cc])
+                if bid_cur != 0:
+                    assigned = bid_cur
                     break
+                if (cr, cc) in visited_in_path:
+                    cycle_detected_count += 1
+                    assigned = -1
+                    break
+                visited_in_path.add((cr, cc))
                 path.append((cr, cc))
                 cd = int(fdir[cr, cc])
                 if cd == 0:
+                    assigned = -1
                     break
                 dr, dc, _ = _D8_OFFSETS[cd - 1]
                 nr, nc = cr + dr, cc + dc
                 if not (0 <= nr < rows and 0 <= nc < cols) or not valid[nr, nc]:
+                    assigned = -1
                     break
                 cr, cc = nr, nc
-                steps += 1
-            if assigned != 0:
-                for pr, pc in path:
-                    basin_id[pr, pc] = assigned
+            for pr, pc in path:
+                basin_id[pr, pc] = assigned
+            if assigned == -1:
+                drains_without_channel_px += len(path)
 
-    # Split each basin into opposing valley-side slope units (left vs right aspect hemisphere)
+    # Split each basin into opposing valley-side slope units
     unit_raster = np.zeros((rows, cols), dtype=np.int32)
     unique_basins = np.unique(basin_id[basin_id > 0])
+    below_min_basin_px = 0
     next_unit = 1
     for bid in unique_basins:
         bmask = basin_id == bid
-        if int(bmask.sum()) * cell_area_km2 < min_unit_area_km2:
+        b_px = int(bmask.sum())
+        if b_px * cell_area_km2 < min_unit_area_km2:
+            below_min_basin_px += b_px
             continue
         mean_asp, _ = circular_aspect_stats(aspect_deg[bmask])
         if mean_asp is None:
             unit_raster[bmask] = next_unit
             next_unit += 1
             continue
-        # Split across the basin's mean aspect axis (+90/-90 deg)
         diff = ((aspect_deg[bmask] - mean_asp + 180.0) % 360.0) - 180.0
         side_a = np.isnan(diff) | (diff >= 0.0)
         ids = np.where(side_a, next_unit, next_unit + 1).astype(np.int32)
         unit_raster[bmask] = ids
         next_unit += 2
 
-    # Vectorize units and compute per-unit geomorphometric & topological stats
     geoms_by_id: dict[int, list[Polygon]] = {}
     for geom_dict, val in shapes(
         unit_raster, mask=(unit_raster > 0), transform=transform
@@ -832,8 +906,13 @@ def delineate_watershed_slope_units(
 
     units: list[dict[str, Any]] = []
     sliver_count = 0
+    sliver_excluded_px = 0
     invalid_geom_count = 0
     over_max_area_count = 0
+    disconnected_component_count = 0
+    max_area_rel_diff = 0.0
+    accepted_px_total = 0
+    accepted_vector_area_km2 = 0.0
 
     for uid, poly_list in sorted(geoms_by_id.items()):
         merged = unary_union(poly_list)
@@ -842,12 +921,22 @@ def delineate_watershed_slope_units(
             continue
         um = unit_raster == uid
         px_count = int(um.sum())
-        area_km2 = round(px_count * cell_area_km2, 6)
-        if area_km2 < min_unit_area_km2:
+        raster_area_km2 = round(px_count * cell_area_km2, 6)
+        if raster_area_km2 < min_unit_area_km2:
             sliver_count += 1
+            sliver_excluded_px += px_count
             continue
-        if area_km2 > max_unit_area_km2:
+        if raster_area_km2 > max_unit_area_km2:
             over_max_area_count += 1
+
+        vec_area_km2 = float(merged.area) / 1_000_000.0
+        rel_diff = abs(vec_area_km2 - raster_area_km2) / max(raster_area_km2, 1e-9)
+        max_area_rel_diff = max(max_area_rel_diff, rel_diff)
+        if merged.geom_type == "MultiPolygon":
+            disconnected_component_count += 1
+
+        accepted_px_total += px_count
+        accepted_vector_area_km2 += vec_area_km2
 
         sl = slope_deg[um]
         sl_valid = sl[np.isfinite(sl)]
@@ -860,7 +949,9 @@ def delineate_watershed_slope_units(
                 "unit_id": f"su_rize_v1_{uid:05d}",
                 "numeric_label": uid,
                 "pixel_count": px_count,
-                "area_km2": area_km2,
+                "area_km2": raster_area_km2,
+                "vector_area_km2": round(vec_area_km2, 6),
+                "is_disconnected_multipolygon": merged.geom_type == "MultiPolygon",
                 "elevation_min_m": round(float(el_valid.min()), 2)
                 if el_valid.size
                 else None,
@@ -884,22 +975,77 @@ def delineate_watershed_slope_units(
                 else None,
                 "aspect_circular_mean_deg": asp_mean,
                 "aspect_circular_variance": asp_circ_var,
-                "exceeds_max_area_policy": area_km2 > max_unit_area_km2,
+                "exceeds_max_area_policy": raster_area_km2 > max_unit_area_km2,
                 "geom_utm": merged,
             }
         )
 
+    # Actual vector geometry overlap verification via Shapely STRtree (NEVER assumed from raster)
+    actual_overlap_area_m2 = 0.0
+    overlap_pair_count = 0
+    if len(units) >= 2:
+        geoms_list = [u["geom_utm"] for u in units]
+        tree = STRtree(geoms_list)
+        for i, g in enumerate(geoms_list):
+            for j in tree.query(g, predicate="intersects"):
+                jj = int(j)
+                if jj <= i:
+                    continue
+                inter_area = float(g.intersection(geoms_list[jj]).area)
+                if inter_area > 1e-3:
+                    actual_overlap_area_m2 += inter_area
+                    overlap_pair_count += 1
+
+    eligible_land_area_km2 = round(total_eligible_land_px * cell_area_km2, 6)
+    sliver_excluded_area_km2 = round(sliver_excluded_px * cell_area_km2, 6)
+    actual_overlap_area_km2 = round(actual_overlap_area_m2 / 1_000_000.0, 6)
+    gap_area_km2 = round(max(0.0, eligible_land_area_km2 - accepted_vector_area_km2), 6)
+    coverage_fraction = (
+        round(accepted_vector_area_km2 / eligible_land_area_km2, 6)
+        if eligible_land_area_km2 > 0
+        else 0.0
+    )
+    unassigned_px = total_eligible_land_px - accepted_px_total
+
     qa = {
         "method": "WATERSHED_DIVIDE_VALLEY_SIDE_HALF_BASIN",
+        "scientific_status": "CANDIDATE_RESEARCH_SLOPE_UNITS_ALTERNATIVE",
         "r_slopeunits_available": False,
+        "r_slopeunits_equivalent": False,
         "r_slopeunits_blocker": "GRASS GIS and Alvioli et al. (2016) r.slopeunits addon are not installed in the lean Python/CI runtime environment.",
+        "land_mask_source": land_mask_source,
         "drainage_threshold_cells": drainage_threshold_cells,
         "min_unit_area_km2": min_unit_area_km2,
         "max_unit_area_km2": max_unit_area_km2,
+        "total_eligible_land_pixels": total_eligible_land_px,
+        "assigned_pixels": accepted_px_total,
+        "unassigned_pixels": unassigned_px,
+        "unassigned_breakdown": {
+            "drains_to_boundary_without_channel": drains_without_channel_px,
+            "below_min_basin_area": below_min_basin_px,
+            "sliver_excluded": sliver_excluded_px,
+            "path_truncated": truncated_path_count,
+            "cycle_detected": cycle_detected_count,
+        },
+        "excluded_water_pixels": excluded_water_px,
+        "unknown_mask_pixels": unknown_mask_px,
         "accepted_unit_count": len(units),
         "sliver_filtered_count": sliver_count,
-        "invalid_geometry_count": invalid_geom_count,
+        "sliver_excluded_area_km2": sliver_excluded_area_km2,
         "over_max_area_count": over_max_area_count,
-        "topological_overlap_count": 0,  # Guaranteed 0 by disjoint raster partition
+        "invalid_geometry_count": invalid_geom_count,
+        "topological_overlap_count": overlap_pair_count,
+        "actual_vector_overlap_area_km2": actual_overlap_area_km2,
+        "eligible_land_area_km2": eligible_land_area_km2,
+        "accepted_vector_area_km2": round(accepted_vector_area_km2, 6),
+        "gap_area_km2": gap_area_km2,
+        "coverage_fraction": coverage_fraction,
+        "disconnected_component_count": disconnected_component_count,
+        "unit_area_consistency_max_rel_diff": round(max_area_rel_diff, 6),
+        "raster_vector_parity_passed": (
+            invalid_geom_count == 0
+            and actual_overlap_area_km2 == 0.0
+            and max_area_rel_diff < 1e-3
+        ),
     }
     return unit_raster, units, qa

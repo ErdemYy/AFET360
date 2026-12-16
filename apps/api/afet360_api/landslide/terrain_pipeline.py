@@ -280,14 +280,48 @@ def run_rize_pilot_pipeline(
     )
     del mosaic
 
+    # Load official Copernicus DEM GLO-30 Water Body Mask (WBM: 0=land, 1=ocean, 2=lake, 3=river)
+    wbm_paths = [
+        raw_dem_dir / f"{t['tile_id'].replace('_DEM', '_WBM')}.tif"
+        for t in tile_manifest["tiles"]
+    ]
+    wbm_available = all(p.exists() for p in wbm_paths)
+    wbm_buf: np.ndarray | None = None
+    if wbm_available:
+        wbm_srcs = [rasterio.open(p) for p in wbm_paths]
+        try:
+            wbm_mosaic, wbm_tf = merge(wbm_srcs)
+            wbm_crs = wbm_srcs[0].crs
+        finally:
+            for ws in wbm_srcs:
+                ws.close()
+        wbm_buf = np.full((buf_height, buf_width), 255, dtype=np.uint8)
+        reproject(
+            source=wbm_mosaic[0].astype(np.uint8),
+            destination=wbm_buf,
+            src_transform=wbm_tf,
+            src_crs=wbm_crs,
+            dst_transform=buf_transform,
+            dst_crs=RIZE_PROCESSING_CRS,
+            resampling=Resampling.nearest,
+            dst_nodata=255,
+        )
+        del wbm_mosaic
+
     # 2. Compute topographic & hydrological derivatives on buffered grid, then crop cleanly
     t_deriv = time.perf_counter()
     deriv_buf = compute_terrain_derivatives(dem_buf, TARGET_PIXEL_SIZE_M)
     t_deriv_s = round(time.perf_counter() - t_deriv, 3)
 
     t_hydro = time.perf_counter()
-    # Mask Black Sea ocean pixels (elevation <= 0.0 m) as nodata for land hydrology
-    dem_land_buf = np.where(dem_buf > 0.0, dem_buf, np.nan)
+    if wbm_buf is not None:
+        land_mask_buf = np.isfinite(dem_buf) & (wbm_buf == 0)
+        water_mask_buf = np.isfinite(dem_buf) & np.isin(wbm_buf, [1, 2, 3])
+        dem_land_buf = np.where(land_mask_buf, dem_buf, np.nan)
+    else:
+        land_mask_buf = np.isfinite(dem_buf) & (dem_buf > 0.0)
+        water_mask_buf = np.isfinite(dem_buf) & (dem_buf <= 0.0)
+        dem_land_buf = np.where(land_mask_buf, dem_buf, np.nan)
     hydro_buf = compute_hydrological_indicators(
         dem_land_buf,
         deriv_buf.slope_deg,
@@ -299,6 +333,16 @@ def run_rize_pilot_pipeline(
 
     sl = slice(buf_px, buf_height - buf_px)
     sc = slice(buf_px, buf_width - buf_px)
+    land_mask_crop = land_mask_buf[sl, sc]
+    water_mask_crop = water_mask_buf[sl, sc]
+    hydro_edge_crop = hydro_buf.hydro_edge_status[sl, sc]
+    hydro_edge_counts_crop = {
+        "nodata_or_water_excluded": int((hydro_edge_crop == 0).sum()),
+        "interior_valid": int((hydro_edge_crop == 1).sum()),
+        "upstream_coverage_uncertain": int((hydro_edge_crop == 2).sum()),
+        "boundary_affected": int((hydro_edge_crop == 3).sum()),
+        "hydrologically_unresolved": int((hydro_edge_crop == 4).sum()),
+    }
     elev = deriv_buf.elevation[sl, sc]
     slope = deriv_buf.slope_deg[sl, sc]
     aspect = deriv_buf.aspect_deg[sl, sc]
@@ -366,20 +410,23 @@ def run_rize_pilot_pipeline(
         total_processed_bytes += meta["byte_size"]
         assets_meta.append(meta)
 
-    # 4. Delineate watershed/divide-based slope units
+    # 4. Delineate candidate watershed/divide-based slope units with full LS-3R QA
     t_su = time.perf_counter()
-    _, slope_units, su_qa = delineate_watershed_slope_units(
+    unit_raster, slope_units, su_qa = delineate_watershed_slope_units(
         fdir=fdir,
         acc=facc,
         slope_deg=slope,
         aspect_deg=aspect,
         elevation=elev,
         transform=crop_transform,
+        eligible_land_mask=land_mask_crop if wbm_available else None,
+        water_mask=water_mask_crop if wbm_available else None,
         drainage_threshold_cells=400,
         min_unit_area_km2=0.05,
         max_unit_area_km2=5.0,
     )
     t_su_s = round(time.perf_counter() - t_su, 3)
+    su_by_label = {u["numeric_label"]: u for u in slope_units}
 
     # Save slope units GeoJSON (WGS84 for display/inspection)
     su_features = []
@@ -408,7 +455,7 @@ def run_rize_pilot_pipeline(
     su_geojson_sha256 = _sha256_file(su_geojson_path)
     total_processed_bytes += int(su_geojson_path.stat().st_size)
 
-    # 5. Cross-validate SoilGrids 2.0 zero-coded pixels against independent GLO-30 sea mask
+    # 5. Cross-validate SoilGrids 2.0 zero-coded pixels against official WBM vs elevation heuristic
     with rasterio.open(soilgrids_dir / "clay_0-5cm_mean.tif") as sg_ref:
         sg_shape = (sg_ref.height, sg_ref.width)
         sg_tf = sg_ref.transform
@@ -424,13 +471,31 @@ def run_rize_pilot_pipeline(
         resampling=Resampling.nearest,
         dst_nodata=np.nan,
     )
-    independent_sea_mask = np.isfinite(dem_on_sg) & (dem_on_sg <= 0.0)
+    candidate_sea_mask = np.isfinite(dem_on_sg) & (dem_on_sg <= 0.0)
     sg_validation_no_mask = validate_soilgrids_pilot_directory(soilgrids_dir)
-    sg_validation_with_dem = validate_soilgrids_pilot_directory(
+    sg_validation_candidate = validate_soilgrids_pilot_directory(
         soilgrids_dir,
-        independent_water_mask=independent_sea_mask,
-        mask_source="copernicus_dem_glo30_elevation_le_0m",
+        candidate_water_mask=candidate_sea_mask,
+        mask_source="copernicus_dem_glo30_elevation_le_0m_heuristic",
     )
+    sg_validation_wbm = None
+    if wbm_available and wbm_buf is not None:
+        wbm_on_sg = np.full(sg_shape, 255, dtype=np.uint8)
+        reproject(
+            source=wbm_buf[sl, sc],
+            destination=wbm_on_sg,
+            src_transform=crop_transform,
+            src_crs=RIZE_PROCESSING_CRS,
+            dst_transform=sg_tf,
+            dst_crs=sg_crs,
+            resampling=Resampling.nearest,
+            dst_nodata=255,
+        )
+        sg_validation_wbm = validate_soilgrids_pilot_directory(
+            soilgrids_dir,
+            official_wbm_array=wbm_on_sg,
+            mask_source="copernicus_dem_glo30_official_wbm",
+        )
 
     # Load native 250m SoilGrids arrays for footprint enrichment (NO 30m resampling!)
     sg_arrays: dict[tuple[str, str, str], np.ndarray] = {}
@@ -512,11 +577,18 @@ def run_rize_pilot_pipeline(
 
             win_h = max(0, r1 - r0)
             win_w = max(0, c1 - c0)
-            if win_h == 0 or win_w == 0:
-                valid_px = 0
-                cov_frac = 0.0
-                feat_stats: dict[str, float | None] = {}
-            else:
+            px_area = TARGET_PIXEL_SIZE_M * TARGET_PIXEL_SIZE_M
+            nominal_area_equiv_px = round(area_m2 / px_area, 4)
+            intersecting_px = 0
+            valid_px = 0
+            area_weighted_eff_px = 0.0
+            cov_frac = 0.0
+            nodata_frac = 1.0
+            feat_stats: dict[str, float | None] = {}
+            point_stats: dict[str, float | None] = {}
+            su_agg: dict[str, Any] = {}
+
+            if win_h > 0 and win_w > 0:
                 win_tf = from_origin(
                     minx + c0 * TARGET_PIXEL_SIZE_M,
                     maxy - r0 * TARGET_PIXEL_SIZE_M,
@@ -529,34 +601,92 @@ def run_rize_pilot_pipeline(
                     transform=win_tf,
                     all_touched=True,
                 )
-                tot_px = int(mask.sum())
-                el_v = elev[r0:r1, c0:c1][mask]
+                # Exact fractional pixel-overlap weights per intersecting cell
+                rr_idx, cc_idx = np.nonzero(mask)
+                weights = np.zeros(len(rr_idx), dtype=np.float64)
+                for k_idx, (lr, lc) in enumerate(zip(rr_idx, cc_idx, strict=True)):
+                    px_x0 = minx + (c0 + int(lc)) * TARGET_PIXEL_SIZE_M
+                    px_y1 = maxy - (r0 + int(lr)) * TARGET_PIXEL_SIZE_M
+                    pbox = box(
+                        px_x0,
+                        px_y1 - TARGET_PIXEL_SIZE_M,
+                        px_x0 + TARGET_PIXEL_SIZE_M,
+                        px_y1,
+                    )
+                    weights[k_idx] = float(g_utm.intersection(pbox).area) / px_area
+
+                pos_w = weights > 1e-9
+                rr_idx = rr_idx[pos_w]
+                cc_idx = cc_idx[pos_w]
+                weights = weights[pos_w]
+                intersecting_px = int(len(weights))
+
+                el_v = elev[r0 + rr_idx, c0 + cc_idx]
                 finite_el = np.isfinite(el_v)
                 valid_px = int(finite_el.sum())
-                cov_frac = round(valid_px / tot_px, 4) if tot_px > 0 else 0.0
+                area_weighted_eff_px = round(float(weights[finite_el].sum()), 4)
+                valid_overlap_m2 = float(weights[finite_el].sum()) * px_area
+                cov_frac = (
+                    round(min(1.0, valid_overlap_m2 / area_m2), 4)
+                    if area_m2 > 0
+                    else 0.0
+                )
+                nodata_frac = round(max(0.0, 1.0 - cov_frac), 4)
 
-                def _mean_or_none(arr_2d: np.ndarray) -> float | None:
-                    vals = arr_2d[r0:r1, c0:c1][mask]
-                    v = vals[np.isfinite(vals)]
-                    return round(float(v.mean()), 4) if v.size > 0 else None
+                def _wmean_or_none(arr_2d: np.ndarray) -> float | None:
+                    vals = arr_2d[r0 + rr_idx, c0 + cc_idx]
+                    ok = np.isfinite(vals)
+                    w_ok = weights[ok]
+                    w_sum = float(w_ok.sum())
+                    if w_sum <= 0.0:
+                        return None
+                    return round(float(np.dot(vals[ok], w_ok) / w_sum), 4)
 
-                asp_mean, asp_var = circular_aspect_stats(aspect[r0:r1, c0:c1][mask])
+                asp_mean, asp_var = circular_aspect_stats(
+                    aspect[r0 + rr_idx, c0 + cc_idx]
+                )
                 feat_stats = {
-                    "elevation_mean_m": _mean_or_none(elev),
-                    "slope_mean_deg": _mean_or_none(slope),
+                    "elevation_mean_m": _wmean_or_none(elev),
+                    "slope_mean_deg": _wmean_or_none(slope),
                     "aspect_circular_mean_deg": asp_mean,
                     "aspect_circular_variance": asp_var,
-                    "plan_curvature_mean": _mean_or_none(plan_curv),
-                    "profile_curvature_mean": _mean_or_none(prof_curv),
-                    "tri_mean_m": _mean_or_none(tri),
-                    "tpi_mean_m": _mean_or_none(tpi),
-                    "relative_relief_mean_m": _mean_or_none(rel_relief),
-                    "twi_mean": _mean_or_none(twi),
-                    "spi_mean": _mean_or_none(spi),
-                    "drainage_distance_mean_m": _mean_or_none(drain_dist),
+                    "plan_curvature_mean": _wmean_or_none(plan_curv),
+                    "profile_curvature_mean": _wmean_or_none(prof_curv),
+                    "tri_mean_m": _wmean_or_none(tri),
+                    "tpi_mean_m": _wmean_or_none(tpi),
+                    "relative_relief_mean_m": _wmean_or_none(rel_relief),
+                    "twi_mean": _wmean_or_none(twi),
+                    "spi_mean": _wmean_or_none(spi),
+                    "drainage_distance_chamfer_mean_m": _wmean_or_none(drain_dist),
                 }
 
-            insuff = valid_px < INSUFFICIENT_PIXEL_THRESHOLD
+                # Separate point-sample semantics at representative point
+                rp_utm = g_utm.representative_point()
+                rp_c = int((rp_utm.x - minx) / TARGET_PIXEL_SIZE_M)
+                rp_r = int((maxy - rp_utm.y) / TARGET_PIXEL_SIZE_M)
+                if 0 <= rp_r < elev.shape[0] and 0 <= rp_c < elev.shape[1]:
+                    point_stats = {
+                        "elevation_m": round(float(elev[rp_r, rp_c]), 4)
+                        if np.isfinite(elev[rp_r, rp_c])
+                        else None,
+                        "slope_deg": round(float(slope[rp_r, rp_c]), 4)
+                        if np.isfinite(slope[rp_r, rp_c])
+                        else None,
+                        "twi": round(float(twi[rp_r, rp_c]), 4)
+                        if np.isfinite(twi[rp_r, rp_c])
+                        else None,
+                    }
+                    su_lbl = int(unit_raster[rp_r, rp_c])
+                    if su_lbl in su_by_label:
+                        su_row = su_by_label[su_lbl]
+                        su_agg = {
+                            "candidate_slope_unit_id": su_row["unit_id"],
+                            "unit_area_km2": su_row["area_km2"],
+                            "unit_slope_mean_deg": su_row["slope_mean_deg"],
+                            "unit_relief_m": su_row["relief_m"],
+                        }
+
+            insuff = area_weighted_eff_px < float(INSUFFICIENT_PIXEL_THRESHOLD)
             if insuff:
                 insufficient_support_count += 1
 
@@ -588,14 +718,18 @@ def run_rize_pilot_pipeline(
                     "record_id": f"zenodo_15017591_{ep}_{rec_num:05d}",
                     "episode": ep,
                     "footprint_area_m2": round(area_m2, 2),
-                    "dem_pixel_area_m2": TARGET_PIXEL_SIZE_M * TARGET_PIXEL_SIZE_M,
-                    "footprint_to_pixel_ratio": round(
-                        area_m2 / (TARGET_PIXEL_SIZE_M * TARGET_PIXEL_SIZE_M), 3
-                    ),
+                    "dem_pixel_area_m2": px_area,
+                    "nominal_area_equivalent_pixels": nominal_area_equiv_px,
+                    "intersecting_raster_pixels": intersecting_px,
+                    "valid_intersecting_pixels": valid_px,
+                    "area_weighted_effective_pixel_support": area_weighted_eff_px,
                     "terrain_coverage_fraction": cov_frac,
-                    "valid_pixel_count": valid_px,
+                    "nodata_fraction": nodata_frac,
                     "insufficient_pixel_support": insuff,
-                    "terrain_features": feat_stats,
+                    "training_ready_claimed": False,
+                    "footprint_area_weighted_features": feat_stats,
+                    "point_sample_features": point_stats,
+                    "slope_unit_aggregate_features": su_agg,
                     "soilgrids_sampling_method": sg_support,
                     "soilgrids_native_resolution_m": 250,
                     "soilgrids_features": sg_sample,
@@ -668,16 +802,23 @@ def run_rize_pilot_pipeline(
             "hydrology_seconds": t_hydro_s,
             "slope_units_seconds": t_su_s,
             "enrichment_seconds": t_enr_s,
-            "peak_traced_ram_mib": round(peak_ram_bytes / (1024 * 1024), 2),
+            "peak_rss_mib": round(peak_ram_bytes / (1024 * 1024), 2),
+            "peak_rss_measured": peak_ram_bytes > 0,
             "total_processed_disk_mib": round(total_processed_bytes / (1024 * 1024), 2),
             "within_1gib_disk_budget": total_processed_bytes <= 1024**3,
             "within_2gib_ram_budget": peak_ram_bytes <= 2 * (1024**3),
         },
         "hydrology_summary": {
+            "land_mask_source": "copernicus_dem_glo30_official_wbm"
+            if wbm_available
+            else "elevation_gt_0m_heuristic",
+            "drainage_distance_method": hydro_buf.drainage_distance_method,
+            "flow_accumulation_complexity": "O(N log N) elevation sort + O(N) D8 pass",
             "filled_cell_count": hydro_buf.filled_cell_count,
             "max_fill_depth_m": hydro_buf.max_fill_depth_m,
             "channel_cell_count": hydro_buf.channel_cell_count,
             "channel_threshold_cells": hydro_buf.channel_threshold_cells,
+            "hydro_edge_status_counts": hydro_edge_counts_crop,
         },
         "slope_unit_qa": {
             **su_qa,
@@ -698,22 +839,57 @@ def run_rize_pilot_pipeline(
                 "valid_soil_pixels": sg_validation_no_mask.rasters[
                     0
                 ].valid_soil_pixel_count,
-                "water_pixels": sg_validation_no_mask.rasters[0].water_pixel_count,
+                "verified_water_pixels": sg_validation_no_mask.rasters[
+                    0
+                ].verified_water_pixel_count,
+                "candidate_water_pixels": sg_validation_no_mask.rasters[
+                    0
+                ].candidate_water_pixel_count,
                 "unresolved_zero_coded_pixels": sg_validation_no_mask.rasters[
                     0
                 ].unresolved_zero_coded_pixel_count,
             },
-            "with_glo30_sea_mask": {
-                "valid_soil_pixels": sg_validation_with_dem.rasters[
+            "with_elevation_le_0_candidate_heuristic": {
+                "valid_soil_pixels": sg_validation_candidate.rasters[
                     0
                 ].valid_soil_pixel_count,
-                "confirmed_sea_water_pixels": sg_validation_with_dem.rasters[
+                "verified_water_pixels": sg_validation_candidate.rasters[
                     0
-                ].water_pixel_count,
-                "remaining_unresolved_zero_coded_pixels": sg_validation_with_dem.rasters[
+                ].verified_water_pixel_count,
+                "candidate_water_pixels": sg_validation_candidate.rasters[
+                    0
+                ].candidate_water_pixel_count,
+                "unresolved_zero_coded_pixels": sg_validation_candidate.rasters[
                     0
                 ].unresolved_zero_coded_pixel_count,
             },
+            "with_official_glo30_wbm": (
+                {
+                    "valid_soil_pixels": sg_validation_wbm.rasters[
+                        0
+                    ].valid_soil_pixel_count,
+                    "verified_water_pixels": sg_validation_wbm.rasters[
+                        0
+                    ].verified_water_pixel_count,
+                    "verified_land_zero_coded_pixels": sg_validation_wbm.rasters[
+                        0
+                    ].verified_land_zero_coded_pixel_count,
+                    "unresolved_zero_coded_pixels": sg_validation_wbm.rasters[
+                        0
+                    ].unresolved_zero_coded_pixel_count,
+                    "wbm_water_class_breakdown": sg_validation_wbm.wbm_water_class_breakdown,
+                    "quantile_all_passed": all(
+                        q.quantile_order_valid
+                        for q in sg_validation_wbm.quantile_checks
+                    ),
+                    "texture_closure_all_passed": all(
+                        t.closure_within_tolerance
+                        for t in sg_validation_wbm.texture_closure_checks
+                    ),
+                }
+                if sg_validation_wbm is not None
+                else None
+            ),
         },
         "derived_assets_count": len(assets_meta),
         "derived_assets": assets_meta,

@@ -137,6 +137,19 @@ def test_controlled_drainage_surface_and_hydrology_invariants() -> None:
     )
     assert hydro.filled_cell_count >= 1
     assert hydro.max_fill_depth_m >= 20.0
+    assert hydro.drainage_distance_method == "two_pass_chamfer_approximate_euclidean"
+    # 5-class hydrological edge status must sum to total pixels and flag open V-valley upstream cells
+    assert sum(hydro.hydro_edge_counts.values()) == rows * cols
+    assert hydro.hydro_edge_counts["boundary_affected"] > 0
+    assert hydro.hydro_edge_counts["upstream_coverage_uncertain"] > 0
+
+    # A self-contained interior dome has interior_valid cells whose drainage starts inside the grid
+    dome = 500.0 - 0.2 * ((xx - 20) ** 2 + (yy - 20) ** 2)
+    dome_deriv = compute_terrain_derivatives(dome, cell_size_m=cell)
+    dome_hydro = compute_hydrological_indicators(
+        dome, dome_deriv.slope_deg, cell_size_m=cell, channel_threshold_cells=20
+    )
+    assert dome_hydro.hydro_edge_counts["interior_valid"] > 0
     # Thalweg at col=20 near outlet (row=38) must have highest accumulation
     assert float(hydro.flow_accumulation_cells[38, 20]) > float(
         hydro.flow_accumulation_cells[38, 5]
@@ -192,12 +205,83 @@ def test_slope_unit_topology_on_synthetic_multi_valley_terrain() -> None:
         max_unit_area_km2=5.0,
     )
     assert qa["r_slopeunits_available"] is False
+    assert qa["r_slopeunits_equivalent"] is False
+    assert qa["scientific_status"] == "CANDIDATE_RESEARCH_SLOPE_UNITS_ALTERNATIVE"
     assert qa["invalid_geometry_count"] == 0
     assert qa["topological_overlap_count"] == 0
+    assert qa["actual_vector_overlap_area_km2"] == 0.0
+    assert qa["raster_vector_parity_passed"] is True
+    assert qa["unassigned_breakdown"]["path_truncated"] == 0
+    assert (
+        qa["assigned_pixels"] + qa["unassigned_pixels"]
+        == qa["total_eligible_land_pixels"]
+    )
+    assert 0.0 < qa["coverage_fraction"] <= 1.0
+    assert qa["gap_area_km2"] >= 0.0
     assert len(units) >= 2
     for u in units:
         assert u["area_km2"] >= 0.05
         assert u["geom_utm"].is_valid
+
+
+def test_soilgrids_candidate_elevation_vs_official_wbm_separation(
+    tmp_path: Path,
+) -> None:
+    import rasterio
+    from rasterio.transform import from_bounds
+
+    from afet360_api.landslide.soilgrids_validation import (
+        SOILGRIDS_DEPTHS,
+        SOILGRIDS_PROPERTIES,
+        SOILGRIDS_STATS,
+        validate_soilgrids_pilot_directory,
+    )
+
+    tf = from_bounds(40.4, 40.8, 41.0, 41.2, 4, 4)
+    for prop in SOILGRIDS_PROPERTIES:
+        for depth in SOILGRIDS_DEPTHS:
+            for stat_name in SOILGRIDS_STATS:
+                arr = np.zeros((4, 4), dtype=np.int16)
+                val = 300 if prop != "bdod" else 120
+                if prop == "silt":
+                    val = 400
+                arr[2:, :] = val  # 8 valid soil pixels, 8 zero-coded pixels
+                with rasterio.open(
+                    tmp_path / f"{prop}_{depth}_{stat_name}.tif",
+                    "w",
+                    driver="GTiff",
+                    height=4,
+                    width=4,
+                    count=1,
+                    dtype="int16",
+                    crs="EPSG:4326",
+                    transform=tf,
+                    nodata=None,
+                ) as dst:
+                    dst.write(arr, 1)
+
+    # Heuristic elevation <= 0 MUST classify as candidate_water, NEVER verified_water
+    cand_mask = np.zeros((4, 4), dtype=bool)
+    cand_mask[0, :] = True
+    r_cand = validate_soilgrids_pilot_directory(
+        tmp_path, candidate_water_mask=cand_mask, mask_source="elev_le_0_heuristic"
+    )
+    assert r_cand.mask_authority == "CANDIDATE_ELEVATION_HEURISTIC"
+    assert r_cand.rasters[0].verified_water_pixel_count == 0
+    assert r_cand.rasters[0].candidate_water_pixel_count == 4
+    assert r_cand.rasters[0].unresolved_zero_coded_pixel_count == 4
+
+    # Official WBM (row 0 = ocean 1, row 1 = verified land 0)
+    wbm = np.zeros((4, 4), dtype=np.uint8)
+    wbm[0, :] = 1  # ocean
+    r_wbm = validate_soilgrids_pilot_directory(
+        tmp_path, official_wbm_array=wbm, mask_source="official_glo30_wbm"
+    )
+    assert r_wbm.mask_authority == "OFFICIAL_WBM"
+    assert r_wbm.rasters[0].verified_water_pixel_count == 4
+    assert r_wbm.rasters[0].verified_land_zero_coded_pixel_count == 4
+    assert r_wbm.rasters[0].unresolved_zero_coded_pixel_count == 0
+    assert r_wbm.wbm_water_class_breakdown["ocean_zero_coded"] == 4
 
 
 # ---------------------------------------------------------------------------
@@ -286,6 +370,10 @@ def test_real_rize_pilot_manifests_and_budgets() -> None:
     assert pilot_m["derived_assets_count"] == 17
     assert pilot_m["measured_benchmark"]["within_1gib_disk_budget"] is True
     assert pilot_m["measured_benchmark"]["within_2gib_ram_budget"] is True
+    assert pilot_m["measured_benchmark"]["peak_rss_measured"] is True
+    assert pilot_m["measured_benchmark"]["peak_rss_mib"] > 0.0
+    assert pilot_m["slope_unit_qa"]["raster_vector_parity_passed"] is True
+    assert pilot_m["slope_unit_qa"]["actual_vector_overlap_area_km2"] == 0.0
     enr = pilot_m["enrichment_summary"]
     assert enr["total_zenodo_footprints"] == 10206
     assert enr["in_pilot_coverage_count"] == 1211
@@ -306,6 +394,7 @@ def test_ls3_isolated_postgis_schema_constraints_and_readonly_api() -> None:
         engine = create_async_engine(owner_url)
         rev_dem_id = str(uuid.uuid4())
         rev_inv_id = str(uuid.uuid4())
+        rev_rest_id = str(uuid.uuid4())
         try:
             async with engine.begin() as conn:
                 await conn.execute(
@@ -321,7 +410,10 @@ def test_ls3_isolated_postgis_schema_constraints_and_readonly_api() -> None:
                          'https://copernicus-dem-30m.s3.amazonaws.com', 'Copernicus DEM Licence', 'DLR/Airbus'),
                         ('ls3_test_zenodo_inv', 'Zenodo', 'EBS Landslide Inventory', 'TURKEY_REGIONAL', 'REGIONAL_ONLY',
                          'OPEN_VERIFIED', 'METADATA_PROBED_ONLY', TRUE, TRUE,
-                         'https://zenodo.org/records/15017591', 'CC BY 4.0', 'Comert et al.')
+                         'https://zenodo.org/records/15017591', 'CC BY 4.0', 'Comert et al.'),
+                        ('ls3_test_restricted_dem', 'Restricted DEM', 'Restricted DEM', 'TURKEY_NATIONAL', 'NATIONAL',
+                         'RESTRICTED_INSTITUTIONAL', 'LICENSE_REVIEW_REQUIRED', FALSE, FALSE,
+                         'https://example.org/restricted-dem', 'Restricted', 'Test')
                         ON CONFLICT (dataset_id) DO NOTHING
                         """
                     )
@@ -334,15 +426,18 @@ def test_ls3_isolated_postgis_schema_constraints_and_readonly_api() -> None:
                             byte_size, manifest_json
                         ) VALUES
                         (CAST(:r1 AS uuid), 'ls3_test_cop_glo30', '2022_1', :h1, now(), 44583905, '{}'::jsonb),
-                        (CAST(:r2 AS uuid), 'ls3_test_zenodo_inv', 'v1', :h2, now(), 5677777, '{}'::jsonb)
+                        (CAST(:r2 AS uuid), 'ls3_test_zenodo_inv', 'v1', :h2, now(), 5677777, '{}'::jsonb),
+                        (CAST(:r3 AS uuid), 'ls3_test_restricted_dem', 'v1', :h3, now(), 1024, '{}'::jsonb)
                         ON CONFLICT (revision_id) DO NOTHING
                         """
                     ),
                     {
                         "r1": rev_dem_id,
                         "r2": rev_inv_id,
+                        "r3": rev_rest_id,
                         "h1": "a" * 64,
                         "h2": "b" * 64,
+                        "h3": "e" * 64,
                     },
                 )
                 await conn.execute(
@@ -351,13 +446,15 @@ def test_ls3_isolated_postgis_schema_constraints_and_readonly_api() -> None:
                         INSERT INTO landslide.landslide_terrain_processing_runs (
                             run_id, pilot_id, source_dataset_id, source_revision_id,
                             data_origin, processing_crs, target_resolution_m, algorithm_version, status
-                        ) VALUES (
-                            'ls3-run-rize-1', 'rize_ebs_pilot_v1', 'ls3_test_cop_glo30', CAST(:r1 AS uuid),
-                            'DERIVED', 'EPSG:32637', 30.0, 'ls3-v1.0', 'COMPLETED'
-                        ) ON CONFLICT (run_id) DO NOTHING
+                        ) VALUES
+                        ('ls3-run-rize-1', 'rize_ebs_pilot_v1', 'ls3_test_cop_glo30', CAST(:r1 AS uuid),
+                         'DERIVED', 'EPSG:32637', 30.0, 'ls3-v1.0', 'COMPLETED'),
+                        ('ls3-run-restricted', 'rize_ebs_pilot_v1', 'ls3_test_restricted_dem', CAST(:r3 AS uuid),
+                         'DERIVED', 'EPSG:32637', 30.0, 'ls3-v1.0', 'COMPLETED')
+                        ON CONFLICT (run_id) DO NOTHING
                         """
                     ),
-                    {"r1": rev_dem_id},
+                    {"r1": rev_dem_id, "r3": rev_rest_id},
                 )
 
                 # Absolute local path MUST be rejected by ck_ls_tasset_integrity
@@ -410,10 +507,16 @@ def test_ls3_isolated_postgis_schema_constraints_and_readonly_api() -> None:
                         INSERT INTO landslide.landslide_slope_units (
                             unit_id, run_id, pilot_id, delineation_method,
                             area_km2, pixel_count, slope_mean_deg, aspect_circular_variance, geom
-                        ) VALUES (
+                        ) VALUES
+                        (
                             'ls3-su-1', 'ls3-run-rize-1', 'rize_ebs_pilot_v1',
                             'WATERSHED_DIVIDE_VALLEY_SIDE_HALF_BASIN', 0.25, 278, 24.5, 0.18,
                             ST_Multi(ST_GeomFromText('POLYGON((40.76 40.94, 40.77 40.94, 40.77 40.95, 40.76 40.95, 40.76 40.94))', 4326))
+                        ),
+                        (
+                            'ls3-su-restricted', 'ls3-run-restricted', 'rize_ebs_pilot_v1',
+                            'WATERSHED_DIVIDE_VALLEY_SIDE_HALF_BASIN', 0.25, 278, 24.5, 0.18,
+                            ST_Multi(ST_GeomFromText('POLYGON((40.78 40.94, 40.79 40.94, 40.79 40.95, 40.78 40.95, 40.78 40.94))', 4326))
                         ) ON CONFLICT (unit_id) DO NOTHING
                         """
                     )
@@ -488,6 +591,11 @@ def test_ls3_isolated_postgis_schema_constraints_and_readonly_api() -> None:
                     assert (
                         await ac.get("/api/v1/landslide/terrain/slope-units/ls3-su-1")
                     ).status_code == 200
+                    assert (
+                        await ac.get(
+                            "/api/v1/landslide/terrain/slope-units/ls3-su-restricted"
+                        )
+                    ).status_code == 404
                     tf_resp = await ac.get(
                         "/api/v1/landslide/inventory/ls3-rec-1/terrain"
                     )
