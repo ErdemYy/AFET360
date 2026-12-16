@@ -5610,3 +5610,798 @@ async def get_forecasts_readiness(connection: Database) -> dict[str, object]:
             r.model_dump(mode="json") for r in evaluate_nwp_scientific_readiness()
         ],
     }
+
+
+# ---------------------------------------------------------------------------
+# MET-9: Historical Meteorological Forecast Verification & Calibration Readiness
+# (17 Read-Only Endpoints; total meteorology endpoints: 123 + 17 = 140)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/verification/overview")
+async def get_verification_overview(connection: Database) -> dict[str, object]:
+    from afet360_api.meteorology.verification_engine import (
+        MET9_VERIFICATION_CONCEPT_REGISTRY,
+    )
+
+    try:
+        await _set_query_timeout(connection)
+        studies_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_verification_studies "
+                        "WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+        pairs_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_forecast_observation_pairs "
+                        "WHERE is_synthetic = FALSE"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": "CONNECTED_POPULATED"
+        if studies_cnt > 0
+        else "CONNECTED_EMPTY",
+        "persisted_studies": studies_cnt,
+        "persisted_pairs": pairs_cnt,
+        "taxonomy_concepts_count": len(MET9_VERIFICATION_CONCEPT_REGISTRY),
+        "model_status": "MODEL_NOT_TRAINED",
+        "readiness_status": "NOT_MODEL_READY",
+        "calibration_status": "NOT_CALIBRATED",
+        "baseline_frozen": False,
+        "forecast_active": False,
+        "official_warning": False,
+        "negative_label_count": 0,
+        "verification_scope_note": "Historical archive meteorological forecast verification only; NOT physical disaster validation or official warning evaluation.",
+    }
+
+
+@router.get("/verification/studies")
+async def list_verification_studies(
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        syn_clause = "" if include_synthetic else "WHERE is_synthetic = FALSE"
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_verification_studies {syn_clause}"
+                    )
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT study_id, study_name, model_id, observation_source_id,
+                           verification_scope, strict_as_of_eligible, evaluation_start_utc,
+                           evaluation_end_utc, planned_init_days, matched_init_days,
+                           unique_stations, transfer_bytes, is_synthetic, method_version
+                    FROM meteorology.meteorology_verification_studies
+                    {syn_clause}
+                    ORDER BY created_at_utc DESC, study_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/verification/studies/{study_id}")
+async def get_verification_study(
+    study_id: str,
+    connection: Database,
+) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        row = (
+            (
+                await connection.execute(
+                    text(
+                        """
+                    SELECT study_id, study_name, model_id, observation_source_id,
+                           verification_scope, strict_as_of_eligible, evaluation_start_utc,
+                           evaluation_end_utc, planned_init_days, matched_init_days,
+                           unique_stations, transfer_bytes, is_synthetic, method_version
+                    FROM meteorology.meteorology_verification_studies
+                    WHERE study_id = :sid
+                    """
+                    ),
+                    {"sid": study_id},
+                )
+            )
+            .mappings()
+            .first()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    if row is None:
+        raise HTTPException(status_code=404, detail="Verification study not found")
+    return {"database_status": "CONNECTED_POPULATED", "item": dict(row)}
+
+
+@router.get("/verification/pairs")
+async def list_verification_pairs(
+    connection: Database,
+    study_id: str | None = None,
+    variable_id: str | None = None,
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses: list[str] = []
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if study_id:
+            clauses.append("study_id = :study_id")
+            params["study_id"] = study_id
+        if variable_id:
+            clauses.append("variable_id = :variable_id")
+            params["variable_id"] = variable_id
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_forecast_observation_pairs {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT match_id, study_id, station_id, observation_source_id, forecast_run_id,
+                           model_id, variable_id, unit, forecast_lead_hours, valid_time_utc,
+                           observation_time_utc, temporal_diff_seconds, spatial_sampling_method,
+                           forecast_value, observation_value, strict_as_of_eligible, match_eligible
+                    FROM meteorology.meteorology_forecast_observation_pairs
+                    {where}
+                    ORDER BY valid_time_utc DESC, match_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/verification/deterministic")
+async def list_deterministic_verification(
+    connection: Database,
+    study_id: str | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        where = ""
+        if study_id:
+            where = "WHERE study_id = :study_id"
+            params["study_id"] = study_id
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_deterministic_verification {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT det_id, study_id, model_id, variable_id, unit, lead_hours,
+                           station_scope, verification_scope, strict_as_of_eligible,
+                           eligible_sample_count, bias, mae, rmse, medae, error_std, pearson_r
+                    FROM meteorology.meteorology_deterministic_verification
+                    {where}
+                    ORDER BY det_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/verification/categorical")
+async def list_categorical_verification(
+    connection: Database,
+    study_id: str | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        where = "WHERE study_id = :study_id" if study_id else ""
+        if study_id:
+            params["study_id"] = study_id
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_categorical_verification {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT cat_id, study_id, variable_id, unit, threshold_value, operator,
+                           total_pairs, hits, misses, false_alarms, correct_negatives,
+                           base_rate, pod, far, csi, frequency_bias, specificity,
+                           domain_negative_label_count
+                    FROM meteorology.meteorology_categorical_verification
+                    {where}
+                    ORDER BY cat_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/verification/ensemble")
+async def list_ensemble_verification(
+    connection: Database,
+    study_id: str | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        where = "WHERE study_id = :study_id" if study_id else ""
+        if study_id:
+            params["study_id"] = study_id
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_ensemble_verification {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT ens_verif_id, study_id, model_id, variable_id, unit, lead_hours,
+                           expected_member_count, actual_member_count, roster_scope,
+                           sample_count, mean_empirical_crps, mean_fair_crps,
+                           rmse_of_ensemble_mean, rms_ensemble_spread, spread_skill_ratio,
+                           calibration_status
+                    FROM meteorology.meteorology_ensemble_verification
+                    {where}
+                    ORDER BY ens_verif_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/verification/crps")
+async def list_verification_crps(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_ensemble_verification"
+                    )
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT ens_verif_id, study_id, model_id, variable_id, unit, lead_hours,
+                           expected_member_count, actual_member_count, roster_scope,
+                           sample_count, mean_empirical_crps, mean_fair_crps
+                    FROM meteorology.meteorology_ensemble_verification
+                    ORDER BY ens_verif_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/verification/brier")
+async def list_verification_brier(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text("SELECT COUNT(*) FROM meteorology.meteorology_brier_scores")
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT brier_id, study_id, variable_id, threshold_value, operator,
+                           paired_sample_count, member_denominator, brier_score,
+                           reference_probability, reference_brier_score, brier_skill_score,
+                           calibration_status, reference_source_note
+                    FROM meteorology.meteorology_brier_scores
+                    ORDER BY brier_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/verification/reliability")
+async def list_verification_reliability(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_reliability_bins"
+                    )
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT rel_bin_id, study_id, brier_id, bin_index, bin_lower, bin_upper,
+                           sample_count, mean_forecast_prob, observed_frequency, base_rate, is_empty
+                    FROM meteorology.meteorology_reliability_bins
+                    ORDER BY study_id, bin_index
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/verification/rank-histogram")
+async def list_verification_rank_histograms(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text("SELECT COUNT(*) FROM meteorology.meteorology_rank_histograms")
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT rank_hist_id, study_id, variable_id, lead_hours, member_count,
+                           num_rank_bins, sample_count, bin_counts_json, edge_bin_fraction,
+                           tie_handling_method, diagnostic_note
+                    FROM meteorology.meteorology_rank_histograms
+                    ORDER BY rank_hist_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/verification/spread-skill")
+async def list_verification_spread_skill(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text("SELECT COUNT(*) FROM meteorology.meteorology_spread_skill")
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT spread_skill_id, study_id, variable_id, lead_hours, sample_count,
+                           member_count, rmse_of_ensemble_mean, rms_ensemble_spread,
+                           spread_skill_ratio, scientific_note
+                    FROM meteorology.meteorology_spread_skill
+                    ORDER BY spread_skill_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/verification/baselines")
+async def list_verification_baselines(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_baseline_comparisons"
+                    )
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT baseline_id, study_id, baseline_type, variable_id, lead_hours,
+                           matched_sample_count, model_rmse, baseline_rmse,
+                           mse_skill_score, mae_skill_score, baseline_eligible,
+                           baseline_frozen, limitation_note
+                    FROM meteorology.meteorology_baseline_comparisons
+                    ORDER BY baseline_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/verification/calibration-readiness")
+async def get_verification_calibration_readiness(
+    connection: Database,
+) -> dict[str, object]:
+    from afet360_api.meteorology.verification_engine import (
+        evaluate_calibration_readiness,
+    )
+
+    try:
+        await _set_query_timeout(connection)
+        rows_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_calibration_readiness"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    report = evaluate_calibration_readiness(
+        matched_deterministic_days=0,
+        matched_full_ensemble_days=0,
+        strict_as_of_verified_days=0,
+        era5_baseline_frozen=False,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED" if rows_cnt > 0 else "CONNECTED_EMPTY",
+        "persisted_assessments": rows_cnt,
+        "readiness": report.model_dump(mode="json"),
+    }
+
+
+@router.get("/verification/coverage")
+async def get_verification_coverage(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_verification_packages"
+                    )
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT package_id, study_id, forecast_run_id, model_id, variable_id,
+                           lead_hours, member_scope, expected_bytes, actual_bytes,
+                           acquisition_status, decode_status, matching_status, strict_as_of_eligible
+                    FROM meteorology.meteorology_verification_packages
+                    ORDER BY package_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/verification/quality")
+async def list_verification_quality(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_verification_quality"
+                    )
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT quality_id, study_id, planned_cases, acquired_cases, decoded_cases,
+                           strictly_comparable_matches, rejected_matches,
+                           strict_as_of_eligible_cases, transfer_bytes, quality_status,
+                           scientific_note, recorded_at_utc
+                    FROM meteorology.meteorology_verification_quality
+                    ORDER BY recorded_at_utc DESC, quality_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/verification/limitations")
+async def get_verification_limitations(connection: Database) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        studies_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_verification_studies"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": "CONNECTED_POPULATED"
+        if studies_cnt > 0
+        else "CONNECTED_EMPTY",
+        "model_status": "MODEL_NOT_TRAINED",
+        "readiness_status": "NOT_MODEL_READY",
+        "calibration_status": "NOT_CALIBRATED",
+        "baseline_frozen": False,
+        "forecast_active": False,
+        "official_warning": False,
+        "negative_label_count": 0,
+        "limitations": [
+            "Historical NOAA AWS archive Last-Modified timestamps are NOT proof of original first publication (strict_as_of_eligible=false).",
+            "Station verification covers 7 NOAA ISD stations (2023-2024); sparse point network cannot support gridded spatial FSS.",
+            "MET-3 ERA5 climatology baseline_frozen=false (production 0/105); climatology skill scores are withheld.",
+            "CAMS ADS remains AUTH_REQUIRED/METADATA_ONLY; no real atmospheric dust verification.",
+            "Threshold-negative meteorological observations are NOT physical disaster negative labels (negative_label_count=0).",
+            "No MGM, AFAD, or ESWD physical disaster inventory is integrated; physical hazard validation is NOT_VALIDATED.",
+            "No calibration or ML model has been trained (MODEL_NOT_TRAINED, NOT_CALIBRATED).",
+        ],
+    }

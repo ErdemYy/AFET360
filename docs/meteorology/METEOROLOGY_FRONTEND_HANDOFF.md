@@ -1,84 +1,37 @@
-# AFET360 — Meteoroloji Frontend Devir Teslim Belgesi (Codex Handoff — MET-0)
+# AFET360 Meteoroloji — MET-FE Frontend (Codex) Kapsamlı Devir Sözleşmesi
 
-**Önemli Kural:** Antigravity bu aşamada frontend geliştirmesi yapmamıştır (`apps/web/` kaynak kodu değişikliği: **0**). Bu belge gelecekteki `MET-FE` aşamasında **Codex** tarafından kullanılacak bilgi mimarisi ve backend sözleşme özetidir.
+**Hazırlayan:** Antigravity (Backend & Bilimsel Veri Mühendisliği)  
+**Hedef Ajan:** Codex (UI/UX Tasarımı, Frontend Geliştirme, 3D/Harita, Görsel Denetim)  
+**Backend Referansı:** `met_0009_verification` (140 salt okunur `GET` endpoint)  
+**Frontend Değişikliği:** Bu fazda `apps/web/` altında **0 dosya değiştirilmiştir**.
 
----
+## 1. Zorunlu Bilimsel Dürüstlük ve UI Korumaları
 
-## 1. Tasarım Referansları ve Bütünlük
+Codex tarafından tasarlanacak tüm Meteoroloji arayüzleri aşağıdaki değişmez kuralları görünür biçimde uygulamalıdır:
+1. **Resmî Uyarı Değildir Bandı:** Her Meteoroloji sayfasında `official_warning = false` ve `forecast_active = false` durumu açıkça gösterilir; MGM veya AFAD resmî afet uyarısı dili/renk kodu (ör. "Kırmızı Alarm", "Kesin Hortum Uyarısı") kullanılmaz.
+2. **Boş Veritabanı (`CONNECTED_EMPTY`) ve `503` Dürüstlüğü:** Backend `CONNECTED_EMPTY` döndüğünde UI sahte/örnek sayı uydurmaz; dürüst boş durum (empty state) gösterir. `503` durumunda servis kesintisi uyarısı verir.
+3. **Kalibrasyon & ML Sınırı:** Ham ensemble aşım oranı (`raw_exceedance_fraction`) asla "kalibre edilmiş olasılık" olarak etiketlenmez (`NOT_CALIBRATED`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`).
+4. **Tarihsel Arşiv vs Strict As-Of Ayrımı:** `strict_as_of_eligible = false` kayıtları "Canlı/Karar-Zamanı Doğrulaması" yerine açıkça "Tarihsel Arşiv Araştırma Doğrulaması" etiketiyle sunulur.
+5. **Negatif Etiket ve Fiziksel Afet Sınırı:** `negative_label_count = 0` ve MGM/AFAD/ESWD afet envanteri eksikliği gizlenmez.
 
-Tüm afet modülleri aynı profesyonel AFET360 görsel tasarım dilini korumalıdır:
-- `docs/FRONTEND_DESIGN_SYSTEM.md` (`.workspace` koyu/açık tema, sistem sans-serif + monospace, Lucide ikonlar, erişilebilirlik/WCAG AA, TR/EN).
-- Earthquake PR #7 araştırma çalışma alanı kalıpları.
-- Flood PR #13 (`77f5d85378033de4301f37698abc9d542a2d1814`, `USER_VISUAL_ACCEPTED`) çalışma alanı standartları.
-- Codex tarafından bağımsız çalışma hattında geliştirilen Landslide (`LS-FE-01`) arayüzü.
-- **Mevcut Weather modu (`/api/v1/weather/*`):** Phase 2B/3B Muğla pilot görünümü korunur ve sıfırdan yeniden yazılmaz; ulusal Meteorolojik Afetler çalışma alanı `/api/v1/meteorology/*` üzerine kurulur.
+## 2. Önerilen 12 Sayfalık MET-FE Rota Haritası ve API Eşleşmesi
 
----
+| # | Önerilen Rota (`apps/web`) | Amaç | Tüketilecek Backend Endpoint'leri (`/api/v1/meteorology/...`) |
+|---|----------------------------|------|-------------------------------------------------------------|
+| 1 | `/meteorology` | Ulusal Meteoroloji Araştırma Özeti & Bilimsel Durum Panosu | `/overview`, `/sources`, `/variables`, `/verification/overview`, `/verification/limitations` |
+| 2 | `/meteorology/stations` | 59 GHCN-Daily & 7 ISD İstasyon Haritası, Kapsam & Kalite | `/stations`, `/stations/{id}`, `/stations/{id}/observations`, `/stations/quality` |
+| 3 | `/meteorology/climatology` | 1991–2020 Referans Klimatoloji & ERA5 Durum Panosu (`baseline_frozen=false`) | `/climatology/overview`, `/climatology/stations`, `/climatology/era5-status` |
+| 4 | `/meteorology/temperature` | Sıcaklık Aşırılıkları, Sıcak/Soğuk Hava Dalgaları & Anomaliler | `/temperature/overview`, `/temperature/extremes`, `/temperature/heatwaves`, `/temperature/coldwaves` |
+| 5 | `/meteorology/precipitation-wind` | Çok Süreli Yağış (Rx1day/Rx5day/CDD) & Rüzgâr/Hamle Analizi | `/precipitation/overview`, `/precipitation/extremes`, `/wind/overview`, `/wind/gusts` |
+| 6 | `/meteorology/convective` | Konvektif Ortamlar (CAPE/CIN, AGL Shear, SRH, Donma Seviyesi, 4 Vaka) | `/convective/overview`, `/convective/profiles`, `/convective/shear`, `/convective/srh`, `/convective/freezing-level` |
+| 7 | `/meteorology/winter-hazards` | Kar Derinliği (SNWD), Sis/Görüş, Tipi Kanıtı & Donan Yağmur | `/winter/overview`, `/winter/snow`, `/winter/fog`, `/winter/blizzard`, `/winter/freezing-rain` |
+| 8 | `/meteorology/dust` | Atmosferik Mineral Toz (ISD Gözlemleri & CAMS Metadata Sınırı) | `/dust/overview`, `/dust/observations`, `/dust/sources`, `/dust/limitations` |
+| 9 | `/meteorology/forecasts` | NWP & Ensemble Araştırma Akışları (GFS, GEFS, ECMWF, Strict As-Of) | `/forecasts/overview`, `/forecasts/runs`, `/forecasts/ensemble`, `/forecasts/exceedance`, `/forecasts/readiness` |
+| 10 | `/meteorology/verification` | MET-9 Tarihsel Tahmin Doğrulaması (Deterministik, Kategorik, Persistence) | `/verification/studies`, `/verification/deterministic`, `/verification/categorical`, `/verification/baselines` |
+| 11 | `/meteorology/ensemble-skill` | MET-9 Ensemble Becerisi (CRPS, Fair CRPS, Brier, Reliability, Rank, Spread–Skill) | `/verification/ensemble`, `/verification/crps`, `/verification/brier`, `/verification/reliability`, `/verification/rank-histogram`, `/verification/spread-skill` |
+| 12 | `/meteorology/readiness` | Kalibrasyon Hazırlığı, Veri Kapsamı, Kalite & Çapraz Afet Devirleri | `/verification/calibration-readiness`, `/verification/coverage`, `/verification/quality`, `/events` |
 
-## 2. Aday Bilgi Mimarisi Rotaları ve Backend Eşleştirmesi
+## 3. OpenAPI ve TypeScript Tip Üretimi
 
-Aşağıdaki rotalar yalnız bilgi mimarisi adaylarıdır; gerçek ekranlar ilgili MET alt fazlarının backend yetenekleri tamamlandığında etkinleştirilir:
-
-| Aday Rota | Birincil Amaç | MET-0 Hazır API | İleri Faz Bağımlılığı |
-| --- | --- | --- | --- |
-| `/meteorology` | Ulusal Meteorolojik Afetler genel bakış ve hazırlık kartları | `/api/v1/meteorology/capabilities`, `/scientific-readiness`, `/model-status` | MET-1+ |
-| `/meteorology/atlas` | 81 il coğrafi kapsamı ve grid karşılaştırması | `/api/v1/meteorology/geography/overview` | MET-1 |
-| `/meteorology/history` | Tarihsel şiddetli hava olayları envanteri ve bias notları | `/api/v1/meteorology/taxonomy` | MET-2 |
-| `/meteorology/climatology` | 1991–2020 normalleri ve 16 ETCCDI göstergesi | `/api/v1/meteorology/climatology/definitions` | MET-3 |
-| `/meteorology/temperature` | Aşırı sıcak, sıcak/soğuk hava dalgaları ve don araştırması | `/api/v1/meteorology/taxonomy`, `/variables` | MET-4 |
-| `/meteorology/precipitation` | Aşırı yağış, IDF, EVT ve Flood/Landslide tetikleyici arayüzü | `/api/v1/meteorology/taxonomy`, `/variables` | MET-5 |
-| `/meteorology/storms` | Fırtına ve konvektif ortam (CAPE/shear ≠ hortum uyarısı) | `/api/v1/meteorology/taxonomy`, `/scientific-readiness` | MET-6 |
-| `/meteorology/winter` | Yoğun kar, tipi (kar+rüzgâr+görüş) ve don araştırması | `/api/v1/meteorology/taxonomy` | MET-7 |
-| `/meteorology/atmosphere` | Toz taşınımı (CAMS) ve görüş araştırması | `/api/v1/meteorology/variables`, `/sources` | MET-7 |
-| `/meteorology/forecasts` | NWP ve Ensemble durumu (`INACTIVE` / strict as-of rozeti) | `/api/v1/meteorology/forecast-status` | MET-8 |
-| `/meteorology/analysis` | Doğrulama, kalibrasyon ve belirsizlik laboratuvarı | `/api/v1/meteorology/model-status`, `/scientific-readiness` | MET-9 |
-| `/meteorology/sources` | Fail-closed kaynak sicili, lisans ve prob kanıtı | `/api/v1/meteorology/sources` | MET-0 (hazır) |
-
----
-
-## 3. Zorunlu Arayüz Güvenlik ve Bilimsel Etiket Kuralları
-
-1. `MODEL_NOT_TRAINED`, `NOT_AVAILABLE` (radar/yıldırım/hortum/dolu), `INACTIVE` (resmî uyarı ve operasyonel tahmin) durumları UI'da kehribar/nötr bilimsel bağlam rozetleriyle açıkça gösterilmelidir.
-2. Resmî MGM MeteoUYARI uyarısı ile AFET360 deneysel araştırma çıktısı asla aynı görsel kart veya renk kodu altında karıştırılmamalıdır.
-3. Metadata-only yanıtlar gerçek canlı gözlem veya tahmin haritası gibi çizilmemelidir.
-
-
-## MET-1 Canlı API Güncellemesi (Codex Handoff)
-- MET-0'daki 9 metadata endpoint'ine ek olarak 15 canlı PostGIS/PostgreSQL salt okunur endpoint eklendi: `/geography/{provinces,provinces/{id},provinces/{id}/geometry,coverage}`, `/grids`, `/grids/{id}/cells`, `/grids/crosswalk`, `/stations`, `/stations/statistics`, `/stations/{id}`, `/stations/{id}/coverage`, `/stations/{id}/observations`, `/observations/coverage`, `/data-quality`, `/map/layers`.
-- Ayrıntılı sözleşmeler: [METEOROLOGY_GEOGRAPHIC_API_CONTRACT.md](METEOROLOGY_GEOGRAPHIC_API_CONTRACT.md) · [METEOROLOGY_STATION_API_CONTRACT.md](METEOROLOGY_STATION_API_CONTRACT.md).
-- `apps/web/` kaynak değişikliği: **`0`**.
-
-
-## MET-2 Tarihsel Envanter API Güncellemesi (Codex Handoff)
-- Toplam **37** salt okunur `/api/v1/meteorology/*` endpoint'i hazır (`9` MET-0 + `15` MET-1 + `13` MET-2: `/events`, `/events/{statistics,geojson,coverage,quality}`, `/events/{id}`, `/events/{id}/{sources,geometry,impacts,verification}`, `/inventory`, `/inventory/statistics`, `/aggregate-statistics`).
-- Ayrıntılı sözleşme: [METEOROLOGY_HISTORICAL_API_CONTRACT.md](METEOROLOGY_HISTORICAL_API_CONTRACT.md) · `apps/web/` kaynak değişikliği: **`0`**.
-
-
-## MET-3 Frontend Handoff Eki (Codex İçin — `apps/web/` = 0 Değişiklik)
-- **Toplam Salt Okunur Meteorology API:** `50` endpoint (`9` MET-0 + `15` MET-1 + `13` MET-2 + `13` MET-3).
-- **Yeni Aday Ekranlar:** Climate Normal Explorer (`/climatology/overview`, `/climatology/baselines`), Province Climate Summaries (`/extremes/provinces`), Extreme Index Laboratory (`/extremes/indices`, `/extremes/annual`, `/extremes/seasonal`), Station Climatology (`/climatology/stations`), Evaluation Anomaly Atlas (`/extremes/evaluation`), Coverage & Uncertainty (`/climatology/coverage`, `/climatology/quality`).
-- **Sabit UI Uyarıları:** `baseline_frozen=false`, `provisional=true` (10 km grid), `MODEL_NOT_TRAINED`, `ERA5_REANALYSIS_CLIMATOLOGY != STATION_OBSERVED_CLIMATOLOGY`.
-
-
-## MET-7 Kış Meteorolojisi, Sis, Atmosferik Toz & Çığ Handoff Frontend Yetenekleri (2026-12-16)
-- **`apps/web/` Değişikliği:** `0` dosya. Ortak tasarım referansları: Earthquake PR #7, Flood PR #13 (`77f5d853`), Landslide PR #25 (`e5b079a640feb6311c76dfbcde05b865a3ee0aa5`, CI `49843771905` SUCCESS, `USER_VISUAL_ACCEPTED`) ve `FRONTEND_DESIGN_SYSTEM.md`.
-- **Gelecek Codex Meteoroloji Frontend'i için 16 Yeni Salt Okunur API Yeteneği:**
-  1. Kış Meteorolojisi Genel Bakış & Hazırlık (`/winter/overview`, `/winter/definitions`)
-  2. Kar Yağışı & Kar Derinliği İstasyon Atlası (`/winter/snowfall`, `/winter/snow-depth`, `/winter/snow-episodes`) — `SNOW=0/59` `NOT_AVAILABLE` dürüst gösterimi
-  3. Tipi Araştırma Laboratuvarı (`/winter/blizzard`)
-  4. Donan Yağmur & Yağış Fazı Dikey Profili (`/winter/freezing-rain`, `/winter/precipitation-phase`)
-  5. Sis, Görüş Mesafesi & Present-Weather İnceleyici (`/atmosphere/visibility`, `/atmosphere/fog`, `/atmosphere/present-weather`)
-  6. Atmosferik Mineral Toz Vaka Gezgini & CAMS Kapsamı (`/atmosphere/dust`, `/atmosphere/dust/cases`) — `AUTH_REQUIRED` / `METADATA_ONLY` rozeti
-  7. Çığ Meteorolojik Hazırlık Paneli (`/winter/avalanche-readiness` — `avalanche_susceptibility_score = NULL`)
-  8. Kapsam, Kaynak & Kalite Denetçisi (`/winter/coverage`, `/winter/quality`)
-
-
-## MET-8 NWP & Ensemble Frontend Bilgi Mimarisi (2026-12-16)
-- **`apps/web/` Değişikliği:** `0` dosya. Bağlayıcı ortak tasarım referansları: Earthquake PR #7, Flood PR #13 (`77f5d853`), Landslide PR #25 (`e5b079a640feb6311c76dfbcde05b865a3ee0aa5`, CI `49843771905`, `USER_VISUAL_ACCEPTED`) ve `FRONTEND_DESIGN_SYSTEM.md`.
-- **Gelecek Codex NWP Araştırma Ekranı İçin 16 Yeni Salt Okunur API Yeteneği:**
-  1. Model Kaynak Gezgini & Doğal Grid Atlası (`/forecasts/models`, `/forecasts/coverage`)
-  2. Koşu & Vade Seçici, Zaman Çizelgesi (`/forecasts/runs`, `/forecasts/runs/{run_id}`, `/forecasts/deterministic`)
-  3. Ensemble Spaghetti, Kuantil Yelpazesi (`P10..P90`) & Yayılım (`/forecasts/ensemble/members`, `/forecasts/ensemble/statistics`, `/forecasts/uncertainty`)
-  4. Ham Eşik Aşım Paneli (`/forecasts/ensemble/exceedance` — kalibre olasılık değildir rozeti zorunlu!)
-  5. Yayın Erişilebilirliği & Strict As-Of Denetçisi (`/forecasts/availability`, `/forecasts/strict-as-of`, `/forecasts/assets`)
-  6. Hazırlık & Kalite Paneli (`/forecasts/overview`, `/forecasts/readiness`, `/forecasts/quality`) — MET-9 doğrulama grafikleri *gelecekteki yetenek* olarak işaretlenir.
+- Tüm 140 endpoint FastAPI `/openapi.json` şemasında kayıtlıdır; Codex frontend tiplerini doğrudan OpenAPI şemasından üretebilir.
+- Sayfalanmış tüm liste yanıtları ortak `PaginatedDbResponse` (`database_status`, `total_count`, `limit`, `offset`, `next_offset`, `items`) sözleşmesini izler.

@@ -104,3 +104,10 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
 - **Meteorology PR #27 (MET-7 + MET-7R, HEAD `e1196c8250672ffa7d21f4ce57faa5a18c8e78c2`, CI `49861311284` SUCCESS):** `REVIEW_REQUIRED_WITH_LIMITATIONS` (sis sürekliliği, SNWD yanlılığı, present-weather QC, VIS cap ve blizzard ortak süre kanıtı sertleştirildi).
 - **Meteorology MET-8 (`antigravity/meteorology-met8-nwp-ensemble`):** `REVIEW_REQUIRED_WITH_LIMITATIONS` (gerçek NOAA GFS `0,25°` 16 GRIB2 + GEFS `0,50°` 8/31 üye smoke pilotu `13,95 MiB / 50 MiB`, GDAL `3.12.2` decode, ECMWF TLS `HTTP 200`, `met_0008_nwp_ensemble`, 16 salt okunur API -> toplam `123` MET API, `apps/web/` `0` değişiklik).
 - **ERA5 CDS & CAMS Checkpoint:** CDS Tmin `5c1d87e1` hâlâ `accepted` (`QUEUED`); CAMS ADS `AUTH_REQUIRED`. Landslide PR #25 (`e5b079a640feb6311c76dfbcde05b865a3ee0aa5`, `USER_VISUAL_ACCEPTED`) korundu.
+
+
+## MET-8R & MET-9 Durum Güncellemesi (16 Aralık 2026)
+
+- **PR #28 (MET-8R):** HEAD `879a1fe6ca2ef732c3495e16ad14336d3d99b521`, CI `49869049643` **SUCCESS**.
+- **MET-9 (`antigravity/meteorology-met9-verification-calibration`):** Meteoroloji backend serisinin nihai fazı tamamlandı (`met_0009_verification`, 140 toplam salt okunur meteoroloji API'si, 2023–2024 gerçek GFS + tam 31/31 üyeli GEFS doğrulama pilotu `211,90 MiB`, MET-FE Codex devir sözleşmesi ve Kuraklık modülü veri devri).
+- **Kapanış Statüsü:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (`MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `baseline_frozen=false`, `forecast_active=false`, `official_warning=false`, `negative_label_count=0`, `apps/web/` 0 değişiklik, Graphify `NOT_RUN`).
