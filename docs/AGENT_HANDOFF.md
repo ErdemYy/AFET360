@@ -112,3 +112,12 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - `temperature_extremes.py`, `met_0004_temperature_extremes` (6 tablo, `afet360_app` SELECT-only), 11 yeni salt okunur `/api/v1/meteorology/temperature/*` API (`61` toplam), `test_met4_temperature_extremes.py` ve 7 yeni teknik rapor/plan teslim edildi.
   - `apps/web/` değişikliği = **0**. Kalıcı yerel DB'ye yazma/migration yapılmadı. Wildfire Colab/Drive, Earthquake PR #7, Flood PR #13 ve Landslide PR #14–#18 korundu.
   - Sonraki adım: Kullanıcı incelemesi, ERA5 `3/3` smoke tamamlanması (`resume` / Colab) ve kullanıcı açık onayıyla MET-5 şiddetli yağış ve rüzgâr fazına geçiş.
+
+
+## MET-4R + MET-5 Devir Teslimi (2026-12-16 — Google Antigravity)
+- **PR #23 (MET-4R):** `HEAD: 648ad7c80bfb829fad7a320a47f83a8f184e833a`, Exact-Head CI **`49821964640` SUCCESS** (`19/19 PASS`).
+- **MET-5 (`antigravity/meteorology-met5-precipitation-wind`):** `REVIEW_REQUIRED_WITH_LIMITATIONS`.
+  - `precipitation_wind.py`, `met_0005_precipitation_wind` (10 tablo, `afet360_app` SELECT-only), 15 yeni salt okunur API (`76` toplam), `test_met5_precipitation_wind.py` ve 10 yeni teknik rapor/plan teslim edildi.
+  - CDS `smoke_tmin_2024_07` (`5c1d87e1-7f92-4246-9ead-00fc81c45d33`) resmî read-only kontrolünde hâlâ `QUEUED` (`1/3` smoke PASS, `0/105` ulusal ERA5).
+  - `apps/web/` değişikliği = **0**. Kalıcı yerel DB'ye yazma yapılmadı. Wildfire Colab/Drive, Earthquake PR #7, Flood PR #13 ve Landslide PR #14–#18 korundu.
+  - Sonraki adım: Kullanıcı incelemesi, ERA5 `3/3` smoke tamamlanması ve kullanıcı açık onayıyla MET-6 şiddetli konvektif fırtına/hortum/dolu/yıldırım fazına geçiş.
