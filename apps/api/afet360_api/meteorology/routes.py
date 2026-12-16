@@ -38,6 +38,13 @@ from .climatology_engine import (
     TOTAL_TARGET_DAYS,
 )
 from .contracts import NationalGeographyOverview
+from .precipitation_wind import (
+    MET5_CONCEPT_REGISTRY,
+    MET5_CROSS_HAZARD_HANDOFFS,
+    MET5_PRECIPITATION_DEFINITIONS,
+    MET5_WIND_DEFINITIONS,
+    SUPPORTED_ACCUMULATION_DURATIONS_HOURS,
+)
 from .scientific_readiness import (
     ScientificReadinessResponse,
     evaluate_meteorology_readiness,
@@ -2747,6 +2754,669 @@ async def list_temperature_quality(
                     """
                     SELECT id, run_id, dimension, scope, status, detail, evaluated_at
                     FROM meteorology.meteorology_temperature_quality
+                    ORDER BY id DESC
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                {"limit": limit + 1, "offset": offset},
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+# ---------------------------------------------------------------------------
+# MET-5 Read-Only Extreme Precipitation, Wind & Compound Weather Endpoints (15 endpoints)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/precipitation/overview")
+async def get_precipitation_overview(
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        syn = "" if include_synthetic else "WHERE is_synthetic = FALSE"
+        runs_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_precipitation_runs {syn}"
+                    )
+                )
+            ).scalar_one()
+        )
+        win_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_precipitation_windows {syn}"
+                    )
+                )
+            ).scalar_one()
+        )
+        ep_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_precipitation_episodes {syn}"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": (
+            "CONNECTED_POPULATED"
+            if (runs_cnt + win_cnt + ep_cnt) > 0
+            else "CONNECTED_EMPTY"
+        ),
+        "persisted_runs": runs_cnt,
+        "persisted_windows": win_cnt,
+        "persisted_episodes": ep_cnt,
+        "registered_definitions": len(MET5_PRECIPITATION_DEFINITIONS),
+        "supported_durations_hours": list(SUPPORTED_ACCUMULATION_DURATIONS_HOURS),
+        "era5_acquisition_status": "PARTIAL_PENDING_CDS_QUEUE",
+        "offline_research_separate_from_live_db": True,
+        "official_warning": False,
+        "model_status": "MODEL_NOT_TRAINED",
+    }
+
+
+@router.get("/precipitation/definitions")
+async def get_precipitation_definitions() -> dict[str, object]:
+    return {
+        "registry_version": "met5.precipitation_definitions.v1",
+        "concept_count": len(MET5_CONCEPT_REGISTRY),
+        "definition_count": len(MET5_PRECIPITATION_DEFINITIONS),
+        "official_warning": False,
+        "concepts": [c.model_dump(mode="json") for c in MET5_CONCEPT_REGISTRY],
+        "definitions": [
+            d.model_dump(mode="json") for d in MET5_PRECIPITATION_DEFINITIONS
+        ],
+        "cross_hazard_handoffs": [
+            h.model_dump(mode="json") for h in MET5_CROSS_HAZARD_HANDOFFS
+        ],
+    }
+
+
+@router.get("/precipitation/extremes", response_model=PaginatedDbResponse)
+async def list_precipitation_extremes(
+    connection: Database,
+    entity_id: str | None = Query(default=None, max_length=128),
+    duration_hours: int | None = Query(default=None, ge=1, le=72),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses = ["window_completeness = 'COMPLETE'"]
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if entity_id:
+            clauses.append("entity_id = :entity_id")
+            params["entity_id"] = entity_id
+        if duration_hours is not None:
+            clauses.append("duration_hours = :duration_hours")
+            params["duration_hours"] = duration_hours
+        where = "WHERE " + " AND ".join(clauses)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_precipitation_windows {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, run_id, entity_id, duration_hours, window_start_utc,
+                           window_end_utc, expected_duration_hours, covered_duration_hours,
+                           missing_interval_hours, overlap_conflicts_count,
+                           observed_accumulation_mm, strict_complete_max_mm,
+                           window_completeness, is_synthetic
+                    FROM meteorology.meteorology_precipitation_windows
+                    {where}
+                    ORDER BY strict_complete_max_mm DESC NULLS LAST, id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/precipitation/windows", response_model=PaginatedDbResponse)
+async def list_precipitation_windows(
+    connection: Database,
+    entity_id: str | None = Query(default=None, max_length=128),
+    duration_hours: int | None = Query(default=None, ge=1, le=72),
+    completeness: str | None = Query(default=None, max_length=32),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses: list[str] = []
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if entity_id:
+            clauses.append("entity_id = :entity_id")
+            params["entity_id"] = entity_id
+        if duration_hours is not None:
+            clauses.append("duration_hours = :duration_hours")
+            params["duration_hours"] = duration_hours
+        if completeness:
+            clauses.append("window_completeness = :completeness")
+            params["completeness"] = completeness
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_precipitation_windows {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, run_id, entity_id, duration_hours, window_start_utc,
+                           window_end_utc, expected_duration_hours, covered_duration_hours,
+                           missing_interval_hours, overlap_conflicts_count,
+                           observed_accumulation_mm, strict_complete_max_mm,
+                           window_completeness, is_synthetic
+                    FROM meteorology.meteorology_precipitation_windows
+                    {where}
+                    ORDER BY entity_id, duration_hours, id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/precipitation/episodes", response_model=PaginatedDbResponse)
+async def list_precipitation_episodes(
+    connection: Database,
+    entity_id: str | None = Query(default=None, max_length=128),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses: list[str] = []
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if entity_id:
+            clauses.append("entity_id = :entity_id")
+            params["entity_id"] = entity_id
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_precipitation_episodes {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT episode_id, run_id, definition_id, definition_version, entity_id,
+                           start_date, end_date, duration_days, total_precipitation_mm,
+                           peak_daily_accumulation_mm, mean_daily_intensity_mm_per_day,
+                           start_boundary_status, end_boundary_status, data_origin,
+                           is_synthetic, verified_storm, official_warning
+                    FROM meteorology.meteorology_precipitation_episodes
+                    {where}
+                    ORDER BY start_date DESC, episode_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/precipitation/coverage")
+async def get_precipitation_coverage(
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        syn = "" if include_synthetic else "WHERE is_synthetic = FALSE"
+        ent_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(DISTINCT entity_id) FROM meteorology.meteorology_precipitation_windows {syn}"
+                    )
+                )
+            ).scalar_one()
+        )
+        comp_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_precipitation_windows "
+                        f"{'WHERE' if not syn else syn + ' AND'} window_completeness = 'COMPLETE'"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": "CONNECTED_POPULATED" if ent_cnt > 0 else "CONNECTED_EMPTY",
+        "persisted_entities": ent_cnt,
+        "complete_windows": comp_cnt,
+        "era5_acquisition_status": "PARTIAL_PENDING_CDS_QUEUE",
+        "national_continuous_grid_available": False,
+        "offline_research_separate_from_live_db": True,
+    }
+
+
+@router.get("/wind/overview")
+async def get_wind_overview(
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        syn = "" if include_synthetic else "WHERE is_synthetic = FALSE"
+        runs_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_wind_runs {syn}"
+                    )
+                )
+            ).scalar_one()
+        )
+        exc_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_wind_exceedances {syn}"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": (
+            "CONNECTED_POPULATED" if (runs_cnt + exc_cnt) > 0 else "CONNECTED_EMPTY"
+        ),
+        "persisted_wind_runs": runs_cnt,
+        "persisted_wind_exceedances": exc_cnt,
+        "registered_wind_definitions": len(MET5_WIND_DEFINITIONS),
+        "era5_wind_in_core_manifest": False,
+        "offline_research_separate_from_live_db": True,
+        "official_warning": False,
+        "model_status": "MODEL_NOT_TRAINED",
+    }
+
+
+@router.get("/wind/definitions")
+async def get_wind_definitions() -> dict[str, object]:
+    return {
+        "registry_version": "met5.wind_definitions.v1",
+        "definition_count": len(MET5_WIND_DEFINITIONS),
+        "official_warning": False,
+        "beaufort_equated_to_gust": False,
+        "definitions": [d.model_dump(mode="json") for d in MET5_WIND_DEFINITIONS],
+    }
+
+
+async def _query_wind_exceedances(
+    connection: Database,
+    *,
+    variable_kind: Literal["SUSTAINED_WIND", "WIND_GUST"] | None,
+    entity_id: str | None,
+    include_synthetic: bool,
+    limit: int,
+    offset: int,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses: list[str] = []
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if variable_kind is not None:
+            clauses.append("variable_kind = :vk")
+            params["vk"] = variable_kind
+        if entity_id:
+            clauses.append("entity_id = :entity_id")
+            params["entity_id"] = entity_id
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_wind_exceedances {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, run_id, entity_id, variable_kind, valid_observations,
+                           max_observed_ms, max_observed_kmh, exceedance_ge_15ms,
+                           exceedance_ge_20ms, exceedance_ge_25ms, exceedance_ge_30ms,
+                           gust_lt_sustained_conflicts, unit_circular_mean_deg,
+                           resultant_vector_length_r, vector_mean_speed_ms,
+                           scalar_mean_speed_ms, calm_count, is_synthetic, official_warning
+                    FROM meteorology.meteorology_wind_exceedances
+                    {where}
+                    ORDER BY max_observed_ms DESC NULLS LAST, id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/wind/extremes", response_model=PaginatedDbResponse)
+async def list_wind_extremes(
+    connection: Database,
+    entity_id: str | None = Query(default=None, max_length=128),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    return await _query_wind_exceedances(
+        connection,
+        variable_kind="SUSTAINED_WIND",
+        entity_id=entity_id,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/wind/gusts", response_model=PaginatedDbResponse)
+async def list_wind_gusts(
+    connection: Database,
+    entity_id: str | None = Query(default=None, max_length=128),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    return await _query_wind_exceedances(
+        connection,
+        variable_kind="WIND_GUST",
+        entity_id=entity_id,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/wind/direction", response_model=PaginatedDbResponse)
+async def list_wind_direction(
+    connection: Database,
+    entity_id: str | None = Query(default=None, max_length=128),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    return await _query_wind_exceedances(
+        connection,
+        variable_kind=None,
+        entity_id=entity_id,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/wind/coverage")
+async def get_wind_coverage(
+    connection: Database,
+    include_synthetic: bool = Query(default=False),
+) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        syn = "" if include_synthetic else "WHERE is_synthetic = FALSE"
+        ent_cnt = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(DISTINCT entity_id) FROM meteorology.meteorology_wind_exceedances {syn}"
+                    )
+                )
+            ).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {
+        "database_status": "CONNECTED_POPULATED" if ent_cnt > 0 else "CONNECTED_EMPTY",
+        "persisted_wind_entities": ent_cnt,
+        "era5_wind_in_core_manifest": False,
+        "isd_pilot_scope_note": "7 ISD stations (2023-2024) only; NOT equivalent to 1991-2025 GHCN daily scope.",
+        "offline_research_separate_from_live_db": True,
+    }
+
+
+@router.get("/analysis/compound-weather", response_model=PaginatedDbResponse)
+async def list_compound_weather_candidates(
+    connection: Database,
+    entity_id: str | None = Query(default=None, max_length=128),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses: list[str] = []
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic = FALSE")
+        if entity_id:
+            clauses.append("entity_id = :entity_id")
+            params["entity_id"] = entity_id
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_compound_weather_candidates {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT candidate_id, entity_id, overlap_start_utc, overlap_end_utc,
+                           overlap_hours, precipitation_mm, precipitation_interval_hours,
+                           max_overlapping_wind_ms, max_overlapping_gust_ms,
+                           temporal_alignment_class, is_synthetic, verified_storm, official_warning
+                    FROM meteorology.meteorology_compound_weather_candidates
+                    {where}
+                    ORDER BY overlap_start_utc DESC, candidate_id
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/analysis/extreme-value-readiness", response_model=PaginatedDbResponse)
+async def list_extreme_value_readiness(
+    connection: Database,
+    entity_id: str | None = Query(default=None, max_length=128),
+    include_synthetic: bool = Query(default=False),
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        clauses: list[str] = []
+        params: dict[str, object] = {"limit": limit + 1, "offset": offset}
+        if not include_synthetic:
+            clauses.append("is_synthetic_fixture = FALSE")
+        if entity_id:
+            clauses.append("entity_id = :entity_id")
+            params["entity_id"] = entity_id
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM meteorology.meteorology_extreme_value_readiness {where}"
+                    ),
+                    params,
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    f"""
+                    SELECT id, entity_id, variable_id, method, complete_eligible_years,
+                           min_years_required, declustered_exceedance_count,
+                           homogenization_applied, readiness_status,
+                           return_levels_computed, is_synthetic_fixture, evaluated_at
+                    FROM meteorology.meteorology_extreme_value_readiness
+                    {where}
+                    ORDER BY id DESC
+                    LIMIT :limit OFFSET :offset
+                    """
+                ),
+                params,
+            )
+        ).mappings()
+        items = [dict(r) for r in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return PaginatedDbResponse(
+        database_status="CONNECTED_POPULATED" if total > 0 else "CONNECTED_EMPTY",
+        total_count=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if len(items) > limit else None,
+        items=items[:limit],
+    )
+
+
+@router.get("/analysis/precipitation-wind-quality", response_model=PaginatedDbResponse)
+async def list_precipitation_wind_quality(
+    connection: Database,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PaginatedDbResponse:
+    try:
+        await _set_query_timeout(connection)
+        total = int(
+            (
+                await connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM meteorology.meteorology_precipitation_wind_quality"
+                    )
+                )
+            ).scalar_one()
+        )
+        rows = (
+            await connection.execute(
+                text(
+                    """
+                    SELECT id, dimension, scope, status, detail, evaluated_at
+                    FROM meteorology.meteorology_precipitation_wind_quality
                     ORDER BY id DESC
                     LIMIT :limit OFFSET :offset
                     """
