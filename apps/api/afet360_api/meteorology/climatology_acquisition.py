@@ -22,6 +22,7 @@ import calendar
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 import hashlib
+import importlib
 import json
 import math
 import os
@@ -704,7 +705,7 @@ def verify_era5_artifact_file(
             error_note=f"Unsupported or non-NetCDF4 artifact format: {fmt.value}",
         )
 
-    import h5py  # type: ignore[import-untyped]  # local import to keep lightweight imports fast
+    h5py = importlib.import_module("h5py")
 
     with h5py.File(file_path, "r") as f:
         keys = list(f.keys())
@@ -1200,7 +1201,7 @@ class Era5AcquisitionRunner:
         }
 
     def _create_cds_client(self) -> Any:
-        import cdsapi  # type: ignore[import-untyped]
+        cdsapi = importlib.import_module("cdsapi")
 
         # TLS verification is ALWAYS True (never bypassed)
         return cdsapi.Client(verify=True, timeout=120, quiet=True)
