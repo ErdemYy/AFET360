@@ -31,11 +31,13 @@ from .inventory_routes import inv_router
 from .source_registry import list_landslide_sources
 from .taxonomy import get_landslide_taxonomy
 from .terrain_routes import terrain_router
+from .trigger_routes import trigger_router
 
 router = APIRouter(prefix="/api/v1/landslide", tags=["landslide"])
 router.include_router(geo_router, prefix="")
 router.include_router(inv_router, prefix="")
 router.include_router(terrain_router, prefix="")
+router.include_router(trigger_router, prefix="")
 
 
 def _now() -> datetime:

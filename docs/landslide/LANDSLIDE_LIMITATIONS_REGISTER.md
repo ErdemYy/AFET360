@@ -27,3 +27,13 @@
 - **LIM-LS2-03 (SoilGrids WCS Nodata=None / Deniz=0):** ISRIC WCS GeoTIFF başlığı `NODATA: None` döndürür ve Karadeniz piksellerini `0` kodlar; `clay+sand+silt == 0` maskesi zorunludur.
 - **LIM-LS2-04 (NASA COOLR Erişim Engeli & Çapraz Tekilleştirme Eksikliği):** NASA COOLR uç noktalarına erişilemediği ve MTA/Kahramanmaraş kilitli olduğu için çapraz kaynak tekilleştirmesi yapılmamıştır (`confirmed_independent_event_count=NULL`).
 - **LIM-LS2-05 (Negatif Etiket Yasağı):** LS-2 kapsamında `negative_label_count=0` sabittir; kayıt bulunmayan il/yamaç birimi kararlı kabul edilmez.
+
+
+---
+
+## LS-3R & LS-4 Yeni Bilimsel Sınırlamalar (2026-12-16)
+1. **Aday yamaç birimi parçalanması (`LS-3R`):** `4.430` aday yarı-havza biriminin `3.998` tanesi `MultiPolygon` bileşenlerine bölünmüştür; LS-5 öncesinde morfolojik yumuşatma veya gerçek GRASS `r.slopeunits` gereklidir.
+2. **Kesirli 30 m piksel desteği (`LS-3R`):** Rize pilotundaki `1.209 / 1.211` (`%99,83`) footprint `< 4,0` etkili 30 m piksele sahiptir; 30 m DSM sığ heyelan geometrilerini tek başına çözemez.
+3. **3 `YEAR`-only epizot (`LS-4`):** `hopa_2012`, `kaptanpasa_2015` ve `of_2020` için kesin gün kanıtı olmadığından `24s/72s` öncül özellikleri kalıcı olarak engellidir.
+4. **Kaba ERA5 `0.25°` konvektif yumuşatması (`LS-4`):** `dogankent_2020` olayında `0.25°` ERA5 yerel konvektif pik yağışı `22,1 mm` düzeyine yumuşatmıştır; `as_of_eligible = false`, `is_station_observation = false`, MGM `PURCHASE_REQUIRED`.
+5. **Pseudo-replication (`N = 8` epizot / `N = 5` tarihli):** `10.206` poligon üzerinden bağımsız p-değeri yasaktır; tüm ilişkiler `EXPLORATORY_NOT_VALIDATED`.

@@ -76,3 +76,15 @@
 | **ISRIC SoilGrids 2.0 (250 m)** (Rize çekirdek pilotu) | **EDİNİLDİ (Pilot)** | `CC BY 4.0`, `24/24` GeoTIFF (`612.154 B`), `27.110/44.255` kara pikseli (`clay+sand+silt=100,00%`) | Pilot kalite doğrulandı; geoteknik parametre değildir |
 | **NASA COOLR / GLC** (Türkiye altkümesi) | **`ACCESS_UNREACHABLE_BLOCKED`** | `maps.nccs.nasa.gov` DNS hata, eski Socrata `404`, CKAN timeout | Engelli; veri yokluğu olarak sunulmaz |
 | **Kahramanmaraş (`18532071`, `17662343`)** | **`LICENSE_REVIEW_REQUIRED`** | Zenodo API `license: null`, Crossref `10.1038/s41597-026-08188-x` makale `CC BY 4.0`; ham dosya indirilmedi | `production_ingestion_eligible=false` |
+
+---
+
+## LS-3 / LS-3R + LS-4 Kontrollü Veri Edinimi Güncellemesi (2026-12-16)
+
+| Kaynak | Kapsam / Aşama | Lisans / Checksum Kanıtı | Bilimsel Sınır ve Durum |
+|---|---|---|---|
+| **Copernicus DEM GLO-30 (DEM)** | LS-3 Rize pilotu (`2` pafta: `N40_00_E040_00`, `N41_00_E040_00`) | Copernicus DEM Lisansı (AWS Open Data), `42,52 MiB`, `2/2` ETag/MD5 + SHA-256 doğrulandı | DSM (çıplak zemin DTM değil); `EPSG:32637` `30 m` 17 COG üretildi |
+| **Copernicus DEM GLO-30 WBM** | LS-3R Rize pilotu (`2` yardımcı `WBM.tif` paftası) | Copernicus DEM Lisansı (AWS Open Data), `112.609 B` (`0,11 MiB`), `2/2` ETag/MD5 + SHA-256 doğrulandı | Resmi su maskesi (`0=kara, 1=okyanus, 2=göl, 3=nehir`); SoilGrids `10.855` `verified_water` ve `6.290` `verified_land_zero_coded` ayrıştırıldı |
+| **Open-Meteo Historical Weather (`models=era5`)** | LS-4 doğrulanmış `5` Doğu Karadeniz epizodu (`hopa_2015`, `persembe_2016`, `besikduzu_2016`, `kaptanpasa_2017`, `dogankent_2020`) | `CC BY 4.0` (ECMWF ERA5 `0,25°` saatlik), `258.741 B` (`0,25 MiB`), `5/5` SHA-256 manifestli, `%100` saatlik doluluk | Yeniden analiz ürünü (`is_station_observation=false`, `as_of_eligible=false`); `YEAR`-only `3` epizot (`hopa_2012`, `kaptanpasa_2015`, `of_2020`) bloklandı |
+| **Open-Meteo (`models=era5_land` probu)** | LS-4 teknik uyumluluk probu (`5` epizot) | `258.737 B` (`0,25 MiB`), `precipitation` alanı `0/864` (`null`) döndü | Yalnız teknik tanı kaydı; ERA5 ile aynı ECMWF ailesi olduğundan bağımsız doğrulama sayılmaz |
+| **MGM MEVBİS / NASA COOLR / Kahramanmaraş / MTA / AFAD / EGMS** | Değişmedi | Önceki engeller korundu (`PURCHASE_REQUIRED`, `ACCESS_UNREACHABLE_BLOCKED`, `LICENSE_REVIEW_REQUIRED`, `NO_TURKEY_COVERAGE`) | Bypass yapılmadı; izinsiz indirme `0 B` |

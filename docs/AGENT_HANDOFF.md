@@ -109,3 +109,17 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - `EPSG:32637` `30 m` ızgarada `17` COG (`146,48 MiB <= 1 GiB`, `96,60 s`), Priority-Flood (`16.530` çukur), `4.449` havza/su-bölümü yamaç birimi (`0` geçersiz, `0` çakışma; `r.slopeunits` ortamda yok), `1.211 / 10.206` kapsamdaki footprint zenginleştirmesi (`800` `<4` px bayraklı, `8.995` dışarıda sıfır-doldurmasız), SoilGrids native `250 m` + GLO-30 deniz maskesi (`10.808` su / `6.337` çözümlenmemiş), ulusal `90 m` teorik tahmin (`~115` pafta, `~5,34 GiB`, `~60,1 dk`).
   - Migration `ls_0005_terrain_foundation` (`5` tablo, `afet360_app` yalnız `SELECT`), `9` yeni salt okunur LS-3 uç noktası (toplam `34`), `apps/web/` `0` değişiklik.
 - **Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (`MODEL_NOT_TRAINED`, `negative_label_count = 0`, `forecast_active = false`, `official_warning = false`).
+
+## LS-3R_AND_LS4_SPATIOTEMPORAL_TRIGGERS_HANDOFF (2026-12-16)
+
+- **Tarih ve ajan:** 16 Aralık 2026 · Google Antigravity.
+- **PR #17 (LS-3 + LS-3R — `antigravity/landslide-ls3-terrain-conditioning`):**
+  - Exact HEAD: `3afdf24ade43565e15deddb821be70ce0b8eb70b` · Exact-head CI: **`49773110279` (19/19 SUCCESS)**.
+  - LS-3R bilimsel QA: Resmi Copernicus DEM GLO-30 WBM (`112.609 B`, `2/2` hash doğrulandı) ile SoilGrids `10.855` `verified_water` ve `6.290` `verified_land_zero_coded` ayrımı (`elevation<=0` tek başına `candidate_water`), 14 metrikli yamaç birimi QA (`4.430` aday birim, `0` geçersiz, `0,0 km²` çakışma, `3.998` parçalı çoklu poligon), 5 sınıflı hidrolojik kenar durumu, dürüst chamfer mesafesi ve `O(N log N)` karmaşıklık, 7 metrikli kesirli piksel desteği (`1.209/1.211 < 4` efektif piksel), ölçülmüş Peak RSS (`783,04 MiB <= 2 GiB`) ve türetilmiş API lisans izolasyonu.
+- **LS-4 (`antigravity/landslide-ls4-spatiotemporal-triggers`, stacked on PR #17 HEAD `3afdf24a`):**
+  - `8` Doğu Karadeniz epizodu zaman kanıtı: `5` `EXACT_DATE` (`hopa_2015`, `persembe_2016`, `besikduzu_2016`, `kaptanpasa_2017`, `dogankent_2020`), `3` `YEAR`-only (`hopa_2012`, `kaptanpasa_2015`, `of_2020`, `24h/72h` öncül pencere bloklu).
+  - Gerçek meteorolojik edinim (`.local/landslide/triggers/`, Git/Graphify dışı): Open-Meteo `models=era5` (`0,25°`, `CC BY 4.0`, `258.741 B`, `%100` saatlik doluluk, `as_of_eligible=false`, `is_station_observation=false`); toplam LS-3R+LS-4 dış transfer `630.087 B` (`0,60 MiB <= 100 MiB`). `models=era5_land` probunun `precipitation=null` döndüğü belgelendi.
+  - Sıkı `< cutoff_utc` öncül pencereler (`24h/72h/7d/30d`, `event_period` ayrı, eksik saat sıfır doldurulmaz), pseudo-replication korumalı betimleyici analiz (`N=8`, `Dogankent_2020=%58,37`), Earthquake PR #7 salt okunur çapraz afet sözleşmesi (`Kahramanmaraş LICENSE_REVIEW_REQUIRED` korundu) ve 13 boyutlu fail-closed LS-5 hazırlık değerlendirmesi (`NOT_MODEL_READY`).
+  - Migration `ls_0006_spatiotemporal_triggers` (`7` tablo, `afet360_app` yalnız `SELECT`), `11` yeni salt okunur LS-4 API uç noktası (toplam `45`), `apps/web/` `0` değişiklik.
+- **Açık Engeller ve Korunan Sınırlar:** `NASA COOLR` (`ACCESS_UNREACHABLE_BLOCKED`), `Kahramanmaraş` (`LICENSE_REVIEW_REQUIRED`), `MTA`/`MGM` (`PURCHASE_REQUIRED`), `AFAD` (`LICENSE_REVIEW_REQUIRED`), `EGMS` (`NO_TURKEY_COVERAGE`), `GRASS r.slopeunits` yok, `confirmed_independent_event_count=NULL`, `negative_label_count=0`, `MODEL_NOT_TRAINED`, `forecast_active=false`, `official_warning=false`.
+- **Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (kullanıcı kabulü ve LS-5 başlangıç onayı beklenir).

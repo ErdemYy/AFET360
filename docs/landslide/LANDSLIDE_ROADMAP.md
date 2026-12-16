@@ -23,3 +23,11 @@
 - **LS-1 + LS-1R / PR #15:** `43e5848aca3729be6b5441609c6708d1edc93202` — CI `49643963971` (`19/19 PASS`).
 - **LS-2 (`antigravity/landslide-ls2-historical-inventory`):** Zenodo `15017591` (`8` epizot / `10.206` poligon) ve SoilGrids 2.0 250 m Rize pilotu (`24` GeoTIFF) edinildi ve doğrulandı; `ls_0003_historical_inventory` (8 tablo) ve 11 yeni salt okunur API uç noktası eklendi. Durum: `REVIEW_REQUIRED_WITH_LIMITATIONS` (NASA COOLR erişim engeli, Kahramanmaraş `LICENSE_REVIEW_REQUIRED`, MTA `PURCHASE_REQUIRED`).
 - **Önerilen Sonraki Aşama (LS-3 — Terrain & Conditioning Factors):** Kullanıcı LS-2 kabulü sonrasında, Doğu Karadeniz pilotu için 30 m Copernicus DEM GLO-30 kontrollü pilot edinimi, slope unit üretimi ve terrain türevleri (`slope`, `aspect`, `curvature`, `TWI`, `SPI`, `TRI`, `TPI`) + ulusal 90 m ön tarama mimarisi.
+
+
+---
+
+## LS-4 Güncellemesi (2026-12-16): Mekânsal-Zamansal Araştırma + Dinamik Tetikleyici Faktörler
+- LS-4, önceki yol haritasındaki **mekânsal-zamansal araştırma kapsamını koruyarak** dinamik tetikleyici (yağış/öncül toprak nemi + deprem çapraz afet hazırlığı) ve 13 boyutlu LS-5 model hazırlık kapılarıyla genişletilmiştir.
+- **Tamamlanan kapsam:** 8 epizot tarih kanıtı (`5 EXACT_DATE / 3 YEAR`), 5 doğrulanmış epizot için Open-Meteo `ECMWF ERA5 0.25°` saatlik edinimi (`258.741 B`, `%100` tamlık, `as_of_eligible=false`), sızıntısız `24s/72s/7g/30g` öncül özellikler + ayrı `event_period`, pseudo-replication korumalı betimleyici analiz, Earthquake PR #7 uyumlu tetikleyici sözleşmesi, additive `ls_0006_spatiotemporal_triggers` (7 tablo) ve 11 yeni salt okunur uç nokta (toplam 45).
+- **Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (`NOT_MODEL_READY`, `MODEL_NOT_TRAINED`, `negative_label_count = 0`).
