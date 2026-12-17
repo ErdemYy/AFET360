@@ -54,8 +54,8 @@ test("main map link and keyboard mobile navigation, theme and English", async ({
   await toggle.click();
   await page.getByRole("navigation", { name: "Araştırma alanları" }).getByRole("link", { name: "Atmosferik toz" }).click();
   await page.getByRole("button", { name: "Dili İngilizceye değiştir" }).click();
-  await page.getByRole("button", { name: "Açık tema" }).click();
   await expect(page.getByRole("heading", { name: "Atmospheric Dust", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Light theme", exact: true }).click();
   await expect(page.locator(".meteorology")).toHaveAttribute("data-theme", "light");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

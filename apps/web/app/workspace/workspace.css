@@ -257,7 +257,7 @@
   .topbar nav { grid-row:2; grid-column:1 / -1; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); margin:0; }
   .topbar nav a { min-width:0; gap:6px; padding:0 4px; }
   .topbar nav a svg { flex:none; }
-  .topbar nav a span { min-width:0; white-space:normal; text-align:center; line-height:1.2; }
+  .topbar nav a span { min-width:0; white-space:normal; overflow-wrap:anywhere; text-align:center; line-height:1.2; }
 }
 @media (max-width:700px) {
   .workspace { --header-height:122px; }
@@ -385,6 +385,6 @@
   .terrain-legend-row,.terrain-legend-head { font-size:10px; }
 }
 
-@media (max-width:400px) {
+@media (max-width:400px), (min-width:701px) and (max-width:840px) {
   .topbar nav a svg { display:none; }
 }
