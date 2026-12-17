@@ -76,12 +76,13 @@ test("workspace pages grid data, inspects a cell, and supports neutral basemap",
     await expect(page.getByText(/BOUNDARY_TIE/)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
-    for (const size of [{width:768,height:1024},{width:390,height:844}]) {
+    for (const size of [{width:320,height:844},{width:768,height:1024},{width:390,height:844}]) {
       await page.setViewportSize(size);
       for (const locale of ["en","tr"]) {
         await expect(page.locator("html")).toHaveAttribute("lang",locale);
         const links = page.getByRole("navigation").getByRole("link");
-        await expect(links).toHaveCount(6);
+        await expect(links).toHaveCount(7);
+        await expect(page.getByRole("navigation").getByRole("link", { name: locale === "tr" ? "Meteoroloji Araştırmaları" : "Meteorology Research", exact: true })).toHaveAttribute("href", "/meteorology");
         await expect.poll(() => links.evaluateAll((items) => items.filter((link) => {
           const text = link.querySelector("span")!;
           const range = document.createRange();
