@@ -149,3 +149,22 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **Gerçek Smoke Pilot & Bütçe:** `14.622.885 B` (`13,95 MiB / 50 MiB`, `%27,9` — GFS `12,09 MiB` + GEFS `1,86 MiB`, MET-3 defterinden ayrı), `47,44 s` CPU, `OS Peak RSS = 161,13 MiB`, `traced peak = 17,86 MiB`. GFS `16/16` (`1.925` hücre) & GEFS `8/31` (`494` hücre) GDAL `3.12.2` ile decode edildi. ECMWF `data.ecmwf.int` ve AWS S3 mirror `verify=True` `HTTP 200`. `strict_as_of_eligible = 0/24`.
 - **Korunan Sınırlar:** `apps/web/` `0` değişiklik, Landslide PR #25 (`USER_VISUAL_ACCEPTED`) korundu, Wildfire Colab/Drive müdahale edilmedi, Graphify `NOT_RUN`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `forecast_active = false`, `official_warning = false`, `negative_label_count = 0`.
 - **Nihai Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS`. Sonraki onay bekleyen faz: MET-9 (Forecast Verification & Calibration).
+
+
+## Oturum Devri — Antigravity (MET-8R + MET-9, 16 Aralık 2026)
+
+- **Tamamlananlar:**
+  - **PR #28 (MET-8R):** NWP/ensemble bilimsel bütünlük QA'sı (`nwp_ensemble.py`, `nwp_acquisition.py`, `MET_8R_NWP_SCIENTIFIC_QA_REPORT.md`), HEAD `879a1fe6ca2ef732c3495e16ad14336d3d99b521`, exact-head CI `49869049643` **SUCCESS**.
+  - **MET-9 (`antigravity/meteorology-met9-verification-calibration`):** `verification_engine.py`, `met_0009_verification` Alembic migration (13 tablo), `routes.py` +17 salt okunur endpoint (toplam 140), `test_met9_verification_calibration.py`, kontrollü 2023–2024 gerçek GFS (`16` gün, `n=227` T2m, `n=228` rüzgâr) + tam `31/31` üyeli GEFS (`8` gün, `n=20`, CRPS `1,614 °C`, Spread/Skill `0,207`) pilotu (`222.195.380 B` / `211,90 MiB`), 16 yeni MET-9/devir belgesi ve 7 güncellenmiş proje belgesi.
+- **Korunan Sınırlar:** `apps/web/` 0 değişiklik; `main` ve diğer afet branch'leri dokunulmadı; `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `baseline_frozen=false`, `forecast_active=false`, `official_warning=false`, `negative_label_count=0`; Graphify `NOT_RUN`.
+- **Sonraki Adım (Kullanıcı Onayıyla):** Codex için MET-FE (12 sayfalık Meteoroloji frontend devri, bkz. `docs/meteorology/METEOROLOGY_FRONTEND_HANDOFF.md`) veya ERA5/Prospective Capture genişletmesi.
+
+
+## Oturum Devri — Antigravity (MET-9R, 17 Aralık 2026)
+
+- **Tamamlananlar (PR #29 `antigravity/meteorology-met9-verification-calibration`):**
+  - `verification_engine.py` (`met9r.verification_engine.v2`): Forecast–Station pair UTC/±30 dk/yükseklik/birim/koordinat/duplicate koruması, `PersistenceReferenceRecord` zaman sızıntısı ve strict-as-of ayrımı, `EnsembleCaseMetadata` 31/31 roster kimlik kanıtı & metadata homojenliği, kronolojik split hedef geçerlilik/duplicate koruması ve küçük cluster bootstrap uyarısı.
+  - Salt okunur pilot yeniden doğrulaması (`0 B` yeni NWP transferi): 12Z (`111/112`) vs 00Z (`116/336`, Siirt `0/48`) gözlem seçilim etkisi, 140 gerçek `/openapi.json` GET endpoint parity düzeltmesi (`METEOROLOGY_FRONTEND_HANDOFF.md`, sahte alias=0, breaking change=0).
+  - Kontrollü ERA5 CDS resume (orijinal MET-3 defteri): `smoke_tmin_2024_07.nc` (`5c1d87e1`, `27.559 B`, SHA-256 doğrulandı) → smoke **`2/3`**; `smoke_prcp_2024_07` (`8ce6edb5`) tek eşzamanlılıkla `QUEUED`; `0/105` ulusal üretim.
+  - Yeni belgeler: `MET_9R_VERIFICATION_SCIENTIFIC_QA_REPORT.md`, `MET_9R_PILOT_REVALIDATION_REPORT.md`, `MET_9R_FRONTEND_API_PARITY_REPORT.md`.
+- **Korunan Sınırlar:** `apps/web/` 0 değişiklik; `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `baseline_frozen=false`, `forecast_active=false`, `official_warning=false`, `negative_label_count=0`; Graphify `NOT_RUN`.

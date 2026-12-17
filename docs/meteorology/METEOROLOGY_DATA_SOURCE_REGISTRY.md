@@ -95,3 +95,10 @@ Bütçe: Toplam `<= 50 MiB`, tekil `<= 5 MiB`, CPU-only. Gerçekleşen toplam tr
 - **ECMWF IFS / ENS (`0,10°` 20 Ekim 2026+ & `0,25°`) & AIFS (`0,25°`, CC BY 4.0):** `data.ecmwf.int` ve `ecmwf-forecasts.s3.eu-central-1.amazonaws.com` `verify=True` `HTTP 200` doğrulandı (`METADATA_ONLY`).
 - **Open-Meteo Single Runs & Previous Runs (CC BY 4.0):** `Historical Weather` / `Historical Forecast`'ten ayrı kayıtlı (`METADATA_ONLY`).
 - **Wildfire WF-4A GFS (`990/990` gün, Muğla AOI):** Salt okunur referans (`strict_as_of = 0` korundu).
+
+
+## MET-9 Tarihsel Doğrulama Kaynak Kaydı (16 Aralık 2026)
+
+- **NOAA GFS `0.25°` Tarihsel Arşiv (`noaa-gfs-bdp-pds`):** 2023–2024 16 katmanlı gün × 4 vade (`f012/24/48/72`) × 3 değişken (`TMP 2m`, `UGRD 10m`, `VGRD 10m`), 192 GRIB2 mesajı, `164.847.397 B` (`HTTP 206` byte-range, US Public Domain, `strict_as_of_eligible = false`).
+- **NOAA GEFS `0.50°` Tam 31/31 Üye Tarihsel Arşiv (`noaa-gefs-pds`):** 2023–2024 8 katmanlı gün × 31 üye (`gec00` + `gep01..gep30`) × `f024` `TMP 2m`, 248 GRIB2 mesajı, `53.435.267 B` (`HTTP 206` byte-range, US Public Domain, `strict_as_of_eligible = false`).
+- **ERA5 CDS & CAMS ADS Durumu:** ERA5 Tmin isteği `5c1d87e1-7f92-4246-9ead-00fc81c45d33` salt okunur kontrolde CDS tarafında `successful` gözlendi (MET-3 aktarım defteri `75.273.766 B / 1,25 GiB` korundu); CAMS ADS `AUTH_REQUIRED / METADATA_ONLY`.

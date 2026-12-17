@@ -60,3 +60,11 @@
 `met_0007_winter_atmosphere` üzerine eklemeli 10 yeni tablo eklenmiştir (`BYTEA` yok, `afet360_app` yalnızca `SELECT`):
 `meteorology_nwp_model_registry`, `meteorology_forecast_grid_definitions`, `meteorology_forecast_runs`, `meteorology_forecast_assets`, `meteorology_forecast_availability_evidence`, `meteorology_ensemble_members`, `meteorology_ensemble_summaries`, `meteorology_forecast_exceedance_research`, `meteorology_forecast_station_matches`, `meteorology_nwp_quality`.
 `forecast_active = FALSE`, `official_warning = FALSE`, `calibration_status = 'NOT_CALIBRATED'`, `is_calibrated_probability = FALSE` ve izole test DB downgrade koruması (`afet360_test_*`) tanımlanmıştır.
+
+
+## MET-9 Veritabanı Şeması (`met_0009_verification`)
+
+- **Önceki Revision:** `met_0008_nwp_ensemble` → **Yeni Head:** `met_0009_verification` (21 karakter `≤ varchar(32)`).
+- **Eklenen 13 Tablo (`meteorology` şeması, `BYTEA` yok, `afet360_app` yalnız `SELECT`):**
+  - `meteorology_verification_studies`, `meteorology_verification_packages`, `meteorology_forecast_observation_pairs`, `meteorology_deterministic_verification`, `meteorology_categorical_verification`, `meteorology_ensemble_verification`, `meteorology_brier_scores`, `meteorology_reliability_bins`, `meteorology_rank_histograms`, `meteorology_spread_skill`, `meteorology_baseline_comparisons`, `meteorology_calibration_readiness`, `meteorology_verification_quality`.
+- **İzole Downgrade Koruması:** `downgrade()` yalnız `afet360_test_[0-9a-f]{32}` desenli geçici test veritabanlarında çalışır.
