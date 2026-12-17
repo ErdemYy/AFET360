@@ -23,9 +23,9 @@ Her ekranda DB bağımlı endpoint erişilebilir ve boşsa gelen `CONNECTED_EMPT
 
 ## Önceki handoff’taki bire bir uyuşmayan yollar
 
-`/api/v1/meteorology/...`, `/climatology/era5-status`, `/convective/freezing-level`, `/convective/overview`, `/convective/profiles`, `/convective/shear`, `/convective/srh`, `/dust/limitations`, `/dust/observations`, `/dust/overview`, `/dust/sources`, `/forecasts/ensemble`, `/forecasts/exceedance`, `/overview`, `/stations/quality`, `/stations/{id}`, `/stations/{id}/observations`, `/temperature/coldwaves`, `/temperature/extremes`, `/winter/fog`, `/winter/snow`
+`/climatology/era5-status`, `/convective/freezing-level`, `/convective/overview`, `/convective/profiles`, `/convective/shear`, `/convective/srh`, `/dust/limitations`, `/dust/observations`, `/dust/overview`, `/dust/sources`, `/forecasts/ensemble`, `/forecasts/exceedance`, `/overview`, `/stations/quality`, `/temperature/coldwaves`, `/temperature/extremes`, `/winter/fog`, `/winter/snow`
 
-İstasyon şablonu `{station_id}`, klimatoloji edinimi `climatology/assets`, konveksiyon öneki `convection`, sis ve toz öneki `atmosphere`, ensemble ayrıntıları `forecasts/ensemble/*`. Boş iklim ve doğrulama sonuçlarına saha veya tablo verisi eklenmedi.
+İstasyon şablonu `{station_id}` ve kimlik örüntüsü `ghcn:...` / `isd:...`. Proxy kimliği URL bileşeni olarak kodlar. Klimatoloji edinimi `climatology/assets`, konveksiyon öneki `convection`, sis ve toz öneki `atmosphere`, ensemble ayrıntıları `forecasts/ensemble/*`. Boş iklim ve doğrulama sonuçlarına saha veya tablo verisi eklenmedi.
 
 ## Backend devrine açık maddeler
 

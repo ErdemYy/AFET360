@@ -54,6 +54,9 @@ export function Diagnostics({ endpoint, rows, t }: { endpoint: Endpoint; rows: R
     return lo !== null && hi !== null && lo <= point.y && point.y <= hi ? [{ ...point, lo, hi }] : [];
   }) : [];
   const title = t(plot.tr, plot.en);
+  const coordinates = endpoint === "verification/pairs"
+    ? t("X: Gözlem · Y: Tahmin", "X: Observation · Y: Forecast")
+    : "X: " + fieldName(plot.x) + " · Y: " + fieldName(plot.y);
   const unit = plot.unit ?? group[0].unit ?? group[0].units ?? t("Birim bildirilmedi", "Unit unspecified");
   const samples = group.flatMap((row) => numberValue(row.sample_count) ?? []);
   const intervals = group.flatMap((row) => typeof row.valid_time_utc === "string" ? [row.valid_time_utc] : []).sort();
@@ -72,7 +75,7 @@ export function Diagnostics({ endpoint, rows, t }: { endpoint: Endpoint; rows: R
   const sx = (value: number) => xMin === xMax ? 320 : 55 + 530 * (value - xMin) / (xMax - xMin);
   const sy = (value: number) => yMin === yMax ? 121 : 218 - 194 * (value - yMin) / (yMax - yMin);
   return <figure className="met-chart">
-    <figcaption><strong>{title}</strong><p>{key} · {String(unit)}</p>
+    <figcaption><strong>{title}</strong><p>{coordinates} · {String(unit)}</p><p>{key}</p>
       <p>{t("Çizilen nokta", "Plotted points")} {points.length} / {input.length}
         {samples.length > 0 && ` · ${t("API örneklemi", "API sample")} ${Math.min(...samples)}–${Math.max(...samples)}`}
         {intervals.length > 0 && ` · ${intervals[0]} → ${intervals.at(-1)}`}</p>

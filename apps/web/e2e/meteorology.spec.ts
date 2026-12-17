@@ -85,6 +85,32 @@ test("fixture chart, filters, NULL and connected-empty plus 503 and retry", asyn
   await expect(page.getByRole("status").filter({ hasText: "CONNECTED_EMPTY" })).toBeVisible();
 });
 
+test("station atlas fixture uses viewport, source, station detail and actual observation views", async ({ page }) => {
+  const station = { station_uid: "isd:QA-PILOT", provider_station_id: "QA-PILOT",
+    station_name: "QA only", source_dataset_id: "noaa_isd_global_hourly",
+    latitude: 39, longitude: 35, elevation_m: 1001 };
+  await page.route("**/api/meteorology/stations?*", (route) => route.fulfill({ json: pageResult([station]) }));
+  await page.route(/\/api\/meteorology\/stations\/isd(?:%3A|:)QA-PILOT\?/, (route) => route.fulfill({ json: station }));
+  await page.route(/\/api\/meteorology\/stations\/isd(?:%3A|:)QA-PILOT\/coverage\?/, (route) =>
+    route.fulfill({ json: { database_status: "CONNECTED_POPULATED", variables: [{ variable_id: "t2m", longest_gap_days: null }] } }));
+  await page.route(/\/api\/meteorology\/stations\/isd(?:%3A|:)QA-PILOT\/observations\?/, (route) =>
+    route.fulfill({ json: pageResult([{ station_uid: station.station_uid, variable_id: "t2m", value: 2,
+      unit: "°C", observation_time_utc: "2024-01-01T12:00:00Z", interval_hours: 1, quality_status: "QA" }]) }));
+  await page.goto(base + "/meteorology/stations");
+  const refreshed = page.waitForRequest((request) => {
+    const target = new URL(request.url());
+    return target.pathname === "/api/meteorology/stations" &&
+      target.searchParams.get("source_dataset_id") === station.source_dataset_id &&
+      Boolean(target.searchParams.get("bbox"));
+  });
+  await page.getByRole("combobox", { name: "Kaynak", exact: true }).selectOption(station.source_dataset_id);
+  await refreshed;
+  await page.getByRole("combobox", { name: "İstasyon seç", exact: true }).selectOption(station.station_uid);
+  await expect(page.getByRole("heading", { name: "İstasyon ayrıntısı" })).toBeVisible();
+  await expect(page.getByText("1.001", { exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Gözlem zaman serisi/ })).toBeVisible();
+});
+
 test("visual QA captures all routes at the requested widths", async ({ page }) => {
   const output = process.env.AFET360_METEOROLOGY_QA;
   test.skip(!output, "Local screenshot capture is opt-in.");
@@ -100,6 +126,7 @@ test("visual QA captures all routes at the requested widths", async ({ page }) =
       await page.goto(base + path);
       await expect(page.getByRole("heading", { name: screens[screen].title[locale === "tr" ? 0 : 1], exact: true })).toBeVisible();
       await expect(page.getByLabel(locale === "tr" ? "Araştırma veri görünümü" : "Research data view")).toBeVisible();
+      if (screen === "overview" || screen === "stations") await expect(page.getByTestId("map-canvas")).toBeVisible();
       await expect(page.locator(".met-card [role=status]").filter({ hasText: /loading research|verileri yükleniyor/i })).toHaveCount(0, { timeout: 16000 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} at ${width}px`).toBeLessThanOrEqual(width);
       await page.screenshot({ path: join(output!, `${screen}-${width}.png`), fullPage: false, animations: "disabled" });

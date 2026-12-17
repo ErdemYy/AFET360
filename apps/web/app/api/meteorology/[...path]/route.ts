@@ -9,7 +9,7 @@ const responseHeaders = { "Cache-Control": "no-store" };
 export async function GET(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const parts = (await context.params).path;
   const path = parts.join("/");
-  if (parts.some((part) => !/^[A-Za-z0-9_-]{1,160}$/.test(part))) {
+  if (parts.some((part) => part === "." || part === ".." || !/^[A-Za-z0-9_.:+-]{1,160}$/.test(part))) {
     return Response.json({}, { status: 404, headers: responseHeaders });
   }
   const endpoint = (Object.hasOwn(contract, path) ? path : Object.keys(contract).find((key) => {
@@ -28,7 +28,7 @@ export async function GET(request: Request, context: { params: Promise<{ path: s
   }
   if (Object.hasOwn(query, "include_synthetic")) search.set("include_synthetic", "false");
   try {
-    const target = new URL("/api/v1/meteorology/" + path, apiBaseUrl(process.env.AFET360_WEB_API_BASE_URL));
+    const target = new URL("/api/v1/meteorology/" + parts.map(encodeURIComponent).join("/"), apiBaseUrl(process.env.AFET360_WEB_API_BASE_URL));
     target.search = search.toString();
     const upstream = await fetch(target, {
       cache: "no-store", redirect: "error",

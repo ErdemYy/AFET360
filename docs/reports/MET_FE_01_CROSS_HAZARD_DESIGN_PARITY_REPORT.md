@@ -9,6 +9,6 @@
 | Rapor alanı | Flood ve Heyelan filtre, tablo ve kaynak panelleri | Seçili araştırma görünümü, şema koşullu filtre, sayfalama, ayrıntılar ve grafik tablosu |
 | Dil ve tema | Deprem, Flood ve Heyelan tercihleri | Ortak tema ve dil saklama anahtarı. Backend kaynak metni özgün dilinde görüntülenir |
 
-Deprem, Flood ve Heyelan kaynakları salt okunur incelendi. Bu afetlerin araştırma sayfaları MET-9 tabanında bulunmuyor. Üç modülün tarayıcı regresyonu bu dalda `NOT_RUN`. Ana harita navigasyonu Playwright kapsamındadır.
+Deprem, Flood ve Heyelan kaynakları salt okunur incelendi. Bu afetlerin araştırma sayfaları MET-9 tabanında bulunmuyor. Kabul edilen kaynakların izole kopyalarında, Chromium 390 px ile `/earthquake`, `/flood` ve `/landslide` ana ekranları 200 ve beklenen başlıkla açıldı. Bu smoke mevcut tasarım referanslarını kapsar. MET-9 dalında birleşik afet regresyonu `NOT_RUN`. Ana harita navigasyonu Playwright kapsamındadır.
 
 [Deprem PR #7](https://github.com/ErdemYy/AFET360/pull/7) · [Flood PR #13](https://github.com/ErdemYy/AFET360/pull/13) · [Heyelan PR #25](https://github.com/ErdemYy/AFET360/pull/25)

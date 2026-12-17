@@ -10,10 +10,10 @@
 | Grafikler ve filtreler | REVIEW_REQUIRED | Fixture’da tahmin–gözlem saçılımı ve API filtresi. Diğer dolu grafiklerin tarayıcı verisi açık |
 | Tarihsel ve araştırma sınırları | REVIEW_REQUIRED | Bilimsel bayraklar ve modül bağlamı. Bilimsel doğrulama `NOT_RUN` |
 | Tüm ayrık araştırma özellikleri | PARTIAL | Rüzgâr gülü, ayrı sürekli fan bandı, tam profil/station alias katalog akışları ve bazı kayıt ilişkileri açık. [API matrisi](MET_FE_01_API_PARITY_MATRIX.md) |
-| TypeScript, ESLint, Vitest ve production build | Yerel kalite | Vitest 12 test. Son exact-head sonucu PR kontrol sayfasında |
-| Beş viewport | Tarayıcı QA | Dil, tema ve taşma ölçümü. [Görsel QA](MET_FE_01_VISUAL_QA_REPORT.md) |
+| TypeScript, ESLint, Vitest ve production build | PASS | Vitest 15 test. [Full CI](https://github.com/ErdemYy/AFET360/pull/30/checks) |
+| Beş viewport | PASS | 12 rota × 5 genişlik, 60 görüntü. Dil, tema ve taşma ölçümü. [Görsel QA](MET_FE_01_VISUAL_QA_REPORT.md) |
 | Tam WCAG AA | NOT_RUN | Klavye ile mobil menü, Escape, görünür odak, grafik tablo alternatifi kapsandı |
-| Deprem / Flood / Heyelan regresyon | NOT_RUN | Tasarım kaynakları incelendi. Hedef tabanda bu araştırma ekranları yok |
+| Deprem / Flood / Heyelan regresyon | Referans smoke PASS | İzole kaynak kopyalarında 3/3 HTTP 200 ve beklenen başlık. Birleşik dal regresyonu NOT_RUN |
 | Dolu PostGIS | NOT_RUN | Docker Linux motoru erişilemedi |
 | Backend ve migration farkı | PASS | 0 bilimsel motor, 0 API kaynağı, 0 migration |
 | Graphify | NOT_RUN | Aynı graf politikası. MET-9 kapsamı doğrulanamadı |
