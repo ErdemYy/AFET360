@@ -310,7 +310,7 @@ export default function Workspace() {
         const Icon = navIcons[index];
         return <Link key={item} href={item === "map" ? "/" : `/?mode=${item}`} aria-current={mode === item ? "page" : undefined}
           onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); navigate(item); }}><Icon size={17}/><span>{modeName(t,item)}</span></Link>;
-      })}</nav>
+      })}<Link href="/meteorology" prefetch={false}><CloudSun size={17}/><span>{t("Meteoroloji Araştırmaları","Meteorology Research")}</span></Link></nav>
       <div className="top-actions">
         <IconButton label={t("Ara","Search")} onClick={() => setDialog("search")}><Search size={18}/></IconButton>
         <Link className="system-link" href="/system" title={t("Sistem bağlantısı","System connection")} aria-label={t("Sistem bağlantısı","System connection")}><i data-state={inventory.status.status}/></Link>

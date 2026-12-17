@@ -18,6 +18,10 @@ Kullanıcı OSM TR-48 relation 223136 sürüm 78 ve ODbL 1.0 akademik pilot refe
 
 Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapıdan sorumludur. Codex frontend, görselleştirme, mimari değerlendirme ve bağımsız kod denetiminden sorumludur. Ortak Graphify becerisi ve gizli/graf dışı dosya politikası korunur.
 
+## MET-FE-01 Codex devri
+
+17 Aralık 2026 · `REVIEW_REQUIRED_WITH_LIMITATIONS`. Frontend dalı `codex/meteorology-met-fe-01-research-workspace` PR #29 üzerindeki `b5f2bc5c16f2e8b77c45d437ee0ecdcc814ecd5b` tabanından ayrıldı. Önizleme `http://127.0.0.1:3437/meteorology`. 140 GET sözleşmesi HTTP OpenAPI ile denetlendi. Yerel API metadata yanıtları ve PostGIS kesintisi gözlendi. Dolu grafik ve boş veri etkileşimi fixture kapsamındadır. Backend API, bilimsel motor ve migration değişmedi. Kullanıcı görsel kabulü ve dolu PostGIS incelemesi açık. [Teslim](reports/MET_FE_01_FRONTEND_REPORT.md) · [API matrisi](reports/MET_FE_01_API_PARITY_MATRIX.md)
+
 ## CODEX_TO_ANTIGRAVITY_PHASE_3B_HANDOFF
 
 - **Devir nedeni ve tarih:** 25 Kasım 2026 tarihinde Codex kullanım limiti nedeniyle aktif proje geliştirme sorumluluğu geçici olarak Google Antigravity'ye devredildi. Kullanıcı Codex limitinin yenilendiğini bildirdiğinde devir teslim yeniden yapılacaktır.

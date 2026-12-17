@@ -2,6 +2,10 @@
 
 Güncelleme 16 Aralık 2026.
 
+## MET-FE-01 Meteoroloji araştırma arayüzü
+
+`REVIEW_REQUIRED_WITH_LIMITATIONS`. İzole dal `codex/meteorology-met-fe-01-research-workspace`, PR #29 başlangıç commit’i `b5f2bc5c16f2e8b77c45d437ee0ecdcc814ecd5b`. 12 araştırma rotası ve ana harita geçişi incelemeye hazır. Kullanıcı görsel kabulü, gerçek dolu PostGIS ve API kapsamına ilişkin açık maddeler izlenir. [Teslim raporu](reports/MET_FE_01_FRONTEND_REPORT.md)
+
 | Faz | Durum | Açıklama |
 | --- | --- | --- |
 | Phase 0 | CLOSED | Kullanıcı 24 Kasım 2026'da Phase 0'ı ACCEPTED olarak onayladı. Kabul kaydedilerek kapatıldı. |

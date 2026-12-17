@@ -5,6 +5,12 @@
 **Backend Referansı:** `met_0009_verification` (140 salt okunur `GET` endpoint)  
 **Frontend Değişikliği:** Bu fazda `apps/web/` altında **0 dosya değiştirilmiştir**.
 
+## MET-FE-01 doğrulanmış frontend devri
+
+Frontend yol ve sorgu doğruluk kaynağı PR #29 başlangıç checkpoint’i üzerinden çalışan FastAPI `/openapi.json` çıktısıdır. 140 meteoroloji GET doğrulandı. Rotalar, yanıt tipleri, sayfalama, NULL ve erişilememe davranışı eşleştirildi. [API parite matrisi](../reports/MET_FE_01_API_PARITY_MATRIX.md)
+
+Frontend teslimi `REVIEW_REQUIRED_WITH_LIMITATIONS`. Yerel FastAPI erişildi. Dolu PostGIS, rüzgâr gülü dağılım sözleşmesi ve diğer açık konular matriste izlenir. Model eğitimi ve veri edinimi başlatılmadı. [Frontend raporu](../reports/MET_FE_01_FRONTEND_REPORT.md)
+
 ## 1. Zorunlu Bilimsel Dürüstlük ve UI Korumaları
 
 Codex tarafından tasarlanacak tüm Meteoroloji arayüzleri aşağıdaki değişmez kuralları görünür biçimde uygulamalıdır:
