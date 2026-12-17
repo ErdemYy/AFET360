@@ -180,3 +180,14 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - 12 `docs/drought/*.md` + 5 `docs/reports/DROUGHT_0_*.md` teslim edildi.
 - **Korunan Sınırlar:** `apps/web/` = `0` değişiklik; diğer tüm afet branch/worktree'leri ve Colab/Drive hattı dokunulmadı; DROUGHT-0 yeni dış transfer = `0 B` (`<= 25 MiB`); ERA5 smoke = `2/3` (`smoke_tmin` `27.559 B` doğrulandı, `smoke_prcp` kuyrukta, `0/105` ulusal üretim); `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `baseline_frozen=false`, `official_drought_declaration=false`; Graphify `NOT_RUN`.
 - **Sonraki Adım (Kullanıcı Onayıyla):** DROUGHT-0 incelemesi ve `DROUGHT-1` (25 Türkiye havza geometrisi + CORINE 211/212 + ERA5-Land aylık klimatoloji, önerilen `<= 500 MiB` bütçe) başlangıç onayı.
+
+
+## Oturum Devri — Antigravity (DROUGHT-0R + DROUGHT-1, 17 Aralık 2026)
+
+- **PR #31 (DROUGHT-0R):** Final HEAD `59746ddbaa4e95dfbedd1ad7442f38f706e7d64d`, CI `50049168723` **SUCCESS**.
+- **MET-3 ERA5 Günlük Smoke:** `smoke_prcp_2024_07.nc` (`8ce6edb5`, `26.938 B`) **3/3 `VERIFIED_COMPLETE`** (MET-3 defteri `75.328.263 B / 1,25 GiB`, `0/105` ulusal üretim).
+- **DROUGHT-1 (`antigravity/drought-dr1-national-data-infrastructure`, worktree `AFET360-Drought-DR1`):**
+  - Yeni modüller: `acquisition.py`, `national_data.py`, `scripts/drought_dr1_acquisition.py`, `dr_0002_national_data.{py,sql}`, +20 API (**33** toplam `/api/v1/drought/*`), `test_dr1_national_data.py`, 11 DROUGHT-1 raporu + `DROUGHT_2_METEOROLOGICAL_DROUGHT_PLAN.md`.
+  - Gerçek edinim (`21.833.212 B` / `20,82 MiB` <= `500 MiB`; OS Peak RSS `401,79 MiB`; Traced `168,92 MiB`): ERA5-Land aylık Grup A (`tp`, `t2m`) `444/444` ay (`1989–2025`), `8.613` native `0,10°` hücresi (`8.258` kara), 81 il + 115 HydroBASINS EU L6 crosswalk (`%100,0`), SPI-1..24 `30/30 CANDIDATE_QC_ELIGIBLE` (`baseline_frozen=false`), 6 GHCN istasyon–grid kıyası (`r = 0,588..0,924`).
+- **Korunan Sınırlar:** `apps/web/` = 0; Meteorology PR #30 (`USER_VISUAL_ACCEPTED`) ve tüm diğer PR/worktree'ler korundu; `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `baseline_frozen=false`, `official_drought_declaration=false`; Graphify `NOT_RUN`.
+- **Sonraki Adım (Kullanıcı Onayıyla):** DROUGHT-2 (SPI-1..24, yağış anomalileri, kontrollü `ERA5_LAND_MONTHLY_1991_2020` baseline freeze önerisi ve CHIRPS/GPCC çapraz kontrolü).

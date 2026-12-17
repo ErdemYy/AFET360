@@ -5,8 +5,8 @@
 
 | Faz | Amaç ve Bilimsel Kapsam | Ön Koşul / Bağımlılık | Durum |
 |---|---|---|---|
-| **DROUGHT-0** | Foundation: 12 kavramlı kuraklık taksonomisi, 28 fail-closed kaynak, 37 değişken, 16 indeks metodolojisi, SPI/SPEI yeterlilik kapısı, flash/compound sözleşmeleri, `dr_0001_foundation` (12 tablo) ve 13 salt okunur `/api/v1/drought/*` API | MET-9R final checkpoint (`met_0009_verification`) | `REVIEW_REQUIRED_WITH_LIMITATIONS` |
-| **DROUGHT-1** | Ulusal coğrafya, Türkiye'nin 25 hidrografik havzası (lisansı doğrulanmış açık kaynak), CORINE 211/212 sulanan/yağışa bağlı tarım maskesi, kontrollü ERA5-Land aylık/günlük çekim ve veri kalite kapıları | DROUGHT-0 kullanıcı kabulü + açık veri bütçesi onayı | `NOT_STARTED` |
+| **DROUGHT-0 / 0R** | Foundation & Contract QA: 12 kavramlı taksonomi, 30 fail-closed kaynak (9 boyutlu yönetişim), 37 değişken, 16 indeks, 14 sertleştirilmiş contract, SPI/SPEI warm-up & yeterlilik kapısı, `dr_0001_foundation` ve 13 API | MET-9R (`209b0663`) | `REVIEW_REQUIRED_WITH_LIMITATIONS` (PR #31 `59746dd`, CI `50049168723` SUCCESS) |
+| **DROUGHT-1** | Ulusal coğrafya (81 il + 115 HydroBASINS EU L6, %99,997 kapsama), CORINE 2018 fizibilitesi, resumable 500 MiB acquisition motoru, ERA5-Land aylık `0,10°` gerçek edinim (`1989–2025` warm-up/ref/eval), crosswalk, istasyon-grid QA, `dr_0002_national_data` (11 tablo) ve 33 salt okunur API | DROUGHT-0R (`59746dd`) + 500 MiB bütçe | `REVIEW_REQUIRED_WITH_LIMITATIONS` |
 | **DROUGHT-2** | Meteorolojik kuraklık: donmuş 1991–2020 baseline üzerinde SPI-1/3/6/9/12/24, yağış anomalisi, CDD entegrasyonu ve kuru-yaz sıfır-yağış belirsizliği | `baseline_frozen=true` (ERA5 1991–2020) + DROUGHT-1 | `NOT_STARTED` |
 | **DROUGHT-3** | FAO-56 Penman–Monteith ET0, Hargreaves–Samani/Thornthwaite karşılaştırmalı PET, iklimsel su dengesi (`P - ET0`) ve SPEI-1/3/6/9/12/24 | ERA5-Land radyasyon/nem/rüzgâr + DROUGHT-2 | `NOT_STARTED` |
 | **DROUGHT-4** | Toprak nemi ve tarımsal kuraklık: ERA5-Land L1–L4 (`0–7`, `7–28`, `28–100`, `100–289 cm`), kök bölgesi (`0–100 cm`), SSMI ve ESA CCI/SMAP çapraz kontrolü | DROUGHT-1/3 + sulama/arazi örtüsü maskesi | `NOT_STARTED` |
