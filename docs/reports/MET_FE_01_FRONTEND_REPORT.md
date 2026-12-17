@@ -1,10 +1,17 @@
 # MET-FE-01 Türkiye Meteoroloji Araştırmaları
 
-**Durum** `REVIEW_REQUIRED_WITH_LIMITATIONS`
+**Görsel durum** `USER_VISUAL_ACCEPTED`
+
+**Bilimsel ve teknik durum** `REVIEW_REQUIRED_WITH_LIMITATIONS`
+
 **Önizleme** [Meteoroloji çalışma alanı](http://127.0.0.1:3437/meteorology)
 **Başlangıç** `b5f2bc5c16f2e8b77c45d437ee0ecdcc814ecd5b` · `met_0009_verification` · [PR #29](https://github.com/ErdemYy/AFET360/pull/29) · [CI 49876476844](https://github.com/ErdemYy/AFET360/actions/runs/49876476844)
 
 PR #29 uzak dalı çalışma sırasında `209b066399e12a8669e1b2c2537ce11a7f3f4b75` commit’ine ilerledi. Frontend dalının atası sabit başlangıç checkpoint’idir. Taslak PR istenen hareketli backend dalına açılır.
+
+## Görsel kabul
+
+Proje sahibi 17 Aralık 2026 tarihinde mevcut 12 ekranı ve tasarımı `c3b22db7fc424b18954697021dc8a388fdcbd482` commit’inde kabul etti. [Full CI 49997265104](https://github.com/ErdemYy/AFET360/actions/runs/49997265104) sonucu SUCCESS (19/19). Kabul kaydı sekiz belgeyi kapsar. [Taslak PR #30](https://github.com/ErdemYy/AFET360/pull/30) açık ve taslak kalır.
 
 ## Ekranlar
 
@@ -45,4 +52,4 @@ Sayfa başına tek etkin veri görünümü, harita ekranlarında ayrıca coğraf
 
 [Test ve kabul matrisi](MET_FE_01_ACCEPTANCE_MATRIX.md) · [Görsel QA](MET_FE_01_VISUAL_QA_REPORT.md) · [Afetler arası tasarım uyumu](MET_FE_01_CROSS_HAZARD_DESIGN_PARITY_REPORT.md)
 
-Yerel TypeScript, ESLint, production build, 15 Vitest ve Meteoroloji Playwright smoke/etkileşim ve görsel QA kontrolleri geçti. Chromium’da 60 görüntü incelendi. Üç referans afet ana ekranı ayrı kaynak kopyalarında HTTP 200 döndürdü. Kullanıcı görsel kabulü bekleniyor. [Taslak PR #30](https://github.com/ErdemYy/AFET360/pull/30) · [Exact-head CI](https://github.com/ErdemYy/AFET360/pull/30/checks)
+Yerel TypeScript, ESLint, production build, 15 Vitest ve Meteoroloji Playwright smoke/etkileşim ve görsel QA kontrolleri geçti. Chromium’da 60 görüntü incelendi. Üç referans afet ana ekranı ayrı kaynak kopyalarında HTTP 200 döndürdü. Dolu PostGIS, rüzgâr gülü, sürekli ensemble fan serisi, bazı istasyon alias ve profil bağlantıları, bootstrap güven aralığı alanlarının API doğrulaması ve tam WCAG AA denetimi açık. [API matrisi](MET_FE_01_API_PARITY_MATRIX.md) · [PR kalite kontrolleri](https://github.com/ErdemYy/AFET360/pull/30/checks)

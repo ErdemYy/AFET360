@@ -17,4 +17,5 @@
 | Dolu PostGIS | NOT_RUN | Docker Linux motoru erişilemedi |
 | Backend ve migration farkı | PASS | 0 bilimsel motor, 0 API kaynağı, 0 migration |
 | Graphify | NOT_RUN | Aynı graf politikası. MET-9 kapsamı doğrulanamadı |
-| Görsel kullanıcı kabulü | BEKLENİYOR | `REVIEW_REQUIRED_WITH_LIMITATIONS` |
+| Görsel kullanıcı kabulü | `USER_VISUAL_ACCEPTED` | 17 Aralık 2026, `c3b22db7fc424b18954697021dc8a388fdcbd482`, [Full CI 49997265104](https://github.com/ErdemYy/AFET360/actions/runs/49997265104) (SUCCESS, 19/19) |
+| Bilimsel ve teknik durum | `REVIEW_REQUIRED_WITH_LIMITATIONS` | Açık doğrulama ve kapsam maddeleri yukarıda izlenir |

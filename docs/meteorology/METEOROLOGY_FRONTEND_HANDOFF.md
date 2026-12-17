@@ -9,7 +9,7 @@
 
 Frontend yol ve sorgu doğruluk kaynağı PR #29 başlangıç checkpoint’i üzerinden çalışan FastAPI `/openapi.json` çıktısıdır. 140 meteoroloji GET doğrulandı. Rotalar, yanıt tipleri, sayfalama, NULL ve erişilememe davranışı eşleştirildi. [API parite matrisi](../reports/MET_FE_01_API_PARITY_MATRIX.md)
 
-Frontend teslimi `REVIEW_REQUIRED_WITH_LIMITATIONS`. Yerel FastAPI erişildi. Dolu PostGIS, rüzgâr gülü dağılım sözleşmesi ve diğer açık konular matriste izlenir. Model eğitimi ve veri edinimi başlatılmadı. [Frontend raporu](../reports/MET_FE_01_FRONTEND_REPORT.md)
+Proje sahibi `c3b22db7fc424b18954697021dc8a388fdcbd482` commit’indeki 12 ekranı görsel olarak kabul etti. Görsel durum `USER_VISUAL_ACCEPTED`, bilimsel ve teknik durum `REVIEW_REQUIRED_WITH_LIMITATIONS`. [Taslak PR #30](https://github.com/ErdemYy/AFET360/pull/30) · [Full CI 49997265104](https://github.com/ErdemYy/AFET360/actions/runs/49997265104) (SUCCESS, 19/19). Meteoroloji sonraki modüller için [bağlayıcı ortak tasarım referanslarından](../FRONTEND_DESIGN_SYSTEM.md) biridir. Yerel FastAPI erişildi. Dolu PostGIS, rüzgâr gülü dağılım sözleşmesi ve diğer açık konular matriste izlenir. Model eğitimi ve veri edinimi başlatılmadı. [Frontend raporu](../reports/MET_FE_01_FRONTEND_REPORT.md)
 
 ## 1. Zorunlu Bilimsel Dürüstlük ve UI Korumaları
 

@@ -1,10 +1,10 @@
 # Proje durumu
 
-Güncelleme 16 Aralık 2026.
+Güncelleme 17 Aralık 2026.
 
 ## MET-FE-01 Meteoroloji araştırma arayüzü
 
-`REVIEW_REQUIRED_WITH_LIMITATIONS`. İzole dal `codex/meteorology-met-fe-01-research-workspace`, PR #29 başlangıç commit’i `b5f2bc5c16f2e8b77c45d437ee0ecdcc814ecd5b`. 12 araştırma rotası ve ana harita geçişi incelemeye hazır. Kullanıcı görsel kabulü, gerçek dolu PostGIS ve API kapsamına ilişkin açık maddeler izlenir. [Teslim raporu](reports/MET_FE_01_FRONTEND_REPORT.md)
+Proje sahibi 17 Aralık 2026 tarihinde `c3b22db7fc424b18954697021dc8a388fdcbd482` commit’indeki 12 ekranı görsel olarak kabul etti. Görsel durum `USER_VISUAL_ACCEPTED`, bilimsel ve teknik durum `REVIEW_REQUIRED_WITH_LIMITATIONS`. [Taslak PR #30](https://github.com/ErdemYy/AFET360/pull/30) · [Full CI 49997265104](https://github.com/ErdemYy/AFET360/actions/runs/49997265104) (SUCCESS, 19/19). İzole dal `codex/meteorology-met-fe-01-research-workspace`, PR #29 başlangıç commit’i `b5f2bc5c16f2e8b77c45d437ee0ecdcc814ecd5b`. Gerçek dolu PostGIS ve API kapsamına ilişkin açık maddeler izlenir. Deprem, Flood, Heyelan ve Meteoroloji sonraki modüller için bağlayıcı [ortak tasarım referanslarıdır](FRONTEND_DESIGN_SYSTEM.md). [Teslim raporu](reports/MET_FE_01_FRONTEND_REPORT.md)
 
 | Faz | Durum | Açıklama |
 | --- | --- | --- |

@@ -11,4 +11,10 @@
 
 Deprem, Flood ve Heyelan kaynakları salt okunur incelendi. Bu afetlerin araştırma sayfaları MET-9 tabanında bulunmuyor. Kabul edilen kaynakların izole kopyalarında, Chromium 390 px ile `/earthquake`, `/flood` ve `/landslide` ana ekranları 200 ve beklenen başlıkla açıldı. Bu smoke mevcut tasarım referanslarını kapsar. MET-9 dalında birleşik afet regresyonu `NOT_RUN`. Ana harita navigasyonu Playwright kapsamındadır.
 
-[Deprem PR #7](https://github.com/ErdemYy/AFET360/pull/7) · [Flood PR #13](https://github.com/ErdemYy/AFET360/pull/13) · [Heyelan PR #25](https://github.com/ErdemYy/AFET360/pull/25)
+## Bağlayıcı tasarım referansları
+
+Deprem, Flood, Heyelan ve Meteoroloji sonraki AFET360 modülleri için bağlayıcı ortak tasarım referanslarıdır. Başlık, gezinme, tema, harita, veri tablosu, erişilebilirlik ve küçük ekran davranışları [ortak tasarım sistemi](../FRONTEND_DESIGN_SYSTEM.md) kapsamında uygulanır.
+
+Meteoroloji görsel kabulü `USER_VISUAL_ACCEPTED`, incelenen commit `c3b22db7fc424b18954697021dc8a388fdcbd482`, bilimsel ve teknik durum `REVIEW_REQUIRED_WITH_LIMITATIONS`. [Full CI 49997265104](https://github.com/ErdemYy/AFET360/actions/runs/49997265104) (SUCCESS, 19/19).
+
+[Deprem PR #7](https://github.com/ErdemYy/AFET360/pull/7) · [Flood PR #13](https://github.com/ErdemYy/AFET360/pull/13) · [Heyelan PR #25](https://github.com/ErdemYy/AFET360/pull/25) · [Taslak PR #30](https://github.com/ErdemYy/AFET360/pull/30)
