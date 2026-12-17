@@ -1,0 +1,18 @@
+# AFET360 Kuraklık Modülü — Referans Baseline ve SPI/SPEI Yeterlilik Protokolü
+
+**Kod Referansı:** `apps/api/afet360_api/drought/contracts.py` (`evaluate_spi_adequacy`, `evaluate_spei_adequacy`, `validate_fitting_vs_evaluation_separation`)
+
+## 1. Güncel Baseline Durumu
+
+- **`baseline_frozen = false`** (ERA5 1991–2020 ulusal üretimi `0/105`, smoke `2/3`).
+- **GHCN-Daily 59 Türkiye İstasyonu:** MET-3R bulgusu **`0/59` strict WMO PRCP baseline yeterliliği** aynen korunur; yeni kanıt olmadan yeterli ilan edilmez.
+- **Sonuç:** Standartlaştırılmış ulusal SPI/SPEI üretimi DROUGHT-0'da kapalıdır (`computation_allowed = false`).
+
+## 2. SPI ve SPEI Yeterlilik Kapıları
+
+1. **Takvim Yılı Sayısı Tek Başına Yeterli Değildir:** Hem toplam ayrık baseline yılı (`>= 30`) hem de her takvim ayına özgü geçerli örnek sayısı (`min_calendar_month_samples >= 30`) ayrı ayrı doğrulanır.
+2. **Eksik Ay Koruması:** `missing_month_fraction > 0.05` durumunda hesaplama kapanır.
+3. **Sıfır Yağış Olasılığı (SPI):** Akdeniz/İç Anadolu yaz aylarında `zero_precip_fraction > 0.50` olduğunda alt kuyruk tanımlanabilirliği bozulduğundan SPI kapısı kapanır; düşük sıfır oranlarında karma olasılık `H(x) = q + (1-q)G(x)` zorunludur.
+4. **PET Provenance ve Negatif Su Dengesi (SPEI):** `pet_method_provenance` (ör. `fao56_penman_monteith_v1`) zorunludur ve dağılım negatif `D = P - ET0` değerlerini desteklemelidir (3-parametreli Log-Logistic).
+5. **Fitting vs Evaluation Ayrımı:** `validate_fitting_vs_evaluation_separation()` fitting dönemi (ör. `1991–2020`) ile evaluation dönemi (ör. `2021–2025`) arasında en ufak örtüşme varsa sızıntı hatası verir.
+6. **Sentetik Test Ayrımı:** Tüm birim/analitik doğrulama örnekleri `is_synthetic = true` ile etiketlenir.

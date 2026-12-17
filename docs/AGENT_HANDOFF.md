@@ -168,3 +168,15 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - Kontrollü ERA5 CDS resume (orijinal MET-3 defteri): `smoke_tmin_2024_07.nc` (`5c1d87e1`, `27.559 B`, SHA-256 doğrulandı) → smoke **`2/3`**; `smoke_prcp_2024_07` (`8ce6edb5`) tek eşzamanlılıkla `QUEUED`; `0/105` ulusal üretim.
   - Yeni belgeler: `MET_9R_VERIFICATION_SCIENTIFIC_QA_REPORT.md`, `MET_9R_PILOT_REVALIDATION_REPORT.md`, `MET_9R_FRONTEND_API_PARITY_REPORT.md`.
 - **Korunan Sınırlar:** `apps/web/` 0 değişiklik; `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `baseline_frozen=false`, `forecast_active=false`, `official_warning=false`, `negative_label_count=0`; Graphify `NOT_RUN`.
+
+
+## Oturum Devri — Antigravity (MET-9R + DROUGHT-0, 17 Aralık 2026)
+
+- **PR #29 (MET-9R):** Final HEAD `209b066399e12a8669e1b2c2537ce11a7f3f4b75`, exact-head CI `49992488408` **SUCCESS** (`19/19`).
+- **DROUGHT-0 (`antigravity/drought-dr0-foundation`, worktree `AFET360-Drought-Foundation`):**
+  - Yeni paket: `apps/api/afet360_api/drought/{__init__,contracts,taxonomy,source_registry,variable_registry,indicator_registry,readiness,routes}.py`.
+  - Additive migration: `dr_0001_foundation` (`down_revision = met_0009_verification`, `drought` şeması, 12 tablo, lisans allowlist, BYTEA yok, `afet360_app` SELECT-only) ve `scripts/quality_recovery.py` güncellemesi.
+  - 13 salt okunur `/api/v1/drought/*` endpoint'i (`CONNECTED_EMPTY`, `503`, bounded pagination, 5000 ms timeout) ve `tests/drought/test_dr0_foundation.py`.
+  - 12 `docs/drought/*.md` + 5 `docs/reports/DROUGHT_0_*.md` teslim edildi.
+- **Korunan Sınırlar:** `apps/web/` = `0` değişiklik; diğer tüm afet branch/worktree'leri ve Colab/Drive hattı dokunulmadı; DROUGHT-0 yeni dış transfer = `0 B` (`<= 25 MiB`); ERA5 smoke = `2/3` (`smoke_tmin` `27.559 B` doğrulandı, `smoke_prcp` kuyrukta, `0/105` ulusal üretim); `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `baseline_frozen=false`, `official_drought_declaration=false`; Graphify `NOT_RUN`.
+- **Sonraki Adım (Kullanıcı Onayıyla):** DROUGHT-0 incelemesi ve `DROUGHT-1` (25 Türkiye havza geometrisi + CORINE 211/212 + ERA5-Land aylık klimatoloji, önerilen `<= 500 MiB` bütçe) başlangıç onayı.

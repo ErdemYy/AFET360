@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 from .config import Settings, get_settings
 from .database import create_engine
+from .drought.routes import router as drought_router
 from .geospatial_routes import router as geospatial_router
 from .meteorology.routes import router as meteorology_router
 from .operational.earthquake_routes import router as earthquake_router
@@ -62,6 +63,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(geospatial_router)
     app.include_router(terrain_router)
     app.include_router(meteorology_router)
+    app.include_router(drought_router)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(

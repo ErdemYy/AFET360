@@ -1,0 +1,31 @@
+# AFET360 Kuraklık Modülü — Veritabanı Tasarımı ve Migration Bağımlılıkları
+
+**Migration ID:** `dr_0001_foundation` (`infrastructure/alembic/versions/dr_0001_foundation.py` + `.sql`)  
+**`down_revision`:** `met_0009_verification` (Meteoroloji MET-9R nihai migration head'i)  
+**Şema:** `drought` (ayrı şema; `science`, `operational` ve `meteorology` tabloları kopyalanmaz ve değiştirilmez)
+
+## 1. Meteoroloji–Kuraklık Migration Bağımlılığı
+
+- `dr_0001_foundation`, doğrudan `met_0009_verification` üzerine zincirlenmiştir (tek lineer Alembic head: `dr_0001_foundation`).
+- Meteoroloji tabloları kopyalanmaz; kuraklık mekânsal referansları (`drought_spatial_references`) 81 il ve grid referanslarına metadata bağlantısı kurar.
+- `scripts/quality_recovery.py` dosyasında `REQUIRED_HEAD = "dr_0001_foundation"` ve `drought` şeması parmak izi doğrulamasına eklenmiştir.
+
+## 2. 12 Temel Tablo Ailesi (`drought.*`)
+
+1. `drought_source_registry` — Fail-closed lisans allowlist `CHECK` kısıtı (`OPEN_VERIFIED`, `NON_COMMERCIAL_FREE_VERIFIED`, `AUTH_AND_TERMS_REQUIRED`) ve izin kapısı.
+2. `drought_dataset_revisions` — Kaynak dataset revizyon bütünlüğü (`UNIQUE(source_id, source_revision)`), `is_synthetic`.
+3. `drought_variable_registry` — 37 fiziksel değişken ve eşdeğersizlik koruması.
+4. `drought_indicator_definitions` — İndeks tanımları (`CHECK (official_declaration_allowed = FALSE)`).
+5. `drought_spatial_references` — 81 il / 25 havza / native grid referansları.
+6. `drought_baseline_references` — `reference_period`, `fitting_period`, `evaluation_period`, `baseline_frozen`, `is_synthetic`.
+7. `drought_research_runs` — Sürümlü araştırma koşuları (`is_synthetic`, `MODEL_NOT_TRAINED`, `official_drought_declaration = FALSE`).
+8. `drought_data_quality` — Tamlık, eksik ay, homojenizasyon ve baseline uygunluğu.
+9. `drought_acquisition_manifests` — Kontrollü transfer bütçesi ve SHA-256 defteri.
+10. `drought_observation_asset_metadata` — **BYTEA raster YOK**; yalnız `storage_uri`, `file_bytes`, `sha256`, `qc_status`, `is_synthetic`.
+11. `drought_readiness_assessments` — `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `baseline_frozen=false`, `official_drought_declaration=false`.
+12. `drought_cross_hazard_handoffs` — 6 çapraz afet devir sözleşmesi.
+
+## 3. Güvenlik ve İzole Recovery Korumaları
+
+- `afet360_app` uygulama rolüne yalnız `GRANT USAGE ON SCHEMA drought` ve 12 tabloda **`SELECT`** yetkisi verilir.
+- `downgrade()` yalnızca izole `afet360_test_*` veritabanında ve boş `drought_research_runs` koşuluyla çalışır. Kalıcı yerel DB'ye yazma yapılmamıştır.
