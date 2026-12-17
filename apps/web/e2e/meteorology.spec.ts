@@ -20,14 +20,17 @@ test.beforeEach(async ({ page }) => {
   await page.route("https://tiles.openfreemap.org/**", (route) => route.abort());
 });
 
-for (const { screen, path } of routes) {
-  test(`opens ${path} with research scope`, async ({ page }) => {
-    await page.goto(base + path);
-    await expect(page.getByRole("heading", { name: screens[screen].title[0], exact: true })).toBeVisible();
-    await expect(page.getByText("official_warning=false", { exact: true })).toBeVisible();
-    await expect(page.getByText("strict_as_of_eligible=false", { exact: true })).toBeVisible();
-  });
-}
+test("all twelve Meteorology routes open with research scope", async ({ page }) => {
+  await page.route("**/api/meteorology/**", (route) => route.fulfill({ status: 503, json: {} }));
+  for (const { screen, path } of routes) {
+    await test.step(path, async () => {
+      await page.goto(base + path, { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("heading", { name: screens[screen].title[0], exact: true })).toBeVisible();
+      await expect(page.getByText("official_warning=false", { exact: true })).toBeVisible();
+      await expect(page.getByText("strict_as_of_eligible=false", { exact: true })).toBeVisible();
+    });
+  }
+});
 
 const pageResult = (items: Record<string, unknown>[]) => ({
   items, database_status: items.length ? "CONNECTED_POPULATED" : "CONNECTED_EMPTY",

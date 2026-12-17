@@ -45,4 +45,4 @@ Sayfa başına tek etkin veri görünümü, harita ekranlarında ayrıca coğraf
 
 [Test ve kabul matrisi](MET_FE_01_ACCEPTANCE_MATRIX.md) · [Görsel QA](MET_FE_01_VISUAL_QA_REPORT.md) · [Afetler arası tasarım uyumu](MET_FE_01_CROSS_HAZARD_DESIGN_PARITY_REPORT.md)
 
-Yerel TypeScript, ESLint, production build, 15 Vitest ve 15 Meteoroloji Playwright smoke/etkileşim testleri geçti. Chromium’da 60 görüntü incelendi. Üç referans afet ana ekranı ayrı kaynak kopyalarında HTTP 200 döndürdü. Kullanıcı görsel kabulü bekleniyor. [Taslak PR #30](https://github.com/ErdemYy/AFET360/pull/30) · [Exact-head CI](https://github.com/ErdemYy/AFET360/pull/30/checks)
+Yerel TypeScript, ESLint, production build, 15 Vitest ve Meteoroloji Playwright smoke/etkileşim ve görsel QA kontrolleri geçti. Chromium’da 60 görüntü incelendi. Üç referans afet ana ekranı ayrı kaynak kopyalarında HTTP 200 döndürdü. Kullanıcı görsel kabulü bekleniyor. [Taslak PR #30](https://github.com/ErdemYy/AFET360/pull/30) · [Exact-head CI](https://github.com/ErdemYy/AFET360/pull/30/checks)
