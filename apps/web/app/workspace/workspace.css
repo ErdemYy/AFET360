@@ -384,3 +384,7 @@
   .terrain-legend { max-width:240px; padding:5px 7px; }
   .terrain-legend-row,.terrain-legend-head { font-size:10px; }
 }
+
+@media (max-width:400px) {
+  .topbar nav a svg { display:none; }
+}
