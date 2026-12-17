@@ -15,11 +15,11 @@ def build_drought_readiness() -> DroughtReadiness:
         baseline_frozen=False,
         ghcn_strict_wmo_prcp_baseline_eligible="0/59",
         era5_national_baseline_packages="0/105",
-        era5_smoke_status="2/3",
+        era5_smoke_status="3/3",
         snwd_is_not_swe=True,
         met9_t2m_wind_not_precip_verification=True,
         blockers=(
-            "ERA5 1991-2020 national climatology baseline_frozen=false (0/105 national packages; smoke 2/3).",
+            "ERA5 1991-2020 national climatology baseline_frozen=false (0/105 national packages; MET-3 daily smoke 3/3).",
             "GHCN-Daily 59 Turkiye stations have 0/59 strict WMO PRCP baseline eligibility (homogenization NOT_APPLIED).",
             "ERA5-Land soil moisture (swvl1..4), radiation, humidity, runoff, and SWE not yet acquired (deferred to DROUGHT-1/3/4/6).",
             "Satellite vegetation/thermal archives (MODIS NDVI/EVI/LST, SMAP, GRACE) not acquired in DROUGHT-0.",

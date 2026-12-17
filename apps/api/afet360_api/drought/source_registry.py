@@ -8,7 +8,7 @@ and pre-built drought products.
 
 from __future__ import annotations
 
-from .contracts import DroughtSourceDefinition
+from .contracts import DroughtSourceDefinition, _StrictModel
 
 ALLOWED_ACQUISITION_LICENSES: frozenset[str] = frozenset(
     {
@@ -19,17 +19,154 @@ ALLOWED_ACQUISITION_LICENSES: frozenset[str] = frozenset(
 )
 
 
+class AcquisitionGovernanceContext(_StrictModel):
+    """Explicit runtime governance proof required before any external download."""
+
+    user_approved: bool = False
+    auth_valid: bool = False
+    dataset_terms_accepted: bool = False
+    budget_available: bool = False
+    commercial_use_requested: bool = False
+    redistribution_requested: bool = False
+
+
+class DroughtSourceGovernanceDecision(_StrictModel):
+    """Separates metadata, local reuse, new research download, production, and commercial rights."""
+
+    source_id: str
+    metadata_access_allowed: bool
+    local_readonly_reuse_allowed: bool
+    new_research_download_allowed: bool
+    production_data_use_allowed: bool
+    commercial_use_allowed: bool
+    redistribution_allowed: bool
+    auth_verified: bool
+    user_approval_verified: bool
+    provider_terms_accepted: bool
+    decision_reason: str
+
+
+def evaluate_source_acquisition_eligibility(
+    source: DroughtSourceDefinition,
+    context: AcquisitionGovernanceContext | None = None,
+) -> DroughtSourceGovernanceDecision:
+    """Fail-closed evaluation separating acquisition eligibility from production eligibility."""
+    ctx = context or AcquisitionGovernanceContext()
+    is_local_reuse = source.acquisition_permission == "REUSE_LOCAL_READONLY_ONLY"
+    is_blocked = (
+        source.acquisition_permission == "BLOCKED_PERMISSION_REQUIRED"
+        or source.license_status not in ALLOWED_ACQUISITION_LICENSES
+    )
+    is_non_commercial = source.license_status == "NON_COMMERCIAL_FREE_VERIFIED"
+    is_open = source.license_status == "OPEN_VERIFIED"
+    is_auth_terms = source.license_status == "AUTH_AND_TERMS_REQUIRED"
+
+    commercial_ok = (
+        (not is_blocked)
+        and (not is_non_commercial)
+        and (
+            "prohibited" not in source.commercial_redistribution_status.lower()
+            and "non-commercial" not in source.commercial_redistribution_status.lower()
+        )
+    )
+    redistribution_ok = commercial_ok and (
+        "no redistribution" not in source.commercial_redistribution_status.lower()
+        and "no third-party redistribution"
+        not in source.commercial_redistribution_status.lower()
+    )
+
+    if is_blocked:
+        return DroughtSourceGovernanceDecision(
+            source_id=source.source_id,
+            metadata_access_allowed=True,
+            local_readonly_reuse_allowed=False,
+            new_research_download_allowed=False,
+            production_data_use_allowed=False,
+            commercial_use_allowed=False,
+            redistribution_allowed=False,
+            auth_verified=ctx.auth_valid,
+            user_approval_verified=ctx.user_approved,
+            provider_terms_accepted=ctx.dataset_terms_accepted,
+            decision_reason=f"BLOCKED_FAIL_CLOSED:{source.license_status}:{source.acquisition_permission}",
+        )
+
+    if is_local_reuse:
+        return DroughtSourceGovernanceDecision(
+            source_id=source.source_id,
+            metadata_access_allowed=True,
+            local_readonly_reuse_allowed=True,
+            new_research_download_allowed=False,
+            production_data_use_allowed=source.production_ingestion_eligible
+            and not is_non_commercial,
+            commercial_use_allowed=commercial_ok,
+            redistribution_allowed=redistribution_ok,
+            auth_verified=True,
+            user_approval_verified=ctx.user_approved,
+            provider_terms_accepted=True,
+            decision_reason="LOCAL_READONLY_REUSE_ONLY_NO_EXTERNAL_DOWNLOAD",
+        )
+
+    download_blockers: list[str] = []
+    if not ctx.user_approved:
+        download_blockers.append("USER_APPROVAL_REQUIRED")
+    if not ctx.budget_available:
+        download_blockers.append("BUDGET_REQUIRED")
+    if is_auth_terms:
+        if not ctx.auth_valid:
+            download_blockers.append("AUTH_REQUIRED")
+        if not ctx.dataset_terms_accepted:
+            download_blockers.append("DATASET_TERMS_ACCEPTANCE_REQUIRED")
+    if ctx.commercial_use_requested and not commercial_ok:
+        download_blockers.append("COMMERCIAL_USE_PROHIBITED")
+    if ctx.redistribution_requested and not redistribution_ok:
+        download_blockers.append("REDISTRIBUTION_PROHIBITED")
+
+    download_allowed = len(download_blockers) == 0
+    prod_allowed = (
+        source.production_ingestion_eligible
+        and (not is_non_commercial)
+        and (
+            is_open or (is_auth_terms and ctx.auth_valid and ctx.dataset_terms_accepted)
+        )
+    )
+    reason = (
+        "RESEARCH_DOWNLOAD_ALLOWED_UNDER_CONTROLLED_BUDGET"
+        if download_allowed
+        else "DOWNLOAD_BLOCKED:" + ",".join(download_blockers)
+    )
+    return DroughtSourceGovernanceDecision(
+        source_id=source.source_id,
+        metadata_access_allowed=True,
+        local_readonly_reuse_allowed=False,
+        new_research_download_allowed=download_allowed,
+        production_data_use_allowed=prod_allowed,
+        commercial_use_allowed=commercial_ok,
+        redistribution_allowed=redistribution_ok,
+        auth_verified=ctx.auth_valid if is_auth_terms else True,
+        user_approval_verified=ctx.user_approved,
+        provider_terms_accepted=ctx.dataset_terms_accepted if is_auth_terms else True,
+        decision_reason=reason,
+    )
+
+
+def evaluate_source_production_eligibility(
+    source: DroughtSourceDefinition,
+    context: AcquisitionGovernanceContext | None = None,
+) -> tuple[bool, str]:
+    """Separate production-environment eligibility check (non-commercial sources NEVER pass)."""
+    decision = evaluate_source_acquisition_eligibility(source, context)
+    if decision.production_data_use_allowed:
+        return True, "PRODUCTION_USE_ELIGIBLE"
+    return False, f"PRODUCTION_BLOCKED:{decision.decision_reason}"
+
+
 def is_source_eligible_for_acquisition(
     source: DroughtSourceDefinition,
+    context: AcquisitionGovernanceContext | None = None,
 ) -> tuple[bool, str]:
-    """Fail-closed license and permission gate for drought data acquisition."""
-    if source.license_status not in ALLOWED_ACQUISITION_LICENSES:
-        return False, f"BLOCKED_LICENSE_STATUS:{source.license_status}"
-    if source.acquisition_permission == "BLOCKED_PERMISSION_REQUIRED":
-        return False, "BLOCKED_PERMISSION_REQUIRED"
-    if not source.production_ingestion_eligible:
-        return False, "NOT_MARKED_PRODUCTION_INGESTION_ELIGIBLE"
-    return True, "ELIGIBLE_UNDER_CONTROLLED_BUDGET"
+    """Fail-closed license and permission gate for NEW external drought data acquisition."""
+    decision = evaluate_source_acquisition_eligibility(source, context)
+    return decision.new_research_download_allowed, decision.decision_reason
 
 
 DROUGHT_SOURCE_REGISTRY: tuple[DroughtSourceDefinition, ...] = (

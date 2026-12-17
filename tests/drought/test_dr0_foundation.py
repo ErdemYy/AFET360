@@ -23,6 +23,7 @@ from afet360_api.drought.contracts import (
     DroughtEpisode,
     DroughtIndexResult,
     DroughtObservation,
+    compute_warmup_start_date,
     evaluate_spei_adequacy,
     evaluate_spi_adequacy,
     validate_fitting_vs_evaluation_separation,
@@ -37,6 +38,9 @@ from afet360_api.drought.readiness import build_drought_readiness
 from afet360_api.drought.source_registry import (
     DROUGHT_SOURCE_MAP,
     DROUGHT_SOURCE_REGISTRY,
+    AcquisitionGovernanceContext,
+    evaluate_source_acquisition_eligibility,
+    evaluate_source_production_eligibility,
     is_source_eligible_for_acquisition,
 )
 from afet360_api.drought.taxonomy import (
@@ -275,6 +279,7 @@ def test_dr0_finite_value_and_missingness_guards() -> None:
         spatial_support="HYDROGRAPHIC_BASIN",
         entity_id="konya_closed_basin",
         onset_time_utc=now_utc,
+        boundary_censored=True,
         is_synthetic=True,
         provenance_note="Synthetic contract test.",
     )
@@ -483,3 +488,216 @@ def test_dr0_13_readonly_api_endpoints_empty_db_503_and_migration_structure() ->
     assert "CREATE SCHEMA IF NOT EXISTS drought" in mig_sql
     assert "GRANT SELECT ON" in mig_sql
     assert "TO afet360_app" in mig_sql
+
+
+def test_dr0r_governance_license_and_acquisition_separation() -> None:
+    # 1. REUSE_LOCAL_READONLY_ONLY NEVER passes new external download even with full approval
+    full_ctx = AcquisitionGovernanceContext(
+        user_approved=True,
+        auth_valid=True,
+        dataset_terms_accepted=True,
+        budget_available=True,
+    )
+    ghcn = DROUGHT_SOURCE_MAP["noaa_ghcn_daily"]
+    dec_ghcn = evaluate_source_acquisition_eligibility(ghcn, full_ctx)
+    assert dec_ghcn.local_readonly_reuse_allowed is True
+    assert dec_ghcn.new_research_download_allowed is False
+    assert "LOCAL_READONLY_REUSE_ONLY" in dec_ghcn.decision_reason
+
+    # 2. AUTH_AND_TERMS_REQUIRED fails closed without all 4 proofs (user_approved, auth, terms, budget)
+    era5_land = DROUGHT_SOURCE_MAP["era5_land"]
+    ok_default, reason_default = is_source_eligible_for_acquisition(era5_land)
+    assert ok_default is False
+    assert "USER_APPROVAL_REQUIRED" in reason_default
+    assert "AUTH_REQUIRED" in reason_default
+
+    ok_full, _ = is_source_eligible_for_acquisition(era5_land, full_ctx)
+    assert ok_full is True
+
+    # 3. NON_COMMERCIAL_FREE_VERIFIED NEVER grants commercial or commercial-production permission
+    fao = DROUGHT_SOURCE_MAP["fao_asis"]
+    dec_fao = evaluate_source_acquisition_eligibility(fao, full_ctx)
+    assert dec_fao.commercial_use_allowed is False
+    assert dec_fao.production_data_use_allowed is False
+    prod_ok, _ = evaluate_source_production_eligibility(fao, full_ctx)
+    assert prod_ok is False
+
+    # Commercial request on non-commercial source rejected
+    comm_ctx = AcquisitionGovernanceContext(
+        user_approved=True,
+        budget_available=True,
+        commercial_use_requested=True,
+    )
+    ok_comm, reason_comm = is_source_eligible_for_acquisition(fao, comm_ctx)
+    assert ok_comm is False and "COMMERCIAL_USE_PROHIBITED" in reason_comm
+
+
+def test_dr0r_observation_index_baseline_episode_compound_and_adequacy_qa() -> None:
+    now_utc = datetime(2025, 7, 15, 0, 0, tzinfo=timezone.utc)
+
+    # DroughtObservation: missingness out of [0,1], unit mismatch, missing station_id, value=None with VALID
+    with pytest.raises(ValidationError):
+        DroughtObservation(
+            observation_id="o1",
+            source_dataset_id="noaa_ghcn_daily",
+            source_revision="v1",
+            variable_id="precipitation",
+            unit="mm",
+            value=10.0,
+            observation_time_utc=now_utc,
+            temporal_resolution="DAILY",
+            spatial_support="POINT_STATION",
+            station_id="ST1",
+            missingness_fraction=1.5,
+        )
+    with pytest.raises(ValidationError):
+        DroughtObservation(
+            observation_id="o2",
+            source_dataset_id="noaa_ghcn_daily",
+            source_revision="v1",
+            variable_id="precipitation",
+            unit="inches",  # mismatch with canonical mm
+            value=1.0,
+            observation_time_utc=now_utc,
+            temporal_resolution="DAILY",
+            spatial_support="POINT_STATION",
+            station_id="ST1",
+        )
+    with pytest.raises(ValidationError):
+        DroughtObservation(
+            observation_id="o3",
+            source_dataset_id="noaa_ghcn_daily",
+            source_revision="v1",
+            variable_id="precipitation",
+            unit="mm",
+            value=None,
+            observation_time_utc=now_utc,
+            temporal_resolution="DAILY",
+            spatial_support="POINT_STATION",
+            station_id="ST1",
+            qc_status="VALID",  # cannot be VALID when value is None
+        )
+
+    # DroughtIndexResult: real standardized index with baseline_frozen=False cannot be VALID
+    with pytest.raises(ValidationError):
+        DroughtIndexResult(
+            result_id="idx_bad",
+            indicator_id="spi",
+            hazard_type="meteorological_drought",
+            source_dataset_id="era5_land",
+            source_revision="v1",
+            reference_period="1991-2020",
+            fitting_period="1991-2020",
+            evaluation_period="2021-2025",
+            spatial_support="NATIVE_METEOROLOGICAL_GRID",
+            spatial_aggregation_method="NATIVE",
+            temporal_resolution="MULTI_MONTH_ROLLING",
+            valid_time_utc=now_utc,
+            value=-1.8,
+            severity_category="SEVERE_RESEARCH_CANDIDATE",
+            qc_status="VALID",
+            parameter_artifact_id="p1",
+            baseline_frozen=False,
+            is_synthetic=False,
+            uncertainty_note="test",
+            provenance_note="test",
+        )
+
+    # DroughtBaselineReference: frozen without completeness proof rejected; half evaluation period rejected
+    with pytest.raises(ValidationError):
+        DroughtBaselineReference(
+            baseline_id="bl_bad",
+            source_dataset_id="era5_land",
+            source_revision="v1",
+            variable_id="precipitation",
+            reference_period_start=date(1991, 1, 1),
+            reference_period_end=date(2020, 12, 31),
+            fitting_period_start=date(1991, 1, 1),
+            fitting_period_end=date(2020, 12, 31),
+            distinct_complete_years=30,
+            calendar_month_completeness_verified=False,
+            baseline_frozen=True,
+            provenance_note="unverified",
+        )
+
+    # DroughtEpisode: negative duration rejected; onset > termination rejected
+    with pytest.raises(ValidationError):
+        DroughtEpisode(
+            episode_id="ep_bad",
+            hazard_type="meteorological_drought",
+            indicator_id="spi",
+            spatial_support="HYDROGRAPHIC_BASIN",
+            entity_id="b1",
+            onset_time_utc=now_utc,
+            termination_time_utc=now_utc,
+            duration_days=-5,
+            provenance_note="bad",
+        )
+
+    # CompoundHeatDroughtContract: zero-duration overlap rejected for real events
+    with pytest.raises(ValidationError):
+        CompoundHeatDroughtContract(
+            compound_event_id="c_bad",
+            heatwave_episode_id="hw1",
+            drought_indicator_id="spi",
+            temporal_overlap_start_utc=now_utc,
+            temporal_overlap_end_utc=now_utc,
+            spatial_overlap_entity_id="TR-42",
+            spatial_support="PROVINCE_ADMIN_81",
+            baseline_period_aligned=True,
+            heatwave_baseline_id="b1",
+            drought_baseline_id="b2",
+            uncertainty_note="test",
+            is_synthetic=False,
+        )
+
+    # Warm-up calculation for 1991-01-01 reference
+    assert compute_warmup_start_date(date(1991, 1, 1), 24) == date(1989, 2, 1)
+    assert compute_warmup_start_date(date(1991, 1, 1), 12) == date(1990, 2, 1)
+    assert compute_warmup_start_date(date(1991, 1, 1), 1) == date(1991, 1, 1)
+
+    # SPI/SPEI adequacy: unsupported distribution, inconsistent counts, all-zero degeneracy
+    with pytest.raises(ValueError, match="Unsupported SPI distribution_family"):
+        evaluate_spi_adequacy(
+            window_months=3,
+            baseline_frozen=True,
+            distinct_baseline_years=30,
+            min_calendar_month_samples=30,
+            missing_month_fraction=0.0,
+            zero_precip_fraction=0.1,
+            distribution_family="INVALID_DIST",
+        )
+    with pytest.raises(ValueError, match="Inconsistent sample counts"):
+        evaluate_spi_adequacy(
+            window_months=3,
+            baseline_frozen=True,
+            distinct_baseline_years=20,
+            min_calendar_month_samples=30,
+            missing_month_fraction=0.0,
+            zero_precip_fraction=0.1,
+        )
+    all_zero = evaluate_spi_adequacy(
+        window_months=3,
+        baseline_frozen=True,
+        distinct_baseline_years=30,
+        min_calendar_month_samples=30,
+        missing_month_fraction=0.0,
+        zero_precip_fraction=0.0,
+        all_zero_series=True,
+    )
+    assert all_zero.computation_allowed is False
+    assert (
+        all_zero.zero_fraction_policy_basis
+        == "AFET360_PROJECT_QC_POLICY_NOT_UNIVERSAL_LAW"
+    )
+
+    # Flash drought source QA: Pendergrass 2020 marked PROTOCOL_UNVERIFIED_METADATA_ONLY, monthly ineligible
+    pendergrass = next(
+        f
+        for f in FLASH_DROUGHT_DEFINITION_FAMILY
+        if f.definition_id == "pendergrass_et_al_2020_eddi"
+    )
+    assert (
+        pendergrass.protocol_verification_status == "PROTOCOL_UNVERIFIED_METADATA_ONLY"
+    )
+    assert all(not f.monthly_data_eligible for f in FLASH_DROUGHT_DEFINITION_FAMILY)
