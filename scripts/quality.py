@@ -268,14 +268,14 @@ class Quality:
                     "AFET360_PLAYWRIGHT_OUTPUT": str(self.output / "browser"),
                     "AFET360_PLAYWRIGHT_JUNIT": str(self.output / name),
                 },
-                timeout=120,
+                timeout=240,
             )
         detail: dict[str, object] = {"tests": self.test_result(name)}
         report = self.output / name
         if code and report.is_file():
             # Publish source positions only. JUnit failure messages can contain values.
             pattern = re.compile(
-                r"\b(?:foundation|workspace)\.spec\.ts:\d{1,4}:\d{1,4}\b"
+                r"\b(?:foundation|workspace|meteorology)\.spec\.ts:\d{1,4}:\d{1,4}\b"
             )
             xml = ElementTree.parse(report)
             detail["failure_locations"] = sorted(

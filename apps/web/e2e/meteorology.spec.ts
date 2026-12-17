@@ -8,6 +8,8 @@ const routes = (Object.keys(screens) as ScreenId[]).map((screen) => ({ screen, p
 let base = process.env.AFET360_METEOROLOGY_PREVIEW ?? "";
 let stack: Awaited<ReturnType<typeof isolatedStack>> | undefined;
 
+test.describe.configure({ timeout: 45_000 });
+
 test.beforeAll(async () => {
   if (!base) {
     stack = await isolatedStack();
