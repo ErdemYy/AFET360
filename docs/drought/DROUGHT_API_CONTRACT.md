@@ -30,3 +30,29 @@
 - `official_drought_declaration`: `false`
 - `forecast_active`: `false`
 - Statik sicil metadata'sı (`metadata_source`) ile veritabanındaki kalıcı kayıt sayısı (`persisted_record_count`) her yanıtta açıkça ayrılır.
+
+
+## DROUGHT-1 Ek Salt Okunur Endpoint'leri (+20 → Toplam **33** `GET /api/v1/drought/*`)
+
+| # | Endpoint | Amaç |
+|---|---|---|
+| 14 | `GET /api/v1/drought/geography/provinces` | 81 il salt okunur referansları |
+| 15 | `GET /api/v1/drought/geography/basins` | Hidrolojik havzalar (`basin_source_type` filtreli) |
+| 16 | `GET /api/v1/drought/geography/basins/{basin_id}` | Tekil havza ayrıntısı (`404` yoksa) |
+| 17 | `GET /api/v1/drought/geography/basins/{basin_id}/geometry` | GeoJSON geometri (`<= 2 MiB` güvenlik sınırı) |
+| 18 | `GET /api/v1/drought/geography/coverage` | Coğrafi kapsama özeti |
+| 19 | `GET /api/v1/drought/grids` | Native grid kayıtları |
+| 20 | `GET /api/v1/drought/grids/{grid_id}/cells` | Hücre listesi (`?bbox=` doğrulamalı, `422` geçersiz bbox) |
+| 21 | `GET /api/v1/drought/grids/crosswalk` | Alan-korunumlu crosswalk (`nested_level_double_counting_prohibited=true`) |
+| 22 | `GET /api/v1/drought/land-cover/classes` | CORINE 2018 kategorik sınıfları |
+| 23 | `GET /api/v1/drought/land-cover/coverage` | CORINE kapsama durumu (`synthetic_agricultural_mask_fabricated=false`) |
+| 24 | `GET /api/v1/drought/land-cover/summaries` | İl/havza kategorik alan özetleri |
+| 25 | `GET /api/v1/drought/acquisition/status` | Bütçe (`500 MiB`) ve paket durumu |
+| 26 | `GET /api/v1/drought/acquisition/packages` | Resumable paket listesi |
+| 27 | `GET /api/v1/drought/assets` | Asset metadata (`is_display_raster_tile_endpoint=false`) |
+| 28 | `GET /api/v1/drought/assets/{asset_id}` | Tekil asset metadata (`404` yoksa) |
+| 29 | `GET /api/v1/drought/observations/coverage` | Aylık tamlık muhasebesi |
+| 30 | `GET /api/v1/drought/observations/monthly-availability` | Warm-up (24) / Reference (360) / Eval (60) aylık erişilebilirlik |
+| 31 | `GET /api/v1/drought/baselines/readiness` | Pencere bazlı (1/3/6/9/12/24 ay) SPI/SPEI hazırlığı (`global_baseline_frozen=false`) |
+| 32 | `GET /api/v1/drought/quality/station-grid-comparison` | Keşif amaçlı istasyon–grid kıyası (operasyonel forecast doğrulaması değil) |
+| 33 | `GET /api/v1/drought/map/layers` | Vektör/grid metadata katman listesi |

@@ -121,3 +121,13 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
 - **Branch / Worktree:** `antigravity/drought-dr0-foundation` (`AFET360-Drought-Foundation`, base = MET-9R `209b066399e12a8669e1b2c2537ce11a7f3f4b75`, CI `49992488408` SUCCESS).
 - **Kapsam:** `apps/api/afet360_api/drought/` (12 kavramlı taksonomi, 30 fail-closed kaynak, 37 değişken, 16 indeks/yöntem, 14 typed contract, SPI/SPEI yeterlilik kapısı, 3'lü flash drought ailesi, bileşik sıcaklık–kuraklık sözleşmesi, 6 çapraz afet devri), additive PostGIS migration `dr_0001_foundation` (`down_revision = met_0009_verification`, `drought` şeması, 12 tablo, BYTEA yok, `afet360_app` yalnız `SELECT`), 13 salt okunur `/api/v1/drought/*` API endpoint'i, `tests/drought/test_dr0_foundation.py` ve 17 teknik belge/rapor.
 - **Kapanış Statüsü:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (`MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `baseline_frozen=false`, `operational_drought_declaration=false`, `official_drought_declaration=false`, `forecast_active=false`, `apps/web/` = 0 değişiklik, yeni dış transfer = `0 B`, Graphify `NOT_RUN`).
+
+
+## DROUGHT-0R + DROUGHT-1 Güncellemesi (17 Aralık 2026)
+
+- **PR #31 (DROUGHT-0R):** Final HEAD `59746ddbaa4e95dfbedd1ad7442f38f706e7d64d`, Exact-Head CI **`50049168723` SUCCESS** (`19/19`).
+- **MET-3 ERA5 Günlük Smoke:** `smoke_prcp_2024_07.nc` (`8ce6edb5`, `26.938 B`) indirildi ve doğrulandı → **3/3 `VERIFIED_COMPLETE`** (`0/105` ulusal üretim; MET-3 defteri ayrı).
+- **DROUGHT-1 (`antigravity/drought-dr1-national-data-infrastructure`, worktree `AFET360-Drought-DR1`):**
+  - Resumable 500 MiB acquisition motoru (`acquisition.py`, `scripts/drought_dr1_acquisition.py`), `national_data.py`, `dr_0002_national_data` additive PostGIS migration (11 yeni tablo + DROUGHT-0R SQL sertleştirmesi), +20 salt okunur endpoint (**33 toplam** `/api/v1/drought/*`).
+  - Gerçek veri edinimi & QA (`21.833.212 B` / `20,82 MiB` <= `500 MiB`): ERA5-Land aylık Grup A (`tp`, `t2m`) **`444/444` ay (`1989–2025`)** `VERIFIED_COMPLETE` (warm-up `24/24`, reference `360/360`, eval `60/60`), `8.613` Türkiye `0,10°` hücresi (`8.258` kara), 81 il (`10.998` bağ) ve 115 HydroBASINS EU L6 (`11.391` bağ, `%99,9968` kapsama), 59 GHCN aylık denetim (`0/59` WMO PRCP korundu) ve 6 istasyon strict-tam kıyas (`r = 0,588..0,924`), CORINE 2018 `FEASIBILITY_ONLY_NOT_ACQUIRED` (0 sentetik maske), Grup B/C/D `NOT_ACQUIRED`.
+- **Kapanış Statüsü:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (`MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `baseline_frozen=false`, `operational_drought_declaration=false`, `official_drought_declaration=false`, `forecast_active=false`, `apps/web/` = 0 değişiklik, Graphify `NOT_RUN`).
