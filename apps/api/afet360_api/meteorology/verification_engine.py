@@ -21,13 +21,15 @@ from __future__ import annotations
 import math
 import random
 from datetime import datetime, timezone
-from typing import Callable, Literal, Sequence
+from typing import Callable, Literal, Mapping, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field
 
-MET9_METHOD_VERSION = "met9.verification_engine.v1"
+MET9_METHOD_VERSION = "met9r.verification_engine.v2"
 MET9_MAX_TRANSFER_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB hard cap
 MET9_SMOKE_GATE_BYTES = 50 * 1024 * 1024  # 50 MiB initial smoke gate
+MAX_TEMPORAL_TOLERANCE_SECONDS = 1800.0  # +/- 30 minutes strict collocation cap
+MIN_BOOTSTRAP_CLUSTERS_STANDARD = 8
 
 VerificationScope = Literal[
     "HISTORICAL_ARCHIVE_VERIFICATION",
@@ -39,8 +41,16 @@ VerificationScope = Literal[
 EnsembleVerificationRosterScope = Literal[
     "FULL_ROSTER",
     "CONSISTENT_SUBSET",
+    "UNVERIFIED_EQUAL_SIZE",
     "EXPLORATORY_VARIABLE_SIZE",
 ]
+
+
+def _normalize_utc(dt: datetime) -> datetime | None:
+    """Return timezone-aware datetime normalized to UTC, or None if naive."""
+    if dt.tzinfo is None or dt.utcoffset() is None:
+        return None
+    return dt.astimezone(timezone.utc)
 
 
 class _StrictModel(BaseModel):
@@ -265,6 +275,10 @@ class ForecastStationPair(_StrictModel):
     model_orography_m: float | None = None
     elevation_diff_m: float | None = None
     measurement_height_m: float | None = None
+    forecast_height_m: float | None = None
+    observation_height_m: float | None = None
+    observation_variable_id: str | None = None
+    observation_unit: str | None = None
     forecast_stat_type: str = "INSTANTANEOUS"
     observation_stat_type: str = "INSTANTANEOUS"
     accumulation_hours_forecast: float | None = None
@@ -298,37 +312,169 @@ class MatchAccounting(_StrictModel):
     unique_valid_days: int
 
 
+HeightComparabilityStatus = Literal[
+    "MATCHED",
+    "MISMATCHED",
+    "UNKNOWN_FORECAST_HEIGHT",
+    "UNKNOWN_OBSERVATION_HEIGHT",
+    "UNKNOWN_BOTH_HEIGHTS",
+    "INVALID_HEIGHT",
+]
+
+
+def classify_height_comparability(
+    pair: ForecastStationPair,
+) -> HeightComparabilityStatus:
+    """Explicitly separate matched, mismatched, and unknown measurement heights."""
+    for h in (
+        pair.measurement_height_m,
+        pair.forecast_height_m,
+        pair.observation_height_m,
+    ):
+        if h is not None and (not math.isfinite(h) or h < 0.0):
+            return "INVALID_HEIGHT"
+    f_h = (
+        pair.forecast_height_m
+        if pair.forecast_height_m is not None
+        else pair.measurement_height_m
+    )
+    o_h = (
+        pair.observation_height_m
+        if pair.observation_height_m is not None
+        else pair.measurement_height_m
+    )
+    if f_h is None and o_h is None:
+        return "UNKNOWN_BOTH_HEIGHTS"
+    if f_h is None:
+        return "UNKNOWN_FORECAST_HEIGHT"
+    if o_h is None:
+        return "UNKNOWN_OBSERVATION_HEIGHT"
+    if abs(f_h - o_h) > 1e-6:
+        return "MISMATCHED"
+    return "MATCHED"
+
+
 def validate_pair_scientific_comparability(
     pair: ForecastStationPair,
+    *,
+    max_temporal_tolerance_seconds: float = MAX_TEMPORAL_TOLERANCE_SECONDS,
+    require_known_height: bool = False,
 ) -> tuple[bool, str | None]:
-    """Validate strict physical & temporal comparability of a forecast-station pair."""
+    """Validate strict physical, temporal, spatial, and provenance comparability of a pair.
+
+    Note: pair.match_eligible=True alone NEVER substitutes for scientific validation.
+    """
+    if (
+        not math.isfinite(max_temporal_tolerance_seconds)
+        or max_temporal_tolerance_seconds < 0.0
+    ):
+        raise ValueError(
+            "max_temporal_tolerance_seconds must be finite and non-negative."
+        )
+    # 1. Identity & provenance completeness
+    for token in (
+        pair.match_id,
+        pair.station_id,
+        pair.observation_source_id,
+        pair.source_revision,
+        pair.forecast_run_id,
+        pair.model_id,
+        pair.variable_id,
+        pair.unit,
+        pair.source_asset_hash,
+    ):
+        if not token or not token.strip():
+            return False, "MISSING_PROVENANCE_OR_IDENTITY"
+
+    # 2. Finite numeric values & coordinate bounds
     if not (
         math.isfinite(pair.forecast_value) and math.isfinite(pair.observation_value)
     ):
         return False, "NONFINITE_VALUE"
-    if (
-        pair.initialization_time_utc.tzinfo is None
-        or pair.valid_time_utc.tzinfo is None
+    for lat in (pair.grid_lat, pair.station_lat):
+        if not math.isfinite(lat) or lat < -90.0 or lat > 90.0:
+            return False, "INVALID_LATITUDE"
+    for lon in (pair.grid_lon, pair.station_lon):
+        if not math.isfinite(lon) or lon < -180.0 or lon > 180.0:
+            return False, "INVALID_LONGITUDE"
+    for elev in (
+        pair.station_elevation_m,
+        pair.model_orography_m,
+        pair.elevation_diff_m,
     ):
+        if elev is not None and not math.isfinite(elev):
+            return False, "NONFINITE_ELEVATION"
+
+    # 3. Naive timestamp rejection & UTC normalization
+    init_utc = _normalize_utc(pair.initialization_time_utc)
+    valid_utc = _normalize_utc(pair.valid_time_utc)
+    if init_utc is None or valid_utc is None:
         return False, "NAIVE_TIMESTAMP"
-    if pair.observation_time_utc.tzinfo is None:
+    obs_utc = _normalize_utc(pair.observation_time_utc)
+    if obs_utc is None:
         return False, "NAIVE_OBSERVATION_TIMESTAMP"
-    expected_lead = (
-        pair.valid_time_utc - pair.initialization_time_utc
-    ).total_seconds() / 3600.0
+
+    # 4. Negative lead rejection & init/valid time alignment
+    if pair.forecast_lead_hours < 0:
+        return False, "NEGATIVE_FORECAST_LEAD"
+    expected_lead = (valid_utc - init_utc).total_seconds() / 3600.0
+    if expected_lead < 0.0:
+        return False, "NEGATIVE_FORECAST_LEAD"
     if abs(expected_lead - pair.forecast_lead_hours) > 1e-6:
         return False, "INCONSISTENT_LEAD_VALID_TIME"
+
+    # 5. Recompute actual observation-valid temporal difference & tolerance cap (+/- 30 min)
+    if not math.isfinite(pair.temporal_diff_seconds):
+        return False, "NONFINITE_TEMPORAL_DIFF"
+    actual_diff_seconds = (obs_utc - valid_utc).total_seconds()
+    if abs(actual_diff_seconds - pair.temporal_diff_seconds) > 1e-3:
+        return False, "TEMPORAL_DIFF_INCONSISTENT"
+    if abs(actual_diff_seconds) > max_temporal_tolerance_seconds:
+        return False, "TEMPORAL_TOLERANCE_EXCEEDED"
+
+    # 6. Variable & unit comparability
+    if (
+        pair.observation_variable_id is not None
+        and pair.observation_variable_id != pair.variable_id
+    ):
+        return False, "VARIABLE_MISMATCH"
+    if pair.observation_unit is not None and pair.observation_unit != pair.unit:
+        return False, "UNIT_MISMATCH"
+
+    # 7. Measurement height comparability & explicit unknown handling
+    height_status = classify_height_comparability(pair)
+    if height_status == "INVALID_HEIGHT":
+        return False, "INVALID_MEASUREMENT_HEIGHT"
+    if height_status == "MISMATCHED":
+        return False, "MEASUREMENT_HEIGHT_MISMATCH"
+    if require_known_height and height_status != "MATCHED":
+        return False, "UNKNOWN_MEASUREMENT_HEIGHT"
+
+    # 8. QC gate
     if pair.observation_qc_status != "VALID" or pair.forecast_qc_status != "VALID":
         return False, "QC_INELIGIBLE"
-    # Variable-specific strict guards
+
+    # 9. Statistical processing & accumulation interval alignment
+    if not pair.forecast_stat_type.strip() or not pair.observation_stat_type.strip():
+        return False, "MISSING_STATISTICAL_PROCESSING"
     if pair.forecast_stat_type != pair.observation_stat_type:
         return False, "STATISTICAL_PROCESSING_MISMATCH"
+
+    is_accum = "ACCUMULATION" in pair.forecast_stat_type.upper()
     if (
-        pair.accumulation_hours_forecast is not None
+        is_accum
+        or pair.accumulation_hours_forecast is not None
         or pair.accumulation_hours_observation is not None
     ):
-        if pair.accumulation_hours_forecast != pair.accumulation_hours_observation:
+        af = pair.accumulation_hours_forecast
+        ao = pair.accumulation_hours_observation
+        if af is None or ao is None:
             return False, "ACCUMULATION_INTERVAL_MISMATCH"
+        if not (math.isfinite(af) and math.isfinite(ao)) or af <= 0.0 or ao <= 0.0:
+            return False, "INVALID_ACCUMULATION_INTERVAL"
+        if abs(af - ao) > 1e-6:
+            return False, "ACCUMULATION_INTERVAL_MISMATCH"
+
     if (
         "gust" in pair.variable_id.lower()
         and "gust" not in pair.observation_stat_type.lower()
@@ -336,6 +482,54 @@ def validate_pair_scientific_comparability(
         if pair.observation_stat_type != "GUST":
             return False, "GUST_VS_SUSTAINED_WIND_MISMATCH"
     return True, None
+
+
+def validate_pair_batch_integrity(
+    pairs: Sequence[ForecastStationPair],
+    *,
+    max_temporal_tolerance_seconds: float = MAX_TEMPORAL_TOLERANCE_SECONDS,
+    require_known_height: bool = False,
+) -> tuple[list[ForecastStationPair], list[tuple[str, str]]]:
+    """Validate comparability and duplicate match_id / composite-key integrity across a batch."""
+    eligible: list[ForecastStationPair] = []
+    rejected: list[tuple[str, str]] = []
+    seen_match_ids: set[str] = set()
+    seen_composite_keys: set[tuple[str, str, str, datetime, datetime, int]] = set()
+    for p in pairs:
+        if p.match_id in seen_match_ids:
+            rejected.append((p.match_id, "DUPLICATE_MATCH_ID"))
+            continue
+        seen_match_ids.add(p.match_id)
+
+        ok, reason = validate_pair_scientific_comparability(
+            p,
+            max_temporal_tolerance_seconds=max_temporal_tolerance_seconds,
+            require_known_height=require_known_height,
+        )
+        if not ok:
+            rejected.append((p.match_id, reason or "COMPARABILITY_FAILED"))
+            continue
+        if not p.match_eligible:
+            rejected.append((p.match_id, p.rejection_reason or "MATCH_INELIGIBLE"))
+            continue
+
+        init_utc = _normalize_utc(p.initialization_time_utc)
+        valid_utc = _normalize_utc(p.valid_time_utc)
+        assert init_utc is not None and valid_utc is not None
+        comp_key = (
+            p.station_id,
+            p.model_id,
+            p.variable_id,
+            init_utc,
+            valid_utc,
+            p.forecast_lead_hours,
+        )
+        if comp_key in seen_composite_keys:
+            rejected.append((p.match_id, "DUPLICATE_STATION_FORECAST_KEY"))
+            continue
+        seen_composite_keys.add(comp_key)
+        eligible.append(p)
+    return eligible, rejected
 
 
 # ---------------------------------------------------------------------------
@@ -393,10 +587,10 @@ def compute_deterministic_metrics(
     station_scope: str,
     evaluation_period: str,
     verification_scope: VerificationScope = "HISTORICAL_ARCHIVE_VERIFICATION",
+    max_temporal_tolerance_seconds: float = MAX_TEMPORAL_TOLERANCE_SECONDS,
+    require_known_height: bool = False,
 ) -> DeterministicMetricsResult:
     """Compute Bias, MAE, RMSE, MedAE, error quantiles, std, and Pearson r on eligible pairs."""
-    eligible: list[ForecastStationPair] = []
-    rejected = 0
     for p in pairs:
         if p.variable_id != variable_id or p.unit != unit or p.model_id != model_id:
             raise ValueError(
@@ -407,11 +601,12 @@ def compute_deterministic_metrics(
             raise ValueError(
                 f"Mismatched lead_hours: expected {lead_hours}, got {p.forecast_lead_hours}"
             )
-        ok, _ = validate_pair_scientific_comparability(p)
-        if ok and p.match_eligible:
-            eligible.append(p)
-        else:
-            rejected += 1
+    eligible, rejected_entries = validate_pair_batch_integrity(
+        pairs,
+        max_temporal_tolerance_seconds=max_temporal_tolerance_seconds,
+        require_known_height=require_known_height,
+    )
+    rejected = len(rejected_entries)
 
     n = len(eligible)
     if n == 0:
@@ -506,6 +701,17 @@ def compute_deterministic_metrics(
 # ---------------------------------------------------------------------------
 
 
+class PersistenceReferenceRecord(_StrictModel):
+    """Per-case temporal & provenance accounting for a persistence baseline observation."""
+
+    source_record_id: str
+    baseline_observation_time_utc: datetime
+    forecast_initialization_time_utc: datetime
+    decision_cutoff_time_utc: datetime
+    availability_time_utc: datetime | None = None
+    strict_as_of_availability_proven: bool = False
+
+
 class BaselineSkillResult(_StrictModel):
     baseline_type: Literal["PERSISTENCE", "STATION_CLIMATOLOGY"]
     matched_sample_count: int
@@ -517,8 +723,64 @@ class BaselineSkillResult(_StrictModel):
     mae_skill_score: float | None
     baseline_eligible: bool
     baseline_frozen: bool = False
+    cutoff_accounting_verified: bool = False
+    strict_as_of_eligible: bool = False
     limitation_note: str
     method_version: str = MET9_METHOD_VERSION
+
+
+def _validate_persistence_references(
+    references: Sequence[PersistenceReferenceRecord],
+    expected_count: int,
+) -> tuple[bool, bool]:
+    """Validate per-case persistence timestamps against initialization & decision cutoff.
+
+    Returns (cutoff_accounting_verified, strict_as_of_eligible).
+    Raises ValueError on any temporal leakage, naive timestamp, or missing source_record_id.
+    """
+    if len(references) != expected_count:
+        raise ValueError(
+            f"persistence_references length ({len(references)}) must match sample count ({expected_count})."
+        )
+    all_strict = expected_count > 0
+    for idx, ref in enumerate(references):
+        if not ref.source_record_id or not ref.source_record_id.strip():
+            raise ValueError(
+                f"Persistence reference at index {idx} missing source_record_id."
+            )
+        obs_utc = _normalize_utc(ref.baseline_observation_time_utc)
+        init_utc = _normalize_utc(ref.forecast_initialization_time_utc)
+        cutoff_utc = _normalize_utc(ref.decision_cutoff_time_utc)
+        if obs_utc is None or init_utc is None or cutoff_utc is None:
+            raise ValueError(
+                f"Persistence reference at index {idx} contains naive timestamp (leakage check impossible)."
+            )
+        if obs_utc > init_utc:
+            raise ValueError(
+                f"Persistence leakage at index {idx}: baseline observation ({obs_utc.isoformat()}) "
+                f"is after forecast initialization ({init_utc.isoformat()})."
+            )
+        if obs_utc > cutoff_utc:
+            raise ValueError(
+                f"Persistence leakage at index {idx}: baseline observation ({obs_utc.isoformat()}) "
+                f"is after decision cutoff ({cutoff_utc.isoformat()})."
+            )
+        if ref.availability_time_utc is not None:
+            avail_utc = _normalize_utc(ref.availability_time_utc)
+            if avail_utc is None:
+                raise ValueError(
+                    f"Persistence reference at index {idx} has naive availability_time_utc."
+                )
+            if avail_utc > cutoff_utc:
+                raise ValueError(
+                    f"Persistence leakage at index {idx}: availability ({avail_utc.isoformat()}) "
+                    f"is after decision cutoff ({cutoff_utc.isoformat()})."
+                )
+            if not ref.strict_as_of_availability_proven:
+                all_strict = False
+        else:
+            all_strict = False
+    return True, all_strict
 
 
 def compute_baseline_skill(
@@ -527,10 +789,16 @@ def compute_baseline_skill(
     model_forecasts: Sequence[float],
     baseline_forecasts: Sequence[float],
     observations: Sequence[float],
-    baseline_cutoff_valid: bool = True,
+    baseline_cutoff_valid: bool | None = None,
     baseline_frozen: bool = False,
+    persistence_references: Sequence[PersistenceReferenceRecord] | None = None,
 ) -> BaselineSkillResult:
-    """Compute skill score on the exact same matched sample against a leakage-free baseline."""
+    """Compute skill score on the exact same matched sample against a leakage-free baseline.
+
+    A default or unverified boolean flag alone CANNOT authorize a leakage-free persistence
+    skill claim; explicit PersistenceReferenceRecord temporal accounting is required.
+    Archive observation timestamps do NOT imply strict-as-of availability.
+    """
     if not (len(model_forecasts) == len(baseline_forecasts) == len(observations)):
         raise ValueError(
             "Model, baseline, and observation sequences must share identical length."
@@ -547,13 +815,45 @@ def compute_baseline_skill(
             mae_skill_score=None,
             baseline_eligible=False,
             baseline_frozen=False,
+            cutoff_accounting_verified=False,
+            strict_as_of_eligible=False,
             limitation_note="MET-3 climatology baseline_frozen=false; climatology skill score withheld.",
         )
-    if not baseline_cutoff_valid:
+    if baseline_cutoff_valid is False:
         raise ValueError(
             "Baseline uses post-cutoff future observations (leakage prohibited)."
         )
+
     n = len(observations)
+    cutoff_verified = False
+    strict_as_of_ok = False
+    if baseline_type == "PERSISTENCE":
+        if persistence_references is None:
+            return BaselineSkillResult(
+                baseline_type=baseline_type,
+                matched_sample_count=n,
+                model_rmse=None,
+                baseline_rmse=None,
+                model_mae=None,
+                baseline_mae=None,
+                mse_skill_score=None,
+                mae_skill_score=None,
+                baseline_eligible=False,
+                baseline_frozen=baseline_frozen,
+                cutoff_accounting_verified=False,
+                strict_as_of_eligible=False,
+                limitation_note=(
+                    "Persistence skill withheld: explicit per-case PersistenceReferenceRecord "
+                    "accounting (obs_time <= init_time <= cutoff, source_record_id) is required; "
+                    "a bare boolean flag cannot assert leakage-free skill."
+                ),
+            )
+        cutoff_verified, strict_as_of_ok = _validate_persistence_references(
+            persistence_references, n
+        )
+    else:
+        cutoff_verified = baseline_frozen
+
     if n == 0:
         return BaselineSkillResult(
             baseline_type=baseline_type,
@@ -566,6 +866,8 @@ def compute_baseline_skill(
             mae_skill_score=None,
             baseline_eligible=False,
             baseline_frozen=baseline_frozen,
+            cutoff_accounting_verified=cutoff_verified,
+            strict_as_of_eligible=False,
             limitation_note="Empty matched sample; skill scores are NULL.",
         )
     for f, b, o in zip(model_forecasts, baseline_forecasts, observations, strict=True):
@@ -590,11 +892,16 @@ def compute_baseline_skill(
 
     mse_ss = (1.0 - mse_m / mse_b) if mse_b > 0.0 else None
     mae_ss = (1.0 - mae_m / mae_b) if mae_b > 0.0 else None
-    note = (
-        "Evaluated on identical matched sample; persistence strictly prior to initialization cutoff."
-        if baseline_type == "PERSISTENCE"
-        else "Evaluated on identical matched sample using frozen climatology."
-    )
+    if baseline_type == "PERSISTENCE":
+        note = (
+            "Evaluated on identical matched sample with verified per-case persistence timestamps "
+            "(strict-as-of availability proven)."
+            if strict_as_of_ok
+            else "Evaluated on identical matched sample with verified archive persistence timestamps "
+            "(obs <= init/cutoff); archive timestamps do NOT prove strict-as-of real-time availability."
+        )
+    else:
+        note = "Evaluated on identical matched sample using frozen climatology."
     return BaselineSkillResult(
         baseline_type=baseline_type,
         matched_sample_count=n,
@@ -606,6 +913,8 @@ def compute_baseline_skill(
         mae_skill_score=mae_ss,
         baseline_eligible=True,
         baseline_frozen=baseline_frozen,
+        cutoff_accounting_verified=cutoff_verified,
+        strict_as_of_eligible=strict_as_of_ok,
         limitation_note=note,
     )
 
@@ -723,17 +1032,203 @@ def compute_categorical_metrics(
 # ---------------------------------------------------------------------------
 
 
+class EnsembleCaseMetadata(_StrictModel):
+    """Per-case ensemble provenance & roster identity contract."""
+
+    case_id: str
+    model_id: str
+    forecast_lead_hours: int
+    native_grid_id: str
+    source_revision: str
+    member_ids: tuple[str, ...]
+
+
 class CrpsResult(_StrictModel):
     variable_id: str
     unit: str
     expected_member_count: int
     actual_member_count: int | None
     roster_scope: EnsembleVerificationRosterScope
+    roster_identity_verified: bool = False
     sample_count: int
     mean_empirical_crps: float | None
     mean_fair_crps: float | None
     crps_size_bias_note: str
     method_version: str = MET9_METHOD_VERSION
+
+
+def _validate_ensemble_cases(
+    member_sets: Sequence[Sequence[float]],
+    observations: Sequence[float],
+    *,
+    expected_member_count: int | None = None,
+    member_id_sets: Sequence[Sequence[str]] | None = None,
+    expected_member_ids: Sequence[str] | None = None,
+    preselected_subset_member_ids: Sequence[str] | None = None,
+    case_metadata: Sequence[EnsembleCaseMetadata] | None = None,
+) -> tuple[int | None, EnsembleVerificationRosterScope, bool]:
+    """Validate ensemble member values, upper bounds, duplicates, metadata homogeneity, and roster identity."""
+    if len(member_sets) != len(observations):
+        raise ValueError("member_sets and observations must have equal length.")
+    if expected_member_count is not None and expected_member_count < 1:
+        raise ValueError("expected_member_count must be >= 1.")
+
+    n = len(observations)
+    if n == 0:
+        return None, "EXPLORATORY_VARIABLE_SIZE", False
+
+    if case_metadata is not None and len(case_metadata) != n:
+        raise ValueError("case_metadata must match member_sets length.")
+    if member_id_sets is not None and len(member_id_sets) != n:
+        raise ValueError("member_id_sets must match member_sets length.")
+    if case_metadata is not None and member_id_sets is not None:
+        raise ValueError("Specify either case_metadata or member_id_sets, not both.")
+
+    # Validate homogeneous model/lead/grid/revision across all cases when metadata provided
+    if case_metadata is not None:
+        ref_ctx = (
+            case_metadata[0].model_id,
+            case_metadata[0].forecast_lead_hours,
+            case_metadata[0].native_grid_id,
+            case_metadata[0].source_revision,
+        )
+        for idx, meta in enumerate(case_metadata):
+            if (
+                not meta.case_id.strip()
+                or not meta.model_id.strip()
+                or not meta.native_grid_id.strip()
+                or not meta.source_revision.strip()
+            ):
+                raise ValueError(
+                    f"Ensemble case metadata at index {idx} has empty provenance fields."
+                )
+            if meta.forecast_lead_hours < 0:
+                raise ValueError(
+                    f"Negative forecast_lead_hours in ensemble case metadata at index {idx}."
+                )
+            ctx = (
+                meta.model_id,
+                meta.forecast_lead_hours,
+                meta.native_grid_id,
+                meta.source_revision,
+            )
+            if ctx != ref_ctx:
+                raise ValueError(
+                    f"Heterogeneous ensemble case metadata at index {idx}: {ctx} != {ref_ctx}."
+                )
+
+    id_sequences: list[Sequence[str]] | None = None
+    if case_metadata is not None:
+        id_sequences = [m.member_ids for m in case_metadata]
+    elif member_id_sets is not None:
+        id_sequences = list(member_id_sets)
+
+    sizes: set[int] = set()
+    distinct_rosters: set[frozenset[str]] = set()
+    for idx, (ms, obs) in enumerate(zip(member_sets, observations, strict=True)):
+        m = len(ms)
+        if m == 0:
+            raise ValueError(
+                f"Ensemble member list cannot be empty (case index {idx})."
+            )
+        if expected_member_count is not None and m > expected_member_count:
+            raise ValueError(
+                f"Case index {idx} member count ({m}) exceeds expected_member_count ({expected_member_count})."
+            )
+        if not math.isfinite(obs):
+            raise ValueError(f"Observation must be finite (case index {idx}).")
+        for v in ms:
+            if not math.isfinite(v):
+                raise ValueError(
+                    f"Ensemble member values must be finite (case index {idx})."
+                )
+        sizes.add(m)
+
+        if id_sequences is not None:
+            mids = id_sequences[idx]
+            if len(mids) != m:
+                raise ValueError(
+                    f"Member ID count ({len(mids)}) does not match member value count ({m}) at index {idx}."
+                )
+            seen_ids: set[str] = set()
+            for mid in mids:
+                if not mid or not mid.strip():
+                    raise ValueError(f"Empty ensemble member ID at case index {idx}.")
+                if mid in seen_ids:
+                    raise ValueError(
+                        f"Duplicate ensemble member ID '{mid}' at case index {idx}."
+                    )
+                seen_ids.add(mid)
+            distinct_rosters.add(frozenset(seen_ids))
+
+    # Validate expected_member_ids / preselected_subset_member_ids if given
+    exp_id_set: frozenset[str] | None = None
+    if expected_member_ids is not None:
+        exp_id_set = frozenset(expected_member_ids)
+        if len(exp_id_set) != len(expected_member_ids) or any(
+            not mid or not mid.strip() for mid in expected_member_ids
+        ):
+            raise ValueError("expected_member_ids contains empty or duplicate IDs.")
+        if (
+            expected_member_count is not None
+            and len(exp_id_set) != expected_member_count
+        ):
+            raise ValueError(
+                f"expected_member_ids unique count ({len(exp_id_set)}) != expected_member_count ({expected_member_count})."
+            )
+
+    pre_id_set: frozenset[str] | None = None
+    if preselected_subset_member_ids is not None:
+        pre_id_set = frozenset(preselected_subset_member_ids)
+        if len(pre_id_set) != len(preselected_subset_member_ids) or any(
+            not mid or not mid.strip() for mid in preselected_subset_member_ids
+        ):
+            raise ValueError(
+                "preselected_subset_member_ids contains empty or duplicate IDs."
+            )
+        if exp_id_set is not None and not pre_id_set.issubset(exp_id_set):
+            raise ValueError(
+                "preselected_subset_member_ids must be a subset of expected_member_ids."
+            )
+
+    if len(sizes) != 1:
+        return None, "EXPLORATORY_VARIABLE_SIZE", False
+
+    actual_m = next(iter(sizes))
+    if id_sequences is None:
+        # Equal size alone NEVER proves roster identity or FULL_ROSTER
+        return actual_m, "UNVERIFIED_EQUAL_SIZE", False
+
+    if len(distinct_rosters) > 1:
+        # Equal member counts but differing member compositions across cases
+        return actual_m, "EXPLORATORY_VARIABLE_SIZE", False
+
+    sole_roster = next(iter(distinct_rosters))
+    if (
+        expected_member_count is not None
+        and actual_m == expected_member_count
+        and exp_id_set is not None
+        and sole_roster == exp_id_set
+    ):
+        return actual_m, "FULL_ROSTER", True
+
+    if pre_id_set is not None:
+        if sole_roster == pre_id_set:
+            return actual_m, "CONSISTENT_SUBSET", True
+        return actual_m, "EXPLORATORY_VARIABLE_SIZE", False
+
+    if exp_id_set is not None:
+        if sole_roster.issubset(exp_id_set) and actual_m < len(exp_id_set):
+            return actual_m, "CONSISTENT_SUBSET", True
+        if not sole_roster.issubset(exp_id_set):
+            raise ValueError(
+                "Observed ensemble member IDs contain unexpected members outside expected_member_ids."
+            )
+
+    # Consistent member IDs across all cases, but no expected full-roster ID proof
+    if expected_member_count is not None and actual_m == expected_member_count:
+        return actual_m, "UNVERIFIED_EQUAL_SIZE", False
+    return actual_m, "CONSISTENT_SUBSET", True
 
 
 def crps_single_case(
@@ -767,12 +1262,21 @@ def compute_ensemble_crps(
     variable_id: str,
     unit: str,
     expected_member_count: int,
+    member_id_sets: Sequence[Sequence[str]] | None = None,
+    expected_member_ids: Sequence[str] | None = None,
+    preselected_subset_member_ids: Sequence[str] | None = None,
+    case_metadata: Sequence[EnsembleCaseMetadata] | None = None,
 ) -> CrpsResult:
     """Compute mean Empirical CRPS and Fair CRPS over paired ensemble-observation cases."""
-    if len(member_sets) != len(observations):
-        raise ValueError("member_sets and observations must have equal length.")
-    if expected_member_count < 1:
-        raise ValueError("expected_member_count must be >= 1.")
+    actual_m, roster_scope, roster_verified = _validate_ensemble_cases(
+        member_sets,
+        observations,
+        expected_member_count=expected_member_count,
+        member_id_sets=member_id_sets,
+        expected_member_ids=expected_member_ids,
+        preselected_subset_member_ids=preselected_subset_member_ids,
+        case_metadata=case_metadata,
+    )
     n = len(observations)
     if n == 0:
         return CrpsResult(
@@ -781,24 +1285,12 @@ def compute_ensemble_crps(
             expected_member_count=expected_member_count,
             actual_member_count=None,
             roster_scope="EXPLORATORY_VARIABLE_SIZE",
+            roster_identity_verified=False,
             sample_count=0,
             mean_empirical_crps=None,
             mean_fair_crps=None,
             crps_size_bias_note="No paired ensemble cases; CRPS is NULL.",
         )
-    sizes = {len(ms) for ms in member_sets}
-    if len(sizes) == 1:
-        actual_m = next(iter(sizes))
-        if actual_m > expected_member_count:
-            raise ValueError(
-                f"Actual member count ({actual_m}) exceeds expected_member_count ({expected_member_count})."
-            )
-        roster_scope: EnsembleVerificationRosterScope = (
-            "FULL_ROSTER" if actual_m == expected_member_count else "CONSISTENT_SUBSET"
-        )
-    else:
-        actual_m = None
-        roster_scope = "EXPLORATORY_VARIABLE_SIZE"
 
     emp_list: list[float] = []
     fair_list: list[float] = []
@@ -810,17 +1302,21 @@ def compute_ensemble_crps(
 
     mean_emp = sum(emp_list) / n
     mean_fair = (sum(fair_list) / len(fair_list)) if len(fair_list) == n else None
-    note = (
-        "Full-roster empirical and fair CRPS; finite-ensemble bias adjusted in fair CRPS."
-        if roster_scope == "FULL_ROSTER"
-        else "Subset/variable-size CRPS is NOT directly comparable to full-roster CRPS without fair adjustment."
-    )
+    if roster_scope == "FULL_ROSTER":
+        note = "Verified full-roster empirical and fair CRPS; finite-ensemble bias adjusted in fair CRPS."
+    elif roster_scope == "CONSISTENT_SUBSET":
+        note = "Verified consistent-subset CRPS; NOT directly comparable to full-roster CRPS without fair adjustment."
+    elif roster_scope == "UNVERIFIED_EQUAL_SIZE":
+        note = "Equal member count without explicit roster-ID proof; FULL_ROSTER claim withheld."
+    else:
+        note = "Variable-size or shifting-roster CRPS is exploratory only and NOT directly comparable to full-roster CRPS."
     return CrpsResult(
         variable_id=variable_id,
         unit=unit,
         expected_member_count=expected_member_count,
         actual_member_count=actual_m,
         roster_scope=roster_scope,
+        roster_identity_verified=roster_verified,
         sample_count=n,
         mean_empirical_crps=mean_emp,
         mean_fair_crps=mean_fair,
@@ -955,6 +1451,11 @@ def compute_reliability_diagram(
             binned_resolution_component=None,
             uncertainty_component=None,
         )
+    for p, y in zip(forecast_probs, observed_binary, strict=True):
+        if not math.isfinite(p) or p < 0.0 or p > 1.0:
+            raise ValueError(f"Forecast probability out of [0,1]: {p}")
+        if y not in (0, 1):
+            raise ValueError(f"Observed binary outcome must be 0 or 1, got {y}")
     base_rate = sum(observed_binary) / n
     unc = base_rate * (1.0 - base_rate)
     buckets: list[list[tuple[float, int]]] = [[] for _ in range(num_bins)]
@@ -1023,6 +1524,8 @@ class RankHistogramResult(_StrictModel):
     tie_handling_method: Literal["DETERMINISTIC_MIDRANK_SPLIT"] = (
         "DETERMINISTIC_MIDRANK_SPLIT"
     )
+    roster_scope: EnsembleVerificationRosterScope = "UNVERIFIED_EQUAL_SIZE"
+    roster_identity_verified: bool = False
     edge_bin_fraction: float | None
     diagnostic_note: str
     method_version: str = MET9_METHOD_VERSION
@@ -1031,6 +1534,11 @@ class RankHistogramResult(_StrictModel):
 def compute_rank_histogram(
     member_sets: Sequence[Sequence[float]],
     observations: Sequence[float],
+    *,
+    expected_member_count: int | None = None,
+    member_id_sets: Sequence[Sequence[str]] | None = None,
+    expected_member_ids: Sequence[str] | None = None,
+    case_metadata: Sequence[EnsembleCaseMetadata] | None = None,
 ) -> RankHistogramResult:
     """Compute Talagrand Rank Histogram with deterministic mid-rank tie splitting."""
     if len(member_sets) != len(observations):
@@ -1040,14 +1548,19 @@ def compute_rank_histogram(
         raise ValueError(
             "At least 1 sample required to infer constant ensemble member_count."
         )
-    sizes = {len(ms) for ms in member_sets}
-    if len(sizes) != 1:
+    actual_m, roster_scope, roster_verified = _validate_ensemble_cases(
+        member_sets,
+        observations,
+        expected_member_count=expected_member_count,
+        member_id_sets=member_id_sets,
+        expected_member_ids=expected_member_ids,
+        case_metadata=case_metadata,
+    )
+    if actual_m is None or roster_scope == "EXPLORATORY_VARIABLE_SIZE":
         raise ValueError(
-            "Rank histogram requires constant ensemble member count across all cases."
+            "Rank histogram requires constant ensemble member count and consistent roster composition across all cases."
         )
-    m = next(iter(sizes))
-    if m < 1:
-        raise ValueError("Ensemble member count must be >= 1.")
+    m = actual_m
 
     counts = [0.0] * (m + 1)
     for ms, obs in zip(member_sets, observations, strict=True):
@@ -1079,6 +1592,8 @@ def compute_rank_histogram(
         sample_count=n,
         bin_counts=tuple(counts),
         expected_uniform_count=expected,
+        roster_scope=roster_scope,
+        roster_identity_verified=roster_verified,
         edge_bin_fraction=edge_frac,
         diagnostic_note=note,
     )
@@ -1087,6 +1602,8 @@ def compute_rank_histogram(
 class SpreadSkillResult(_StrictModel):
     sample_count: int
     member_count: int | None
+    roster_scope: EnsembleVerificationRosterScope = "UNVERIFIED_EQUAL_SIZE"
+    roster_identity_verified: bool = False
     rmse_of_ensemble_mean: float | None
     rms_ensemble_spread: float | None
     spread_skill_ratio: float | None
@@ -1097,29 +1614,38 @@ class SpreadSkillResult(_StrictModel):
 def compute_spread_skill(
     member_sets: Sequence[Sequence[float]],
     observations: Sequence[float],
+    *,
+    expected_member_count: int | None = None,
+    member_id_sets: Sequence[Sequence[str]] | None = None,
+    expected_member_ids: Sequence[str] | None = None,
+    case_metadata: Sequence[EnsembleCaseMetadata] | None = None,
 ) -> SpreadSkillResult:
     """Compare RMS ensemble spread (ddof=1) against RMSE of ensemble mean."""
-    if len(member_sets) != len(observations):
-        raise ValueError("Length mismatch in spread-skill.")
+    actual_m, roster_scope, roster_verified = _validate_ensemble_cases(
+        member_sets,
+        observations,
+        expected_member_count=expected_member_count,
+        member_id_sets=member_id_sets,
+        expected_member_ids=expected_member_ids,
+        case_metadata=case_metadata,
+    )
     n = len(observations)
     if n == 0:
         return SpreadSkillResult(
             sample_count=0,
             member_count=None,
+            roster_scope="EXPLORATORY_VARIABLE_SIZE",
+            roster_identity_verified=False,
             rmse_of_ensemble_mean=None,
             rms_ensemble_spread=None,
             spread_skill_ratio=None,
             scientific_note="Empty sample; spread-skill is NULL.",
         )
-    sizes = {len(ms) for ms in member_sets}
-    m_out = next(iter(sizes)) if len(sizes) == 1 else None
     sq_err_sum = 0.0
     var_sum = 0.0
     valid_var_n = 0
     for ms, obs in zip(member_sets, observations, strict=True):
         m = len(ms)
-        if m == 0:
-            raise ValueError("Empty member list.")
         mean_val = sum(ms) / m
         sq_err_sum += (mean_val - obs) ** 2
         if m >= 2:
@@ -1135,7 +1661,9 @@ def compute_spread_skill(
     )
     return SpreadSkillResult(
         sample_count=n,
-        member_count=m_out,
+        member_count=actual_m,
+        roster_scope=roster_scope,
+        roster_identity_verified=roster_verified,
         rmse_of_ensemble_mean=rmse_mean,
         rms_ensemble_spread=rms_spread,
         spread_skill_ratio=ratio,
@@ -1174,15 +1702,22 @@ def compute_fractions_skill_score(
         )
     ny = len(forecast_grid)
     nx = len(forecast_grid[0]) if ny > 0 else 0
+    if not math.isfinite(threshold_value):
+        raise ValueError("threshold_value must be finite.")
     if (
         ny == 0
         or nx == 0
         or len(observed_grid) != ny
+        or any(len(r) != nx for r in forecast_grid)
         or any(len(r) != nx for r in observed_grid)
     ):
         raise ValueError(
             "Forecast and observed grids must be non-empty and identically shaped."
         )
+    for row_f, row_o in zip(forecast_grid, observed_grid, strict=True):
+        for vf, vo in zip(row_f, row_o, strict=True):
+            if not (math.isfinite(vf) and math.isfinite(vo)):
+                raise ValueError("Non-finite cell value in FSS grid.")
     if neighborhood_size_cells < 1 or neighborhood_size_cells % 2 == 0:
         raise ValueError("neighborhood_size_cells must be a positive odd integer.")
 
@@ -1240,23 +1775,43 @@ class BlockBootstrapCI(_StrictModel):
     total_pairs: int
     resamples: int
     seed: int
+    ci_reliability_status: Literal[
+        "WITHHELD_TOO_FEW_CLUSTERS",
+        "LOW_CLUSTER_COUNT_EXPLORATORY",
+        "STANDARD",
+    ] = "STANDARD"
     uncertainty_note: str = "Initialization-day cluster block bootstrap preserves within-day spatial correlation across stations."
     method_version: str = MET9_METHOD_VERSION
 
 
 def compute_init_day_block_bootstrap_ci(
-    clusters: dict[str, Sequence[tuple[float, float]]],
+    clusters: Mapping[str, Sequence[tuple[float, float]]],
     metric_fn: Callable[[Sequence[tuple[float, float]]], float],
     *,
     metric_name: str,
     resamples: int = 500,
     seed: int = 42,
+    min_clusters_for_ci: int = 2,
 ) -> BlockBootstrapCI:
     """Compute 95% block-bootstrap CI by resampling initialization-day clusters."""
+    if not isinstance(resamples, int) or resamples < 1:
+        raise ValueError("resamples must be a positive integer (>= 1).")
+    if min_clusters_for_ci < 2:
+        raise ValueError("min_clusters_for_ci must be >= 2.")
     keys = sorted(k for k, v in clusters.items() if len(v) > 0)
-    all_pairs = [pair for k in keys for pair in clusters[k]]
-    if len(keys) < 2 or len(all_pairs) == 0:
+    all_pairs: list[tuple[float, float]] = []
+    for k in keys:
+        if not k or not k.strip():
+            raise ValueError("Cluster key must be non-empty.")
+        for f_val, o_val in clusters[k]:
+            if not (math.isfinite(f_val) and math.isfinite(o_val)):
+                raise ValueError(f"Non-finite pair value in bootstrap cluster '{k}'.")
+            all_pairs.append((f_val, o_val))
+
+    if len(keys) < min_clusters_for_ci or len(all_pairs) == 0:
         pt = metric_fn(all_pairs) if all_pairs else None
+        if pt is not None and not math.isfinite(pt):
+            raise ValueError(f"Non-finite point estimate from metric_fn: {pt}")
         return BlockBootstrapCI(
             metric_name=metric_name,
             point_estimate=pt,
@@ -1266,9 +1821,15 @@ def compute_init_day_block_bootstrap_ci(
             total_pairs=len(all_pairs),
             resamples=resamples,
             seed=seed,
-            uncertainty_note="Fewer than 2 initialization-day clusters; bootstrap CI withheld (NULL).",
+            ci_reliability_status="WITHHELD_TOO_FEW_CLUSTERS",
+            uncertainty_note=(
+                f"Fewer than {min_clusters_for_ci} independent initialization-day clusters "
+                f"({len(keys)}); bootstrap CI withheld (NULL)."
+            ),
         )
     pt = metric_fn(all_pairs)
+    if not math.isfinite(pt):
+        raise ValueError(f"Non-finite point estimate from metric_fn: {pt}")
     rng = random.Random(seed)
     boot_vals: list[float] = []
     k_len = len(keys)
@@ -1277,8 +1838,24 @@ def compute_init_day_block_bootstrap_ci(
         for _ in range(k_len):
             chosen = keys[rng.randrange(k_len)]
             sampled_pairs.extend(clusters[chosen])
-        boot_vals.append(metric_fn(sampled_pairs))
+        val = metric_fn(sampled_pairs)
+        if not math.isfinite(val):
+            raise ValueError(f"Non-finite bootstrap replicate metric value: {val}")
+        boot_vals.append(val)
     boot_vals.sort()
+    if k_len < MIN_BOOTSTRAP_CLUSTERS_STANDARD:
+        status: Literal[
+            "WITHHELD_TOO_FEW_CLUSTERS",
+            "LOW_CLUSTER_COUNT_EXPLORATORY",
+            "STANDARD",
+        ] = "LOW_CLUSTER_COUNT_EXPLORATORY"
+        note = (
+            f"Small independent cluster count ({k_len} < {MIN_BOOTSTRAP_CLUSTERS_STANDARD}): "
+            "block-bootstrap 95% CI is exploratory and may under-cover true uncertainty."
+        )
+    else:
+        status = "STANDARD"
+        note = "Initialization-day cluster block bootstrap preserves within-day spatial correlation across stations."
     return BlockBootstrapCI(
         metric_name=metric_name,
         point_estimate=pt,
@@ -1288,6 +1865,8 @@ def compute_init_day_block_bootstrap_ci(
         total_pairs=len(all_pairs),
         resamples=resamples,
         seed=seed,
+        ci_reliability_status=status,
+        uncertainty_note=note,
     )
 
 
@@ -1306,14 +1885,36 @@ class ChronologicalSplitCheck(_StrictModel):
     reason: str
 
 
+def _normalize_split_timestamps(
+    times: Sequence[datetime], split_name: str
+) -> list[datetime]:
+    out: list[datetime] = []
+    for idx, dt in enumerate(times):
+        norm = _normalize_utc(dt)
+        if norm is None:
+            raise ValueError(
+                f"Naive timestamp in {split_name} split at index {idx}; UTC-aware timestamp required."
+            )
+        out.append(norm)
+    return out
+
+
 def validate_chronological_splits(
     train_times: Sequence[datetime],
     validation_times: Sequence[datetime],
     holdout_times: Sequence[datetime],
     *,
     min_embargo_hours: float = 72.0,
+    forecast_horizon_hours: float = 0.0,
+    train_valid_times: Sequence[datetime] | None = None,
+    validation_valid_times: Sequence[datetime] | None = None,
+    holdout_valid_times: Sequence[datetime] | None = None,
 ) -> ChronologicalSplitCheck:
     """Verify strict chronological Train < Validation < Holdout separation with lead-time embargo."""
+    if not math.isfinite(min_embargo_hours) or min_embargo_hours < 0.0:
+        raise ValueError("min_embargo_hours must be finite and non-negative.")
+    if not math.isfinite(forecast_horizon_hours) or forecast_horizon_hours < 0.0:
+        raise ValueError("forecast_horizon_hours must be finite and non-negative.")
     if not train_times or not validation_times or not holdout_times:
         return ChronologicalSplitCheck(
             is_valid=False,
@@ -1324,30 +1925,101 @@ def validate_chronological_splits(
             holdout_count=len(holdout_times),
             reason="Empty train, validation, or holdout split.",
         )
-    t_max = max(train_times)
-    v_min, v_max = min(validation_times), max(validation_times)
-    h_min = min(holdout_times)
+
+    t_utc = _normalize_split_timestamps(train_times, "train")
+    v_utc = _normalize_split_timestamps(validation_times, "validation")
+    h_utc = _normalize_split_timestamps(holdout_times, "holdout")
+
+    # Duplicate timestamp checks within and across splits
+    t_set, v_set, h_set = set(t_utc), set(v_utc), set(h_utc)
+    if len(t_set) != len(t_utc) or len(v_set) != len(v_utc) or len(h_set) != len(h_utc):
+        return ChronologicalSplitCheck(
+            is_valid=False,
+            leakage_detected=True,
+            embargo_days=0.0,
+            train_count=len(t_utc),
+            validation_count=len(v_utc),
+            holdout_count=len(h_utc),
+            reason="Duplicate timestamps detected within train, validation, or holdout split.",
+        )
+    if (t_set & v_set) or (v_set & h_set) or (t_set & h_set):
+        return ChronologicalSplitCheck(
+            is_valid=False,
+            leakage_detected=True,
+            embargo_days=0.0,
+            train_count=len(t_utc),
+            validation_count=len(v_utc),
+            holdout_count=len(h_utc),
+            reason="Overlapping duplicate timestamps across train/validation/holdout splits.",
+        )
+
+    t_max = max(t_utc)
+    v_min, v_max = min(v_utc), max(v_utc)
+    h_min = min(h_utc)
     gap_tv_h = (v_min - t_max).total_seconds() / 3600.0
     gap_vh_h = (h_min - v_max).total_seconds() / 3600.0
     min_gap_h = min(gap_tv_h, gap_vh_h)
-    if gap_tv_h < min_embargo_hours or gap_vh_h < min_embargo_hours:
+    required_embargo_h = max(min_embargo_hours, forecast_horizon_hours)
+
+    if gap_tv_h < required_embargo_h or gap_vh_h < required_embargo_h:
         return ChronologicalSplitCheck(
             is_valid=False,
             leakage_detected=True,
             embargo_days=min_gap_h / 24.0,
-            train_count=len(train_times),
-            validation_count=len(validation_times),
-            holdout_count=len(holdout_times),
-            reason=f"Temporal leakage or insufficient embargo: min gap {min_gap_h:.1f}h < {min_embargo_hours:.1f}h.",
+            train_count=len(t_utc),
+            validation_count=len(v_utc),
+            holdout_count=len(h_utc),
+            reason=(
+                f"Temporal leakage or insufficient embargo: min gap {min_gap_h:.1f}h "
+                f"< required {required_embargo_h:.1f}h (embargo={min_embargo_hours:.1f}h, "
+                f"horizon={forecast_horizon_hours:.1f}h)."
+            ),
         )
+
+    # Check target valid-time overlap across split boundaries when valid times are provided
+    if train_valid_times is not None:
+        if len(train_valid_times) != len(t_utc):
+            raise ValueError("train_valid_times must match train_times length.")
+        tv_utc = _normalize_split_timestamps(train_valid_times, "train_valid")
+        if max(tv_utc) >= v_min:
+            return ChronologicalSplitCheck(
+                is_valid=False,
+                leakage_detected=True,
+                embargo_days=min_gap_h / 24.0,
+                train_count=len(t_utc),
+                validation_count=len(v_utc),
+                holdout_count=len(h_utc),
+                reason="Target valid-time leakage: train target valid time overlaps validation initialization.",
+            )
+    if validation_valid_times is not None:
+        if len(validation_valid_times) != len(v_utc):
+            raise ValueError(
+                "validation_valid_times must match validation_times length."
+            )
+        vv_utc = _normalize_split_timestamps(validation_valid_times, "validation_valid")
+        if max(vv_utc) >= h_min:
+            return ChronologicalSplitCheck(
+                is_valid=False,
+                leakage_detected=True,
+                embargo_days=min_gap_h / 24.0,
+                train_count=len(t_utc),
+                validation_count=len(v_utc),
+                holdout_count=len(h_utc),
+                reason="Target valid-time leakage: validation target valid time overlaps holdout initialization.",
+            )
+    if holdout_valid_times is not None:
+        if len(holdout_valid_times) != len(h_utc):
+            raise ValueError("holdout_valid_times must match holdout_times length.")
+        _normalize_split_timestamps(holdout_valid_times, "holdout_valid")
+
     return ChronologicalSplitCheck(
         is_valid=True,
         leakage_detected=False,
         embargo_days=min_gap_h / 24.0,
-        train_count=len(train_times),
-        validation_count=len(validation_times),
-        holdout_count=len(holdout_times),
-        reason="Strict chronological ordering and forecast-horizon embargo satisfied.",
+        train_count=len(t_utc),
+        validation_count=len(v_utc),
+        holdout_count=len(h_utc),
+        reason="Strict chronological ordering, duplicate-free splits, and forecast-horizon embargo satisfied.",
     )
 
 

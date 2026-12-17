@@ -106,8 +106,11 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
 - **ERA5 CDS & CAMS Checkpoint:** CDS Tmin `5c1d87e1` hâlâ `accepted` (`QUEUED`); CAMS ADS `AUTH_REQUIRED`. Landslide PR #25 (`e5b079a640feb6311c76dfbcde05b865a3ee0aa5`, `USER_VISUAL_ACCEPTED`) korundu.
 
 
-## MET-8R & MET-9 Durum Güncellemesi (16 Aralık 2026)
+## MET-8R & MET-9 / MET-9R Durum Güncellemesi (17 Aralık 2026)
 
 - **PR #28 (MET-8R):** HEAD `879a1fe6ca2ef732c3495e16ad14336d3d99b521`, CI `49869049643` **SUCCESS**.
-- **MET-9 (`antigravity/meteorology-met9-verification-calibration`):** Meteoroloji backend serisinin nihai fazı tamamlandı (`met_0009_verification`, 140 toplam salt okunur meteoroloji API'si, 2023–2024 gerçek GFS + tam 31/31 üyeli GEFS doğrulama pilotu `211,90 MiB`, MET-FE Codex devir sözleşmesi ve Kuraklık modülü veri devri).
+- **PR #29 (MET-9 + MET-9R, `antigravity/meteorology-met9-verification-calibration`):**
+  - MET-9R bilimsel QA sertleştirmesi (`met9r.verification_engine.v2`): pair UTC/±30 dk/yükseklik/birim/koordinat/duplicate koruması, `PersistenceReferenceRecord` zaman sızıntı muhasebesi, 31/31 `FULL_ROSTER` kimlik kanıtı & metadata homojenliği, kronolojik split hedef geçerlilik/duplicate koruması ve küçük cluster bootstrap uyarısı.
+  - Gerçek pilot salt okunur yeniden doğrulama (`0 B` yeni NWP transferi): 12Z (`111/112`, %99,1) vs 00Z (`116/336`, %34,5; Siirt `0/48`) gözlem eksikliği seçilim etkisi belgelendi; 140 gerçek OpenAPI GET endpoint parity düzeltildi (`METEOROLOGY_FRONTEND_HANDOFF.md`).
+  - ERA5 CDS kontrollü resume (orijinal MET-3 defteri): `smoke_tmin_2024_07.nc` (`5c1d87e1`, `27.559 B`, SHA-256 doğrulandı) → smoke **`2/3`**; `smoke_prcp_2024_07` (`8ce6edb5`) tek eşzamanlılıkla `QUEUED`; `0/105` ulusal üretim.
 - **Kapanış Statüsü:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (`MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `baseline_frozen=false`, `forecast_active=false`, `official_warning=false`, `negative_label_count=0`, `apps/web/` 0 değişiklik, Graphify `NOT_RUN`).
