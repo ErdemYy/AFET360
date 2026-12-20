@@ -29,3 +29,11 @@
 
 - `afet360_app` uygulama rolüne yalnız `GRANT USAGE ON SCHEMA drought` ve 12 tabloda **`SELECT`** yetkisi verilir.
 - `downgrade()` yalnızca izole `afet360_test_*` veritabanında ve boş `drought_research_runs` koşuluyla çalışır. Kalıcı yerel DB'ye yazma yapılmamıştır.
+
+
+## 4. DROUGHT-1 Additive Migration (`dr_0002_national_data`)
+
+- **`down_revision`:** `dr_0001_foundation` (tam zincir: `met_0009_verification -> dr_0001_foundation -> dr_0002_national_data`).
+- **DROUGHT-0R SQL Sertleştirmeleri:** `drought_baseline_references` üzerine `chk_dr_baseline_frozen_proof`, `chk_dr_baseline_eval_pair`, `chk_dr_baseline_fit_eval_disjoint`; `drought_observation_asset_metadata` üzerine `chk_dr_obs_asset_sha256_fmt` (`^[0-9a-f]{64}$`), `chk_dr_obs_asset_nonneg_bytes`, `chk_dr_obs_asset_valid_order`.
+- **11 Yeni Tablo Ailesi (`drought.*`):** `drought_basin_geometries` (`MultiPolygon, 4326`, GIST + `ST_IsValid`), `drought_native_grids`, `drought_native_grid_cells` (`Polygon, 4326`, GIST + `ST_IsValid`), `drought_spatial_crosswalk`, `drought_land_cover_classes`, `drought_land_cover_summaries`, `drought_acquisition_packages`, `drought_monthly_coverage`, `drought_baseline_adequacy`, `drought_station_grid_comparisons`, `drought_source_qa_records`.
+- **Güvenlik:** Zero `BYTEA`, `afet360_app` yalnız `SELECT`, `scripts/quality_recovery.py` `REQUIRED_HEAD = "dr_0002_national_data"`.
