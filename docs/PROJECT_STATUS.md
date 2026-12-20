@@ -140,3 +140,9 @@ Onaylanan kapsam MuÄŸla pilotu ve orman yangÄ±nÄ± tehlikesi, Next.js/TypeScript,
   - `acquisition.py` + `download_cds_package()`: disk alanÄ± Ã¶n kontrolÃ¼, tek aktif istek kilidi, `provider_request_id` kalÄ±cÄ±lÄ±ÄŸÄ±, baÅŸarÄ±sÄ±z/yeniden deneme bayt muhasebesi, arÅŸiv bombasÄ± `max_file_count = 512` ve ÅŸeffaf stream limiti notu.
   - `national_data.py`: `compute_grid_fingerprint()`, `canonical_era5_land_cell_id()`, `summarize_grid_coverage_areas()` (geometrik `%100,00` vs geÃ§erli kara `%98,94`), `compute_area_conserving_crosswalk()` clamp Ã¶ncesi Ã¶rtÃ¼ÅŸme karantinasÄ± (`QUARANTINED_OVERLAP_EXCESS`) ve `evaluate_per_cell_monthly_readiness()` (memoize edilmiÅŸ 444 aylÄ±k per-cell denetimde `8.258/8.613` uygun, `355` hariÃ§ â€” `all_cells_eligible=false`).
   - Mevcut 5 Grup A arÅŸivi `0 B` transferle yeniden doÄŸrulandÄ± (`81,49 s`, OS Peak RSS `1057,10 MiB`, Traced `400,01 MiB`, `5/5` SHA-256 PASS). 3 yeni DROUGHT-1R raporu teslim edildi.
+
+
+## DROUGHT-1R + DROUGHT-2 Güncellemesi (20 Aralýk 2026)
+
+- **PR #32 (DROUGHT-1R):** HEAD `98fd083b72e851b4e6f4f39c6458a29ca8e6a7b2`, CI `50624323206` **SUCCESS**.
+- **DROUGHT-2 (`antigravity/drought-dr2-meteorological-drought`):** SPI-1/3/6/9/12/24 (Gamma MLE + karma sýfýr olasýlýðý), ERA5-Land PRCP için ürüne özgü kontrollü baseline freeze (`8.258` uygun / `355` hariç hücre; genel `baseline_frozen=false`), `dr_0003_meteorological_drought`, +20 salt okunur endpoint (toplam `53` drought GET), 8 ulusal SPI-12 araþtýrma epizotu. CHIRPS/GPCC `NOT_ACQUIRED` (`0 B`). OS Peak RSS `435,9 MiB`, disk `73,1 MiB`. `apps/web/` = 0. `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `official_drought_declaration=false`; Graphify `NOT_RUN`. Baðýmsýz doðrulama yoktur; 2023 SPI-12 sonuçlarý kuyruk kýrpma sýnýrýna dayanýr.

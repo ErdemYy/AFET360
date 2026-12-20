@@ -30,6 +30,14 @@ from .indicator_registry import (
     DROUGHT_INDICATOR_REGISTRY,
     DROUGHT_SEVERITY_SCHEMES,
 )
+from .meteorological_drought import (
+    EPISODE_METHOD_VERSION,
+    ERA5L_PRCP_BASELINE_ID,
+    GRINGORTEN_METHOD_VERSION,
+    SPI_METHOD_VERSION,
+    SPI_WINDOWS_MONTHS,
+    TAIL_CLIP_EPS,
+)
 from .national_data import (
     CORINE_2018_PRIORITY_CLASSES,
     TURKIYE_OFFICIAL_25_BASINS,
@@ -906,6 +914,557 @@ async def get_drought_map_layers(connection: Database) -> dict[str, object]:
                 "layer_id": "drought_era5_land_native_0p10",
                 "endpoint": "/api/v1/drought/grids",
                 "type": "GRID_METADATA_0P10",
+                "is_tile_endpoint": False,
+            },
+        ],
+        "official_drought_declaration": False,
+    }
+
+
+# ---------------------------------------------------------------------------
+# DROUGHT-2: 20 Read-Only Meteorological Drought Endpoints (/meteorological/*)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/meteorological/overview")
+async def get_drought_meteorological_overview(
+    connection: Database,
+) -> dict[str, object]:
+    baselines = await _count_drought_table(connection, "drought_scientific_baselines")
+    episodes = await _count_drought_table(connection, "drought_meteorological_episodes")
+    assets = await _count_drought_table(connection, "drought_spi_grid_assets")
+    return {
+        "database_status": _db_status(baselines + episodes + assets),
+        "persisted_baselines": baselines,
+        "persisted_episodes": episodes,
+        "persisted_spi_assets": assets,
+        "supported_spi_windows_months": list(SPI_WINDOWS_MONTHS),
+        "primary_method_version": SPI_METHOD_VERSION,
+        "non_parametric_cross_check_version": GRINGORTEN_METHOD_VERSION,
+        "model_status": "MODEL_NOT_TRAINED",
+        "readiness": "NOT_MODEL_READY",
+        "global_baseline_frozen": False,
+        "official_drought_declaration": False,
+        "forecast_active": False,
+    }
+
+
+@router.get("/meteorological/definitions")
+async def get_drought_meteorological_definitions(
+    connection: Database,
+) -> dict[str, object]:
+    rev_cnt = await _count_drought_table(connection, "drought_methodology_revisions")
+    return {
+        "database_status": _db_status(rev_cnt),
+        "persisted_revisions": rev_cnt,
+        "spi_windows_months": list(SPI_WINDOWS_MONTHS),
+        "primary_method_version": SPI_METHOD_VERSION,
+        "non_parametric_method_version": GRINGORTEN_METHOD_VERSION,
+        "episode_method_version": EPISODE_METHOD_VERSION,
+        "tail_clip_eps": TAIL_CLIP_EPS,
+        "no_arbitrary_minus3_plus3_clamp": True,
+        "null_is_not_no_drought": True,
+        "official_drought_declaration": False,
+    }
+
+
+@router.get("/meteorological/spi")
+async def get_drought_meteorological_spi(
+    connection: Database,
+    window_months: int | None = Query(None, ge=1, le=24),
+    entity_type: str | None = Query(None),
+    entity_id: str | None = Query(None),
+    baseline_id: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    if entity_type is not None:
+        clauses.append("entity_type = :et")
+        params["et"] = entity_type
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if baseline_id is not None:
+        clauses.append("baseline_id = :bid")
+        params["bid"] = baseline_id
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_spatial_aggregate_summaries {where}",
+        f"SELECT summary_id, baseline_id, entity_type, entity_id, ym, window_months, "
+        f"aggregation_approach, total_target_area_km2, valid_data_area_km2, spi_value, is_synthetic "
+        f"FROM drought.drought_spatial_aggregate_summaries {where} "
+        f"ORDER BY ym, window_months, entity_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "cell_spi_vs_aggregated_precip_spi_separated": True,
+        "official_drought_declaration": False,
+        **page,
+    }
+
+
+@router.get("/meteorological/spi/timeseries")
+async def get_drought_meteorological_spi_timeseries(
+    connection: Database,
+    entity_id: str | None = Query(None),
+    window_months: int | None = Query(None, ge=1, le=24),
+    start_ym: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    end_ym: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    if start_ym is not None:
+        clauses.append("ym >= :sym")
+        params["sym"] = start_ym
+    if end_ym is not None:
+        clauses.append("ym <= :eym")
+        params["eym"] = end_ym
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_spatial_aggregate_summaries {where}",
+        f"SELECT summary_id, entity_type, entity_id, ym, window_months, aggregation_approach, "
+        f"spi_value, valid_data_area_km2, total_target_area_km2 "
+        f"FROM drought.drought_spatial_aggregate_summaries {where} "
+        f"ORDER BY ym ASC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"missing_months_zero_filled": False, **page}
+
+
+@router.get("/meteorological/spi/assets")
+async def get_drought_meteorological_spi_assets(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    page = await _fetch_paginated_rows(
+        connection,
+        "SELECT COUNT(*) FROM drought.drought_spi_grid_assets",
+        "SELECT asset_id, baseline_id, method_version, storage_uri, sha256_hex, file_bytes, "
+        "format_name, windows_covered_csv, is_synthetic, created_at_utc "
+        "FROM drought.drought_spi_grid_assets ORDER BY asset_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {
+        "metadata_only_not_tile_endpoint": True,
+        "native_resolution_preserved": True,
+        "bytea_raster_storage": False,
+        **page,
+    }
+
+
+@router.get("/meteorological/spi/coverage")
+async def get_drought_meteorological_spi_coverage(
+    connection: Database,
+    window_months: int | None = Query(None, ge=1, le=24),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE window_months = :wm" if window_months is not None else ""
+    params: dict[str, object] = (
+        {"wm": window_months} if window_months is not None else {}
+    )
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_indicator_availability {where}",
+        f"SELECT availability_id, baseline_id, window_months, candidate_cells, eligible_cells, "
+        f"excluded_cells, successful_fits, failed_fits, valid_reference_values, "
+        f"valid_evaluation_values, clipped_probabilities, is_synthetic "
+        f"FROM drought.drought_indicator_availability {where} ORDER BY window_months LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"geometric_coverage_equals_valid_coverage": False, **page}
+
+
+@router.get("/meteorological/anomalies")
+async def get_drought_meteorological_anomalies(
+    connection: Database,
+    entity_id: str | None = Query(None),
+    window_months: int | None = Query(None, ge=1, le=24),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_precipitation_anomalies {where}",
+        f"SELECT anomaly_id, baseline_id, entity_type, entity_id, ym, window_months, "
+        f"observed_mm, reference_mean_mm, reference_median_mm, absolute_anomaly_mm, percent_of_normal, is_synthetic "
+        f"FROM drought.drought_precipitation_anomalies {where} ORDER BY ym, entity_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"zero_ref_mean_percent_null": True, **page}
+
+
+@router.get("/meteorological/percentiles")
+async def get_drought_meteorological_percentiles(
+    connection: Database,
+    entity_id: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE entity_id = :eid" if entity_id is not None else ""
+    params: dict[str, object] = {"eid": entity_id} if entity_id is not None else {}
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_precipitation_anomalies {where}",
+        f"SELECT anomaly_id, entity_type, entity_id, ym, window_months, observed_mm, percent_of_normal "
+        f"FROM drought.drought_precipitation_anomalies {where} ORDER BY ym, entity_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"reference_period": "1991-01..2020-12", **page}
+
+
+@router.get("/meteorological/deficits")
+async def get_drought_meteorological_deficits(
+    connection: Database,
+    entity_id: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE entity_id = :eid" if entity_id is not None else ""
+    params: dict[str, object] = {"eid": entity_id} if entity_id is not None else {}
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_precipitation_anomalies {where}",
+        f"SELECT anomaly_id, entity_type, entity_id, ym, window_months, deficit_mm, cumulative_deficit_mm "
+        f"FROM drought.drought_precipitation_anomalies {where} ORDER BY ym, entity_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"deficit_sign_convention": "NON_NEGATIVE_SHORTFALL_BELOW_REF_MEAN", **page}
+
+
+@router.get("/meteorological/episodes")
+async def get_drought_meteorological_episodes(
+    connection: Database,
+    window_months: int | None = Query(None, ge=1, le=24),
+    entity_type: str | None = Query(None),
+    severity: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    if entity_type is not None:
+        clauses.append("entity_type = :et")
+        params["et"] = entity_type
+    if severity is not None:
+        clauses.append("peak_severity = :sev")
+        params["sev"] = severity
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_meteorological_episodes {where}",
+        f"SELECT episode_id, baseline_id, method_version, episode_category, entity_type, entity_id, "
+        f"window_months, start_ym, end_ym, duration_months, min_spi, peak_severity, "
+        f"cumulative_magnitude, left_censored, right_censored, missing_data_interrupted, recovery_confirmed "
+        f"FROM drought.drought_meteorological_episodes {where} ORDER BY start_ym, episode_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "episode_category": "RESEARCH_INDICATOR_EPISODE",
+        "verified_disaster_loss_inventory": False,
+        **page,
+    }
+
+
+@router.get("/meteorological/episodes/{episode_id}")
+async def get_drought_meteorological_episode_detail(
+    episode_id: str,
+    connection: Database,
+) -> dict[str, object]:
+    try:
+        await _set_query_timeout(connection)
+        row = (
+            (
+                await connection.execute(
+                    text(
+                        "SELECT episode_id, baseline_id, method_version, episode_category, "
+                        "entity_type, entity_id, window_months, start_ym, end_ym, duration_months, "
+                        "min_spi, peak_severity, cumulative_magnitude, left_censored, right_censored, "
+                        "missing_data_interrupted, recovery_confirmed, is_synthetic "
+                        "FROM drought.drought_meteorological_episodes WHERE episode_id = :eid"
+                    ),
+                    {"eid": episode_id},
+                )
+            )
+            .mappings()
+            .first()
+        )
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    if row is None:
+        raise HTTPException(
+            status_code=404, detail="Meteorological drought episode not found"
+        )
+    return {"database_status": "CONNECTED_POPULATED", "episode": dict(row)}
+
+
+@router.get("/meteorological/provinces")
+async def get_drought_meteorological_provinces(
+    connection: Database,
+    window_months: int | None = Query(None, ge=1, le=24),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["entity_type = 'PROVINCE'"]
+    params: dict[str, object] = {}
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_spatial_aggregate_summaries {where}",
+        f"SELECT summary_id, entity_id, ym, window_months, aggregation_approach, "
+        f"total_target_area_km2, valid_data_area_km2, spi_value "
+        f"FROM drought.drought_spatial_aggregate_summaries {where} ORDER BY entity_id, ym LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"administrative_layer": "81_PROVINCES_REUSED", **page}
+
+
+@router.get("/meteorological/basins")
+async def get_drought_meteorological_basins(
+    connection: Database,
+    window_months: int | None = Query(None, ge=1, le=24),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["entity_type = 'HYDROBASIN_L6'"]
+    params: dict[str, object] = {}
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_spatial_aggregate_summaries {where}",
+        f"SELECT summary_id, entity_id, ym, window_months, aggregation_approach, "
+        f"total_target_area_km2, valid_data_area_km2, spi_value "
+        f"FROM drought.drought_spatial_aggregate_summaries {where} ORDER BY entity_id, ym LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "basin_layer": "HYDROBASINS_EU_L6_RESEARCH_SUBBASINS",
+        "not_official_25_sygm_basins": True,
+        **page,
+    }
+
+
+@router.get("/meteorological/severity")
+async def get_drought_meteorological_severity(
+    connection: Database,
+    window_months: int | None = Query(None, ge=1, le=24),
+    ym: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    if ym is not None:
+        clauses.append("ym = :ym")
+        params["ym"] = ym
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_severity_area_summaries {where}",
+        f"SELECT sev_summary_id, baseline_id, ym, window_months, severity_class, area_km2, "
+        f"pct_of_total_target_area, pct_of_valid_data_area "
+        f"FROM drought.drought_severity_area_summaries {where} ORDER BY ym, window_months, severity_class LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "dual_denominators_reported": True,
+        "official_drought_declaration": False,
+        **page,
+    }
+
+
+@router.get("/meteorological/area-summary")
+async def get_drought_meteorological_area_summary(
+    connection: Database,
+    window_months: int | None = Query(None, ge=1, le=24),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE window_months = :wm" if window_months is not None else ""
+    params: dict[str, object] = (
+        {"wm": window_months} if window_months is not None else {}
+    )
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_severity_area_summaries {where}",
+        f"SELECT sev_summary_id, ym, window_months, severity_class, area_km2, "
+        f"pct_of_total_target_area, pct_of_valid_data_area "
+        f"FROM drought.drought_severity_area_summaries {where} ORDER BY ym, window_months LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"dual_denominators_reported": True, **page}
+
+
+@router.get("/meteorological/baselines")
+async def get_drought_meteorological_baselines(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    page = await _fetch_paginated_rows(
+        connection,
+        "SELECT COUNT(*) FROM drought.drought_scientific_baselines",
+        "SELECT baseline_id, source_id, source_revision, grid_fingerprint, parameter_artifact_sha256, "
+        "warmup_start_date, warmup_end_date, reference_start_date, reference_end_date, "
+        "evaluation_start_date, evaluation_end_date, eligible_cells_count, excluded_cells_count, "
+        "baseline_frozen, global_system_baseline_frozen, met3_daily_era5_merged, freeze_timestamp_utc "
+        "FROM drought.drought_scientific_baselines ORDER BY baseline_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {
+        "target_research_baseline_id": ERA5L_PRCP_BASELINE_ID,
+        "global_system_baseline_frozen": False,
+        "met3_daily_era5_merged": False,
+        **page,
+    }
+
+
+@router.get("/meteorological/fit-quality")
+async def get_drought_meteorological_fit_quality(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    page = await _fetch_paginated_rows(
+        connection,
+        "SELECT COUNT(*) FROM drought.drought_spi_distribution_qc",
+        "SELECT qc_id, fit_param_id, qa_status, ks_max_deviation, cdf_rmse, "
+        "lower_tail_max_deviation, parameter_estimation_affects_ks_pvalue, evaluated_at_utc "
+        "FROM drought.drought_spi_distribution_qc ORDER BY qc_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {"parameter_estimation_affects_ks_pvalue": True, **page}
+
+
+@router.get("/meteorological/comparisons")
+async def get_drought_meteorological_comparisons(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    page = await _fetch_paginated_rows(
+        connection,
+        "SELECT COUNT(*) FROM drought.drought_cross_source_comparisons",
+        "SELECT comparison_id, primary_source_id, comparison_source_id, basin_context, "
+        "common_matched_months, bias_mm, mae_mm, rmse_mm, pearson_r, spearman_r, "
+        "comparison_status, common_station_input_limitation, is_synthetic "
+        "FROM drought.drought_cross_source_comparisons ORDER BY comparison_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {"independent_ground_truth_claimed": False, **page}
+
+
+@router.get("/meteorological/limitations")
+async def get_drought_meteorological_limitations(
+    connection: Database,
+) -> dict[str, object]:
+    basins_cnt = await _count_drought_table(connection, "drought_scientific_baselines")
+    return {
+        "database_status": _db_status(basins_cnt),
+        "limitations": [
+            "Official 25 SYGM basin polygons unavailable; 115 HydroBASINS EU L6 sub-basins used as research layer.",
+            "30-year 1991-2020 reference sample introduces tail-quantile uncertainty for extreme SPI <= -2.0.",
+            "2021-2025 OUT_OF_REFERENCE_APPLICATION is climatological parameter application, NOT forecast validation.",
+            "CELL_SPI_AREA_WEIGHTED_SUMMARY and AGGREGATED_PRECIPITATION_SPI are distinct scientific quantities.",
+            "CHIRPS, GPCC, and GHCN share station inputs and are not claimed as fully independent truth.",
+            "official_drought_declaration=false, MODEL_NOT_TRAINED, NOT_MODEL_READY.",
+        ],
+    }
+
+
+@router.get("/meteorological/map/layers")
+async def get_drought_meteorological_map_layers(
+    connection: Database,
+) -> dict[str, object]:
+    assets_cnt = await _count_drought_table(connection, "drought_spi_grid_assets")
+    return {
+        "database_status": _db_status(assets_cnt),
+        "persisted_spi_assets": assets_cnt,
+        "layers": [
+            {
+                "layer_id": "drought_met_spi_assets_0p10",
+                "endpoint": "/api/v1/drought/meteorological/spi/assets",
+                "type": "SCIENTIFIC_ARRAY_METADATA",
+                "is_tile_endpoint": False,
+                "native_resolution_deg": 0.1,
+            },
+            {
+                "layer_id": "drought_met_province_spi",
+                "endpoint": "/api/v1/drought/meteorological/provinces",
+                "type": "PROVINCE_SUMMARY",
+                "is_tile_endpoint": False,
+            },
+            {
+                "layer_id": "drought_met_basin_spi",
+                "endpoint": "/api/v1/drought/meteorological/basins",
+                "type": "HYDROBASIN_L6_SUMMARY",
                 "is_tile_endpoint": False,
             },
         ],

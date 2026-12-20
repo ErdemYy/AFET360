@@ -201,3 +201,10 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri ve altyapÄ±
   - Yeni raporlar: `DROUGHT_1R_NATIONAL_DATA_QA_REPORT.md`, `DROUGHT_1R_GRID_CROSSWALK_QA_REPORT.md`, `DROUGHT_1R_ACQUISITION_QA_REPORT.md`.
 - **Korunan SÄ±nÄ±rlar:** `apps/web/` = 0; `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `baseline_frozen=false`, `official_drought_declaration=false`; Graphify `NOT_RUN`.
 - **Sonraki AdÄ±m:** `AFET360-Drought-DR2` worktree'sinde (`antigravity/drought-dr2-meteorological-drought`) DROUGHT-2 uygulamasÄ±.
+
+
+## Oturum Devri — Antigravity (DROUGHT-2, 20 Aralýk 2026)
+
+- **Yeni:** `meteorological_drought.py` (skaler + vektörleþtirilmiþ SPI motoru, epizot, anomali, freeze artifact), `scripts/drought_dr2_spi_engine.py`, `scripts/drought_dr2_multisource_pilot.py`, `dr_0003_meteorological_drought.{py,sql}`, 20 `/meteorological/*` endpoint, `test_dr2_meteorological_drought.py`, `docs/drought/DROUGHT_SPI_*`, `DROUGHT_3_EVAPOTRANSPIRATION_SPEI_PLAN.md` ve 4 `DROUGHT_2_*` raporu.
+- **Açýk engeller:** CHIRPS/GPCC uç noktalarý doðrulanýp baðýmsýz karþýlaþtýrma yapýlmalý; migration yalnýz CI'da doðrulandý/doðrulanacak; harici referans SPI paketiyle karþýlaþtýrma `NOT_RUN`; 2023 SPI-12 sonuçlarý kýrpma sýnýrýna dayanýyor.
+- **Sonraki adým (kullanýcý onayýyla):** DROUGHT-3 (ET0/SPEI).
