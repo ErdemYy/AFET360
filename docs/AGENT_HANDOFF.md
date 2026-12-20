@@ -191,3 +191,13 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - Gerçek edinim (`21.833.212 B` / `20,82 MiB` <= `500 MiB`; OS Peak RSS `401,79 MiB`; Traced `168,92 MiB`): ERA5-Land aylık Grup A (`tp`, `t2m`) `444/444` ay (`1989–2025`), `8.613` native `0,10°` hücresi (`8.258` kara), 81 il + 115 HydroBASINS EU L6 crosswalk (`%100,0`), SPI-1..24 `30/30 CANDIDATE_QC_ELIGIBLE` (`baseline_frozen=false`), 6 GHCN istasyon–grid kıyası (`r = 0,588..0,924`).
 - **Korunan Sınırlar:** `apps/web/` = 0; Meteorology PR #30 (`USER_VISUAL_ACCEPTED`) ve tüm diğer PR/worktree'ler korundu; `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `baseline_frozen=false`, `official_drought_declaration=false`; Graphify `NOT_RUN`.
 - **Sonraki Adım (Kullanıcı Onayıyla):** DROUGHT-2 (SPI-1..24, yağış anomalileri, kontrollü `ERA5_LAND_MONTHLY_1991_2020` baseline freeze önerisi ve CHIRPS/GPCC çapraz kontrolü).
+
+
+## Oturum Devri — Antigravity (DROUGHT-1R, 18 Aralık 2026)
+
+- **Tamamlananlar (PR #32 `antigravity/drought-dr1-national-data-infrastructure`):**
+  - `scripts/drought_dr1_acquisition.py` (`verify_era5_land_netcdf`, `download_cds_package`), `apps/api/afet360_api/drought/acquisition.py` (`max_file_count`, disk check, single-request lock), `apps/api/afet360_api/drought/national_data.py` (`grid_fingerprint`, `canonical_era5_land_cell_id`, `summarize_grid_coverage_areas`, pre-clamp crosswalk quarantine, `evaluate_per_cell_monthly_readiness`) ve `tests/drought/test_dr1_national_data.py` sertleştirildi.
+  - 0-byte yeniden doğrulama (`81,49 s`, OS Peak RSS `1057,10 MiB`, Traced `400,01 MiB`): 5/5 SHA-256 PASS, `8.613` kesişen hücreden `8.258` kara hücresi 444 ay tam/uygun (`771.766,61 km²`, `%98,94`), `355` hücre hariç (`284` `COASTAL_MASKED` + `71` `MISSING_LAND_DATA` iç kara/göl), `0` negatif `tp`.
+  - Yeni raporlar: `DROUGHT_1R_NATIONAL_DATA_QA_REPORT.md`, `DROUGHT_1R_GRID_CROSSWALK_QA_REPORT.md`, `DROUGHT_1R_ACQUISITION_QA_REPORT.md`.
+- **Korunan Sınırlar:** `apps/web/` = 0; `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `baseline_frozen=false`, `official_drought_declaration=false`; Graphify `NOT_RUN`.
+- **Sonraki Adım:** `AFET360-Drought-DR2` worktree'sinde (`antigravity/drought-dr2-meteorological-drought`) DROUGHT-2 uygulaması.

@@ -27,12 +27,16 @@ from afet360_api.drought.acquisition import (
     verify_magic_signature,
 )
 from afet360_api.drought.national_data import (
+    canonical_era5_land_cell_id,
     compute_area_conserving_crosswalk,
+    compute_grid_fingerprint,
     compute_station_grid_comparison,
     convert_era5_land_monthly_value,
     days_in_calendar_month,
     evaluate_monthly_window_readiness,
+    evaluate_per_cell_monthly_readiness,
     geodesic_area_km2,
+    summarize_grid_coverage_areas,
     validate_and_normalize_polygon,
 )
 from afet360_api.main import create_app
@@ -329,3 +333,187 @@ def test_dr1_33_readonly_drought_apis_empty_db_503_bbox_and_migration() -> None:
     assert "BYTEA" not in non_comment.upper()
     assert "GRANT SELECT ON" in non_comment
     assert "TO afet360_app" in non_comment
+
+
+def _write_synthetic_nc(
+    path: Path,
+    *,
+    timestamps: list[int],
+    lats: list[float],
+    lons: list[float],
+    tp_data: Any,
+    tp_units: str = "m",
+    var_name: str = "tp",
+    scale_factor: float | None = None,
+    add_offset: float | None = None,
+) -> None:
+    import h5py
+    import numpy as np
+
+    with h5py.File(path, "w") as hf:
+        t_ds = hf.create_dataset(
+            "valid_time", data=np.asarray(timestamps, dtype=np.int64)
+        )
+        t_ds.attrs["units"] = "seconds since 1970-01-01"
+        t_ds.attrs["calendar"] = "proleptic_gregorian"
+        hf.create_dataset("latitude", data=np.asarray(lats, dtype=np.float64))
+        hf.create_dataset("longitude", data=np.asarray(lons, dtype=np.float64))
+        v_ds = hf.create_dataset(var_name, data=np.asarray(tp_data, dtype=np.float64))
+        v_ds.attrs["units"] = tp_units
+        v_ds.attrs["_FillValue"] = np.nan
+        if scale_factor is not None:
+            v_ds.attrs["scale_factor"] = scale_factor
+        if add_offset is not None:
+            v_ds.attrs["add_offset"] = add_offset
+
+
+def test_dr1r_netcdf_qa_cf_packed_masks_and_zip_caps(tmp_path: Path) -> None:
+    from datetime import datetime, timezone
+    import numpy as np
+    from scripts.drought_dr1_acquisition import verify_era5_land_netcdf
+
+    ts_jan = int(datetime(2024, 1, 1, tzinfo=timezone.utc).timestamp())
+    ts_feb = int(datetime(2024, 2, 1, tzinfo=timezone.utc).timestamp())
+    ts_mar = int(datetime(2024, 3, 1, tzinfo=timezone.utc).timestamp())
+    lats = [40.0, 39.9]
+    lons = [30.0, 30.1]
+
+    # 1. Wrong months with same count rejected
+    nc_wrong_m = tmp_path / "wrong_months.nc"
+    _write_synthetic_nc(
+        nc_wrong_m,
+        timestamps=[ts_jan, ts_mar],
+        lats=lats,
+        lons=lons,
+        tp_data=np.ones((2, 2, 2)) * 0.001,
+    )
+    with pytest.raises(ValueError, match="YYYY-MM mismatch"):
+        verify_era5_land_netcdf(
+            nc_wrong_m, expected_months=2, expected_year_months=[(2024, 1), (2024, 2)]
+        )
+
+    # 2. Duplicate month timestamps rejected
+    nc_dup = tmp_path / "dup.nc"
+    _write_synthetic_nc(
+        nc_dup,
+        timestamps=[ts_jan, ts_jan],
+        lats=lats,
+        lons=lons,
+        tp_data=np.ones((2, 2, 2)) * 0.001,
+    )
+    with pytest.raises(ValueError, match="Duplicate or out-of-order"):
+        verify_era5_land_netcdf(nc_dup, expected_months=2)
+
+    # 3. Variable & unit mismatch rejected
+    with pytest.raises(ValueError, match="Variable mismatch"):
+        verify_era5_land_netcdf(
+            nc_wrong_m, expected_months=2, expected_variables=["tp", "t2m"]
+        )
+    nc_bad_unit = tmp_path / "bad_unit.nc"
+    _write_synthetic_nc(
+        nc_bad_unit,
+        timestamps=[ts_jan, ts_feb],
+        lats=lats,
+        lons=lons,
+        tp_data=np.ones((2, 2, 2)) * 0.001,
+        tp_units="mm",
+    )
+    with pytest.raises(ValueError, match="Unit mismatch"):
+        verify_era5_land_netcdf(nc_bad_unit, expected_months=2)
+
+    # 4. CF packed data (scale_factor + add_offset) & grid mismatch
+    nc_cf = tmp_path / "cf_packed.nc"
+    _write_synthetic_nc(
+        nc_cf,
+        timestamps=[ts_jan, ts_feb],
+        lats=lats,
+        lons=lons,
+        tp_data=np.ones((2, 2, 2)) * 2.0,
+        scale_factor=0.001,
+        add_offset=0.0005,
+    )
+    qa_cf = verify_era5_land_netcdf(
+        nc_cf, expected_months=2, expected_year_months=[(2024, 1), (2024, 2)]
+    )
+    assert qa_cf["variables"]["tp"]["min"] == pytest.approx(0.0025)
+    with pytest.raises(ValueError, match="Cross-package latitude"):
+        verify_era5_land_netcdf(
+            nc_cf, expected_months=2, reference_lats=np.asarray([41.0, 40.9])
+        )
+
+    # 5. Zip file count cap & absolute path rejection
+    many_zip = tmp_path / "many.zip"
+    with zipfile.ZipFile(many_zip, "w") as zf:
+        for i in range(5):
+            zf.writestr(f"f{i}.txt", "ok")
+    with pytest.raises(ValueError, match="file count cap"):
+        safe_extract_zip(many_zip, tmp_path / "out_many", max_file_count=3)
+
+
+def test_dr1r_grid_fingerprint_overlap_quarantine_and_per_cell_readiness() -> None:
+    # 1. Grid fingerprint & canonical cell ID invariant to reversed latitude order
+    fp1 = compute_grid_fingerprint([40.0, 39.9, 39.8], [30.0, 30.1])
+    fp2 = compute_grid_fingerprint([39.8, 39.9, 40.0], [30.1, 30.0])
+    assert fp1 == fp2
+    assert canonical_era5_land_cell_id(39.9, 30.1) == "era5l_lat+3990_lon+3010"
+
+    # 2. Overlapping/nested source polygons quarantined & strictly rejected when enabled
+    overlapping_src = {
+        "b1": box(30.0, 39.0, 31.0, 40.0),
+        "b2": box(30.5, 39.0, 31.0, 40.0),  # nested inside b1 -> duplicate excess!
+    }
+    tgt = {"p1": box(30.0, 39.0, 31.0, 40.0)}
+    _, cw_q = compute_area_conserving_crosswalk(
+        overlapping_src,
+        tgt,
+        source_group_name="nested",
+        target_group_name="prov",
+    )
+    assert cw_q["qc_status"] == "QUARANTINED_OVERLAP_EXCESS"
+    assert cw_q["duplicate_overlap_excess_km2"] > 100.0
+    with pytest.raises(ValueError, match="overlap excess"):
+        compute_area_conserving_crosswalk(
+            overlapping_src,
+            tgt,
+            source_group_name="nested",
+            target_group_name="prov",
+            strict_reject_overlap_excess=True,
+        )
+
+    # 3. Geometric vs static-land vs variable-valid coverage separation
+    cov = summarize_grid_coverage_areas(
+        [
+            {"cell_id": "c1", "turkiye_overlap_area_km2": 100.0, "land_valid": True},
+            {"cell_id": "c2", "turkiye_overlap_area_km2": 50.0, "land_valid": False},
+        ],
+        turkiye_total_area_km2=160.0,
+        variable_valid_cell_ids={"c1"},
+        missing_land_cell_ids=set(),
+    )
+    assert cov["geometric_coverage_area_km2"] == 150.0
+    assert cov["static_valid_land_coverage_area_km2"] == 100.0
+    assert cov["masked_coastal_area_km2"] == 50.0
+    assert cov["uncovered_area_km2"] == 10.0
+
+    # 4. Per-cell readiness rejects negative, all-zero, constant, and missing cells
+    full_ym = [(y, m) for y in range(1989, 2026) for m in range(1, 13)]
+    good_series = {ym: float((ym[1] * 3) + 1.0) for ym in full_ym}
+    all_zero_series = {ym: 0.0 for ym in full_ym}
+    const_series = {ym: 12.5 for ym in full_ym}
+    neg_series = dict(good_series)
+    neg_series[(2005, 3)] = -1.0
+
+    per_cell = evaluate_per_cell_monthly_readiness(
+        {
+            "cell_ok": good_series,
+            "cell_zero": all_zero_series,
+            "cell_const": const_series,
+            "cell_neg": neg_series,
+        }
+    )
+    assert per_cell["all_cells_eligible"] is False
+    assert per_cell["eligible_cells_count"] == 1
+    assert per_cell["excluded_cells_count"] == 3
+    assert "ALL_ZERO_REFERENCE_SERIES" in per_cell["excluded_cells"]["cell_zero"]
+    assert "CONSTANT_REFERENCE_SERIES" in per_cell["excluded_cells"]["cell_const"]
+    assert "NEGATIVE_PRECIP:1" in per_cell["excluded_cells"]["cell_neg"]

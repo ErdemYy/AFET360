@@ -16,6 +16,8 @@ from pydantic import BaseModel, ConfigDict
 from pyproj import Geod
 from shapely.geometry import MultiPolygon, Polygon, box  # type: ignore[import-untyped]
 from shapely.geometry.base import BaseGeometry  # type: ignore[import-untyped]
+from shapely.ops import unary_union  # type: ignore[import-untyped]
+from shapely.prepared import prep  # type: ignore[import-untyped]
 from shapely.validation import make_valid  # type: ignore[import-untyped]
 
 from .contracts import SPI_CANDIDATE_WINDOWS_MONTHS
@@ -462,6 +464,21 @@ def audit_ghcn_station_monthly_prcp(
 # ---------------------------------------------------------------------------
 
 
+def compute_grid_fingerprint(lats: Sequence[float], lons: Sequence[float]) -> str:
+    """Order-independent SHA-256 fingerprint of sorted rounded (lat, lon) grid coordinates."""
+    sorted_lats = sorted(round(float(x), 4) for x in lats)
+    sorted_lons = sorted(round(float(x), 4) for x in lons)
+    payload = f"lats={sorted_lats}|lons={sorted_lons}".encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def canonical_era5_land_cell_id(lat: float, lon: float) -> str:
+    """BBOX-order-independent canonical spatial ID from centroid coordinates."""
+    ilat = int(round(float(lat) * 100))
+    ilon = int(round(float(lon) * 100))
+    return f"era5l_lat{ilat:+05d}_lon{ilon:+05d}"
+
+
 def build_era5_land_native_grid_cells(
     lats: Sequence[float],
     lons: Sequence[float],
@@ -469,7 +486,9 @@ def build_era5_land_native_grid_cells(
     turkiye_union_geom: BaseGeometry,
     half_step: float = 0.05,
 ) -> tuple[list[dict[str, Any]], dict[str, Polygon]]:
-    """Build deterministic 0.1 deg native ERA5-Land cells intersecting Turkiye."""
+    """Build deterministic 0.1 deg native ERA5-Land cells intersecting Turkiye with grid fingerprint."""
+    grid_fp = compute_grid_fingerprint(lats, lons)
+    prep_union = prep(turkiye_union_geom)
     cells: list[dict[str, Any]] = []
     cell_geoms: dict[str, Polygon] = {}
     for r, lat in enumerate(lats):
@@ -477,7 +496,7 @@ def build_era5_land_native_grid_cells(
             poly = box(
                 lon - half_step, lat - half_step, lon + half_step, lat + half_step
             )
-            if not poly.intersects(turkiye_union_geom):
+            if not prep_union.intersects(poly):
                 continue
             inter = poly.intersection(turkiye_union_geom)
             cell_area = geodesic_area_km2(poly)
@@ -485,10 +504,13 @@ def build_era5_land_native_grid_cells(
             if inter_area <= 0.0:
                 continue
             cid = f"era5l_r{r:03d}_c{c:03d}"
+            canon_id = canonical_era5_land_cell_id(lat, lon)
             is_land = bool(land_mask[r][c])
             cells.append(
                 {
                     "cell_id": cid,
+                    "canonical_cell_id": canon_id,
+                    "grid_fingerprint": grid_fp,
                     "grid_id": "era5_land_native_0p10_v1",
                     "row_idx": r,
                     "col_idx": c,
@@ -506,6 +528,66 @@ def build_era5_land_native_grid_cells(
     return cells, cell_geoms
 
 
+def summarize_grid_coverage_areas(
+    cells: Sequence[Mapping[str, Any]],
+    turkiye_total_area_km2: float,
+    *,
+    variable_valid_cell_ids: set[str] | None = None,
+    period_valid_cell_ids: set[str] | None = None,
+    missing_land_cell_ids: set[str] | None = None,
+) -> dict[str, Any]:
+    """Explicitly separate geometric coverage from static-land, variable-valid, and period-valid areas."""
+    geom_area = sum(float(c["turkiye_overlap_area_km2"]) for c in cells)
+    static_land_area = sum(
+        float(c["turkiye_overlap_area_km2"]) for c in cells if bool(c["land_valid"])
+    )
+    masked_coastal_area = sum(
+        float(c["turkiye_overlap_area_km2"]) for c in cells if not bool(c["land_valid"])
+    )
+    var_ids = (
+        variable_valid_cell_ids
+        if variable_valid_cell_ids is not None
+        else {str(c["cell_id"]) for c in cells if bool(c["land_valid"])}
+    )
+    per_ids = period_valid_cell_ids if period_valid_cell_ids is not None else var_ids
+    miss_ids = missing_land_cell_ids or set()
+
+    var_area = sum(
+        float(c["turkiye_overlap_area_km2"])
+        for c in cells
+        if str(c["cell_id"]) in var_ids
+    )
+    period_area = sum(
+        float(c["turkiye_overlap_area_km2"])
+        for c in cells
+        if str(c["cell_id"]) in per_ids
+    )
+    missing_land_area = sum(
+        float(c["turkiye_overlap_area_km2"])
+        for c in cells
+        if str(c["cell_id"]) in miss_ids
+    )
+    uncovered = max(0.0, round(turkiye_total_area_km2 - geom_area, 4))
+    return {
+        "turkiye_total_area_km2": round(turkiye_total_area_km2, 4),
+        "geometric_coverage_area_km2": round(geom_area, 4),
+        "static_valid_land_coverage_area_km2": round(static_land_area, 4),
+        "variable_valid_coverage_area_km2": round(var_area, 4),
+        "period_specific_coverage_area_km2": round(period_area, 4),
+        "missing_invalid_land_area_km2": round(missing_land_area, 4),
+        "masked_coastal_area_km2": round(masked_coastal_area, 4),
+        "uncovered_area_km2": uncovered,
+        "geometric_coverage_fraction": round(geom_area / turkiye_total_area_km2, 6)
+        if turkiye_total_area_km2 > 0
+        else 0.0,
+        "valid_land_coverage_fraction": round(
+            static_land_area / turkiye_total_area_km2, 6
+        )
+        if turkiye_total_area_km2 > 0
+        else 0.0,
+    }
+
+
 def compute_area_conserving_crosswalk(
     source_geoms: Mapping[str, BaseGeometry],
     target_geoms: Mapping[str, BaseGeometry],
@@ -513,28 +595,34 @@ def compute_area_conserving_crosswalk(
     source_group_name: str,
     target_group_name: str,
     target_level_tag: str = "SINGLE_LEVEL",
+    numerical_tolerance_km2: float = 1.0,
+    strict_reject_overlap_excess: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Compute conservative area-weighted crosswalk within a SINGLE non-nested target level.
 
-    Enforces area conservation, uncovered-area accounting, and prevents nested-level double counting.
+    Computes pre-clamp sum_overlap_area, union_overlap_area, duplicate_overlap_excess,
+    gap_area, and conservation_residual to detect & quarantine nested/overlapping sources.
     """
     links: list[dict[str, Any]] = []
     target_total_area = 0.0
-    target_covered_area = 0.0
+    sum_overlap_area = 0.0
+    union_overlap_area = 0.0
     for tid, tgeom in target_geoms.items():
         t_area = geodesic_area_km2(tgeom)
         target_total_area += t_area
         if t_area <= 0.0:
             continue
-        covered = 0.0
+        target_inter_geoms: list[BaseGeometry] = []
         for sid, sgeom in source_geoms.items():
             if not tgeom.intersects(sgeom):
                 continue
-            inter_area = geodesic_area_km2(tgeom.intersection(sgeom))
+            inter_geom = tgeom.intersection(sgeom)
+            inter_area = geodesic_area_km2(inter_geom)
             if inter_area <= 0.0:
                 continue
             s_area = geodesic_area_km2(sgeom)
-            covered += inter_area
+            sum_overlap_area += inter_area
+            target_inter_geoms.append(inter_geom)
             links.append(
                 {
                     "source_id": sid,
@@ -547,8 +635,22 @@ def compute_area_conserving_crosswalk(
                     else 0.0,
                 }
             )
-        target_covered_area += min(t_area, covered)
-    uncovered = max(0.0, round(target_total_area - target_covered_area, 4))
+        if target_inter_geoms:
+            union_overlap_area += geodesic_area_km2(unary_union(target_inter_geoms))
+
+    duplicate_overlap_excess = max(0.0, round(sum_overlap_area - union_overlap_area, 4))
+    gap_area = max(0.0, round(target_total_area - union_overlap_area, 4))
+    conservation_residual = round(sum_overlap_area - target_total_area, 4)
+    overlap_qc_status = (
+        "QUARANTINED_OVERLAP_EXCESS"
+        if duplicate_overlap_excess > numerical_tolerance_km2
+        else "VALID_CONSERVED"
+    )
+    if strict_reject_overlap_excess and overlap_qc_status != "VALID_CONSERVED":
+        raise ValueError(
+            f"Crosswalk overlap excess ({duplicate_overlap_excess} km2) exceeds tolerance "
+            f"({numerical_tolerance_km2} km2) — possible nested or overlapping source polygons."
+        )
     summary = {
         "source_group": source_group_name,
         "target_group": target_group_name,
@@ -556,9 +658,16 @@ def compute_area_conserving_crosswalk(
         "target_entity_count": len(target_geoms),
         "link_count": len(links),
         "target_total_area_km2": round(target_total_area, 4),
-        "target_covered_area_km2": round(target_covered_area, 4),
-        "uncovered_area_km2": uncovered,
-        "coverage_fraction": round(target_covered_area / target_total_area, 6)
+        "sum_overlap_area_km2": round(sum_overlap_area, 4),
+        "union_overlap_area_km2": round(union_overlap_area, 4),
+        "target_covered_area_km2": round(union_overlap_area, 4),
+        "duplicate_overlap_excess_km2": duplicate_overlap_excess,
+        "gap_area_km2": gap_area,
+        "uncovered_area_km2": gap_area,
+        "conservation_residual_km2": conservation_residual,
+        "numerical_tolerance_km2": numerical_tolerance_km2,
+        "qc_status": overlap_qc_status,
+        "coverage_fraction": round(union_overlap_area / target_total_area, 6)
         if target_total_area > 0.0
         else 0.0,
     }
@@ -659,6 +768,115 @@ def evaluate_monthly_window_readiness(
         },
         "window_readiness": window_readiness,
         "baseline_frozen": False,
+    }
+
+
+def evaluate_per_cell_monthly_readiness(
+    cell_series: Mapping[str, Mapping[tuple[int, int], float | None]],
+    *,
+    duplicate_months_by_cell: Mapping[str, int] | None = None,
+    reference_start_year: int = 1991,
+    reference_end_year: int = 2020,
+    warmup_start_year: int = 1989,
+    warmup_end_year: int = 1990,
+    eval_start_year: int = 2021,
+    eval_end_year: int = 2025,
+) -> dict[str, Any]:
+    """Per-cell, time-varying missingness & QC readiness check across 444 expected months.
+
+    Never returns a blanket PASS when any cell has missing months, negative precip,
+    all-zero, or constant series.
+    """
+    expected_ym = [
+        (y, m)
+        for y in range(warmup_start_year, eval_end_year + 1)
+        for m in range(1, 13)
+    ]
+    total_exp = len(expected_ym)
+    dup_map = duplicate_months_by_cell or {}
+
+    eligible_cells: list[str] = []
+    excluded_cells: dict[str, list[str]] = {}
+    per_cell_stats: dict[str, dict[str, Any]] = {}
+    readiness_cache: dict[frozenset[tuple[int, int]], dict[str, Any]] = {}
+
+    for cid, series in sorted(cell_series.items()):
+        reasons: list[str] = []
+        dup_cnt = int(dup_map.get(cid, 0))
+        if dup_cnt > 0:
+            reasons.append(f"DUPLICATE_MONTHS:{dup_cnt}")
+
+        valid_ym: set[tuple[int, int]] = set()
+        neg_cnt = 0
+        miss_cnt = 0
+        ref_vals: list[float] = []
+        for ym in expected_ym:
+            val = series.get(ym)
+            if val is None or not math.isfinite(val):
+                miss_cnt += 1
+            elif val < 0.0:
+                neg_cnt += 1
+            else:
+                valid_ym.add(ym)
+                if reference_start_year <= ym[0] <= reference_end_year:
+                    ref_vals.append(val)
+
+        if miss_cnt > 0:
+            reasons.append(f"MISSING_MONTHS:{miss_cnt}")
+        if neg_cnt > 0:
+            reasons.append(f"NEGATIVE_PRECIP:{neg_cnt}")
+
+        all_zero = len(ref_vals) > 0 and all(v == 0.0 for v in ref_vals)
+        constant_series = (
+            len(ref_vals) > 1 and max(ref_vals) == min(ref_vals) and not all_zero
+        )
+        if all_zero:
+            reasons.append("ALL_ZERO_REFERENCE_SERIES")
+        if constant_series:
+            reasons.append("CONSTANT_REFERENCE_SERIES")
+
+        valid_key = frozenset(valid_ym)
+        if valid_key not in readiness_cache:
+            readiness_cache[valid_key] = evaluate_monthly_window_readiness(
+                valid_ym,
+                reference_start_year=reference_start_year,
+                reference_end_year=reference_end_year,
+                warmup_start_year=warmup_start_year,
+                warmup_end_year=warmup_end_year,
+                eval_start_year=eval_start_year,
+                eval_end_year=eval_end_year,
+            )
+        rd = readiness_cache[valid_key]
+        for wk, winfo in rd["window_readiness"].items():
+            if winfo["candidate_status"] != "CANDIDATE_QC_ELIGIBLE":
+                reasons.append(f"WINDOW_{wk}_{winfo['candidate_status']}")
+
+        per_cell_stats[cid] = {
+            "expected_months": total_exp,
+            "valid_months": len(valid_ym),
+            "missing_months": miss_cnt,
+            "duplicate_months": dup_cnt,
+            "negative_precip_months": neg_cnt,
+            "all_zero_series": all_zero,
+            "constant_series": constant_series,
+            "warmup_months": rd["warmup_1989_1990"]["acquired_months"],
+            "reference_months": rd["reference_1991_2020"]["acquired_months"],
+            "evaluation_months": rd["evaluation_2021_2025"]["acquired_months"],
+            "eligible": len(reasons) == 0,
+            "exclusion_reasons": reasons,
+        }
+        if reasons:
+            excluded_cells[cid] = reasons
+        else:
+            eligible_cells.append(cid)
+
+    return {
+        "candidate_cells_count": len(cell_series),
+        "eligible_cells_count": len(eligible_cells),
+        "excluded_cells_count": len(excluded_cells),
+        "all_cells_eligible": len(excluded_cells) == 0 and len(eligible_cells) > 0,
+        "excluded_cells": excluded_cells,
+        "per_cell_stats": per_cell_stats,
     }
 
 

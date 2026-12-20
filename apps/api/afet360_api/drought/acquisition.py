@@ -26,6 +26,8 @@ from pydantic import BaseModel, ConfigDict, Field
 DROUGHT1_MAX_TOTAL_BYTES = 500 * 1024 * 1024  # 524,288,000 B
 DROUGHT1_SMOKE_GATE_BYTES = 50 * 1024 * 1024  # 52,428,800 B
 DROUGHT1_MAX_DECOMPRESSED_ZIP_BYTES = 512 * 1024 * 1024  # 512 MiB anti-zip-bomb cap
+DROUGHT1_MAX_ZIP_FILE_COUNT = 512  # anti-inode-exhaustion cap
+DROUGHT1_MIN_FREE_DISK_BYTES = 512 * 1024 * 1024  # 512 MiB minimum free disk guard
 
 CATEGORY_TARGET_BUDGETS: dict[str, int] = {
     "basins_geography": 35 * 1024 * 1024,
@@ -231,18 +233,25 @@ def safe_extract_zip(
     dest_dir: Path,
     *,
     max_total_uncompressed_bytes: int = DROUGHT1_MAX_DECOMPRESSED_ZIP_BYTES,
+    max_file_count: int = DROUGHT1_MAX_ZIP_FILE_COUNT,
 ) -> list[Path]:
-    """Safely extract a ZIP archive, rejecting ZipSlip traversal, symlinks, and zip bombs."""
+    """Safely extract a ZIP archive, rejecting ZipSlip, symlinks, file count overflow, and zip bombs."""
     if not verify_magic_signature(zip_path, "ZIP"):
         raise ValueError(f"Invalid ZIP magic signature: {zip_path.name}")
     dest_root = dest_dir.resolve()
     dest_root.mkdir(parents=True, exist_ok=True)
     extracted: list[Path] = []
     total_uncompressed = 0
+    file_count = 0
     with zipfile.ZipFile(zip_path, "r") as zf:
         for info in zf.infolist():
             if info.is_dir():
                 continue
+            file_count += 1
+            if file_count > max_file_count:
+                raise ValueError(
+                    f"ZIP file count cap exceeded ({file_count} > {max_file_count})."
+                )
             # Reject Unix symlinks (mode 0120000)
             unix_mode = (info.external_attr >> 16) & 0o170000
             if unix_mode == 0o120000:
@@ -275,6 +284,38 @@ def safe_extract_zip(
             tmp_target.replace(target)
             extracted.append(target)
     return extracted
+
+
+def check_disk_space_available(
+    target_dir: Path,
+    required_bytes: int,
+    *,
+    min_free_buffer_bytes: int = DROUGHT1_MIN_FREE_DISK_BYTES,
+) -> tuple[bool, int]:
+    """Verify sufficient free disk space before starting an acquisition request."""
+    target_dir.mkdir(parents=True, exist_ok=True)
+    free_bytes = shutil.disk_usage(target_dir).free
+    return free_bytes >= (required_bytes + min_free_buffer_bytes), free_bytes
+
+
+def acquire_single_request_lock(lock_path: Path, asset_id: str) -> None:
+    """Create an exclusive lockfile to prevent concurrent active provider requests."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    if lock_path.exists():
+        existing = lock_path.read_text(encoding="utf-8", errors="replace").strip()
+        raise RuntimeError(
+            f"Active CDS/provider request lock exists ({existing}); single concurrent request enforced."
+        )
+    lock_path.write_text(
+        f"asset_id={asset_id}\nacquired_at_utc={datetime.now(timezone.utc).isoformat()}\n",
+        encoding="utf-8",
+    )
+
+
+def release_single_request_lock(lock_path: Path) -> None:
+    """Release exclusive request lockfile if present."""
+    if lock_path.exists():
+        lock_path.unlink()
 
 
 def check_duplicate_request(

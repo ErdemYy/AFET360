@@ -131,3 +131,12 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
   - Resumable 500 MiB acquisition motoru (`acquisition.py`, `scripts/drought_dr1_acquisition.py`), `national_data.py`, `dr_0002_national_data` additive PostGIS migration (11 yeni tablo + DROUGHT-0R SQL sertleştirmesi), +20 salt okunur endpoint (**33 toplam** `/api/v1/drought/*`).
   - Gerçek veri edinimi & QA (`21.833.212 B` / `20,82 MiB` <= `500 MiB`): ERA5-Land aylık Grup A (`tp`, `t2m`) **`444/444` ay (`1989–2025`)** `VERIFIED_COMPLETE` (warm-up `24/24`, reference `360/360`, eval `60/60`), `8.613` Türkiye `0,10°` hücresi (`8.258` kara), 81 il (`10.998` bağ) ve 115 HydroBASINS EU L6 (`11.391` bağ, `%99,9968` kapsama), 59 GHCN aylık denetim (`0/59` WMO PRCP korundu) ve 6 istasyon strict-tam kıyas (`r = 0,588..0,924`), CORINE 2018 `FEASIBILITY_ONLY_NOT_ACQUIRED` (0 sentetik maske), Grup B/C/D `NOT_ACQUIRED`.
 - **Kapanış Statüsü:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (`MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `baseline_frozen=false`, `operational_drought_declaration=false`, `official_drought_declaration=false`, `forecast_active=false`, `apps/web/` = 0 değişiklik, Graphify `NOT_RUN`).
+
+
+## DROUGHT-1R Bilimsel & Teknik QA Güncellemesi (18 Aralık 2026)
+
+- **PR #32 (`antigravity/drought-dr1-national-data-infrastructure`, DROUGHT-1R):**
+  - `verify_era5_land_netcdf()` sertleştirildi: tam `YYYY-MM`, duplicate/sırasız timestamp reddi, birim/shape/monotonicity/`0,1°` parity, CF `scale_factor`/`add_offset`, `_FillValue`, zamanla değişen maske ve 6 ayrı maske kategorisi (`LAND_VALID`, `OCEAN_MASKED`, `COASTAL_MASKED`, `MISSING_LAND_DATA`, `FAILED_QC`, `UNKNOWN_MASK`).
+  - `acquisition.py` + `download_cds_package()`: disk alanı ön kontrolü, tek aktif istek kilidi, `provider_request_id` kalıcılığı, başarısız/yeniden deneme bayt muhasebesi, arşiv bombası `max_file_count = 512` ve şeffaf stream limiti notu.
+  - `national_data.py`: `compute_grid_fingerprint()`, `canonical_era5_land_cell_id()`, `summarize_grid_coverage_areas()` (geometrik `%100,00` vs geçerli kara `%98,94`), `compute_area_conserving_crosswalk()` clamp öncesi örtüşme karantinası (`QUARANTINED_OVERLAP_EXCESS`) ve `evaluate_per_cell_monthly_readiness()` (memoize edilmiş 444 aylık per-cell denetimde `8.258/8.613` uygun, `355` hariç — `all_cells_eligible=false`).
+  - Mevcut 5 Grup A arşivi `0 B` transferle yeniden doğrulandı (`81,49 s`, OS Peak RSS `1057,10 MiB`, Traced `400,01 MiB`, `5/5` SHA-256 PASS). 3 yeni DROUGHT-1R raporu teslim edildi.
