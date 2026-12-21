@@ -22,3 +22,11 @@ Grup B, 444 ay Ã— ~9 deÄŸiÅŸken. DROUGHT-1 yaÄŸÄ±ÅŸ/sÄ±caklÄ±k paketleri toplam 
 
 ## Ã‡Ä±ktÄ±lar
 PET/ET0 hÃ¼cre dizileri, iklimsel su dengesi, SPEI-1/3/6/9/12/24 adequacy ve yeniden hesap, SPI ile SPEI ayrÄ±ÅŸma analizi, il/havza Ã¶zetleri, `dr_0004_*` additive migration ve salt okunur API.
+
+
+## DROUGHT-2R Sonrasý Güncellenmiþ Bilimsel Kapýlar (21 Aralýk 2026)
+1. **Known-Issue Guard Zorunluluðu:** ERA5-Land Grup B birikimli deðiþkenleri (ssrd, ssr, str, e, pev) 2022-09..2024-02 aralýðýnda doðrudan monthly_averaged_reanalysis ile çekilemez; source_issues.py kapýsýndan geçirilerek 00:00 UTC (monthly_averaged_reanalysis_by_hour_of_day) ile edinilmelidir.
+2. **ERA5-Land PEV ? FAO-56 ET0:** ERA5-Land potential_evaporation (açýk su / tarým yüzeyi model potansiyel buharlaþmasý) FAO-56 referans çim ET0 deðildir; ayný deðiþken olarak etiketlenemez.
+3. **Günlük vs Aylýk ET0 ve Rüzgâr Sýnýrý:** Aylýk ortalama U/V rüzgâr bileþenlerinden skaler rüzgâr hýzý türetilmez; aylýk ortalama girdilerden üretilen yaklaþýk ET0, günlük Tmax/Tmin/radyasyon ile hesaplanan günlük FAO-56 ET0'nun aylýk toplamý gibi sunulamaz.
+4. **Log-Lojistik SPEI & Gerçek Parametre Artifactlarý:** Negatif su dengesi (P - ET0) için 3 parametreli Log-lojistik fit + izole SciPy sayýsal QA + referans/deðerlendirme hash ayrýmý zorunludur.
+5. **Yeniden Deðerlendirilen Bütçe:** 18 aylýk 00 UTC ek onarým paketleri dahil Grup B (~9 deðiþken, 444 ay) için önerilen üst sýnýr 250 MiB (50 MiB smoke kapýsý, tek aktif CDS isteði). DROUGHT-3 bu görevde baþlatýlmamýþtýr.

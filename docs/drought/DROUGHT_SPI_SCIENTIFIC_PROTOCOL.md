@@ -36,3 +36,8 @@ ArdÄ±ÅŸÄ±k negatif SPI dizisi, en az bir ayda `SPI â‰¤ âˆ’1` iÃ§eriyorsa araÅŸtÄ
 
 ## 8. Bilinen sÄ±nÄ±rlamalar
 30 yÄ±llÄ±k Ã¶rneklem kuyruk (Ã¶zellikle SPI â‰¤ âˆ’2) belirsizliÄŸini bÃ¼yÃ¼tÃ¼r; yÃ¼ksek SPI-12/24 bÃ¼yÃ¼klÃ¼kleri kuyruk kÄ±rpmasÄ±na dayanabilir. Tek Ã¼rÃ¼n (ERA5-Land) yeniden analizidir; baÄŸÄ±msÄ±z doÄŸrulama bu fazda yapÄ±lmadÄ± (CHIRPS/GPCC `NOT_ACQUIRED`).
+
+
+## DROUGHT-2R Revizyonu (wmo_spi_gamma_mle_mixed_q_v2.0, 21 Aralık 2026)
+- Newton-Raphson yakınsaması artık mutlak artık (<=1e-8), adım boyutu (<=1e-10) ve max_iter ile denetlenir; incomplete gamma yakınsamama/nonfinite durumlarında sessiz 0 yerine NaN döner.
+- Alt ve üst kuyruk kırpması ayrı raporlanır; izole scipy==1.15.2 sayısal QA geçti (max_spi_abs_diff = 1,05e-10).

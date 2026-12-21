@@ -208,3 +208,9 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri ve altyapÄ±
 - **Yeni:** `meteorological_drought.py` (skaler + vektörleþtirilmiþ SPI motoru, epizot, anomali, freeze artifact), `scripts/drought_dr2_spi_engine.py`, `scripts/drought_dr2_multisource_pilot.py`, `dr_0003_meteorological_drought.{py,sql}`, 20 `/meteorological/*` endpoint, `test_dr2_meteorological_drought.py`, `docs/drought/DROUGHT_SPI_*`, `DROUGHT_3_EVAPOTRANSPIRATION_SPEI_PLAN.md` ve 4 `DROUGHT_2_*` raporu.
 - **Açýk engeller:** CHIRPS/GPCC uç noktalarý doðrulanýp baðýmsýz karþýlaþtýrma yapýlmalý; migration yalnýz CI'da doðrulandý/doðrulanacak; harici referans SPI paketiyle karþýlaþtýrma `NOT_RUN`; 2023 SPI-12 sonuçlarý kýrpma sýnýrýna dayanýyor.
 - **Sonraki adým (kullanýcý onayýyla):** DROUGHT-3 (ET0/SPEI).
+
+
+## Oturum Devri — Antigravity (DROUGHT-2R Incident Recovery, 21 Aralýk 2026)
+- **Tamamlananlar (PR #34):** source_issues.py, drought_dr2r_repair_acquisition.py, drought_dr2r_recompute.py, sertleþtirilmiþ meteorological_drought.py (true Newton convergence, NaN incomplete gamma, split lower/upper clipping, true reference-only parameter artifact), additive API alanlarý (53 GET korunarak), 	est_dr2r_incident_recovery.py (30/30 PASS), izole scipy==1.15.2 QA PASS, 8 DROUGHT_2R_* raporu ve 9 belge güncellemesi.
+- **Açýk Sýnýrlamalar:** CHIRPS (HTTP 429) ve GPCC (yerel SSL) NOT_ACQUIRED; Graphify NOT_RUN; pps/web/ = 0.
+- **Sonraki Adým (Kullanýcý Onayýyla):** DROUGHT-3 (DROUGHT_3_EVAPOTRANSPIRATION_SPEI_PLAN.md, 250 MiB önerilen bütçe, 00:00 UTC known-issue korumalý Grup B).

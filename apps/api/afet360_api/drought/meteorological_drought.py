@@ -19,7 +19,9 @@ import numpy as np
 
 SPI_WINDOWS_MONTHS: tuple[int, ...] = (1, 3, 6, 9, 12, 24)
 ERA5L_PRCP_BASELINE_ID = "ERA5_LAND_MONTHLY_PRCP_1991_2020_V1"
+ERA5L_PRCP_BASELINE_V2_ID = "ERA5_LAND_MONTHLY_PRCP_1991_2020_V2"
 SPI_METHOD_VERSION = "wmo_spi_gamma_mle_mixed_q_v1.0"
+SPI_METHOD_V2_VERSION = "wmo_spi_gamma_mle_mixed_q_v2.0"
 GRINGORTEN_METHOD_VERSION = "gringorten_1963_empirical_spi_v1.0"
 EPISODE_METHOD_VERSION = "mckee_1993_negative_run_reaching_neg1_v1.0"
 TAIL_CLIP_EPS = 1e-6
@@ -986,11 +988,17 @@ def _trigamma_np(x_in: np.ndarray) -> np.ndarray:
 
 
 def _gammainc_lower_np(a_in: np.ndarray, x_in: np.ndarray) -> np.ndarray:
-    """Vectorized regularized lower incomplete gamma P(a, x) matching _gammainc_lower_scalar."""
+    """Vectorized regularized lower incomplete gamma P(a, x).
+
+    Non-finite inputs, invalid a <= 0, or non-convergent series/CF yield NaN
+    (never silently coerced to 0.0).
+    """
     a, x = np.broadcast_arrays(
         np.asarray(a_in, dtype=np.float64), np.asarray(x_in, dtype=np.float64)
     )
-    out = np.zeros(a.shape, dtype=np.float64)
+    out = np.full(a.shape, np.nan, dtype=np.float64)
+    zero_x = (x == 0.0) & np.isfinite(a) & (a > 0.0)
+    out[zero_x] = 0.0
     pos = (x > 0.0) & np.isfinite(x) & np.isfinite(a) & (a > 0.0)
     if not np.any(pos):
         return out
@@ -998,7 +1006,7 @@ def _gammainc_lower_np(a_in: np.ndarray, x_in: np.ndarray) -> np.ndarray:
     ap_all = a[pos]
     xp_all = x[pos]
     log_pref = ap_all * np.log(xp_all) - xp_all - _lgamma_np(ap_all)
-    res_pos = np.zeros_like(ap_all)
+    res_pos = np.full_like(ap_all, np.nan)
 
     ser_mask = xp_all < (ap_all + 1.0)
     if np.any(ser_mask):
@@ -1008,13 +1016,17 @@ def _gammainc_lower_np(a_in: np.ndarray, x_in: np.ndarray) -> np.ndarray:
         ap_cur = a_s.copy()
         term = 1.0 / a_s
         total = term.copy()
-        for _ in range(300):
+        ser_conv = np.zeros(a_s.shape, dtype=bool)
+        for _ in range(500):
             ap_cur += 1.0
             term *= x_s / ap_cur
             total += term
-            if np.all(np.abs(term) <= np.abs(total) * 1e-14):
+            ser_conv |= np.abs(term) <= np.abs(total) * 1e-14
+            if np.all(ser_conv):
                 break
-        res_pos[ser_mask] = np.clip(total * np.exp(lp_s), 0.0, 1.0)
+        val_s = total * np.exp(lp_s)
+        ok_s = ser_conv & np.isfinite(val_s)
+        res_pos[ser_mask] = np.where(ok_s, np.clip(val_s, 0.0, 1.0), np.nan)
 
     cf_mask = ~ser_mask
     if np.any(cf_mask):
@@ -1028,7 +1040,8 @@ def _gammainc_lower_np(a_in: np.ndarray, x_in: np.ndarray) -> np.ndarray:
             np.abs(b) > tiny, 1.0 / np.where(np.abs(b) > tiny, b, 1.0), 1.0 / tiny
         )
         h = d.copy()
-        for i in range(1, 300):
+        cf_conv = np.zeros(a_c.shape, dtype=bool)
+        for i in range(1, 500):
             an = -i * (i - a_c)
             b += 2.0
             d = an * d + b
@@ -1038,10 +1051,12 @@ def _gammainc_lower_np(a_in: np.ndarray, x_in: np.ndarray) -> np.ndarray:
             d = 1.0 / d
             delta = d * c
             h *= delta
-            if np.all(np.abs(delta - 1.0) < 1e-14):
+            cf_conv |= np.abs(delta - 1.0) < 1e-14
+            if np.all(cf_conv):
                 break
         q_val = h * np.exp(lp_c)
-        res_pos[cf_mask] = np.clip(1.0 - q_val, 0.0, 1.0)
+        ok_c = cf_conv & np.isfinite(q_val)
+        res_pos[cf_mask] = np.where(ok_c, np.clip(1.0 - q_val, 0.0, 1.0), np.nan)
 
     out[pos] = res_pos
     return out
@@ -1107,35 +1122,47 @@ def _norm_ppf_np(p_in: np.ndarray) -> np.ndarray:
     return z
 
 
-def fit_and_eval_spi_matrix_vectorized(
+def fit_reference_parameters_matrix_vectorized(
     ym_list: Sequence[tuple[int, int]],
     rolling_matrix: np.ndarray,
     *,
     reference_start_year: int = 1991,
     reference_end_year: int = 2020,
-    eval_start_year: int = 2021,
-    eval_end_year: int = 2025,
     min_valid_samples: int = 24,
     min_positive_samples: int = 10,
-    tail_clip_eps: float = TAIL_CLIP_EPS,
+    max_iter: int = 50,
+    rel_tol: float = 1e-10,
+    residual_tol: float = 1e-8,
 ) -> dict[str, Any]:
-    """Vectorized 12-calendar-month Gamma MLE + mixed-q SPI evaluation across (T, N_cells)."""
-    t_len, n_cells = rolling_matrix.shape
-    spi_out = np.full((t_len, n_cells), np.nan, dtype=np.float32)
+    """Fit 12 calendar-month Gamma MLE + mixed-q parameters strictly on reference years.
+
+    Tracks explicit per-cell Newton-Raphson convergence (iterations, final_residual,
+    final_step_size, max_iter_reached); finite/positive alpha/beta alone is NOT convergence.
+    """
+    _, n_cells = rolling_matrix.shape
     years = np.array([y for y, _ in ym_list], dtype=np.int32)
     months = np.array([m for _, m in ym_list], dtype=np.int32)
 
-    fit_ok = 0
-    fit_fail = 0
-    clipped_total = 0
+    shape_alpha = np.full((12, n_cells), np.nan, dtype=np.float64)
+    scale_beta = np.full((12, n_cells), np.nan, dtype=np.float64)
+    zero_prob_q = np.full((12, n_cells), np.nan, dtype=np.float64)
+    n_total_arr = np.zeros((12, n_cells), dtype=np.int32)
+    n_pos_arr = np.zeros((12, n_cells), dtype=np.int32)
+    n_zero_arr = np.zeros((12, n_cells), dtype=np.int32)
+    fit_converged = np.zeros((12, n_cells), dtype=bool)
+    iterations_arr = np.zeros((12, n_cells), dtype=np.int32)
+    final_residual = np.full((12, n_cells), np.nan, dtype=np.float64)
+    final_step_size = np.full((12, n_cells), np.nan, dtype=np.float64)
+    max_iter_reached = np.zeros((12, n_cells), dtype=bool)
 
     for m in range(1, 13):
+        mi = m - 1
         ref_idx = np.where(
             (months == m)
             & (years >= reference_start_year)
             & (years <= reference_end_year)
         )[0]
-        ref_sub = rolling_matrix[ref_idx, :]  # (30, N_cells)
+        ref_sub = rolling_matrix[ref_idx, :]
         valid_mask = np.isfinite(ref_sub) & (ref_sub >= 0.0)
         has_neg = np.any(np.isfinite(ref_sub) & (ref_sub < 0.0), axis=0)
         n_total = np.sum(valid_mask, axis=0)
@@ -1143,6 +1170,11 @@ def fit_and_eval_spi_matrix_vectorized(
         n_pos = np.sum(pos_mask, axis=0)
         n_zero = n_total - n_pos
         q_vec = np.where(n_total > 0, n_zero / np.maximum(n_total, 1), np.nan)
+
+        n_total_arr[mi] = n_total
+        n_pos_arr[mi] = n_pos
+        n_zero_arr[mi] = n_zero
+        zero_prob_q[mi] = q_vec
 
         pos_vals = np.where(pos_mask, ref_sub, np.nan)
         with np.errstate(all="ignore"):
@@ -1165,52 +1197,138 @@ def fit_and_eval_spi_matrix_vectorized(
             elig,
             (1.0 + np.sqrt(1.0 + (4.0 * np.where(elig, a_stat, 1.0)) / 3.0))
             / (4.0 * np.where(elig, a_stat, 1.0)),
-            1.0,
+            np.nan,
         )
-        conv = elig.copy()
-        for _ in range(35):
-            active = conv & (alpha > 1e-9) & np.isfinite(alpha)
+        still_active = elig.copy()
+        converged_m = np.zeros(n_cells, dtype=bool)
+        iters_m = np.zeros(n_cells, dtype=np.int32)
+        res_m = np.full(n_cells, np.nan, dtype=np.float64)
+        step_m = np.full(n_cells, np.nan, dtype=np.float64)
+
+        for it in range(1, max_iter + 1):
+            active = still_active & np.isfinite(alpha) & (alpha > 1e-9)
             if not np.any(active):
                 break
             al_act = np.where(active, alpha, 1.0)
             f_val = np.log(al_act) - _digamma_np(al_act) - np.where(active, a_stat, 0.0)
             df_val = (1.0 / al_act) - _trigamma_np(al_act)
-            step = np.where(
-                np.abs(df_val) >= 1e-15,
-                f_val / np.where(np.abs(df_val) >= 1e-15, df_val, 1.0),
-                0.0,
-            )
+            valid_df = np.abs(df_val) >= 1e-15
+            step = np.where(valid_df, f_val / np.where(valid_df, df_val, 1.0), np.nan)
             al_new = np.where(al_act - step <= 1e-9, 0.5 * al_act, al_act - step)
+            delta = np.abs(al_new - al_act)
+            f_after = np.where(
+                np.isfinite(al_new) & (al_new > 1e-9),
+                np.log(np.where(np.isfinite(al_new) & (al_new > 1e-9), al_new, 1.0))
+                - _digamma_np(
+                    np.where(np.isfinite(al_new) & (al_new > 1e-9), al_new, 1.0)
+                )
+                - np.where(active, a_stat, 0.0),
+                np.nan,
+            )
+
+            iters_m = np.where(active, it, iters_m)
+            res_m = np.where(active, np.abs(f_after), res_m)
+            step_m = np.where(active, delta, step_m)
             alpha = np.where(active, al_new, alpha)
 
-        conv &= np.isfinite(alpha) & (alpha > 0.0) & (alpha <= 1e6)
-        beta = np.where(conv, mean_x / np.where(conv, alpha, 1.0), np.nan)
-        conv &= np.isfinite(beta) & (beta > 0.0)
+            hit_conv = (
+                active
+                & np.isfinite(al_new)
+                & (al_new > 0.0)
+                & (al_new <= 1e6)
+                & (delta <= rel_tol * np.maximum(1.0, al_act))
+                & (np.abs(f_after) <= residual_tol)
+            )
+            converged_m |= hit_conv
+            still_active &= (~hit_conv) & valid_df & np.isfinite(al_new)
 
-        n_conv = int(np.sum(conv))
-        fit_ok += n_conv
-        fit_fail += int(n_cells - n_conv)
-        if n_conv == 0:
+        max_iter_reached[mi] = elig & (~converged_m) & (iters_m >= max_iter)
+        beta = np.where(converged_m, mean_x / np.where(converged_m, alpha, 1.0), np.nan)
+        converged_m &= np.isfinite(beta) & (beta > 0.0)
+
+        shape_alpha[mi] = np.where(converged_m, alpha, np.nan)
+        scale_beta[mi] = np.where(converged_m, beta, np.nan)
+        fit_converged[mi] = converged_m
+        iterations_arr[mi] = iters_m
+        final_residual[mi] = res_m
+        final_step_size[mi] = step_m
+
+    return {
+        "shape_alpha": shape_alpha,
+        "scale_beta": scale_beta,
+        "zero_probability_q": zero_prob_q,
+        "n_total": n_total_arr,
+        "n_positive": n_pos_arr,
+        "n_zero": n_zero_arr,
+        "fit_converged": fit_converged,
+        "iterations": iterations_arr,
+        "final_residual": final_residual,
+        "final_step_size": final_step_size,
+        "max_iter_reached": max_iter_reached,
+        "successful_fits": int(np.sum(fit_converged)),
+        "failed_fits": int(fit_converged.size - np.sum(fit_converged)),
+        "max_iter_reached_count": int(np.sum(max_iter_reached)),
+        "max_final_residual_converged": float(np.nanmax(final_residual[fit_converged]))
+        if np.any(fit_converged)
+        else None,
+    }
+
+
+def eval_spi_from_fitted_parameters_matrix(
+    ym_list: Sequence[tuple[int, int]],
+    rolling_matrix: np.ndarray,
+    fitted_params: Mapping[str, Any],
+    *,
+    reference_start_year: int = 1991,
+    reference_end_year: int = 2020,
+    eval_start_year: int = 2021,
+    eval_end_year: int = 2025,
+    tail_clip_eps: float = TAIL_CLIP_EPS,
+) -> dict[str, Any]:
+    """Evaluate SPI matrix strictly from reusable reference fitted_params with split tail clipping."""
+    t_len, n_cells = rolling_matrix.shape
+    spi_out = np.full((t_len, n_cells), np.nan, dtype=np.float32)
+    years = np.array([y for y, _ in ym_list], dtype=np.int32)
+    months = np.array([m for _, m in ym_list], dtype=np.int32)
+
+    lower_clipped_total = 0
+    upper_clipped_total = 0
+    nonfinite_cdf_count = 0
+
+    for m in range(1, 13):
+        mi = m - 1
+        conv = np.asarray(fitted_params["fit_converged"][mi], dtype=bool)
+        if not np.any(conv):
             continue
-
         app_idx = np.where((months == m) & (years >= reference_start_year))[0]
-        sub_x = rolling_matrix[app_idx][:, conv]  # (T_m, n_conv)
-        q_c = q_vec[conv][None, :]
-        al_c = alpha[conv][None, :]
-        be_c = beta[conv][None, :]
+        if app_idx.size == 0:
+            continue
+        sub_x = rolling_matrix[app_idx][:, conv]
+        q_c = np.asarray(
+            fitted_params["zero_probability_q"][mi][conv], dtype=np.float64
+        )[None, :]
+        al_c = np.asarray(fitted_params["shape_alpha"][mi][conv], dtype=np.float64)[
+            None, :
+        ]
+        be_c = np.asarray(fitted_params["scale_beta"][mi][conv], dtype=np.float64)[
+            None, :
+        ]
 
         val_x = np.isfinite(sub_x) & (sub_x >= 0.0)
         g_cdf = _gammainc_lower_np(
             al_c, np.where(val_x & (sub_x > 0.0), sub_x / be_c, 0.0)
         )
         h_raw = np.where(sub_x == 0.0, q_c, q_c + (1.0 - q_c) * g_cdf)
+        ok_h = val_x & np.isfinite(h_raw)
+        nonfinite_cdf_count += int(np.sum(val_x & (~np.isfinite(h_raw))))
 
-        clipped_mask = val_x & (
-            (h_raw <= tail_clip_eps) | (h_raw >= (1.0 - tail_clip_eps))
-        )
-        clipped_total += int(np.sum(clipped_mask))
-        h_clip = np.clip(h_raw, tail_clip_eps, 1.0 - tail_clip_eps)
-        spi_sub = np.where(val_x, _norm_ppf_np(h_clip), np.nan).astype(np.float32)
+        lower_mask = ok_h & (h_raw <= tail_clip_eps)
+        upper_mask = ok_h & (h_raw >= (1.0 - tail_clip_eps))
+        lower_clipped_total += int(np.sum(lower_mask))
+        upper_clipped_total += int(np.sum(upper_mask))
+
+        h_clip = np.clip(np.where(ok_h, h_raw, 0.5), tail_clip_eps, 1.0 - tail_clip_eps)
+        spi_sub = np.where(ok_h, _norm_ppf_np(h_clip), np.nan).astype(np.float32)
 
         conv_cols = np.where(conv)[0]
         spi_out[np.ix_(app_idx, conv_cols)] = spi_sub
@@ -1222,9 +1340,96 @@ def fit_and_eval_spi_matrix_vectorized(
 
     return {
         "spi_matrix": spi_out,
-        "successful_fits": fit_ok,
-        "failed_fits": fit_fail,
         "valid_reference_spi_values": valid_ref_vals,
         "valid_evaluation_spi_values": valid_eval_vals,
-        "clipped_probabilities": clipped_total,
+        "lower_tail_clipped": lower_clipped_total,
+        "upper_tail_clipped": upper_clipped_total,
+        "clipped_probabilities": lower_clipped_total + upper_clipped_total,
+        "nonfinite_cdf_rejected": nonfinite_cdf_count,
+    }
+
+
+def compute_true_parameter_artifact_sha256(
+    window_params: Mapping[int, Mapping[str, Any]],
+    *,
+    cell_ids: Sequence[str],
+    reference_input_manifest_sha256: Mapping[str, str],
+    grid_fingerprint: str,
+    method_version: str = SPI_METHOD_V2_VERSION,
+) -> str:
+    """Compute deterministic SHA-256 over actual fitted parameter arrays (reference-only).
+
+    Never includes 2021-2025 evaluation file hashes or evaluation results.
+    """
+    h = hashlib.sha256()
+    header = json.dumps(
+        {
+            "cell_ids": list(cell_ids),
+            "grid_fingerprint": grid_fingerprint,
+            "method_version": method_version,
+            "reference_input_manifest_sha256": dict(
+                sorted(reference_input_manifest_sha256.items())
+            ),
+            "windows": sorted(int(w) for w in window_params.keys()),
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    h.update(header)
+    for w in sorted(int(k) for k in window_params.keys()):
+        p = window_params[w]
+        for key in (
+            "shape_alpha",
+            "scale_beta",
+            "zero_probability_q",
+            "n_total",
+            "n_positive",
+            "n_zero",
+            "fit_converged",
+            "iterations",
+        ):
+            arr = np.ascontiguousarray(p[key])
+            h.update(f"|w={w}:{key}:{arr.dtype}:{arr.shape}|".encode("utf-8"))
+            h.update(arr.tobytes())
+    return h.hexdigest()
+
+
+def fit_and_eval_spi_matrix_vectorized(
+    ym_list: Sequence[tuple[int, int]],
+    rolling_matrix: np.ndarray,
+    *,
+    reference_start_year: int = 1991,
+    reference_end_year: int = 2020,
+    eval_start_year: int = 2021,
+    eval_end_year: int = 2025,
+    min_valid_samples: int = 24,
+    min_positive_samples: int = 10,
+    tail_clip_eps: float = TAIL_CLIP_EPS,
+) -> dict[str, Any]:
+    """Vectorized 12-calendar-month Gamma MLE + mixed-q SPI evaluation across (T, N_cells)."""
+    fitted = fit_reference_parameters_matrix_vectorized(
+        ym_list,
+        rolling_matrix,
+        reference_start_year=reference_start_year,
+        reference_end_year=reference_end_year,
+        min_valid_samples=min_valid_samples,
+        min_positive_samples=min_positive_samples,
+    )
+    evaluated = eval_spi_from_fitted_parameters_matrix(
+        ym_list,
+        rolling_matrix,
+        fitted,
+        reference_start_year=reference_start_year,
+        reference_end_year=reference_end_year,
+        eval_start_year=eval_start_year,
+        eval_end_year=eval_end_year,
+        tail_clip_eps=tail_clip_eps,
+    )
+    return {
+        **evaluated,
+        "successful_fits": fitted["successful_fits"],
+        "failed_fits": fitted["failed_fits"],
+        "max_iter_reached_count": fitted["max_iter_reached_count"],
+        "max_final_residual_converged": fitted["max_final_residual_converged"],
+        "fitted_params": fitted,
     }

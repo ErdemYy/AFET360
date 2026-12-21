@@ -25,3 +25,7 @@
 - **DROUGHT-1R (PR #32):** `REVIEW_REQUIRED_WITH_LIMITATIONS` (HEAD `98fd083b`, CI `50624323206` SUCCESS).
 - **DROUGHT-2 (PR #34 Draft):** `REVIEW_REQUIRED_WITH_LIMITATIONS` — ulusal SPI-1/3/6/9/12/24 motoru, `ERA5_LAND_MONTHLY_PRCP_1991_2020_V1` ürüne özgü kontrollü freeze (genel `baseline_frozen=false`), `dr_0003_meteorological_drought`, +20 API (53 toplam), 11 DROUGHT-2 raporu. CHIRPS/GPCC `NOT_ACQUIRED` (`0 B`).
 - **DROUGHT-3 (Aday / NOT_STARTED):** Bkz. [DROUGHT_3_EVAPOTRANSPIRATION_SPEI_PLAN.md](DROUGHT_3_EVAPOTRANSPIRATION_SPEI_PLAN.md) (kullanýcý açýk onayý olmadan baþlatýlmaz).
+
+
+## DROUGHT-2R Incident Recovery Kapanýþý (21 Aralýk 2026)
+- PR #34 üzerinde ECMWF DR2_ERA5L_ACCUMULATION_202209_202402 onarýmý, SciPy sayýsal QA, V2 gerçek parametre artifact'ý ve ulusal SPI-1..24 yeniden hesaplamasý tamamlandý (REVIEW_REQUIRED_WITH_LIMITATIONS). DROUGHT-3 kullanýcý onayý olmadan baþlatýlmaz.

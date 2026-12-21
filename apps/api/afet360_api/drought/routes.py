@@ -33,10 +33,16 @@ from .indicator_registry import (
 from .meteorological_drought import (
     EPISODE_METHOD_VERSION,
     ERA5L_PRCP_BASELINE_ID,
+    ERA5L_PRCP_BASELINE_V2_ID,
     GRINGORTEN_METHOD_VERSION,
+    SPI_METHOD_V2_VERSION,
     SPI_METHOD_VERSION,
     SPI_WINDOWS_MONTHS,
     TAIL_CLIP_EPS,
+)
+from .source_issues import (
+    ERA5_LAND_KNOWN_ACCUMULATION_ISSUE,
+    PROVIDER_KNOWN_ISSUES_REGISTRY,
 )
 from .national_data import (
     CORINE_2018_PRIORITY_CLASSES,
@@ -939,8 +945,16 @@ async def get_drought_meteorological_overview(
         "persisted_episodes": episodes,
         "persisted_spi_assets": assets,
         "supported_spi_windows_months": list(SPI_WINDOWS_MONTHS),
-        "primary_method_version": SPI_METHOD_VERSION,
+        "primary_method_version": SPI_METHOD_V2_VERSION,
+        "previous_method_version": SPI_METHOD_VERSION,
         "non_parametric_cross_check_version": GRINGORTEN_METHOD_VERSION,
+        "active_baseline_revision": ERA5L_PRCP_BASELINE_V2_ID,
+        "superseded_baseline_revision": ERA5L_PRCP_BASELINE_ID,
+        "source_issue_id": ERA5_LAND_KNOWN_ACCUMULATION_ISSUE.issue_id,
+        "source_issue_status": "REPAIRED_AND_REVALIDATED",
+        "affected_time_window": f"{ERA5_LAND_KNOWN_ACCUMULATION_ISSUE.affected_period_start}..{ERA5_LAND_KNOWN_ACCUMULATION_ISSUE.affected_period_end}",
+        "scientific_qa_status": "REVALIDATED_WITH_LIMITATIONS",
+        "tail_clipping_split_tracked": True,
         "model_status": "MODEL_NOT_TRAINED",
         "readiness": "NOT_MODEL_READY",
         "global_baseline_frozen": False,
@@ -1375,7 +1389,10 @@ async def get_drought_meteorological_baselines(
         offset,
     )
     return {
-        "target_research_baseline_id": ERA5L_PRCP_BASELINE_ID,
+        "target_research_baseline_id": ERA5L_PRCP_BASELINE_V2_ID,
+        "superseded_baseline_id": ERA5L_PRCP_BASELINE_ID,
+        "superseded_baseline_status": "SUPERSEDED_BY_DATA_REPAIR",
+        "source_issue_id": ERA5_LAND_KNOWN_ACCUMULATION_ISSUE.issue_id,
         "global_system_baseline_frozen": False,
         "met3_daily_era5_merged": False,
         **page,
@@ -1428,6 +1445,17 @@ async def get_drought_meteorological_limitations(
     basins_cnt = await _count_drought_table(connection, "drought_scientific_baselines")
     return {
         "database_status": _db_status(basins_cnt),
+        "provider_known_issues": [
+            {
+                "issue_id": iss.issue_id,
+                "dataset_id": iss.dataset_id,
+                "affected_product_type": iss.affected_product_type,
+                "affected_period": f"{iss.affected_period_start}..{iss.affected_period_end}",
+                "replacement_product": iss.replacement_product,
+                "replacement_time_utc": iss.replacement_time_utc,
+            }
+            for iss in PROVIDER_KNOWN_ISSUES_REGISTRY
+        ],
         "limitations": [
             "Official 25 SYGM basin polygons unavailable; 115 HydroBASINS EU L6 sub-basins used as research layer.",
             "30-year 1991-2020 reference sample introduces tail-quantile uncertainty for extreme SPI <= -2.0.",

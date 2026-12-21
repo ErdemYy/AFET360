@@ -21,3 +21,8 @@
 ## DROUGHT-2 Kontrollü Ürün Bazlý Freeze Kaydý (21 Aralýk 2026)
 - **Dondurulan Tek Ürün Kapsamý:** `ERA5_LAND_MONTHLY_PRCP_1991_2020_V1` (8.258 uygun Türkiye kara hücresi, 355 hariç hücre, 1989–1990 warm-up, 1991–2020 reference, 2021–2025 evaluation, `parameter_artifact_sha256=64cb25d7f421ecc3981a1277a85bb8fc4e01e2bfcd48064d2a181b43c618eb0f`).
 - **Korunan Sýnýrlar:** `global_system_baseline_frozen=false`, `met3_daily_era5_merged=false`; diðer ürünler/deðiþkenler donmamýþtýr.
+
+
+## DROUGHT-2R Baseline Revision V2 (21 Aralýk 2026)
+- Aktif ürün-bazlý araþtýrma baseline: ERA5_LAND_MONTHLY_PRCP_1991_2020_V2 (fitted_parameter_artifact_sha256=5e6394bf6d03e16ca5155d6c89766b697df8b23bcb395fadcacb39810075720a).
+- Önceki V1 kaydý SUPERSEDED_BY_DATA_REPAIR; global_system_baseline_frozen=false ve met3_daily_era5_merged=false korunur.

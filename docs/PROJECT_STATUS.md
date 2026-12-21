@@ -146,3 +146,8 @@ Onaylanan kapsam MuÄŸla pilotu ve orman yangÄ±nÄ± tehlikesi, Next.js/TypeScript,
 
 - **PR #32 (DROUGHT-1R):** HEAD `98fd083b72e851b4e6f4f39c6458a29ca8e6a7b2`, CI `50624323206` **SUCCESS**.
 - **DROUGHT-2 (`antigravity/drought-dr2-meteorological-drought`):** SPI-1/3/6/9/12/24 (Gamma MLE + karma sýfýr olasýlýðý), ERA5-Land PRCP için ürüne özgü kontrollü baseline freeze (`8.258` uygun / `355` hariç hücre; genel `baseline_frozen=false`), `dr_0003_meteorological_drought`, +20 salt okunur endpoint (toplam `53` drought GET), 8 ulusal SPI-12 araþtýrma epizotu. CHIRPS/GPCC `NOT_ACQUIRED` (`0 B`). OS Peak RSS `435,9 MiB`, disk `73,1 MiB`. `apps/web/` = 0. `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `official_drought_declaration=false`; Graphify `NOT_RUN`. Baðýmsýz doðrulama yoktur; 2023 SPI-12 sonuçlarý kuyruk kýrpma sýnýrýna dayanýr.
+
+
+## DROUGHT-2R Critical Scientific Incident Recovery (21 Aralýk 2026)
+- **PR #34 (ntigravity/drought-dr2-meteorological-drought, DROUGHT-2R):** ECMWF bilinen hatasý (DR2_ERA5L_ACCUMULATION_202209_202402, 2022-09..2024-02, 18 ay) 00:00 UTC monthly_averaged_reanalysis_by_hour_of_day ile onarýldý (734.959 B <= 50 MiB; 2022-08 kontrol farký  .0 mm, 2023-01 +20.35 mm).
+- **Yeniden Doðrulanan Sonuçlar (ERA5_LAND_MONTHLY_PRCP_1991_2020_V2):** 2023 ulusal yaðýþ 416.29 -> 800.64 mm (+13.97%, MGM +11.9%); SPI-12 kýrpma 11.629 -> 0; il sýnýrda 29/81 -> 0/81; izole scipy==1.15.2 sayýsal QA PASS (max_spi_abs_diff = 1.05e-10). OS Peak RSS 533.46 MiB, disk 82.96 MiB, 30/30 test PASS, pps/web/ = 0. CHIRPS/GPCC NOT_ACQUIRED (  B).

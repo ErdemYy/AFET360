@@ -22,3 +22,8 @@
 | `freeze_timestamp_utc` | Dondurma zamanı |
 
 Not: Bu proje sahibinin verdiği kontrollü izin yalnız bu ERA5-Land aylık yağış araştırma baseline'ını kapsar. Başka ürün, genel kuraklık sistemi veya operasyonel model hazırlığı onaylanmış değildir. Başarısız/yetersiz seriler freeze kapsamına girmez (`355` hücre hariç). Parametre dosyası ve SPI dizileri Git dışında `.local/research/drought/dr2/` altındadır; DB yalnız meta veri ve SHA-256 tutar (BYTEA yok).
+
+
+## DROUGHT-2R V2 Ger�ek Parametre Artifact G�ncellemesi
+- V1 (ERA5_LAND_MONTHLY_PRCP_1991_2020_V1) SUPERSEDED_BY_DATA_REPAIR olarak tarihsel kayda al�nd�.
+- V2 (ERA5_LAND_MONTHLY_PRCP_1991_2020_V2) ger�ek (window x calendar_month x cell) parametre dizilerini (.npz) saklar ve 4 ayr� hash �retir: reference_input_manifest_sha256, fitted_parameter_artifact_sha256 (yaln�z 1991-2020), evaluation_input_manifest_sha256 ve evaluation_result_artifact_sha256.

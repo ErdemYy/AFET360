@@ -14,3 +14,8 @@
 2. **Kuyruk Belirsizliði ve Kýrpma Sýnýrý:** 30 yýllýk (1991–2020) referansta SPI <= -2 kuyruðu belirsizdir; `TAIL_CLIP_EPS=1e-6` sýnýrý |SPI| = 4.7534 üretir (ulusal 2022-08..2025-12 epizodunda 9 ay ve 29/81 il bu sýnýra ulaþmýþtýr).
 3. **Harici Referans Paket Kýyaslamasý:** .venv'de SciPy bulunmadýðýndan harici referans SPI kýyaslamasý `NOT_RUN`'dur (skaler-vektörleþtirilmiþ iç tutarlýlýk <= 1.2e-7).
 4. **Resmî Havza Geometrisi Yokluðu:** 115 HydroBASINS EU L6 araþtýrma alt havzasý resmî 25 SYGM havzasý yerine geçmez.
+
+
+## DROUGHT-2R Güncellemesi (21 Aralýk 2026)
+- Çözülenler: ECMWF 18 aylýk yaðýþ hatasý 00:00 UTC onarýmýyla giderildi (2023 ERA5-Land +13,97% vs MGM +11,9%; SPI-12 kýrpma 11.629 -> 0); izole scipy==1.15.2 sayýsal QA PASS verdi (max SPI farký 1,05e-10).
+- Kalan Sýnýrlamalar: CHIRPS (HTTP 429) ve GPCC (yerel SSL) halen NOT_ACQUIRED; MGM özetleri grid-düzeyi doðrulama deðildir; 25 resmî SYGM havza poligonu eriþilemez.
