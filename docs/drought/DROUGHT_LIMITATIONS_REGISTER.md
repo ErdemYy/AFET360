@@ -1,9 +1,21 @@
-# AFET360 Kuraklık Modülü — Bilimsel ve Teknik Sınırlamalar Sicili
-
-1. **Ulusal Klimatolojik Baseline Donmadı (`baseline_frozen = false`):** ERA5 1991–2020 ulusal üretimi `0/105` (smoke `2/3`). Bu nedenle ulusal SPI/SPEI hesaplamaları kapalıdır.
-2. **GHCN-Daily İstasyon Yetersizliği (`0/59`):** Mevcut 59 Türkiye istasyonunun hiçbiri katı WMO-No. 1203 PRCP 1991–2020 şartını sağlamamaktadır; homojenizasyon `NOT_APPLIED`.
-3. **Toprak Nemi, Radyasyon, ET ve SWE Eksikliği:** ERA5-Land `swvl1..4`, `ssrd`, `e`, `pev`, `ro`, `sd` (SWE) ve MODIS NDVI/LST verileri DROUGHT-0'da indirilmemiştir.
-4. **Resmî Kurumsal Veriler Kısıtlı (`BLOCKED_PERMISSION_REQUIRED`):** MGM istasyon ham verileri, DSİ akım/baraj/piyezometre serileri ve GRDC açık yeniden dağıtıma kapalıdır.
-5. **Fiziksel Eşdeğersizlik Sınırları:** `ET0 ≠ PET ≠ AET`, `GRACE TWSA ≠ yeraltı suyu seviyesi`, `rezervuar alanı ≠ su hacmi`, `SNWD ≠ SWE`, `MET-9 T2m/Wind doğrulaması ≠ yağış tahmini doğrulaması`.
-6. **Sulama ve Baraj Regülasyonu:** ERA5-Land toprak nemi ve GloFAS akış modelleri Türkiye'deki yerel sulama çekimlerini ve baraj kapak işletmesini tam temsil etmez.
-7. **Model ve Resmî İlan Sınırı:** `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `forecast_active=false`, `official_drought_declaration=false`.
+# AFET360 KuraklÄ±k ModÃ¼lÃ¼ â€” Bilimsel ve Teknik SÄ±nÄ±rlamalar Sicili
+
+1. **Ulusal Klimatolojik Baseline DonmadÄ± (`baseline_frozen = false`):** ERA5 1991â€“2020 ulusal Ã¼retimi `0/105` (smoke `2/3`). Bu nedenle ulusal SPI/SPEI hesaplamalarÄ± kapalÄ±dÄ±r.
+2. **GHCN-Daily Ä°stasyon YetersizliÄŸi (`0/59`):** Mevcut 59 TÃ¼rkiye istasyonunun hiÃ§biri katÄ± WMO-No. 1203 PRCP 1991â€“2020 ÅŸartÄ±nÄ± saÄŸlamamaktadÄ±r; homojenizasyon `NOT_APPLIED`.
+3. **Toprak Nemi, Radyasyon, ET ve SWE EksikliÄŸi:** ERA5-Land `swvl1..4`, `ssrd`, `e`, `pev`, `ro`, `sd` (SWE) ve MODIS NDVI/LST verileri DROUGHT-0'da indirilmemiÅŸtir.
+4. **ResmÃ® Kurumsal Veriler KÄ±sÄ±tlÄ± (`BLOCKED_PERMISSION_REQUIRED`):** MGM istasyon ham verileri, DSÄ° akÄ±m/baraj/piyezometre serileri ve GRDC aÃ§Ä±k yeniden daÄŸÄ±tÄ±ma kapalÄ±dÄ±r.
+5. **Fiziksel EÅŸdeÄŸersizlik SÄ±nÄ±rlarÄ±:** `ET0 â‰  PET â‰  AET`, `GRACE TWSA â‰  yeraltÄ± suyu seviyesi`, `rezervuar alanÄ± â‰  su hacmi`, `SNWD â‰  SWE`, `MET-9 T2m/Wind doÄŸrulamasÄ± â‰  yaÄŸÄ±ÅŸ tahmini doÄŸrulamasÄ±`.
+6. **Sulama ve Baraj RegÃ¼lasyonu:** ERA5-Land toprak nemi ve GloFAS akÄ±ÅŸ modelleri TÃ¼rkiye'deki yerel sulama Ã§ekimlerini ve baraj kapak iÅŸletmesini tam temsil etmez.
+7. **Model ve ResmÃ® Ä°lan SÄ±nÄ±rÄ±:** `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `forecast_active=false`, `official_drought_declaration=false`.
+
+
+## DROUGHT-2 Açık Bilimsel Sınırlamalar (21 Aralık 2026)
+1. **Bağımsız Doğrulama Eksikliği:** CHIRPS v2.0 ve GPCC v2022 `NOT_ACQUIRED` olduğu için 2023 ERA5-Land kuraklık sinyali (geçerli alanın %100'ü SPI-12 <= -1, yıllık ~400 mm) bağımsız ürünle doğrulanmamıştır.
+2. **Kuyruk Belirsizliği ve Kırpma Sınırı:** 30 yıllık (1991–2020) referansta SPI <= -2 kuyruğu belirsizdir; `TAIL_CLIP_EPS=1e-6` sınırı |SPI| = 4.7534 üretir (ulusal 2022-08..2025-12 epizodunda 9 ay ve 29/81 il bu sınıra ulaşmıştır).
+3. **Harici Referans Paket Kıyaslaması:** .venv'de SciPy bulunmadığından harici referans SPI kıyaslaması `NOT_RUN`'dur (skaler-vektörleştirilmiş iç tutarlılık <= 1.2e-7).
+4. **Resmî Havza Geometrisi Yokluğu:** 115 HydroBASINS EU L6 araştırma alt havzası resmî 25 SYGM havzası yerine geçmez.
+
+
+## DROUGHT-2R Güncellemesi (21 Aralık 2026)
+- Çözülenler: ECMWF 18 aylık yağış hatası 00:00 UTC onarımıyla giderildi (2023 ERA5-Land +13,97% vs MGM +11,9%; SPI-12 kırpma 11.629 -> 0); izole scipy==1.15.2 sayısal QA PASS verdi (max SPI farkı 1,05e-10).
+- Kalan Sınırlamalar: CHIRPS (HTTP 429) ve GPCC (yerel SSL) halen NOT_ACQUIRED; MGM özetleri grid-düzeyi doğrulama değildir; 25 resmî SYGM havza poligonu erişilemez.
