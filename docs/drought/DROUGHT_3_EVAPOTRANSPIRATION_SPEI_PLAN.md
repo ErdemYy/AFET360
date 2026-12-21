@@ -1,32 +1,18 @@
-# DROUGHT-3 — ET0/PET, İklimsel Su Dengesi ve SPEI Planı (Öneri)
+# DROUGHT-3 — ET0/PET, İklimsel Su Dengesi ve SPEI Planı
 
-Statü: öneri; kullanıcı onayı olmadan başlatılmaz.
+**Statü:** Kontrollü yetkilendirme ile DROUGHT-3 uygulamasına hazır (`REVIEW_REQUIRED_WITH_LIMITATIONS`).
 
-## Önkoşullar (DROUGHT-2'den)
-- `ERA5_LAND_MONTHLY_PRCP_1991_2020_V1` yağış baseline'ı ve SPI altyapısı (Gamma fit, `q`, kuyruk muhasebesi) yeniden kullanılır.
-- SPEI için `P − PET` negatif olabilir; Gamma uygun değildir. Log-lojistik (Vicente-Serrano ve diğ. 2010) veya kaynakla doğrulanmış alternatif dağılım gerekir; yöntem sürümü ayrı tutulur.
+## 1. Önkoşullar (DROUGHT-2R V2'den)
+- Aktif yağış referansı **`ERA5_LAND_MONTHLY_PRCP_1991_2020_V2`** (18 aylık ECMWF `DR2_ERA5L_ACCUMULATION_202209_202402` onarımı tamamlandı, `scipy==1.15.2` sayısal QA `PASS`). Önceki V1 (`SUPERSEDED_BY_DATA_REPAIR`) SPEI hesabına dahil edilmez.
+- SPEI için iklimsel su dengesi `D = P − ET0` negatif değerler alabildiğinden Gamma yerine **3 parametreli Log-lojistik dağılım + tarafsız PWM** (Vicente-Serrano et al. 2010; Beguería et al. 2014) ayrı `method_version` ile uygulanır.
 
-## Veri ihtiyacı (ERA5-Land aylık Grup B)
-`2m_dewpoint_temperature`, `surface_pressure`, `10m_u/v_component_of_wind`, `surface_solar_radiation_downwards`, `surface_net_solar_radiation`, `surface_net_thermal_radiation`, `total_evaporation`, `potential_evaporation`. `2m_temperature` DROUGHT-1'de mevcut.
+## 2. Veri İhtiyacı (ERA5-Land Aylık Grup B, 444 Ay)
+- **Anlık/Durum Değişkenleri (`monthly_averaged_reanalysis`):** `2m_dewpoint_temperature`, `surface_pressure`, `10m_u_component_of_wind`, `10m_v_component_of_wind` (`2m_temperature` DROUGHT-1'de mevcut).
+- **Birikimli Değişkenler (Known-Issue Guard Zorunlu):** `surface_solar_radiation_downwards`, `surface_net_solar_radiation`, `surface_net_thermal_radiation`, `total_evaporation`, `potential_evaporation` — `2022-09..2024-02` 18 ayı mutlaka `monthly_averaged_reanalysis_by_hour_of_day` (`time=00:00` UTC) ile edinilir.
 
-## Bilimsel kararlar
-1. ET0 yöntemi: FAO-56 Penman–Monteith (tam girdiyle) birincil; Hargreaves–Samani ve Thornthwaite yalnız girdi eksikliğinde, ayrı `method_version` ile.
-2. ERA5-Land `potential_evaporation` FAO-56 ET0 değildir; ayrı değişken olarak kalır.
-3. Aylık ortalama girdilerden hesaplanan ET0, günlük hesabın aylık toplamı değildir; sınırlama olarak belgelenir. Mümkünse günlük ERA5 (MET-3) ile küçük karşılaştırma pilotu.
-4. Rüzgâr: aylık ortalama U/V vektör büyüklüğü, ortalama skaler hız değildir.
-5. Radyasyon: J/m², J/m²/gün, W/m², MJ/m²/gün birimleri ayrı tutulur; `total_evaporation` işaret kuralı doğrulanır.
-6. SPEI için eşleşen P ve PET zaman kapsamı ayrıca denetlenir; baseline MET-3'ten ayrıdır.
-
-## Bütçe önerisi
-Grup B, 444 ay × ~9 değişken. DROUGHT-1 yağış/sıcaklık paketleri toplam yaklaşık 20,8 MiB olduğundan Grup B için tahmini ~90–110 MiB (garanti değil; metadata/ön boyut doğrulaması şart). Önerilen üst sınır 250 MiB, tek aktif CDS isteği, 50 MiB smoke kapısı. Ham veri Git dışında.
-
-## Çıktılar
-PET/ET0 hücre dizileri, iklimsel su dengesi, SPEI-1/3/6/9/12/24 adequacy ve yeniden hesap, SPI ile SPEI ayrışma analizi, il/havza özetleri, `dr_0004_*` additive migration ve salt okunur API.
-
-
-## DROUGHT-2R Sonras� G�ncellenmi� Bilimsel Kap�lar (21 Aral�k 2026)
-1. **Known-Issue Guard Zorunlulu�u:** ERA5-Land Grup B birikimli de�i�kenleri (ssrd, ssr, str, e, pev) 2022-09..2024-02 aral���nda do�rudan monthly_averaged_reanalysis ile �ekilemez; source_issues.py kap�s�ndan ge�irilerek 00:00 UTC (monthly_averaged_reanalysis_by_hour_of_day) ile edinilmelidir.
-2. **ERA5-Land PEV ? FAO-56 ET0:** ERA5-Land potential_evaporation (a��k su / tar�m y�zeyi model potansiyel buharla�mas�) FAO-56 referans �im ET0 de�ildir; ayn� de�i�ken olarak etiketlenemez.
-3. **G�nl�k vs Ayl�k ET0 ve R�zg�r S�n�r�:** Ayl�k ortalama U/V r�zg�r bile�enlerinden skaler r�zg�r h�z� t�retilmez; ayl�k ortalama girdilerden �retilen yakla��k ET0, g�nl�k Tmax/Tmin/radyasyon ile hesaplanan g�nl�k FAO-56 ET0'nun ayl�k toplam� gibi sunulamaz.
-4. **Log-Lojistik SPEI & Ger�ek Parametre Artifactlar�:** Negatif su dengesi (P - ET0) i�in 3 parametreli Log-lojistik fit + izole SciPy say�sal QA + referans/de�erlendirme hash ayr�m� zorunludur.
-5. **Yeniden De�erlendirilen B�t�e:** 18 ayl�k 00 UTC ek onar�m paketleri dahil Grup B (~9 de�i�ken, 444 ay) i�in �nerilen �st s�n�r 250 MiB (50 MiB smoke kap�s�, tek aktif CDS iste�i). DROUGHT-3 bu g�revde ba�lat�lmam��t�r.
+## 3. Bilimsel Kapılar
+1. **Known-Issue Guard:** Tüm Grup B birikimli değişkenleri `source_issues.py` (`RepairEvidenceRecord`) denetiminden geçer.
+2. **ERA5-Land PEV ≠ FAO-56 ET0:** Sağlayıcı tanımlı `potential_evaporation` ile FAO-56 referans çim `ET0` ayrı değişken, yöntem ve baseline'dır.
+3. **Günlük vs Aylık ET0 & Rüzgâr:** Aylık ortalama U/V bileşenlerinden skaler rüzgâr hızı türetilmez; aylık ortalama girdilerden üretilen yaklaşık ET0 (`APPROXIMATE_METHOD`), günlük Tmax/Tmin/radyasyon tabanlı standart günlük FAO-56 ET0 olarak sunulmaz.
+4. **Alternatif PET:** Thornthwaite (1948) ayrı `EXPLORATORY` araştırma ürünü olarak etiketlenir; Hargreaves–Samani ulusal günlük Tmax/Tmin eksikliği nedeniyle `INSUFFICIENT_INPUTS` olarak raporlanır.
+5. **Bütçe:** Yeni dış transfer üst sınırı **`250 MiB`** (`262.144.000 B`), smoke kapısı **`50 MiB`** (toplam 250 MiB içinde), tek aktif CDS isteği, CPU-only `<= 2` thread, Peak OS RSS `<= 2 GiB`, yeni disk `<= 3 GiB`.

@@ -23,6 +23,7 @@ from afet360_api.drought.meteorological_drought import (
 from afet360_api.drought.routes import router as drought_router
 from afet360_api.drought.source_issues import (
     ERA5_LAND_KNOWN_ACCUMULATION_ISSUE,
+    RepairEvidenceRecord,
     check_known_provider_issues,
     compute_rolling_affected_window_propagation,
 )
@@ -79,17 +80,74 @@ def test_dr2r_provider_known_issue_overlap_variables_and_withholding() -> None:
     assert t2m_check["status"] == "UNAFFECTED_ELIGIBLE"
     assert t2m_check["eligible_for_spi_evaluation"] is True
 
-    # Repaired all 18 months -> REPAIRED_AND_ELIGIBLE
-    rep = check_known_provider_issues(
+    # Bare date in repaired_ym WITHOUT RepairEvidenceRecord MUST be blocked!
+    bare = check_known_provider_issues(
         dataset_id="reanalysis-era5-land-monthly-means",
         product_type="monthly_averaged_reanalysis",
         variable="total_precipitation",
         ym_list=ym_18,
         repaired_ym=set(ym_18),
     )
+    assert bare["status"] == "UNVERIFIED_REPAIR_EVIDENCE_BLOCKED"
+    assert bare["eligible_for_spi_evaluation"] is False
+
+    # Unknown product_type or variable alias MUST fail closed
+    assert (
+        check_known_provider_issues(
+            dataset_id="reanalysis-era5-land-monthly-means",
+            product_type="unknown_product_bypass",
+            variable="total_precipitation",
+            ym_list=[(2023, 1)],
+        )["status"]
+        == "UNKNOWN_PRODUCT_TYPE_BLOCKED"
+    )
+    assert (
+        check_known_provider_issues(
+            dataset_id="reanalysis-era5-land-monthly-means",
+            product_type="monthly_averaged_reanalysis",
+            variable="unknown_var_alias",
+            ym_list=[(2023, 1)],
+        )["status"]
+        == "UNKNOWN_VARIABLE_ALIAS_BLOCKED"
+    )
+
+    # Full 18 verified RepairEvidenceRecord objects -> REPAIRED_AND_ELIGIBLE
+    ev_18 = [
+        RepairEvidenceRecord(
+            provider="ECMWF / Copernicus CDS",
+            dataset_id="reanalysis-era5-land-monthly-means",
+            product_type="monthly_averaged_reanalysis_by_hour_of_day",
+            variable_id="total_precipitation",
+            ym=f"{y:04d}-{m:02d}",
+            time_utc="00:00",
+            sha256_hex="a" * 64,
+            canonical_manifest_id="dr2r_canonical_444m_v1",
+            grid_fingerprint="b" * 64,
+            qa_result="PASS",
+            source_revision="cds_era5_land_monthly_v2_repaired_2026_12",
+        )
+        for y, m in ym_18
+    ]
+    rep = check_known_provider_issues(
+        dataset_id="reanalysis-era5-land-monthly-means",
+        product_type="monthly_averaged_reanalysis",
+        variable="tp",  # alias normalized!
+        ym_list=ym_18,
+        repair_evidence=ev_18,
+    )
     assert rep["status"] == "REPAIRED_AND_ELIGIBLE"
     assert rep["affected_repaired_count"] == 18
     assert rep["eligible_for_spi_evaluation"] is True
+
+    # Duplicate repair month must raise ValueError
+    with pytest.raises(ValueError, match="Duplicate repair evidence month"):
+        check_known_provider_issues(
+            dataset_id="reanalysis-era5-land-monthly-means",
+            product_type="monthly_averaged_reanalysis",
+            variable="total_precipitation",
+            ym_list=[(2023, 1)],
+            repair_evidence=[ev_18[0], ev_18[0]],
+        )
 
 
 def test_dr2r_rolling_affected_window_propagation() -> None:
@@ -218,3 +276,80 @@ def test_dr2r_api_known_issue_status_and_baseline_supersession() -> None:
 
     lim = client.get("/api/v1/drought/meteorological/limitations").json()
     assert len(lim["provider_known_issues"]) >= 1
+
+
+class _RevisionAwareConn:
+    """Simulates a DB containing V1 real, V2 real, and V2 synthetic rows simultaneously."""
+
+    def __init__(self, rows: list[dict[str, object]]) -> None:
+        self._rows = rows
+
+    async def execute(self, stmt, params=None):
+        sql = str(stmt)
+        p = params or {}
+        if "SET LOCAL" in sql:
+            return _FakeResult()
+        filtered = list(self._rows)
+        if "baseline_id = :bid" in sql:
+            filtered = [r for r in filtered if r["baseline_id"] == p.get("bid")]
+        if "is_synthetic = FALSE" in sql:
+            filtered = [r for r in filtered if not r["is_synthetic"]]
+        if "SELECT COUNT(*)" in sql:
+            res = _FakeResult()
+            res.scalar_one = lambda: len(filtered)  # type: ignore[method-assign]
+            return res
+        res = _FakeResult()
+        res.mappings = lambda: filtered  # type: ignore[method-assign]
+        return res
+
+
+def test_dr2r_api_v1_v2_and_synthetic_revision_isolation() -> None:
+    app = FastAPI()
+    app.include_router(drought_router)
+    fixture_rows: list[dict[str, object]] = [
+        {
+            "summary_id": "s_v1",
+            "baseline_id": ERA5L_PRCP_BASELINE_ID,
+            "is_synthetic": False,
+        },
+        {
+            "summary_id": "s_v2_real",
+            "baseline_id": ERA5L_PRCP_BASELINE_V2_ID,
+            "is_synthetic": False,
+        },
+        {
+            "summary_id": "s_v2_syn",
+            "baseline_id": ERA5L_PRCP_BASELINE_V2_ID,
+            "is_synthetic": True,
+        },
+    ]
+
+    async def _rev_dep():
+        yield _RevisionAwareConn(fixture_rows)
+
+    app.dependency_overrides[operational_connection] = _rev_dep
+    client = TestClient(app)
+
+    # Default query returns ONLY V2 real (excludes V1 and excludes synthetic!)
+    r_def = client.get("/api/v1/drought/meteorological/spi").json()
+    assert r_def["effective_baseline_id"] == ERA5L_PRCP_BASELINE_V2_ID
+    assert r_def["is_superseded_revision"] is False
+    assert r_def["total_count"] == 1
+    assert [it["summary_id"] for it in r_def["items"]] == ["s_v2_real"]
+
+    # Explicit V1 selection returns ONLY V1 with is_superseded_revision=True
+    r_v1 = client.get(
+        f"/api/v1/drought/meteorological/spi?baseline_id={ERA5L_PRCP_BASELINE_ID}"
+    ).json()
+    assert r_v1["is_superseded_revision"] is True
+    assert r_v1["total_count"] == 1
+    assert [it["summary_id"] for it in r_v1["items"]] == ["s_v1"]
+
+    # When V2 is absent, default MUST NOT silently fall back to V1!
+    async def _v1_only_dep():
+        yield _RevisionAwareConn([fixture_rows[0]])
+
+    app.dependency_overrides[operational_connection] = _v1_only_dep
+    r_empty = client.get("/api/v1/drought/meteorological/spi").json()
+    assert r_empty["database_status"] == "CONNECTED_EMPTY"
+    assert r_empty["total_count"] == 0

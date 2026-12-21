@@ -982,6 +982,32 @@ async def get_drought_meteorological_definitions(
     }
 
 
+def _apply_dr2_revision_filters(
+    clauses: list[str],
+    params: dict[str, object],
+    *,
+    baseline_id: str | None,
+    include_synthetic: bool = False,
+    aggregation_approach: str | None = None,
+) -> str:
+    """Enforce active V2 baseline isolation and real-vs-synthetic separation by default.
+
+    Never falls back silently to superseded V1 when V2 is absent; V1 is only returned
+    when explicitly requested via baseline_id.
+    """
+    effective_bid = (
+        baseline_id if baseline_id is not None else ERA5L_PRCP_BASELINE_V2_ID
+    )
+    clauses.append("baseline_id = :bid")
+    params["bid"] = effective_bid
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    if aggregation_approach is not None:
+        clauses.append("aggregation_approach = :agg")
+        params["agg"] = aggregation_approach
+    return effective_bid
+
+
 @router.get("/meteorological/spi")
 async def get_drought_meteorological_spi(
     connection: Database,
@@ -989,6 +1015,8 @@ async def get_drought_meteorological_spi(
     entity_type: str | None = Query(None),
     entity_id: str | None = Query(None),
     baseline_id: str | None = Query(None),
+    aggregation_approach: str | None = Query(None),
+    include_synthetic: bool = Query(False),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, object]:
@@ -1003,10 +1031,14 @@ async def get_drought_meteorological_spi(
     if entity_id is not None:
         clauses.append("entity_id = :eid")
         params["eid"] = entity_id
-    if baseline_id is not None:
-        clauses.append("baseline_id = :bid")
-        params["bid"] = baseline_id
-    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    eff_bid = _apply_dr2_revision_filters(
+        clauses,
+        params,
+        baseline_id=baseline_id,
+        include_synthetic=include_synthetic,
+        aggregation_approach=aggregation_approach,
+    )
+    where = f"WHERE {' AND '.join(clauses)}"
     page = await _fetch_paginated_rows(
         connection,
         f"SELECT COUNT(*) FROM drought.drought_spatial_aggregate_summaries {where}",
@@ -1019,6 +1051,8 @@ async def get_drought_meteorological_spi(
         offset,
     )
     return {
+        "effective_baseline_id": eff_bid,
+        "is_superseded_revision": eff_bid == ERA5L_PRCP_BASELINE_ID,
         "cell_spi_vs_aggregated_precip_spi_separated": True,
         "official_drought_declaration": False,
         **page,
@@ -1032,6 +1066,9 @@ async def get_drought_meteorological_spi_timeseries(
     window_months: int | None = Query(None, ge=1, le=24),
     start_ym: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
     end_ym: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    baseline_id: str | None = Query(None),
+    aggregation_approach: str | None = Query(None),
+    include_synthetic: bool = Query(False),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, object]:
@@ -1049,19 +1086,31 @@ async def get_drought_meteorological_spi_timeseries(
     if end_ym is not None:
         clauses.append("ym <= :eym")
         params["eym"] = end_ym
-    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    eff_bid = _apply_dr2_revision_filters(
+        clauses,
+        params,
+        baseline_id=baseline_id,
+        include_synthetic=include_synthetic,
+        aggregation_approach=aggregation_approach,
+    )
+    where = f"WHERE {' AND '.join(clauses)}"
     page = await _fetch_paginated_rows(
         connection,
         f"SELECT COUNT(*) FROM drought.drought_spatial_aggregate_summaries {where}",
-        f"SELECT summary_id, entity_type, entity_id, ym, window_months, aggregation_approach, "
-        f"spi_value, valid_data_area_km2, total_target_area_km2 "
+        f"SELECT summary_id, baseline_id, entity_type, entity_id, ym, window_months, aggregation_approach, "
+        f"spi_value, valid_data_area_km2, total_target_area_km2, is_synthetic "
         f"FROM drought.drought_spatial_aggregate_summaries {where} "
         f"ORDER BY ym ASC LIMIT :limit OFFSET :offset",
         params,
         limit,
         offset,
     )
-    return {"missing_months_zero_filled": False, **page}
+    return {
+        "effective_baseline_id": eff_bid,
+        "is_superseded_revision": eff_bid == ERA5L_PRCP_BASELINE_ID,
+        "missing_months_zero_filled": False,
+        **page,
+    }
 
 
 @router.get("/meteorological/spi/assets")
@@ -1191,6 +1240,8 @@ async def get_drought_meteorological_episodes(
     window_months: int | None = Query(None, ge=1, le=24),
     entity_type: str | None = Query(None),
     severity: str | None = Query(None),
+    baseline_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, object]:
@@ -1205,19 +1256,27 @@ async def get_drought_meteorological_episodes(
     if severity is not None:
         clauses.append("peak_severity = :sev")
         params["sev"] = severity
-    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    eff_bid = _apply_dr2_revision_filters(
+        clauses,
+        params,
+        baseline_id=baseline_id,
+        include_synthetic=include_synthetic,
+    )
+    where = f"WHERE {' AND '.join(clauses)}"
     page = await _fetch_paginated_rows(
         connection,
         f"SELECT COUNT(*) FROM drought.drought_meteorological_episodes {where}",
         f"SELECT episode_id, baseline_id, method_version, episode_category, entity_type, entity_id, "
         f"window_months, start_ym, end_ym, duration_months, min_spi, peak_severity, "
-        f"cumulative_magnitude, left_censored, right_censored, missing_data_interrupted, recovery_confirmed "
+        f"cumulative_magnitude, left_censored, right_censored, missing_data_interrupted, recovery_confirmed, is_synthetic "
         f"FROM drought.drought_meteorological_episodes {where} ORDER BY start_ym, episode_id LIMIT :limit OFFSET :offset",
         params,
         limit,
         offset,
     )
     return {
+        "effective_baseline_id": eff_bid,
+        "is_superseded_revision": eff_bid == ERA5L_PRCP_BASELINE_ID,
         "episode_category": "RESEARCH_INDICATOR_EPISODE",
         "verified_disaster_loss_inventory": False,
         **page,
@@ -1260,6 +1319,9 @@ async def get_drought_meteorological_episode_detail(
 async def get_drought_meteorological_provinces(
     connection: Database,
     window_months: int | None = Query(None, ge=1, le=24),
+    baseline_id: str | None = Query(None),
+    aggregation_approach: str | None = Query(None),
+    include_synthetic: bool = Query(False),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, object]:
@@ -1268,24 +1330,38 @@ async def get_drought_meteorological_provinces(
     if window_months is not None:
         clauses.append("window_months = :wm")
         params["wm"] = window_months
+    eff_bid = _apply_dr2_revision_filters(
+        clauses,
+        params,
+        baseline_id=baseline_id,
+        include_synthetic=include_synthetic,
+        aggregation_approach=aggregation_approach,
+    )
     where = f"WHERE {' AND '.join(clauses)}"
     page = await _fetch_paginated_rows(
         connection,
         f"SELECT COUNT(*) FROM drought.drought_spatial_aggregate_summaries {where}",
-        f"SELECT summary_id, entity_id, ym, window_months, aggregation_approach, "
-        f"total_target_area_km2, valid_data_area_km2, spi_value "
+        f"SELECT summary_id, baseline_id, entity_id, ym, window_months, aggregation_approach, "
+        f"total_target_area_km2, valid_data_area_km2, spi_value, is_synthetic "
         f"FROM drought.drought_spatial_aggregate_summaries {where} ORDER BY entity_id, ym LIMIT :limit OFFSET :offset",
         params,
         limit,
         offset,
     )
-    return {"administrative_layer": "81_PROVINCES_REUSED", **page}
+    return {
+        "effective_baseline_id": eff_bid,
+        "administrative_layer": "81_PROVINCES_REUSED",
+        **page,
+    }
 
 
 @router.get("/meteorological/basins")
 async def get_drought_meteorological_basins(
     connection: Database,
     window_months: int | None = Query(None, ge=1, le=24),
+    baseline_id: str | None = Query(None),
+    aggregation_approach: str | None = Query(None),
+    include_synthetic: bool = Query(False),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, object]:
@@ -1294,18 +1370,26 @@ async def get_drought_meteorological_basins(
     if window_months is not None:
         clauses.append("window_months = :wm")
         params["wm"] = window_months
+    eff_bid = _apply_dr2_revision_filters(
+        clauses,
+        params,
+        baseline_id=baseline_id,
+        include_synthetic=include_synthetic,
+        aggregation_approach=aggregation_approach,
+    )
     where = f"WHERE {' AND '.join(clauses)}"
     page = await _fetch_paginated_rows(
         connection,
         f"SELECT COUNT(*) FROM drought.drought_spatial_aggregate_summaries {where}",
-        f"SELECT summary_id, entity_id, ym, window_months, aggregation_approach, "
-        f"total_target_area_km2, valid_data_area_km2, spi_value "
+        f"SELECT summary_id, baseline_id, entity_id, ym, window_months, aggregation_approach, "
+        f"total_target_area_km2, valid_data_area_km2, spi_value, is_synthetic "
         f"FROM drought.drought_spatial_aggregate_summaries {where} ORDER BY entity_id, ym LIMIT :limit OFFSET :offset",
         params,
         limit,
         offset,
     )
     return {
+        "effective_baseline_id": eff_bid,
         "basin_layer": "HYDROBASINS_EU_L6_RESEARCH_SUBBASINS",
         "not_official_25_sygm_basins": True,
         **page,

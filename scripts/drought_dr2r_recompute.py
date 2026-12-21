@@ -44,6 +44,7 @@ from afet360_api.drought.meteorological_drought import (
 from afet360_api.drought.national_data import compute_grid_fingerprint
 from afet360_api.drought.source_issues import (
     ERA5_LAND_KNOWN_ACCUMULATION_ISSUE,
+    RepairEvidenceRecord,
     check_known_provider_issues,
     compute_rolling_affected_window_propagation,
 )
@@ -94,7 +95,24 @@ def _read_verified_nc_tp(
         )
     with h5py.File(nc_path, "r") as hf:
         t_key = "valid_time" if "valid_time" in hf else "time"
-        raw_t = np.asarray(hf[t_key][:], dtype=np.int64)
+        t_ds = hf[t_key]
+        t_units_raw = t_ds.attrs.get("units", b"seconds since 1970-01-01")
+        t_units = (
+            t_units_raw.decode("utf-8", "ignore")
+            if isinstance(t_units_raw, bytes)
+            else str(t_units_raw)
+        )
+        if "seconds since 1970-01-01" not in t_units.lower():
+            raise ValueError(f"Unsupported CF time units '{t_units}' in {nc_path.name}")
+        t_cal_raw = t_ds.attrs.get("calendar", b"proleptic_gregorian")
+        t_cal = (
+            t_cal_raw.decode("utf-8", "ignore")
+            if isinstance(t_cal_raw, bytes)
+            else str(t_cal_raw)
+        )
+        if t_cal.lower() not in {"proleptic_gregorian", "gregorian", "standard"}:
+            raise ValueError(f"Unsupported CF calendar '{t_cal}' in {nc_path.name}")
+        raw_t = np.asarray(t_ds[:], dtype=np.int64)
         decoded_ym = [
             (
                 datetime.fromtimestamp(int(ts), timezone.utc).year,
@@ -108,6 +126,14 @@ def _read_verified_nc_tp(
             )
         lats = np.asarray(hf["latitude"][:], dtype=np.float64)
         lons = np.asarray(hf["longitude"][:], dtype=np.float64)
+        if lats.size > 1 and not (
+            bool(np.all(np.diff(lats) > 0)) or bool(np.all(np.diff(lats) < 0))
+        ):
+            raise ValueError(f"Non-monotonic latitude coordinate in {nc_path.name}")
+        if lons.size > 1 and not (
+            bool(np.all(np.diff(lons) > 0)) or bool(np.all(np.diff(lons) < 0))
+        ):
+            raise ValueError(f"Non-monotonic longitude coordinate in {nc_path.name}")
         grid_fp = compute_grid_fingerprint(lats.tolist(), lons.tolist())
         if expected_grid_fp is not None and grid_fp != expected_grid_fp:
             raise ValueError(
@@ -123,11 +149,16 @@ def _read_verified_nc_tp(
         if units != "m":
             raise ValueError(f"Unexpected tp units '{units}' in {nc_path.name}")
         arr = np.asarray(ds[:], dtype=np.float64)
-        fv = ds.attrs.get("_FillValue")
-        if fv is not None:
-            fv_s = float(np.asarray(fv).flat[0])
-            if np.isfinite(fv_s):
-                arr = np.where(arr == fv_s, np.nan, arr)
+        if arr.shape != (len(decoded_ym), lats.size, lons.size):
+            raise ValueError(
+                f"Unexpected tp shape {arr.shape} != {(len(decoded_ym), lats.size, lons.size)}"
+            )
+        for fill_attr in ("_FillValue", "missing_value"):
+            fv = ds.attrs.get(fill_attr)
+            if fv is not None:
+                fv_s = float(np.asarray(fv).flat[0])
+                if np.isfinite(fv_s):
+                    arr = np.where(arr == fv_s, np.nan, arr)
         sf = float(np.asarray(ds.attrs.get("scale_factor", 1.0)).flat[0])
         ao = float(np.asarray(ds.attrs.get("add_offset", 0.0)).flat[0])
         arr = arr * sf + ao
@@ -200,13 +231,29 @@ def load_canonical_444m_repaired_tp() -> dict[str, Any]:
         for i, ym in enumerate(r_rec["ym_list"]):
             repair_by_ym[ym] = (r_rec["tp_mm"][i], raid)
 
-    # Verify known-issue eligibility after repair
+    # Verify known-issue eligibility after repair with full RepairEvidenceRecord proof
+    repair_ev_records = [
+        RepairEvidenceRecord(
+            provider="ECMWF / Copernicus CDS",
+            dataset_id="reanalysis-era5-land-monthly-means",
+            product_type="monthly_averaged_reanalysis_by_hour_of_day",
+            variable_id="total_precipitation",
+            ym=f"{ym[0]:04d}-{ym[1]:02d}",
+            time_utc="00:00",
+            sha256_hex=repair_manifest[raid]["sha256"],
+            canonical_manifest_id="dr2r_canonical_444m_v1",
+            grid_fingerprint=ref_grid_fp,
+            qa_result="PASS",
+            source_revision=ERA5_LAND_KNOWN_ACCUMULATION_ISSUE.source_revision,
+        )
+        for ym, (_, raid) in sorted(repair_by_ym.items())
+    ]
     issue_check = check_known_provider_issues(
         dataset_id="reanalysis-era5-land-monthly-means",
         product_type="monthly_averaged_reanalysis",
         variable="total_precipitation",
         ym_list=ym_all,
-        repaired_ym=set(repair_by_ym.keys()),
+        repair_evidence=repair_ev_records,
     )
     if not issue_check["eligible_for_spi_evaluation"]:
         raise RuntimeError(
