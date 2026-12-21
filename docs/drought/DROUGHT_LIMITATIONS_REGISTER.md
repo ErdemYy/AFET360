@@ -7,3 +7,10 @@
 5. **Fiziksel EÅŸdeÄŸersizlik SÄ±nÄ±rlarÄ±:** `ET0 â‰  PET â‰  AET`, `GRACE TWSA â‰  yeraltÄ± suyu seviyesi`, `rezervuar alanÄ± â‰  su hacmi`, `SNWD â‰  SWE`, `MET-9 T2m/Wind doÄŸrulamasÄ± â‰  yaÄŸÄ±ÅŸ tahmini doÄŸrulamasÄ±`.
 6. **Sulama ve Baraj RegÃ¼lasyonu:** ERA5-Land toprak nemi ve GloFAS akÄ±ÅŸ modelleri TÃ¼rkiye'deki yerel sulama Ã§ekimlerini ve baraj kapak iÅŸletmesini tam temsil etmez.
 7. **Model ve ResmÃ® Ä°lan SÄ±nÄ±rÄ±:** `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `forecast_active=false`, `official_drought_declaration=false`.
+
+
+## DROUGHT-2 Açık Bilimsel Sınırlamalar (21 Aralık 2026)
+1. **Bağımsız Doğrulama Eksikliği:** CHIRPS v2.0 ve GPCC v2022 `NOT_ACQUIRED` olduğu için 2023 ERA5-Land kuraklık sinyali (geçerli alanın %100'ü SPI-12 <= -1, yıllık ~400 mm) bağımsız ürünle doğrulanmamıştır.
+2. **Kuyruk Belirsizliği ve Kırpma Sınırı:** 30 yıllık (1991–2020) referansta SPI <= -2 kuyruğu belirsizdir; `TAIL_CLIP_EPS=1e-6` sınırı |SPI| = 4.7534 üretir (ulusal 2022-08..2025-12 epizodunda 9 ay ve 29/81 il bu sınıra ulaşmıştır).
+3. **Harici Referans Paket Kıyaslaması:** .venv'de SciPy bulunmadığından harici referans SPI kıyaslaması `NOT_RUN`'dur (skaler-vektörleştirilmiş iç tutarlılık <= 1.2e-7).
+4. **Resmî Havza Geometrisi Yokluğu:** 115 HydroBASINS EU L6 araştırma alt havzası resmî 25 SYGM havzası yerine geçmez.

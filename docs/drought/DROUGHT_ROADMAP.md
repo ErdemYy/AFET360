@@ -19,3 +19,9 @@
 | **DROUGHT-FE** | Codex frontend araÅŸtÄ±rma Ã§alÄ±ÅŸma alanÄ± devri (`apps/web/` sÄ±fÄ±r deÄŸiÅŸiklik kuralÄ± backend fazlarÄ±nda korunur) | DROUGHT-10 + OpenAPI parity sÃ¶zleÅŸmesi | `NOT_STARTED` |
 
 > **Revizyon PolitikasÄ±:** Kaynak eriÅŸimi, veri lisansÄ±, bilimsel yeterlilik ve CPU-only donanÄ±m bÃ¼tÃ§esi (`<= 2 GiB RSS`) sonuÃ§larÄ±na gÃ¶re faz sÄ±rasÄ± veya kapsamÄ± gerekÃ§eli olarak revize edilebilir.
+
+
+## DROUGHT-1R + DROUGHT-2 Durum Güncellemesi (21 Aralık 2026)
+- **DROUGHT-1R (PR #32):** `REVIEW_REQUIRED_WITH_LIMITATIONS` (HEAD `98fd083b`, CI `50624323206` SUCCESS).
+- **DROUGHT-2 (PR #34 Draft):** `REVIEW_REQUIRED_WITH_LIMITATIONS` — ulusal SPI-1/3/6/9/12/24 motoru, `ERA5_LAND_MONTHLY_PRCP_1991_2020_V1` ürüne özgü kontrollü freeze (genel `baseline_frozen=false`), `dr_0003_meteorological_drought`, +20 API (53 toplam), 11 DROUGHT-2 raporu. CHIRPS/GPCC `NOT_ACQUIRED` (`0 B`).
+- **DROUGHT-3 (Aday / NOT_STARTED):** Bkz. [DROUGHT_3_EVAPOTRANSPIRATION_SPEI_PLAN.md](DROUGHT_3_EVAPOTRANSPIRATION_SPEI_PLAN.md) (kullanıcı açık onayı olmadan başlatılmaz).

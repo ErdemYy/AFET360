@@ -23,3 +23,9 @@
 | 14 | `hargreaves_samani_pet` | GÃ¼nlÃ¼k/AylÄ±k | Hargreaves & Samani (1985), `10.13031/2013.26773` | `METADATA` | RÃ¼zgÃ¢r/nemi ihmal eder; Ä°Ã§ Anadolu'da dÃ¼ÅŸÃ¼k, Karadeniz'de yÃ¼ksek sapma |
 | 15 | `thornthwaite_pet` | AylÄ±k | Thornthwaite (1948), `10.2307/210739` | `METADATA` | YarÄ±-kurak Ä±sÄ±nma duyarlÄ±lÄ±ÄŸÄ±nÄ± aÅŸÄ±rÄ± bÃ¼yÃ¼tÃ¼r; `T <= 0 Â°C` iÃ§in `PET=0` |
 | 16 | `climatic_water_balance` | 1, 3, 6, 12 | Thornthwaite (1948); Vicente-Serrano et al. (2010) | `METADATA` | Atmosferik arzâ€“talep farkÄ±dÄ±r; gerÃ§ek toprak/havza depolamasÄ± deÄŸildir |
+
+
+## DROUGHT-2 SPI Uygulama Kaydı (21 Aralık 2026)
+- **Birincil Yöntem:** `wmo_spi_gamma_mle_mixed_q_v1.0` (SPI-1/3/6/9/12/24, 2 parametreli Gamma loc=0, karma sıfır olasılığı q, `TAIL_CLIP_EPS=1e-6`, keyfî [-3,3] sıkıştırması yok).
+- **Ampirik Kıyas:** `gringorten_1963_empirical_spi_v1.0` (ayrı method_version; Gamma yerine sessizce ikame edilmez).
+- **Epizot Yöntemi:** `mckee_1993_negative_run_reaching_neg1_v1.0` (`RESEARCH_INDICATOR_EPISODE`; kuyruk kırpma sınırı `min_spi_is_tail_clip_bound` ile işaretlenir).

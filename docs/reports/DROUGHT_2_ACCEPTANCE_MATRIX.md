@@ -13,8 +13,9 @@ Genel statü: `REVIEW_REQUIRED_WITH_LIMITATIONS`. Kullanıcı onayı olmadan `AC
 | Anomali/açık/yüzdelik | tamamlandı (fonksiyon + ulusal örnek) | testler |
 | Epizot motoru | tamamlandı | 8 ulusal SPI-12 epizotu |
 | 81 il + 115 HydroBASINS özeti | tamamlandı | 81 il, 115 havza (yerel JSON) |
-| `dr_0003_meteorological_drought` | yazıldı; yerel izole PostGIS testi **NOT_RUN** | CI recovery bekleniyor |
-| 20 yeni API | tamamlandı | testler (boş DB, 503, 404, sayfalama) |
+| `dr_0003_meteorological_drought` | tamamlandı (CI recovery geçti) | GitHub CI `50628199854` SUCCESS |
+| 20 yeni API | tamamlandı (toplam 53 GET) | testler (boş DB, 503, 404, sayfalama) |
+| 11 DROUGHT-2 raporu + 7 belge güncellemesi | tamamlandı | `docs/reports/DROUGHT_2_*.md` ve `docs/drought/*.md` |
 | Harici referans paketle SPI karşılaştırması | **NOT_RUN** | SciPy kurulu değil |
 | CHIRPS/GPCC pilot | **NOT_ACQUIRED** | `0 B` |
 | MET-5 CDD/CWD sözleşmesi | tamamlandı (WITHHELD kapısı) | test |

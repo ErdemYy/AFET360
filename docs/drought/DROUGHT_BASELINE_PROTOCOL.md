@@ -16,3 +16,8 @@
 4. **PET Provenance ve Negatif Su Dengesi (SPEI):** `pet_method_provenance` (Ã¶r. `fao56_penman_monteith_v1`) zorunludur ve daÄŸÄ±lÄ±m negatif `D = P - ET0` deÄŸerlerini desteklemelidir (3-parametreli Log-Logistic).
 5. **Fitting vs Evaluation AyrÄ±mÄ±:** `validate_fitting_vs_evaluation_separation()` fitting dÃ¶nemi (Ã¶r. `1991â€“2020`) ile evaluation dÃ¶nemi (Ã¶r. `2021â€“2025`) arasÄ±nda en ufak Ã¶rtÃ¼ÅŸme varsa sÄ±zÄ±ntÄ± hatasÄ± verir.
 6. **Sentetik Test AyrÄ±mÄ±:** TÃ¼m birim/analitik doÄŸrulama Ã¶rnekleri `is_synthetic = true` ile etiketlenir.
+
+
+## DROUGHT-2 Kontrollü Ürün Bazlı Freeze Kaydı (21 Aralık 2026)
+- **Dondurulan Tek Ürün Kapsamı:** `ERA5_LAND_MONTHLY_PRCP_1991_2020_V1` (8.258 uygun Türkiye kara hücresi, 355 hariç hücre, 1989–1990 warm-up, 1991–2020 reference, 2021–2025 evaluation, `parameter_artifact_sha256=64cb25d7f421ecc3981a1277a85bb8fc4e01e2bfcd48064d2a181b43c618eb0f`).
+- **Korunan Sınırlar:** `global_system_baseline_frozen=false`, `met3_daily_era5_merged=false`; diğer ürünler/değişkenler donmamıştır.

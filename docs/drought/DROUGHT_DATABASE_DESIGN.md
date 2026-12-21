@@ -37,3 +37,9 @@
 - **DROUGHT-0R SQL SertleÅŸtirmeleri:** `drought_baseline_references` Ã¼zerine `chk_dr_baseline_frozen_proof`, `chk_dr_baseline_eval_pair`, `chk_dr_baseline_fit_eval_disjoint`; `drought_observation_asset_metadata` Ã¼zerine `chk_dr_obs_asset_sha256_fmt` (`^[0-9a-f]{64}$`), `chk_dr_obs_asset_nonneg_bytes`, `chk_dr_obs_asset_valid_order`.
 - **11 Yeni Tablo Ailesi (`drought.*`):** `drought_basin_geometries` (`MultiPolygon, 4326`, GIST + `ST_IsValid`), `drought_native_grids`, `drought_native_grid_cells` (`Polygon, 4326`, GIST + `ST_IsValid`), `drought_spatial_crosswalk`, `drought_land_cover_classes`, `drought_land_cover_summaries`, `drought_acquisition_packages`, `drought_monthly_coverage`, `drought_baseline_adequacy`, `drought_station_grid_comparisons`, `drought_source_qa_records`.
 - **GÃ¼venlik:** Zero `BYTEA`, `afet360_app` yalnÄ±z `SELECT`, `scripts/quality_recovery.py` `REQUIRED_HEAD = "dr_0002_national_data"`.
+
+
+## DROUGHT-2 Migration Güncellemesi (dr_0003_meteorological_drought)
+- **Zincir:** `met_0009_verification -> dr_0001_foundation -> dr_0002_national_data -> dr_0003_meteorological_drought` (scripts/quality_recovery.py `REQUIRED_HEAD` güncellendi).
+- **Yeni 11 Tablo (drought þemasý):** `drought_methodology_revisions`, `drought_scientific_baselines`, `drought_spi_fit_parameters`, `drought_spi_distribution_qc`, `drought_spi_grid_assets`, `drought_indicator_availability`, `drought_precipitation_anomalies`, `drought_spatial_aggregate_summaries`, `drought_severity_area_summaries`, `drought_meteorological_episodes`, `drought_cross_source_comparisons`.
+- **Güvenlik:** Ham `BYTEA` raster yok, `afet360_app` yalnýz `SELECT`, `is_synthetic` ayrýmý ve `global_system_baseline_frozen=false` CHECK kýsýtý aktif.

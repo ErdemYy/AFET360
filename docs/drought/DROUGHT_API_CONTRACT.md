@@ -56,3 +56,9 @@
 | 31 | `GET /api/v1/drought/baselines/readiness` | Pencere bazlÄ± (1/3/6/9/12/24 ay) SPI/SPEI hazÄ±rlÄ±ÄŸÄ± (`global_baseline_frozen=false`) |
 | 32 | `GET /api/v1/drought/quality/station-grid-comparison` | KeÅŸif amaÃ§lÄ± istasyonâ€“grid kÄ±yasÄ± (operasyonel forecast doÄŸrulamasÄ± deÄŸil) |
 | 33 | `GET /api/v1/drought/map/layers` | VektÃ¶r/grid metadata katman listesi |
+
+
+## DROUGHT-2 API Geniþlemesi (+20 Endpoint › Toplam 53 GET)
+- Mevcut 33 /api/v1/drought/* endpoint'i kýrýcý deðiþiklik olmadan korunmuþtur.
+- /api/v1/drought/meteorological/* altýnda 20 yeni salt okunur GET endpoint'i eklenmiþtir (detay: [DROUGHT_METEOROLOGICAL_DROUGHT_API_CONTRACT.md](DROUGHT_METEOROLOGICAL_DROUGHT_API_CONTRACT.md)).
+- Boþ DB CONNECTED_EMPTY, DB hatasý 503, limit <= 200, statement_timeout = 5000ms, official_drought_declaration=false.
