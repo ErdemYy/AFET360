@@ -79,6 +79,14 @@ from .taxonomy import (
     DROUGHT_TAXONOMY_REGISTRY,
 )
 from .variable_registry import DROUGHT_VARIABLE_REGISTRY
+from .vegetation_stress import (
+    CROSS_HAZARD_HANDOFF_CONTRACTS,
+    DROUGHT5_BASELINE_ID,
+    DROUGHT5_METHOD_VERSION,
+    IMMUTABLE_SCIENTIFIC_STATUS as DROUGHT5_IMMUTABLE_STATUS,
+    SATELLITE_PRODUCT_REGISTRY,
+    compute_method_artifact_fingerprint as compute_dr5_method_fingerprint,
+)
 
 router = APIRouter(prefix="/api/v1/drought", tags=["drought"])
 Database = Annotated[AsyncConnection, Depends(operational_connection)]
@@ -2697,4 +2705,490 @@ async def get_drought_soil_moisture_map_layers(
             },
         ],
         "official_agricultural_drought_declaration": False,
+    }
+
+
+# ---------------------------------------------------------------------------
+# DROUGHT-5: 14 Read-Only Satellite Vegetation Stress Endpoints (Total: 104)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/vegetation/products")
+async def get_drought_vegetation_products(connection: Database) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_satellite_products")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_products": cnt,
+        "products": list(SATELLITE_PRODUCT_REGISTRY),
+        "earthdata_auth_status": "AUTH_REQUIRED",
+        "method_fingerprint": compute_dr5_method_fingerprint(),
+        **DROUGHT5_IMMUTABLE_STATUS,
+    }
+
+
+@router.get("/vegetation/coverage")
+async def get_drought_vegetation_coverage(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    vi_cnt = int(
+        (
+            await connection.execute(
+                text(
+                    f"SELECT COUNT(*) FROM drought.drought_satellite_vi_observations {where}"
+                )
+            )
+        ).scalar_one()
+    )
+    lst_cnt = int(
+        (
+            await connection.execute(
+                text(
+                    f"SELECT COUNT(*) FROM drought.drought_satellite_lst_observations {where}"
+                )
+            )
+        ).scalar_one()
+    )
+    return {
+        "database_status": _db_status(vi_cnt + lst_cnt),
+        "persisted_vi_observations": vi_cnt,
+        "persisted_lst_observations": lst_cnt,
+        "satellite_coverage_scope": "PILOT_5_TURKIYE_AGROCLIMATIC_REGIONS_REAL_MODIS_C61",
+        "national_wall_to_wall_modis_cmg_status": "AUTH_REQUIRED_NOT_ACQUIRED",
+        "era5_land_evaporative_fraction_scope": "NATIONAL_TURKIYE_8258_CELLS_EXPLORATORY",
+        "satellite_reference_period": "2001-2020",
+        "climate_reference_period_separate": "1991-2020",
+        **DROUGHT5_IMMUTABLE_STATUS,
+    }
+
+
+@router.get("/vegetation/vi-observations")
+async def get_drought_vegetation_vi_observations(
+    connection: Database,
+    region_id: str | None = Query(None),
+    obs_year: int | None = Query(None, ge=2000, le=2100),
+    obs_month: int | None = Query(None, ge=1, le=12),
+    revision_tag: str = Query("V1"),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["revision_tag = :rev", "is_active = TRUE"]
+    params: dict[str, object] = {"rev": revision_tag}
+    if region_id is not None:
+        clauses.append("region_id = :rid")
+        params["rid"] = region_id
+    if obs_year is not None:
+        clauses.append("obs_year = :yr")
+        params["yr"] = obs_year
+    if obs_month is not None:
+        clauses.append("obs_month = :mo")
+        params["mo"] = obs_month
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_satellite_vi_observations {where}",
+        f"SELECT id, region_id, product_id, obs_year, obs_month, stac_item_id, ndvi_mean, "
+        f"evi_mean, valid_pixel_fraction, cloudy_pixel_fraction, snow_ice_pixel_fraction, "
+        f"negative_valid_ndvi_count, qa_status, artifact_sha256, revision_tag "
+        f"FROM drought.drought_satellite_vi_observations {where} "
+        f"ORDER BY region_id, obs_year, obs_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"overview_interpolation_prohibited": True, **page}
+
+
+@router.get("/vegetation/lst-observations")
+async def get_drought_vegetation_lst_observations(
+    connection: Database,
+    region_id: str | None = Query(None),
+    obs_year: int | None = Query(None, ge=2000, le=2100),
+    obs_month: int | None = Query(None, ge=1, le=12),
+    revision_tag: str = Query("V1"),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["revision_tag = :rev", "is_active = TRUE"]
+    params: dict[str, object] = {"rev": revision_tag}
+    if region_id is not None:
+        clauses.append("region_id = :rid")
+        params["rid"] = region_id
+    if obs_year is not None:
+        clauses.append("obs_year = :yr")
+        params["yr"] = obs_year
+    if obs_month is not None:
+        clauses.append("obs_month = :mo")
+        params["mo"] = obs_month
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_satellite_lst_observations {where}",
+        f"SELECT id, region_id, product_id, obs_year, obs_month, stac_item_id, "
+        f"lst_day_c_mean, lst_night_c_mean, day_valid_fraction, night_valid_fraction, "
+        f"cloud_not_produced_fraction, not_equivalent_to_t2m, qa_status, artifact_sha256 "
+        f"FROM drought.drought_satellite_lst_observations {where} "
+        f"ORDER BY region_id, obs_year, obs_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "day_and_night_strictly_separate": True,
+        "not_equivalent_to_era5_t2m": True,
+        **page,
+    }
+
+
+@router.get("/vegetation/climatology")
+async def get_drought_vegetation_climatology(
+    connection: Database,
+    baseline_id: str = Query(DROUGHT5_BASELINE_ID),
+    region_id: str | None = Query(None),
+    variable_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["baseline_id = :bid", "is_active = TRUE"]
+    params: dict[str, object] = {"bid": baseline_id}
+    if region_id is not None:
+        clauses.append("region_id = :rid")
+        params["rid"] = region_id
+    if variable_id is not None:
+        clauses.append("variable_id = :vid")
+        params["vid"] = variable_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_vegetation_climatology {where}",
+        f"SELECT id, baseline_id, region_id, variable_id, calendar_month, ref_start_year, "
+        f"ref_end_year, sample_count, mean_value, median_value, std_value, min_value, "
+        f"max_value, p10_value, p50_value, p90_value, status, canonical_param_sha256 "
+        f"FROM drought.drought_vegetation_climatology {where} "
+        f"ORDER BY region_id, variable_id, calendar_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "satellite_reference_period": "2001-2020",
+        "evaluation_2021_2025_excluded": True,
+        "separate_from_1991_2020_climate_baseline": True,
+        **page,
+    }
+
+
+@router.get("/vegetation/indices")
+async def get_drought_vegetation_indices(
+    connection: Database,
+    baseline_id: str = Query(DROUGHT5_BASELINE_ID),
+    region_id: str | None = Query(None),
+    period_role: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["baseline_id = :bid", "is_active = TRUE"]
+    params: dict[str, object] = {"bid": baseline_id}
+    if region_id is not None:
+        clauses.append("region_id = :rid")
+        params["rid"] = region_id
+    if period_role is not None:
+        clauses.append("period_role = :pr")
+        params["pr"] = period_role
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_vegetation_stress_indices {where}",
+        f"SELECT id, baseline_id, region_id, obs_year, obs_month, period_role, "
+        f"vci_raw, vci_bounded, vci_status, tci_day_raw, tci_day_bounded, tci_day_status, "
+        f"tci_night_raw, tci_night_bounded, tci_night_status, vhi_day_bounded, vhi_alpha, "
+        f"vhi_severity_class, energy_limited_caveat, ndvi_anomaly, ndvi_percentile "
+        f"FROM drought.drought_vegetation_stress_indices {where} "
+        f"ORDER BY region_id, obs_year, obs_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "method_version": DROUGHT5_METHOD_VERSION,
+        "vhi_exploratory_alpha": 0.5,
+        **DROUGHT5_IMMUTABLE_STATUS,
+        **page,
+    }
+
+
+@router.get("/vegetation/vci")
+async def get_drought_vegetation_vci(
+    connection: Database,
+    baseline_id: str = Query(DROUGHT5_BASELINE_ID),
+    region_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["baseline_id = :bid", "is_active = TRUE"]
+    params: dict[str, object] = {"bid": baseline_id}
+    if region_id is not None:
+        clauses.append("region_id = :rid")
+        params["rid"] = region_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_vegetation_stress_indices {where}",
+        f"SELECT id, region_id, obs_year, obs_month, period_role, vci_raw, vci_bounded, vci_status "
+        f"FROM drought.drought_vegetation_stress_indices {where} "
+        f"ORDER BY region_id, obs_year, obs_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"raw_and_bounded_separated": True, **page}
+
+
+@router.get("/vegetation/tci")
+async def get_drought_vegetation_tci(
+    connection: Database,
+    baseline_id: str = Query(DROUGHT5_BASELINE_ID),
+    region_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["baseline_id = :bid", "is_active = TRUE"]
+    params: dict[str, object] = {"bid": baseline_id}
+    if region_id is not None:
+        clauses.append("region_id = :rid")
+        params["rid"] = region_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_vegetation_stress_indices {where}",
+        f"SELECT id, region_id, obs_year, obs_month, period_role, tci_day_raw, tci_day_bounded, "
+        f"tci_day_status, tci_night_raw, tci_night_bounded, tci_night_status "
+        f"FROM drought.drought_vegetation_stress_indices {where} "
+        f"ORDER BY region_id, obs_year, obs_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"day_and_night_tci_separate": True, **page}
+
+
+@router.get("/vegetation/vhi")
+async def get_drought_vegetation_vhi(
+    connection: Database,
+    baseline_id: str = Query(DROUGHT5_BASELINE_ID),
+    region_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["baseline_id = :bid", "is_active = TRUE"]
+    params: dict[str, object] = {"bid": baseline_id}
+    if region_id is not None:
+        clauses.append("region_id = :rid")
+        params["rid"] = region_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_vegetation_stress_indices {where}",
+        f"SELECT id, region_id, obs_year, obs_month, period_role, vhi_day_bounded, vhi_alpha, "
+        f"vhi_severity_class, energy_limited_caveat "
+        f"FROM drought.drought_vegetation_stress_indices {where} "
+        f"ORDER BY region_id, obs_year, obs_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "vhi_exploratory_alpha": 0.5,
+        "missing_component_returns_null": True,
+        **DROUGHT5_IMMUTABLE_STATUS,
+        **page,
+    }
+
+
+@router.get("/vegetation/land-cover")
+async def get_drought_vegetation_land_cover(
+    connection: Database,
+    region_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if region_id is not None:
+        clauses.append("region_id = :rid")
+        params["rid"] = region_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_land_cover_fractions {where}",
+        f"SELECT id, region_id, source_product_id, epoch_year, cropland_fraction, "
+        f"forest_fraction, grassland_fraction, shrubland_fraction, urban_fraction, "
+        f"water_fraction, bare_fraction, unknown_fraction, irrigation_distinction_status, "
+        f"artifact_sha256 "
+        f"FROM drought.drought_land_cover_fractions {where} "
+        f"ORDER BY region_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "source_license": "CC-BY-4.0",
+        "irrigation_distinction_status": "NOT_AVAILABLE_IN_ESA_WORLDCOVER",
+        "corine_2018_status": "FEASIBILITY_ONLY_NOT_ACQUIRED",
+        **page,
+    }
+
+
+@router.get("/vegetation/evaporative-stress")
+async def get_drought_vegetation_evaporative_stress(
+    connection: Database,
+    spatial_entity_type: str | None = Query(None),
+    spatial_entity_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["is_active = TRUE"]
+    params: dict[str, object] = {}
+    if spatial_entity_type is not None:
+        clauses.append("spatial_entity_type = :setype")
+        params["setype"] = spatial_entity_type
+    if spatial_entity_id is not None:
+        clauses.append("spatial_entity_id = :seid")
+        params["seid"] = spatial_entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_evaporative_stress_exploratory {where}",
+        f"SELECT id, spatial_entity_type, spatial_entity_id, obs_year, obs_month, "
+        f"evap_fraction_mean, evap_fraction_anomaly, valid_area_km2, not_standard_alexi_esi "
+        f"FROM drought.drought_evaporative_stress_exploratory {where} "
+        f"ORDER BY spatial_entity_type, spatial_entity_id, obs_year, obs_month "
+        f"LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "indicator_id": "ERA5_LAND_EVAPORATIVE_FRACTION_EXPLORATORY",
+        "not_standard_nasa_usda_alexi_esi": True,
+        "nasa_usda_alexi_esi_status": "FEASIBILITY_ONLY_AUTH_OR_EXTERNAL_PORTAL_REQUIRED",
+        **page,
+    }
+
+
+@router.get("/vegetation/episodes")
+async def get_drought_vegetation_episodes(
+    connection: Database,
+    region_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["is_active = TRUE"]
+    params: dict[str, object] = {}
+    if region_id is not None:
+        clauses.append("region_id = :rid")
+        params["rid"] = region_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_vegetation_stress_episodes {where}",
+        f"SELECT id, region_id, indicator_id, start_year, start_month, end_year, end_month, "
+        f"min_index_value, censoring_status, severity_class "
+        f"FROM drought.drought_vegetation_stress_episodes {where} "
+        f"ORDER BY region_id, start_year, start_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "episode_category": "RESEARCH_VEGETATION_STRESS_EPISODE",
+        **DROUGHT5_IMMUTABLE_STATUS,
+        **page,
+    }
+
+
+@router.get("/vegetation/cross-indicator")
+async def get_drought_vegetation_cross_indicator(
+    connection: Database,
+    region_id: str | None = Query(None),
+    driver_indicator: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["is_active = TRUE"]
+    params: dict[str, object] = {}
+    if region_id is not None:
+        clauses.append("region_id = :rid")
+        params["rid"] = region_id
+    if driver_indicator is not None:
+        clauses.append("driver_indicator = :drv")
+        params["drv"] = driver_indicator
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_vegetation_cross_indicator {where}",
+        f"SELECT id, region_id, calendar_month, driver_indicator, target_indicator, "
+        f"ref_selected_lag_months, ref_pearson_r, eval_pearson_r_at_fixed_lag, "
+        f"ref_sample_count, eval_sample_count, exploratory_only "
+        f"FROM drought.drought_vegetation_cross_indicator {where} "
+        f"ORDER BY region_id, calendar_month, driver_indicator LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"exploratory_only": True, "fixed_reference_lag_enforced": True, **page}
+
+
+@router.get("/vegetation/limitations")
+async def get_drought_vegetation_limitations(connection: Database) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_vegetation_climatology")
+    return {
+        "database_status": _db_status(cnt),
+        "cross_hazard_handoff_contracts": list(CROSS_HAZARD_HANDOFF_CONTRACTS),
+        "limitations": [
+            "NASA Earthdata Login is absent (AUTH_REQUIRED); MOD13C2/MOD11C3 0.05 deg national monthly CMGs and NASA/USDA ALEXI ESI are NOT acquired.",
+            "Real NASA Terra MODIS C6.1 (MOD13A1 500m VI + MOD11A2 1km LST) and ESA WorldCover 2021 10m were acquired via Microsoft Planetary Computer open SAS COGs for 5 representative Türkiye agro-climatic pilot regions, NOT wall-to-wall 81 provinces.",
+            "COG overviews on Planetary Computer MODIS assets corrupt categorical QA bitmasks and valid-range bounds; native-resolution reads only are enforced.",
+            "Satellite reference period is 2001-2020 (N<=20), strictly separate from 1991-2020 ERA5-Land climate baselines (N=30).",
+            "VHI uses exploratory alpha=0.5 weighting and is explicitly caveated in cold/energy-limited regimes (winter, high elevation, humid Black Sea).",
+            "MODIS LST Day/Night is radiometric skin temperature and is NOT equivalent to ERA5-Land 2m air temperature (t2m).",
+            "ESA WorldCover 2021 (CC-BY-4.0) does NOT separate irrigated vs rainfed cropland (irrigation_distinction_status=NOT_AVAILABLE_IN_ESA_WORLDCOVER).",
+            "ERA5_LAND_EVAPORATIVE_FRACTION_EXPLORATORY (E/ET0) is NOT standard satellite NASA/USDA ALEXI ESI.",
+            "No crop yield prediction, crop loss estimation, ML model training, or official/operational drought declarations.",
+        ],
+        **DROUGHT5_IMMUTABLE_STATUS,
     }

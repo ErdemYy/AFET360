@@ -313,3 +313,8 @@ Onaylanan kapsam MuÄŸla pilotu ve orman yangÄ±nÄ± tehlikesi, Next.js/TypeS
 - **DROUGHT-3R (PR #35):** Exact HEAD `afe1b07bf453b9c627d50f61d5a71c03c37042b5`, Full CI `51598912648` **PASS** (`REVIEW_REQUIRED_WITH_LIMITATIONS`).
 - **DROUGHT-4 (`antigravity/drought-dr4-soil-moisture-agricultural-drought`):** `REVIEW_REQUIRED_WITH_LIMITATIONS` — 6/6 ERA5-Land Grup C (`swvl1..4`, `stl1`, `snowc`, `47,23 MiB <= 150 MiB`), 0–100 cm kalınlık ağırlıklı kök bölgesi, 1991–2020 klimatoloji/anomali/yüzdelik, tie-aware Gringorten SSMI-1/3/6/12 (7-hash provenance, izole SciPy 1.15.2 `PASS` `1,12e-07`), SPI–SPEI–SSMI lag-response (`L1: 0m`, `RZ: 1–2m`, `L4: 5–7m`), `dr_0005_soil_moisture_agricultural_drought` (11 tablo), 90 salt okunur GET API (`apps/web/` = 0).
 - **Değişmez Sınırlar:** `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `global_system_baseline_frozen=false`, `official_drought_declaration=false`, `official_agricultural_drought_declaration=false`, `crop_yield_prediction_active=false`, `crop_loss_estimation_active=false`, Graphify `NOT_RUN`, DROUGHT-5 `NOT_STARTED`.
+
+## DROUGHT-4R + DROUGHT-5 Durumu (24 Aralık 2026)
+
+- **DROUGHT-4R (PR #36):** `REVIEW_REQUIRED_WITH_LIMITATIONS` — HEAD `9c595a4ef97080645f95b786c07c7f4dc62e3b44`, Full CI `51606132704` **PASS**.
+- **DROUGHT-5 (`antigravity/drought-dr5-satellite-vegetation-stress`):** `REVIEW_REQUIRED_WITH_LIMITATIONS` — 60 gerçek native Terra MODIS C6.1 (`MOD13A1.061` + `MOD11A2.061`) + 5 gerçek ESA WorldCover 2021 10m pilot arşivi, `dr_0006_vegetation_stress` migration (10 tablo), `104` salt okunur kuraklık GET API (`+14`), `apps/web/` = `0`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `official_drought_declaration=false`, `crop_yield_prediction_active=false`, Graphify `NOT_RUN`.

@@ -97,3 +97,8 @@
 - **Zincir:** `met_0009_verification -> dr_0001_foundation -> dr_0002_national_data -> dr_0003_meteorological_drought -> dr_0004_evapotranspiration_spei -> dr_0005_soil_moisture_agricultural_drought` (`scripts/quality_recovery.py` `REQUIRED_HEAD` güncellendi).
 - **Yeni 11 Tablo (`drought` şeması):** `drought_soil_moisture_layers`, `drought_soil_moisture_monthly`, `drought_root_zone_moisture`, `drought_soil_moisture_climatology`, `drought_ssmi_baselines`, `drought_ssmi_results`, `drought_soil_moisture_spatial_summaries`, `drought_soil_moisture_episodes`, `drought_land_cover_readiness`, `drought_soil_moisture_cross_source`, `drought_agricultural_readiness`.
 - **Güvenlik:** Sıfır `BYTEA`, `afet360_app` yalnız `SELECT`, `is_synthetic`, `is_in_situ_observation = FALSE`, `is_plant_available_water = FALSE`, `crop_yield_prediction_active = FALSE` CHECK kısıtları aktif.
+
+## DROUGHT-5 Additive Şema Uzantısı (`dr_0006_vegetation_stress`)
+
+- **Migration Zinciri:** `dr_0005_soil_moisture_agri -> dr_0006_vegetation_stress` (`25` karakter `<= VARCHAR(32)`).
+- **10 Yeni Tablo (`drought.*`):** `drought_satellite_products`, `drought_satellite_vi_observations`, `drought_satellite_lst_observations`, `drought_vegetation_climatology`, `drought_vegetation_stress_indices`, `drought_land_cover_fractions`, `drought_evaporative_stress_exploratory`, `drought_vegetation_stress_episodes`, `drought_vegetation_spatial_summaries`, `drought_vegetation_cross_indicator`.

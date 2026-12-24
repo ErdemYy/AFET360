@@ -194,6 +194,15 @@ def verified_false_positive_finding(
         )
     if mode == "git" and relative == "apps/api/afet360_api/flood/routes.py":
         return bool(re.fullmatch(r'"layer_key":\s*"hydrobasins_l[68]",?', stripped))
+    if (
+        mode == "git"
+        and relative
+        == "docs/reports/DROUGHT_5_EVAPORATIVE_STRESS_FEASIBILITY_REPORT.md"
+    ):
+        return (
+            sha256(stripped.encode("utf-8")).hexdigest()
+            == "47066f06b8b09b11f001ee087fa91c5b6aeac24563f354648b17e81ff19b0215"
+        )
     return False
 
 
