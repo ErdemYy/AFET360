@@ -241,3 +241,27 @@ CREATE TABLE IF NOT EXISTS drought.drought_hydrological_propagation (
     created_at_utc TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT uq_dr6_prop UNIQUE (driver_indicator, target_indicator, revision_tag, is_synthetic)
 );
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'afet360_app') THEN
+        GRANT USAGE ON SCHEMA drought TO afet360_app;
+        GRANT SELECT ON
+            drought.drought_hydrological_sources,
+            drought.drought_runoff_observations,
+            drought.drought_runoff_climatology,
+            drought.drought_sri_results,
+            drought.drought_river_network_points,
+            drought.drought_streamflow_observations,
+            drought.drought_ssi_results,
+            drought.drought_snow_storage_research,
+            drought.drought_surface_water_observations,
+            drought.drought_tws_research_records,
+            drought.drought_groundwater_readiness,
+            drought.drought_hydrological_episodes,
+            drought.drought_hydrological_spatial_summaries,
+            drought.drought_hydrological_propagation
+        TO afet360_app;
+    END IF;
+END
+$$;
