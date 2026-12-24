@@ -156,12 +156,18 @@ class Quality:
             for item in cases
         )
         skipped = sum(item.find("skipped") is not None for item in cases)
+        failed_names = [
+            f"{item.attrib.get('classname', '')}::{item.attrib.get('name', '')}"
+            for item in cases
+            if item.find("failure") is not None or item.find("error") is not None
+        ][:25]
         return {
             "unique": len(unique),
             "executions": len(cases),
             "passed": len(cases) - failures - skipped,
             "failed": failures,
             "skipped": skipped,
+            **({"failed_tests": failed_names} if failed_names else {}),
         }
 
     def structured(
