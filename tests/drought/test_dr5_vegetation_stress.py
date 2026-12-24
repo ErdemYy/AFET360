@@ -260,3 +260,97 @@ def test_drought5_all_14_endpoints_empty_db_and_503() -> None:
     app.dependency_overrides[operational_connection] = _fail_dep
     resp_503 = client.get("/api/v1/drought/vegetation/products")
     assert resp_503.status_code == 503
+
+
+def test_dr5r_budget_journal_parallel_and_http_range_guards(tmp_path: Path) -> None:
+    from scripts.drought_dr5_vegetation_acquisition import (
+        BudgetExceededError,
+        ByteBudgetTracker,
+        strip_sas_query,
+        validate_http_range_response,
+    )
+
+    jpath = tmp_path / "journal.jsonl"
+    tr = ByteBudgetTracker(
+        initial_bytes=100,
+        hard_limit_bytes=500,
+        journal_path=jpath,
+        unlogged_completed_assets=2,
+        reconciled_estimated_bytes=300,
+    )
+    assert tr.hard_limit_verification_status == "UNVERIFIED_ESTIMATED"
+    tr.reset_worker_bytes()
+    tr.record_bytes(150, category="cog_range", http_status=206)
+    tr.record_bytes(50, category="metadata_sas", is_retry=True, failed=True)
+    assert tr.get_worker_bytes() == 200
+    acc = tr.accounting_summary()
+    assert acc["measured_wire_bytes"] == 300
+    assert acc["failed_transfer_bytes"] == 50
+    assert acc["retry_transfer_bytes"] == 50
+    assert acc["metadata_and_sas_bytes"] == 50
+    assert acc["cog_range_bytes"] == 150
+    assert jpath.exists() and len(jpath.read_text(encoding="utf-8").splitlines()) == 2
+
+    with pytest.raises(BudgetExceededError):
+        tr.record_bytes(250, category="cog_range")
+    assert tr.cancel_event.is_set()
+
+    # HTTP 200 full-file fallback guard
+    with pytest.raises(BudgetExceededError):
+        validate_http_range_response(
+            requested_range="bytes=0-1023",
+            status_code=200,
+            content_range=None,
+            content_length=20_000_000,
+        )
+    assert (
+        strip_sas_query(
+            "https://example.blob.core.windows.net/a.tif?sig=SECRET&se=2026"
+        )
+        == "https://example.blob.core.windows.net/a.tif"
+    )
+
+
+def test_dr5r_temporal_overlap_common_support_and_security_regression() -> None:
+    from afet360_api.drought.vegetation_stress import (
+        compare_vi_qa_policies,
+        compute_common_support_cell_vhi,
+        verify_composite_temporal_overlap,
+    )
+    from scripts.quality_security import verified_false_positive_finding
+
+    ov_ok = verify_composite_temporal_overlap(
+        "2024-07-11T00:00:00Z", "2024-07-19T00:00:00Z"
+    )
+    assert ov_ok["vhi_temporal_eligible"] is True and ov_ok["overlap_days"] == 8
+
+    ov_bad = verify_composite_temporal_overlap(
+        "2024-07-01T00:00:00Z", "2024-07-25T00:00:00Z"
+    )
+    assert ov_bad["vhi_temporal_eligible"] is False
+    assert ov_bad["status"] == "EXPLORATORY_TEMPORAL_MISMATCH"
+
+    cmp = compare_vi_qa_policies(
+        np.array([4000, 2000], dtype=np.int16), np.array([0, 1], dtype=np.uint8)
+    )
+    assert cmp["strict_good_only_valid_pixels"] == 1
+    assert cmp["good_plus_marginal_valid_pixels"] == 2
+
+    ndvi_500 = np.full((4, 4), 0.4, dtype=np.float64)
+    lst_1km = np.array([[35.0, np.nan], [30.0, 38.0]], dtype=np.float64)
+    cs = compute_common_support_cell_vhi(
+        ndvi_500, lst_1km, ndvi_min=0.2, ndvi_max=0.6, lst_min_c=25.0, lst_max_c=45.0
+    )
+    assert cs["common_valid_cells_1km"] == 3
+    assert cs["cell_vhi_area_weighted_summary"] is not None
+
+    # Security regression: modified secret line in dir mode MUST NOT be exempted
+    fake_finding = {"RuleID": "generic-api-key", "StartLine": 1, "Commit": "0" * 40}
+    assert (
+        verified_false_positive_finding(
+            fake_finding,
+            Path("docs/reports/DROUGHT_5_EVAPORATIVE_STRESS_FEASIBILITY_REPORT.md"),
+            "dir",
+        )
+        is False
+    )

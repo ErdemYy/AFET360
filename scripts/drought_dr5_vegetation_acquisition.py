@@ -108,33 +108,207 @@ class BudgetExceededError(RuntimeError):
 
 
 class ByteBudgetTracker:
-    """Thread-safe exact wire-byte tracker with hard ceiling enforcement."""
+    """Thread-safe exact wire-byte tracker with hard ceiling & atomic JSONL journal."""
 
-    def __init__(self, initial_bytes: int, hard_limit_bytes: int) -> None:
+    def __init__(
+        self,
+        initial_bytes: int,
+        hard_limit_bytes: int,
+        *,
+        journal_path: Path | None = None,
+        unlogged_completed_assets: int = 0,
+        reconciled_estimated_bytes: int = 0,
+    ) -> None:
         self._lock = threading.Lock()
+        self._thread_local = threading.local()
+        self.cancel_event = threading.Event()
         self.total_bytes = int(initial_bytes)
+        self.measured_wire_bytes = int(initial_bytes)
         self.session_bytes = 0
+        self.failed_transfer_bytes = 0
+        self.retry_transfer_bytes = 0
+        self.metadata_and_sas_bytes = 0
+        self.cog_range_bytes = 0
+        self.unlogged_completed_assets = int(unlogged_completed_assets)
+        self.reconciled_estimated_bytes = int(reconciled_estimated_bytes)
+        self.unverified_bytes = max(
+            0, self.reconciled_estimated_bytes - self.measured_wire_bytes
+        )
         self.hard_limit_bytes = int(hard_limit_bytes)
         self.request_count = 0
+        self.journal_path = journal_path
+
+    @property
+    def remaining_bytes(self) -> int:
+        with self._lock:
+            return max(0, self.hard_limit_bytes - self.total_bytes)
+
+    @property
+    def hard_limit_verification_status(self) -> str:
+        if self.unlogged_completed_assets > 0 or self.unverified_bytes > 0:
+            return "UNVERIFIED_ESTIMATED"
+        return "VERIFIED_MEASURED"
+
+    def _append_journal(self, event: dict[str, Any]) -> None:
+        if self.journal_path is None:
+            return
+        self.journal_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.journal_path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(event, ensure_ascii=False) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
 
     def check_before_request(self, expected_min_bytes: int = 0) -> None:
+        if self.cancel_event.is_set():
+            raise BudgetExceededError(
+                "Acquisition cancelled after budget or fatal stop"
+            )
         with self._lock:
             if self.total_bytes + expected_min_bytes > self.hard_limit_bytes:
+                self.cancel_event.set()
                 raise BudgetExceededError(
                     f"Hard byte budget exceeded: current={self.total_bytes} B + "
                     f"expected={expected_min_bytes} B > limit={self.hard_limit_bytes} B"
                 )
 
-    def record_bytes(self, nbytes: int) -> None:
+    def record_bytes(
+        self,
+        nbytes: int,
+        *,
+        category: str = "cog_range",
+        failed: bool = False,
+        is_retry: bool = False,
+        http_status: int | None = None,
+    ) -> None:
+        n = int(nbytes)
         with self._lock:
-            self.total_bytes += int(nbytes)
-            self.session_bytes += int(nbytes)
+            self.total_bytes += n
+            self.measured_wire_bytes += n
+            self.session_bytes += n
             self.request_count += 1
+            if failed:
+                self.failed_transfer_bytes += n
+            if is_retry:
+                self.retry_transfer_bytes += n
+            if category == "metadata_sas":
+                self.metadata_and_sas_bytes += n
+            else:
+                self.cog_range_bytes += n
+            # Per-thread counter prevents cross-worker double counting
+            cur = getattr(self._thread_local, "worker_bytes", 0)
+            self._thread_local.worker_bytes = cur + n
+            self._append_journal(
+                {
+                    "ts_utc": datetime.now(timezone.utc).isoformat(),
+                    "bytes": n,
+                    "category": category,
+                    "failed": failed,
+                    "is_retry": is_retry,
+                    "http_status": http_status,
+                    "cumulative_measured_bytes": self.total_bytes,
+                }
+            )
             if self.total_bytes > self.hard_limit_bytes:
+                self.cancel_event.set()
                 raise BudgetExceededError(
                     f"Hard byte budget exceeded during stream: {self.total_bytes} B > "
                     f"{self.hard_limit_bytes} B"
                 )
+
+    def reset_worker_bytes(self) -> None:
+        self._thread_local.worker_bytes = 0
+
+    def get_worker_bytes(self) -> int:
+        return int(getattr(self._thread_local, "worker_bytes", 0))
+
+    def accounting_summary(self) -> dict[str, Any]:
+        with self._lock:
+            return {
+                "measured_wire_bytes": self.measured_wire_bytes,
+                "failed_transfer_bytes": self.failed_transfer_bytes,
+                "retry_transfer_bytes": self.retry_transfer_bytes,
+                "metadata_and_sas_bytes": self.metadata_and_sas_bytes,
+                "cog_range_bytes": self.cog_range_bytes,
+                "unlogged_completed_assets": self.unlogged_completed_assets,
+                "reconciled_estimated_bytes": self.reconciled_estimated_bytes,
+                "unverified_bytes": self.unverified_bytes,
+                "hard_limit_verification_status": self.hard_limit_verification_status,
+                "hard_limit_bytes": self.hard_limit_bytes,
+            }
+
+
+def strip_sas_query(url: str) -> str:
+    """Strip SAS query parameters so tokens are never logged or committed."""
+    parsed = urllib.parse.urlsplit(url)
+    return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+
+
+def validate_http_range_response(
+    *,
+    requested_range: str | None,
+    status_code: int,
+    content_range: str | None,
+    content_length: int | None,
+    max_single_response_bytes: int = 8 * 1024 * 1024,
+) -> None:
+    """Verify HTTP 206 + Content-Range and guard against unexpected HTTP 200 full-file fallback."""
+    if requested_range is not None:
+        if status_code == 200 and (
+            content_length is None or content_length > max_single_response_bytes
+        ):
+            raise BudgetExceededError(
+                f"Unexpected HTTP 200 full-file fallback for Range={requested_range} "
+                f"(content_length={content_length})"
+            )
+        if status_code == 206 and not content_range:
+            raise RuntimeError("HTTP 206 response missing Content-Range header")
+
+
+def verify_modis_npz_manifest(
+    npz_path: Path,
+    expected_sha256: str | None = None,
+    required_arrays: tuple[str, ...] = MOD13A1_ASSETS + MOD11A2_ASSETS,
+) -> dict[str, Any]:
+    """Verify MODIS NPZ artifact integrity, completeness, CRS, transform, and SHA-256.
+
+    Never marks a file VERIFIED_COMPLETE solely from path existence.
+    """
+    if not npz_path.exists():
+        return {"status": "MISSING_FILE", "verified": False}
+    actual_sha = sha256_file(npz_path)
+    if expected_sha256 is not None and actual_sha != expected_sha256:
+        return {
+            "status": "SHA256_MISMATCH",
+            "verified": False,
+            "actual_sha256": actual_sha,
+            "expected_sha256": expected_sha256,
+        }
+    with np.load(npz_path, allow_pickle=False) as d:
+        if "metadata_json" not in d:
+            return {"status": "MISSING_METADATA", "verified": False}
+        meta = json.loads(str(d["metadata_json"]))
+        missing_vars = [k for k in required_arrays if k not in d]
+        empty_vars = [k for k in required_arrays if k in d and d[k].size == 0]
+        assets_meta = meta.get("assets", {})
+        crs_ok = all(
+            bool(assets_meta.get(k, {}).get("crs"))
+            and bool(assets_meta.get(k, {}).get("transform"))
+            for k in required_arrays
+            if k in d
+        )
+        ok = (len(missing_vars) == 0) and (len(empty_vars) == 0) and crs_ok
+        return {
+            "status": "VERIFIED_COMPLETE" if ok else "INCOMPLETE_OR_INVALID_ASSET",
+            "verified": ok,
+            "sha256": actual_sha,
+            "vi_item_id": meta.get("vi_item_id"),
+            "lst_item_id": meta.get("lst_item_id"),
+            "vi_datetime": meta.get("vi_datetime"),
+            "lst_datetime": meta.get("lst_datetime"),
+            "missing_variables": missing_vars,
+            "empty_variables": empty_vars,
+            "crs_and_transform_present": crs_ok,
+        }
 
 
 class TLSByteCountingProxy:

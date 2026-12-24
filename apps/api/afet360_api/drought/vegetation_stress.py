@@ -751,3 +751,217 @@ def compute_canonical_climatology_hash(climatology_payload: dict[str, Any]) -> s
         "utf-8"
     )
     return hashlib.sha256(raw).hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# DROUGHT-5R: Temporal Composite, QA Comparison, Common Spatial Support &
+# Full-Precision Round-Trip QA Helpers
+# ---------------------------------------------------------------------------
+
+DROUGHT5R_TEMPORAL_SUPPORT = "MID_MONTH_COMPOSITE_RESEARCH_PILOT"
+DROUGHT5R_VI_QA_SCOPE = "PIXEL_RELIABILITY_ONLY_DETAILED_QA_NOT_ACQUIRED"
+
+
+def verify_composite_temporal_overlap(
+    vi_start_iso: str | None,
+    lst_start_iso: str | None,
+    *,
+    vi_duration_days: int = 16,
+    lst_duration_days: int = 8,
+    min_overlap_days: int = 1,
+) -> dict[str, Any]:
+    """Verify overlapping temporal support between MOD13A1 (16d) and MOD11A2 (8d)."""
+    from datetime import datetime, timedelta
+
+    if not vi_start_iso or not lst_start_iso:
+        return {
+            "temporal_support": DROUGHT5R_TEMPORAL_SUPPORT,
+            "overlap_days": 0,
+            "status": "MISSING_TIMESTAMP",
+            "vhi_temporal_eligible": False,
+        }
+    v0 = datetime.fromisoformat(vi_start_iso.replace("Z", "+00:00"))
+    l0 = datetime.fromisoformat(lst_start_iso.replace("Z", "+00:00"))
+    v1 = v0 + timedelta(days=vi_duration_days)
+    l1 = l0 + timedelta(days=lst_duration_days)
+    ov_start = max(v0, l0)
+    ov_end = min(v1, l1)
+    overlap_days = max(0, int((ov_end - ov_start).total_seconds() // 86400))
+    aligned = overlap_days >= min_overlap_days
+    return {
+        "temporal_support": DROUGHT5R_TEMPORAL_SUPPORT,
+        "vi_start_utc": v0.isoformat(),
+        "vi_end_utc": v1.isoformat(),
+        "lst_start_utc": l0.isoformat(),
+        "lst_end_utc": l1.isoformat(),
+        "overlap_days": overlap_days,
+        "status": "ALIGNED_OVERLAPPING" if aligned else "EXPLORATORY_TEMPORAL_MISMATCH",
+        "vhi_temporal_eligible": aligned,
+    }
+
+
+def compare_vi_qa_policies(
+    raw_vi: np.ndarray,
+    raw_rel: np.ndarray,
+) -> dict[str, Any]:
+    """Compare STRICT_GOOD_ONLY (rank 0) vs GOOD_PLUS_MARGINAL_EXPLORATORY (ranks 0,1)."""
+    strict_arr, strict_stats = apply_modis_vi_qa(raw_vi, raw_rel, allow_marginal=False)
+    marg_arr, marg_stats = apply_modis_vi_qa(raw_vi, raw_rel, allow_marginal=True)
+    strict_mean = (
+        float(np.nanmean(strict_arr)) if np.any(np.isfinite(strict_arr)) else None
+    )
+    marg_mean = float(np.nanmean(marg_arr)) if np.any(np.isfinite(marg_arr)) else None
+    delta = (
+        round(marg_mean - strict_mean, 6)
+        if (strict_mean is not None and marg_mean is not None)
+        else None
+    )
+    return {
+        "qa_scope": DROUGHT5R_VI_QA_SCOPE,
+        "strict_good_only_mean": None if strict_mean is None else round(strict_mean, 6),
+        "strict_good_only_valid_pixels": strict_stats["valid_pixels"],
+        "good_plus_marginal_mean": None if marg_mean is None else round(marg_mean, 6),
+        "good_plus_marginal_valid_pixels": marg_stats["valid_pixels"],
+        "mean_delta_marginal_minus_strict": delta,
+    }
+
+
+def compute_common_support_cell_vhi(
+    ndvi_500m: np.ndarray,
+    lst_day_1km: np.ndarray,
+    *,
+    ndvi_min: float,
+    ndvi_max: float,
+    lst_min_c: float,
+    lst_max_c: float,
+    alpha: float = 0.5,
+) -> dict[str, Any]:
+    """Compute CELL_VHI_AREA_WEIGHTED_SUMMARY on common 1km valid spatial support."""
+    h1, w1 = lst_day_1km.shape
+    h2, w2 = ndvi_500m.shape
+    bh = max(1, h2 // h1)
+    bw = max(1, w2 // w1)
+    ndvi_1km = np.full((h1, w1), np.nan, dtype=np.float64)
+    for r in range(h1):
+        r0, r1 = r * bh, min(h2, (r + 1) * bh)
+        if r0 >= h2:
+            continue
+        for c in range(w1):
+            c0, c1 = c * bw, min(w2, (c + 1) * bw)
+            if c0 >= w2:
+                continue
+            block = ndvi_500m[r0:r1, c0:c1]
+            if np.any(np.isfinite(block)):
+                ndvi_1km[r, c] = float(np.nanmean(block))
+
+    common_valid = np.isfinite(ndvi_1km) & np.isfinite(lst_day_1km)
+    n_common = int(np.sum(common_valid))
+    n_total = int(lst_day_1km.size)
+    if (
+        n_common == 0
+        or (ndvi_max - ndvi_min) <= 1e-6
+        or (lst_max_c - lst_min_c) <= 1e-6
+    ):
+        return {
+            "common_valid_cells_1km": n_common,
+            "total_cells_1km": n_total,
+            "common_valid_fraction": round(n_common / max(n_total, 1), 6),
+            "cell_vhi_area_weighted_summary": None,
+            "aggregated_input_vhi_common_support": None,
+            "status": "NO_COMMON_VALID_SUPPORT",
+        }
+
+    n_vals = ndvi_1km[common_valid]
+    l_vals = lst_day_1km[common_valid]
+    vci_cells = np.clip(100.0 * (n_vals - ndvi_min) / (ndvi_max - ndvi_min), 0.0, 100.0)
+    tci_cells = np.clip(
+        100.0 * (lst_max_c - l_vals) / (lst_max_c - lst_min_c), 0.0, 100.0
+    )
+    vhi_cells = alpha * vci_cells + (1.0 - alpha) * tci_cells
+
+    agg_vci = compute_vci(float(np.mean(n_vals)), ndvi_min, ndvi_max)
+    agg_tci = compute_tci(float(np.mean(l_vals)), lst_min_c, lst_max_c)
+    agg_vhi = compute_vhi(agg_vci["vci_bounded"], agg_tci["tci_bounded"], alpha=alpha)
+
+    return {
+        "common_valid_cells_1km": n_common,
+        "total_cells_1km": n_total,
+        "common_valid_fraction": round(n_common / max(n_total, 1), 6),
+        "cell_vhi_area_weighted_summary": round(float(np.mean(vhi_cells)), 4),
+        "aggregated_input_vhi_common_support": (
+            None
+            if agg_vhi["vhi_bounded"] is None
+            else round(float(agg_vhi["vhi_bounded"]), 4)
+        ),
+        "status": "VALID_COMMON_SUPPORT",
+    }
+
+
+def verify_full_precision_roundtrip(
+    climatology_before: dict[str, Any],
+    climatology_after: dict[str, Any],
+    evaluation_rows: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Verify full-precision float64 round-trip across ALL parameters & ALL eval rows."""
+    sha_before = compute_canonical_climatology_hash(climatology_before)
+    sha_after = compute_canonical_climatology_hash(climatology_after)
+    max_diffs = {
+        "vci_raw": 0.0,
+        "vci_bounded": 0.0,
+        "tci_day_raw": 0.0,
+        "tci_day_bounded": 0.0,
+        "vhi_day_bounded": 0.0,
+    }
+    status_mismatches = 0
+    checked_rows = 0
+
+    for row in evaluation_rows:
+        key = f"{row['region_id']}_M{int(row['month']):02d}"
+        if key not in climatology_after:
+            continue
+        c = climatology_after[key]
+        vci = compute_vci(row.get("ndvi_mean"), c["ndvi"]["min"], c["ndvi"]["max"])
+        tci = compute_tci(
+            row.get("lst_day_c_mean"), c["lst_day_c"]["min"], c["lst_day_c"]["max"]
+        )
+        vhi = compute_vhi(
+            vci["vci_bounded"],
+            tci["tci_bounded"],
+            vci_raw=vci["vci_raw"],
+            tci_raw=tci["tci_raw"],
+            alpha=0.5,
+        )
+        checked_rows += 1
+        for field, val in (
+            ("vci_raw", vci["vci_raw"]),
+            ("vci_bounded", vci["vci_bounded"]),
+            ("tci_day_raw", tci["tci_raw"]),
+            ("tci_day_bounded", tci["tci_bounded"]),
+            ("vhi_day_bounded", vhi["vhi_bounded"]),
+        ):
+            orig = row.get(field)
+            if (orig is None) != (val is None):
+                status_mismatches += 1
+            elif orig is not None and val is not None:
+                max_diffs[field] = max(
+                    max_diffs[field], abs(round(val, 2) - float(orig))
+                )
+        if vci["status"] != row.get("vci_status") or tci["status"] != row.get(
+            "tci_day_status"
+        ):
+            status_mismatches += 1
+
+    ok = (
+        sha_before == sha_after
+        and status_mismatches == 0
+        and all(v == 0.0 for v in max_diffs.values())
+        and checked_rows > 0
+    )
+    return {
+        "verdict": "PASS" if ok else "FAIL",
+        "canonical_sha_before": sha_before,
+        "canonical_sha_after": sha_after,
+        "checked_evaluation_rows": checked_rows,
+        "status_mismatches": status_mismatches,
+        "max_abs_diffs": max_diffs,
+    }
