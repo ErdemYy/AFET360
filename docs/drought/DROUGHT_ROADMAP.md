@@ -69,3 +69,8 @@
 - **DROUGHT-3R (PR #35):** Exact HEAD `afe1b07bf453b9c627d50f61d5a71c03c37042b5`, Full CI `51598912648` **PASS** (`REVIEW_REQUIRED_WITH_LIMITATIONS`).
 - **DROUGHT-4 (`antigravity/drought-dr4-soil-moisture-agricultural-drought`):** `REVIEW_REQUIRED_WITH_LIMITATIONS` — ERA5-Land `swvl1..4` + `0–100 cm` kök bölgesi, 1991–2020 klimatoloji, tie-aware Gringorten SSMI-1/3/6/12, lag-response, `dr_0005_soil_moisture_agricultural_drought`, 90 GET API.
 - **DROUGHT-5 (Uydu Bitki Stresi — MODIS NDVI/VHI/ESI):** `NOT_STARTED` (kullanıcı açık onayı olmadan başlatılmaz).
+
+## DROUGHT-5 — Uydu Bitki Örtüsü Stresi ve Tarımsal Kuraklık Araştırması (Tamamlandı — `REVIEW_REQUIRED_WITH_LIMITATIONS`)
+
+- Gerçek native Terra MODIS C6.1 (`MOD13A1.061` 500m + `MOD11A2.061` 1km) ve ESA WorldCover 2021 10m (`CC-BY-4.0`) 5 agro-iklim pilot bölgesi, `2001–2020` uydu klimatolojisi, VCI/TCI/VHI, sabit gecikmeli SPI/SPEI/SSMI çapraz doğrulama, `dr_0006_vegetation_stress` ve 14 yeni GET API (toplam `104`) teslim edildi.
+- **DROUGHT-6 (Hidrolojik Kuraklık, Kar Depolama & Yeraltı Suyu):** `PLANNED_NOT_STARTED` (kullanıcı açık onayı beklenir).

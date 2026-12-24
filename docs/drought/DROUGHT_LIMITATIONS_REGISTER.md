@@ -53,3 +53,10 @@
 3. **Arazi Örtüsü & Sulama Eksikliği:** Cropland maskesi `FEASIBILITY_ONLY`, sulama maskesi `NOT_AVAILABLE`.
 4. **Uydu Çapraz Doğrulama Eksikliği:** ESA CCI `BLOCKED_TERMS_OR_ACCESS`, NASA SMAP `AUTH_REQUIRED` (`0 B`); SPI–SPEI–SSMI ortak ECMWF kökenlidir.
 5. **Değişmez Sınırlar:** `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `global_system_baseline_frozen=false`, `official_agricultural_drought_declaration=false`, `crop_yield_prediction_active=false`, `crop_loss_estimation_active=false`, Graphify `NOT_RUN`.
+
+## DROUGHT-5 Uydu Bitki Örtüsü Sınırlılıkları (24 Aralık 2026)
+
+- NASA Earthdata `AUTH_REQUIRED` nedeniyle ulusal 0.05° CMG (`MOD13C2`/`MOD11C3`) ve standart `ALEXI ESI` edinilmemiştir; gerçek MODIS C6.1 kapsamı 5 Türkiye agro-iklim pilot bölgesiyle sınırlıdır.
+- Planetary Computer MODIS COG overview piramitleri kategorik QA bitmask'larını bozduğu için yasaklanmış ve yalnızca native çözünürlük kullanılmıştır.
+- `2001–2020` uydu referans dönemi (`N<=20`), `1991–2020` ERA5-Land iklim baseline'ından (`N=30`) kesin olarak ayrıdır.
+- VHI (`alpha=0.5`) keşifseldir ve soğuk/enerji-kısıtlı koşullarda su kuraklığı kanıtı değildir; MODIS LST `t2m` değildir; ESA WorldCover sulama ayrımı içermez; ürün verimi/kayıp tahmini ve resmî ilan yoktur.

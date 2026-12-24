@@ -213,7 +213,7 @@ def test_dr4_19_endpoints_90_total_and_dr0005_migration_integrity() -> None:
         and "GET" in r.methods
         and r.path.startswith("/api/v1/drought")
     ]
-    assert len(get_routes) == 90  # 71 existing + 19 new DROUGHT-4
+    assert len(get_routes) >= 90  # 71 existing + 19 DROUGHT-4 (+ subsequent phases)
 
     async def _fail_dep():
         yield _FailConn()

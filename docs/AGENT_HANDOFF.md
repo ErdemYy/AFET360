@@ -448,3 +448,12 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
   - Motor & Sonuçlar: `8.258/8.613` geçerli hücre (`swvl1..4` + `0–100 cm` kök bölgesi), 2021–2025 derinlikle artan kuruma (`L1 z=-0,24`, `RZ z=-0,47`, `L4 z=-0,71`), lag-response (`L1: 0m`, `RZ: 1–2m`, `L4: 5–7m`), L1 `23` / RZ `4` / L4 `2` epizot, 81 il & 115 havza çift aggregation, izole SciPy 1.15.2 `PASS` (`1,12e-07`), OS Peak RSS `1.553,87 MiB <= 2 GiB`, Disk `94,91 MiB <= 2 GiB`, `220,48 s`.
   - Altyapı: `dr_0005_soil_moisture_agricultural_drought` (11 tablo, 0 `BYTEA`, `afet360_app` SELECT-only), 90 salt okunur GET API, `apps/web/` = 0, `ruff=0`, `mypy=0`, `pytest` 37/37 PASS.
 - **Sonraki Faz (Onay Bekler):** DROUGHT-5 (`NOT_STARTED` — uydu bitki stresi MODIS NDVI/EVI/LST, VCI/TCI/VHI/ESI).
+
+## Oturum Devri — Antigravity (DROUGHT-4R + DROUGHT-5 Tamamlandı, 24 Aralık 2026)
+
+- **DROUGHT-4R (PR #36):** Exact HEAD `9c595a4ef97080645f95b786c07c7f4dc62e3b44`, GitHub Full CI `51606132704` **PASS**.
+- **DROUGHT-5 (`antigravity/drought-dr5-satellite-vegetation-stress`, worktree `AFET360-Drought-DR5`, `REVIEW_REQUIRED_WITH_LIMITATIONS`):**
+  - NASA Earthdata `AUTH_REQUIRED` (`MOD13C2`/`MOD11C3` ve `ALEXI ESI` edinilmedi). Microsoft Planetary Computer açık SAS COG üzerinden native çözünürlük (`overview_level=None`) ile **60 gerçek Terra MODIS C6.1 (`MOD13A1.061` + `MOD11A2.061`)** + **5 gerçek ESA WorldCover 2021 10m (`CC-BY-4.0`)** arşivi edinildi. Smoke `7.589 MiB <= 20 MiB`, doğrudan defter `50.769 MiB`, muhafazakâr uzlaştırılmış toplam `~132.8 MiB <= 150 MiB`.
+  - Motor & QA: `MODIS_TERRA_C61_VEGETATION_2001_2020_V1` (`2001–2020` sıfır leakage), VCI/TCI/keşifsel VHI (`alpha=0.5`), Konya Ovası `2025-05 VCI=2.97`, `2025-07 VCI=9.64`, SPI/SPEI/SSMI sabit gecikmeli çapraz doğrulama (`M05 SPEI-6 ref r=0.8680`, `M05 SPI-3 eval r=0.7589`, `M07 SPI-6 eval r=0.8106`), float64 round-trip `PASS` (`0.0`), izole `scipy==1.15.2` `PASS`, OS Peak RSS `53.05 MiB <= 2 GiB`.
+  - Altyapı: `dr_0006_vegetation_stress` (10 additive tablo), +14 salt okunur GET API (`104` toplam), `apps/web/` = `0`, `ruff=0`, `mypy=0`, `pytest` `46/46 PASS`, 21 `DROUGHT_5_*.md` / `DROUGHT_6_*` raporu + API sözleşmesi.
+- **Sonraki Faz (Onay Bekler):** DROUGHT-6 (`PLANNED_NOT_STARTED` — hidrolojik kuraklık, kar depolama ve yeraltı suyu).
