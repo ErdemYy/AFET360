@@ -92,3 +92,8 @@
 - **Zincir:** `met_0009_verification -> dr_0001_foundation -> dr_0002_national_data -> dr_0003_meteorological_drought -> dr_0004_evapotranspiration_spei` (`scripts/quality_recovery.py` `REQUIRED_HEAD` güncellendi).
 - **Yeni 11 Tablo (`drought` şeması):** `drought_et_method_registry`, `drought_et_input_readiness`, `drought_evapotranspiration_results`, `drought_climatic_water_balance`, `drought_spei_baselines`, `drought_spei_parameter_artifacts`, `drought_spei_results`, `drought_spei_spatial_summaries`, `drought_spei_episodes`, `drought_spi_spei_comparisons`, `drought_spei_validation_results`.
 - **Güvenlik:** Sıfır `BYTEA` raster, `afet360_app` yalnız `SELECT`, `is_synthetic` ayrımı, `global_system_baseline_frozen = FALSE` CHECK kısıtı ve 5-hash provenance sütunları aktif.
+
+## DROUGHT-4 Migration Güncellemesi (`dr_0005_soil_moisture_agricultural_drought`)
+- **Zincir:** `met_0009_verification -> dr_0001_foundation -> dr_0002_national_data -> dr_0003_meteorological_drought -> dr_0004_evapotranspiration_spei -> dr_0005_soil_moisture_agricultural_drought` (`scripts/quality_recovery.py` `REQUIRED_HEAD` güncellendi).
+- **Yeni 11 Tablo (`drought` şeması):** `drought_soil_moisture_layers`, `drought_soil_moisture_monthly`, `drought_root_zone_moisture`, `drought_soil_moisture_climatology`, `drought_ssmi_baselines`, `drought_ssmi_results`, `drought_soil_moisture_spatial_summaries`, `drought_soil_moisture_episodes`, `drought_land_cover_readiness`, `drought_soil_moisture_cross_source`, `drought_agricultural_readiness`.
+- **Güvenlik:** Sıfır `BYTEA`, `afet360_app` yalnız `SELECT`, `is_synthetic`, `is_in_situ_observation = FALSE`, `is_plant_available_water = FALSE`, `crop_yield_prediction_active = FALSE` CHECK kısıtları aktif.

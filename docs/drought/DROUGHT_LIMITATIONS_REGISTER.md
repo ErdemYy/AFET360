@@ -46,3 +46,10 @@
 3. **Destek Dışı SPEI Gözlemleri (`out_of_support`):** `x <= gamma` gözlemleri (`SPEI-1: 1.377`, `SPEI-12: 58`, `SPEI-24: 26`) sessizce kırpılmamış, `NaN` tutulmuştur.
 4. **R `SPEI` & Bağımsız ET:** R çalışma zamanı yok (`NOT_RUN`, izole SciPy 1.15.2 `PASS` `3,33e-16`); MGM tava / MODIS / GLEAM `NOT_ACQUIRED`.
 5. **Değişmez Sınırlar:** `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `global_system_baseline_frozen=false`, `official_drought_declaration=false`, `attribution_claim=false`, Graphify `NOT_RUN`.
+
+## DROUGHT-4 Güncellemesi (24 Aralık 2026)
+1. **Model Yeniden Analizi ≠ İstasyon Gözlemi:** ERA5-Land `swvl1..4` H-TESSEL model çıktısıdır (doğrudan toprak nemi asimilasyonu yok, sıvı + buz toplam su).
+2. **Kök Bölgesi Toplam Suyu ≠ PAW:** `0–100 cm` kök bölgesi toplam toprak suyudur; ulusal FC/PWP/PAW/REW haritası `INSUFFICIENT_INPUTS`.
+3. **Arazi Örtüsü & Sulama Eksikliği:** Cropland maskesi `FEASIBILITY_ONLY`, sulama maskesi `NOT_AVAILABLE`.
+4. **Uydu Çapraz Doğrulama Eksikliği:** ESA CCI `BLOCKED_TERMS_OR_ACCESS`, NASA SMAP `AUTH_REQUIRED` (`0 B`); SPI–SPEI–SSMI ortak ECMWF kökenlidir.
+5. **Değişmez Sınırlar:** `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `global_system_baseline_frozen=false`, `official_agricultural_drought_declaration=false`, `crop_yield_prediction_active=false`, `crop_loss_estimation_active=false`, Graphify `NOT_RUN`.

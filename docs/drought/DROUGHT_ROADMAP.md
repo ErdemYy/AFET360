@@ -64,3 +64,8 @@
 - **DROUGHT-2R Final QA (PR #34):** Exact HEAD `744669eb7c15b648f8564e7b05584260f4cc2b39`, Full CI `50849503258` **SUCCESS**.
 - **DROUGHT-3 (`antigravity/drought-dr3-evapotranspiration-spei`):** `REVIEW_REQUIRED_WITH_LIMITATIONS` — 17/17 Grup B (`103,43 MiB <= 250 MiB`), FAO-56 aylık yaklaşık ET0, sağlayıcı `pev` ayrımı, Thornthwaite keşifsel PET, `D = P - ET0`, SPEI-1/3/6/9/12/24 (`8.258` hücre, `594.576/594.576` fit, 5-hash provenance, izole SciPy 1.15.2 `PASS`), `dr_0004_evapotranspiration_spei` (11 tablo), 71 GET API.
 - **DROUGHT-4 (Toprak Nemi ve Tarımsal Kuraklık):** `NOT_STARTED` (kullanıcı açık onayı olmadan başlatılmaz).
+
+## DROUGHT-3R + DROUGHT-4 Durum Güncellemesi (24 Aralık 2026)
+- **DROUGHT-3R (PR #35):** Exact HEAD `afe1b07bf453b9c627d50f61d5a71c03c37042b5`, Full CI `51598912648` **PASS** (`REVIEW_REQUIRED_WITH_LIMITATIONS`).
+- **DROUGHT-4 (`antigravity/drought-dr4-soil-moisture-agricultural-drought`):** `REVIEW_REQUIRED_WITH_LIMITATIONS` — ERA5-Land `swvl1..4` + `0–100 cm` kök bölgesi, 1991–2020 klimatoloji, tie-aware Gringorten SSMI-1/3/6/12, lag-response, `dr_0005_soil_moisture_agricultural_drought`, 90 GET API.
+- **DROUGHT-5 (Uydu Bitki Stresi — MODIS NDVI/VHI/ESI):** `NOT_STARTED` (kullanıcı açık onayı olmadan başlatılmaz).
