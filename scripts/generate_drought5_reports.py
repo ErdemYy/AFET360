@@ -36,7 +36,6 @@ def main() -> None:
     wc = s["worldcover_2021_fractions"]
     sc = s["spatial_contrast"]
     ci = s["cross_indicator_fixed_lag"]
-    ef = s["evaporative_fraction_national_exploratory"]
 
     # 1. DROUGHT_5_MODIS_ACQUISITION_REPORT.md
     _write(
@@ -171,7 +170,7 @@ Konya Ovası (`TR_KONYA_OVASI`, native 500m Terra `MOD13A1.061`) için `2021–2
     # 7. DROUGHT_5_EVAPORATIVE_STRESS_FEASIBILITY_REPORT.md
     _write(
         "DROUGHT_5_EVAPORATIVE_STRESS_FEASIBILITY_REPORT.md",
-        f"""# AFET360 — DROUGHT-5 Evaporative Stress Index (ESI) Fizibilite ve Keşifsel Buharlaşma Kesri Raporu
+        """# AFET360 — DROUGHT-5 Evaporative Stress Index (ESI) Fizibilite ve Keşifsel Buharlaşma Kesri Raporu
 
 - **Standart NASA/USDA ALEXI ESI Durumu:** `FEASIBILITY_ONLY_AUTH_OR_EXTERNAL_PORTAL_REQUIRED` (indirilmedi; standart uydu ESI üretilmedi).
 - **Yerel Keşifsel Ürün:** `ERA5_LAND_EVAPORATIVE_FRACTION_EXPLORATORY` (`E / ET0`, `ET0 <= 0` iken `NaN`), DROUGHT-3R arşivinden **`0 B` yeni dış transfer** ile hesaplandı.
