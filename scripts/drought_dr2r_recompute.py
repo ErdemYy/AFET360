@@ -63,6 +63,17 @@ DR2_V1_SUMMARY_PATH = Path(
 )
 DR2R_DIR = Path(".local/research/drought/dr2r")
 DR2R_REPAIR_MANIFEST_PATH = DR2R_DIR / "drought2r_repair_manifest.json"
+DR2_WORKTREE_FALLBACK = Path(r"C:\Users\Erdem\Documents\AFET360-Drought-DR2")
+
+
+def _resolve_dr2r_readonly(path: Path) -> Path:
+    if path.exists():
+        return path
+    alt = DR2_WORKTREE_FALLBACK / path
+    if alt.exists():
+        return alt
+    return path
+
 
 REPAIR_ASSET_IDS = (
     "era5l_tp_00utc_repair_2022_09_12",
@@ -180,7 +191,9 @@ def _read_verified_nc_tp(
 def load_canonical_444m_repaired_tp() -> dict[str, Any]:
     """Assemble verified 444-month canonical precipitation stack (426 original + 18 repaired 00 UTC)."""
     dr1_manifest = json.loads(DR1_MANIFEST_PATH.read_text(encoding="utf-8"))
-    repair_manifest = json.loads(DR2R_REPAIR_MANIFEST_PATH.read_text(encoding="utf-8"))
+    repair_manifest = json.loads(
+        _resolve_dr2r_readonly(DR2R_REPAIR_MANIFEST_PATH).read_text(encoding="utf-8")
+    )
 
     ref_grid_fp: str | None = None
     ref_lats: np.ndarray | None = None
@@ -222,7 +235,7 @@ def load_canonical_444m_repaired_tp() -> dict[str, Any]:
             (int(s.split("-")[0]), int(s.split("-")[1])) for s in rmeta["expected_ym"]
         ]
         r_rec = _read_verified_nc_tp(
-            Path(rmeta["local_path"]),
+            _resolve_dr2r_readonly(Path(rmeta["local_path"])),
             expected_sha256=rmeta["sha256"],
             expected_ym=exp_ym,
             expected_grid_fp=ref_grid_fp,

@@ -213,4 +213,15 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
 ## Oturum Devri — Antigravity (DROUGHT-2R Incident Recovery, 21 Aralık 2026)
 - **Tamamlananlar (PR #34):** source_issues.py, drought_dr2r_repair_acquisition.py, drought_dr2r_recompute.py, sertleştirilmiş meteorological_drought.py (true Newton convergence, NaN incomplete gamma, split lower/upper clipping, true reference-only parameter artifact), additive API alanları (53 GET korunarak), 	est_dr2r_incident_recovery.py (30/30 PASS), izole scipy==1.15.2 QA PASS, 8 DROUGHT_2R_* raporu ve 9 belge güncellemesi.
 - **Açık Sınırlamalar:** CHIRPS (HTTP 429) ve GPCC (yerel SSL) NOT_ACQUIRED; Graphify NOT_RUN; pps/web/ = 0.
-- **Sonraki Adım (Kullanıcı Onayıyla):** DROUGHT-3 (DROUGHT_3_EVAPOTRANSPIRATION_SPEI_PLAN.md, 250 MiB önerilen bütçe, 00:00 UTC known-issue korumalı Grup B).
+- **Sonraki Adım (Kullanıcı Onayıyla):** DROUGHT-3 (DROUGHT_3_EVAPOTRANSPIRATION_SPEI_PLAN.md, 250 MiB önerilen bütçe, 00:00 UTC known-issue korumalı Grup B).
+
+
+## Oturum Devri — Antigravity (DROUGHT-2R Final QA + DROUGHT-3 Tamamlandı, 24 Aralık 2026)
+
+- **DROUGHT-2R Final QA (PR #34, TAMAMLANDI):** Exact HEAD `744669eb7c15b648f8564e7b05584260f4cc2b39`, GitHub Full CI `50849503258` **SUCCESS**.
+- **DROUGHT-3 (`antigravity/drought-dr3-evapotranspiration-spei`, `REVIEW_REQUIRED_WITH_LIMITATIONS`):**
+  - **Gerçek Veri Edinimi:** 17/17 Grup B paketi `VERIFIED_COMPLETE` (`108.459.299 B` / `103,43 MiB <= 250 MiB`, smoke `358.350 B <= 50 MiB`, `0 B` retry, 18 ECMWF known-issue ayı `2022-09..2024-02` doğrudan `00:00` UTC).
+  - **Ulusal Motor & Sonuçlar:** `8.258 / 8.613` ortak geçerli kara hücresi (11/11 değişken), `594.576 / 594.576` başarılı GLO unbiased-PWM fit (`0` başarısız), 5 ayrı SHA-256 hash (`fitted_spei_parameter_artifact_sha256 = ddfd76805e65e8c2e4d6eae6f51e99e7dd0492327daf681098deb1fda4aec0d8`), 1991–2020 ulusal normal (`P=702,52`, `FAO56_approx_ET0=757,64`, `Thornthwaite=689,06`, `ERA5L_pev=1.716,67`, `Actual_E=542,24`, `D=-55,13 mm/yıl`), 2025 su dengesi `-262,60 mm`, SPI–SPEI `2021–2025` `W12=-0,1647` / `W24=-0,2464`, 9 ulusal SPEI-12 epizotu, 81 il ve 115 HydroBASINS EU L6 özeti.
+  - **Donanım & Doğrulama:** OS Peak RSS `1.547,96 MiB <= 2 GiB`, Traced `1.403,25 MiB`, Disk `189,38 MiB <= 3 GiB`, `80,76 s`, CPU-only `<= 2` thread; izole SciPy 1.15.2 `PASS` (`max_cdf_abs_diff = 3,33e-16`), R `SPEI` `NOT_RUN`; `ruff=0`, `mypy=0`, `pytest` 35/35 PASS.
+  - **Altyapı & Belgeler:** `dr_0004_evapotranspiration_spei` (11 tablo, 0 `BYTEA`, `afet360_app` yalnız `SELECT`), +18 salt okunur GET API (71 toplam), 18 yeni DROUGHT-3 raporu/sözleşmesi, 6 güncellenmiş proje belgesi.
+- **Korunan Sınırlar:** `apps/web/` = 0; `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `global_system_baseline_frozen=false`, `official_drought_declaration=false`; Graphify `NOT_RUN`; DROUGHT-4 `NOT_STARTED` (kullanıcı açık onayı beklenir).

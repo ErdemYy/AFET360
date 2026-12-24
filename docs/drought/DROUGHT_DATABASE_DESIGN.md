@@ -1,45 +1,94 @@
-# AFET360 KuraklÄ±k ModÃ¼lÃ¼ â€” VeritabanÄ± TasarÄ±mÄ± ve Migration BaÄŸÄ±mlÄ±lÄ±klarÄ±
-
-**Migration ID:** `dr_0001_foundation` (`infrastructure/alembic/versions/dr_0001_foundation.py` + `.sql`)  
-**`down_revision`:** `met_0009_verification` (Meteoroloji MET-9R nihai migration head'i)  
-**Å�ema:** `drought` (ayrÄ± ÅŸema; `science`, `operational` ve `meteorology` tablolarÄ± kopyalanmaz ve deÄŸiÅŸtirilmez)
-
-## 1. Meteorolojiâ€“KuraklÄ±k Migration BaÄŸÄ±mlÄ±lÄ±ÄŸÄ±
-
-- `dr_0001_foundation`, doÄŸrudan `met_0009_verification` Ã¼zerine zincirlenmiÅŸtir (tek lineer Alembic head: `dr_0001_foundation`).
-- Meteoroloji tablolarÄ± kopyalanmaz; kuraklÄ±k mekÃ¢nsal referanslarÄ± (`drought_spatial_references`) 81 il ve grid referanslarÄ±na metadata baÄŸlantÄ±sÄ± kurar.
-- `scripts/quality_recovery.py` dosyasÄ±nda `REQUIRED_HEAD = "dr_0001_foundation"` ve `drought` ÅŸemasÄ± parmak izi doÄŸrulamasÄ±na eklenmiÅŸtir.
-
-## 2. 12 Temel Tablo Ailesi (`drought.*`)
-
-1. `drought_source_registry` â€” Fail-closed lisans allowlist `CHECK` kÄ±sÄ±tÄ± (`OPEN_VERIFIED`, `NON_COMMERCIAL_FREE_VERIFIED`, `AUTH_AND_TERMS_REQUIRED`) ve izin kapÄ±sÄ±.
-2. `drought_dataset_revisions` â€” Kaynak dataset revizyon bÃ¼tÃ¼nlÃ¼ÄŸÃ¼ (`UNIQUE(source_id, source_revision)`), `is_synthetic`.
-3. `drought_variable_registry` â€” 37 fiziksel deÄŸiÅŸken ve eÅŸdeÄŸersizlik korumasÄ±.
-4. `drought_indicator_definitions` â€” Ä°ndeks tanÄ±mlarÄ± (`CHECK (official_declaration_allowed = FALSE)`).
-5. `drought_spatial_references` â€” 81 il / 25 havza / native grid referanslarÄ±.
-6. `drought_baseline_references` â€” `reference_period`, `fitting_period`, `evaluation_period`, `baseline_frozen`, `is_synthetic`.
-7. `drought_research_runs` â€” SÃ¼rÃ¼mlÃ¼ araÅŸtÄ±rma koÅŸularÄ± (`is_synthetic`, `MODEL_NOT_TRAINED`, `official_drought_declaration = FALSE`).
-8. `drought_data_quality` â€” TamlÄ±k, eksik ay, homojenizasyon ve baseline uygunluÄŸu.
-9. `drought_acquisition_manifests` â€” KontrollÃ¼ transfer bÃ¼tÃ§esi ve SHA-256 defteri.
-10. `drought_observation_asset_metadata` â€” **BYTEA raster YOK**; yalnÄ±z `storage_uri`, `file_bytes`, `sha256`, `qc_status`, `is_synthetic`.
-11. `drought_readiness_assessments` â€” `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `baseline_frozen=false`, `official_drought_declaration=false`.
-12. `drought_cross_hazard_handoffs` â€” 6 Ã§apraz afet devir sÃ¶zleÅŸmesi.
-
-## 3. GÃ¼venlik ve Ä°zole Recovery KorumalarÄ±
-
-- `afet360_app` uygulama rolÃ¼ne yalnÄ±z `GRANT USAGE ON SCHEMA drought` ve 12 tabloda **`SELECT`** yetkisi verilir.
-- `downgrade()` yalnÄ±zca izole `afet360_test_*` veritabanÄ±nda ve boÅŸ `drought_research_runs` koÅŸuluyla Ã§alÄ±ÅŸÄ±r. KalÄ±cÄ± yerel DB'ye yazma yapÄ±lmamÄ±ÅŸtÄ±r.
-
-
-## 4. DROUGHT-1 Additive Migration (`dr_0002_national_data`)
-
-- **`down_revision`:** `dr_0001_foundation` (tam zincir: `met_0009_verification -> dr_0001_foundation -> dr_0002_national_data`).
-- **DROUGHT-0R SQL SertleÅŸtirmeleri:** `drought_baseline_references` Ã¼zerine `chk_dr_baseline_frozen_proof`, `chk_dr_baseline_eval_pair`, `chk_dr_baseline_fit_eval_disjoint`; `drought_observation_asset_metadata` Ã¼zerine `chk_dr_obs_asset_sha256_fmt` (`^[0-9a-f]{64}$`), `chk_dr_obs_asset_nonneg_bytes`, `chk_dr_obs_asset_valid_order`.
-- **11 Yeni Tablo Ailesi (`drought.*`):** `drought_basin_geometries` (`MultiPolygon, 4326`, GIST + `ST_IsValid`), `drought_native_grids`, `drought_native_grid_cells` (`Polygon, 4326`, GIST + `ST_IsValid`), `drought_spatial_crosswalk`, `drought_land_cover_classes`, `drought_land_cover_summaries`, `drought_acquisition_packages`, `drought_monthly_coverage`, `drought_baseline_adequacy`, `drought_station_grid_comparisons`, `drought_source_qa_records`.
-- **GÃ¼venlik:** Zero `BYTEA`, `afet360_app` yalnÄ±z `SELECT`, `scripts/quality_recovery.py` `REQUIRED_HEAD = "dr_0002_national_data"`.
-
-
-## DROUGHT-2 Migration Güncellemesi (dr_0003_meteorological_drought)
-- **Zincir:** `met_0009_verification -> dr_0001_foundation -> dr_0002_national_data -> dr_0003_meteorological_drought` (scripts/quality_recovery.py `REQUIRED_HEAD` güncellendi).
-- **Yeni 11 Tablo (drought şeması):** `drought_methodology_revisions`, `drought_scientific_baselines`, `drought_spi_fit_parameters`, `drought_spi_distribution_qc`, `drought_spi_grid_assets`, `drought_indicator_availability`, `drought_precipitation_anomalies`, `drought_spatial_aggregate_summaries`, `drought_severity_area_summaries`, `drought_meteorological_episodes`, `drought_cross_source_comparisons`.
-- **Güvenlik:** Ham `BYTEA` raster yok, `afet360_app` yalnız `SELECT`, `is_synthetic` ayrımı ve `global_system_baseline_frozen=false` CHECK kısıtı aktif.
+# AFET360 KuraklÄ±k ModÃ¼lÃ¼ â€” VeritabanÄ± TasarÄ±mÄ± ve Migration BaÄŸÄ±mlÄ±lÄ±klarÄ±
+
+
+
+**Migration ID:** `dr_0001_foundation` (`infrastructure/alembic/versions/dr_0001_foundation.py` + `.sql`)  
+
+**`down_revision`:** `met_0009_verification` (Meteoroloji MET-9R nihai migration head'i)  
+
+**Å�ema:** `drought` (ayrÄ± ÅŸema; `science`, `operational` ve `meteorology` tablolarÄ± kopyalanmaz ve deÄŸiÅŸtirilmez)
+
+
+
+## 1. Meteorolojiâ€“KuraklÄ±k Migration BaÄŸÄ±mlÄ±lÄ±ÄŸÄ±
+
+
+
+- `dr_0001_foundation`, doÄŸrudan `met_0009_verification` Ã¼zerine zincirlenmiÅŸtir (tek lineer Alembic head: `dr_0001_foundation`).
+
+- Meteoroloji tablolarÄ± kopyalanmaz; kuraklÄ±k mekÃ¢nsal referanslarÄ± (`drought_spatial_references`) 81 il ve grid referanslarÄ±na metadata baÄŸlantÄ±sÄ± kurar.
+
+- `scripts/quality_recovery.py` dosyasÄ±nda `REQUIRED_HEAD = "dr_0001_foundation"` ve `drought` ÅŸemasÄ± parmak izi doÄŸrulamasÄ±na eklenmiÅŸtir.
+
+
+
+## 2. 12 Temel Tablo Ailesi (`drought.*`)
+
+
+
+1. `drought_source_registry` â€” Fail-closed lisans allowlist `CHECK` kÄ±sÄ±tÄ± (`OPEN_VERIFIED`, `NON_COMMERCIAL_FREE_VERIFIED`, `AUTH_AND_TERMS_REQUIRED`) ve izin kapÄ±sÄ±.
+
+2. `drought_dataset_revisions` â€” Kaynak dataset revizyon bÃ¼tÃ¼nlÃ¼ÄŸÃ¼ (`UNIQUE(source_id, source_revision)`), `is_synthetic`.
+
+3. `drought_variable_registry` â€” 37 fiziksel deÄŸiÅŸken ve eÅŸdeÄŸersizlik korumasÄ±.
+
+4. `drought_indicator_definitions` â€” Ä°ndeks tanÄ±mlarÄ± (`CHECK (official_declaration_allowed = FALSE)`).
+
+5. `drought_spatial_references` â€” 81 il / 25 havza / native grid referanslarÄ±.
+
+6. `drought_baseline_references` â€” `reference_period`, `fitting_period`, `evaluation_period`, `baseline_frozen`, `is_synthetic`.
+
+7. `drought_research_runs` â€” SÃ¼rÃ¼mlÃ¼ araÅŸtÄ±rma koÅŸularÄ± (`is_synthetic`, `MODEL_NOT_TRAINED`, `official_drought_declaration = FALSE`).
+
+8. `drought_data_quality` â€” TamlÄ±k, eksik ay, homojenizasyon ve baseline uygunluÄŸu.
+
+9. `drought_acquisition_manifests` â€” KontrollÃ¼ transfer bÃ¼tÃ§esi ve SHA-256 defteri.
+
+10. `drought_observation_asset_metadata` â€” **BYTEA raster YOK**; yalnÄ±z `storage_uri`, `file_bytes`, `sha256`, `qc_status`, `is_synthetic`.
+
+11. `drought_readiness_assessments` â€” `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `baseline_frozen=false`, `official_drought_declaration=false`.
+
+12. `drought_cross_hazard_handoffs` â€” 6 Ã§apraz afet devir sÃ¶zleÅŸmesi.
+
+
+
+## 3. GÃ¼venlik ve Ä°zole Recovery KorumalarÄ±
+
+
+
+- `afet360_app` uygulama rolÃ¼ne yalnÄ±z `GRANT USAGE ON SCHEMA drought` ve 12 tabloda **`SELECT`** yetkisi verilir.
+
+- `downgrade()` yalnÄ±zca izole `afet360_test_*` veritabanÄ±nda ve boÅŸ `drought_research_runs` koÅŸuluyla Ã§alÄ±ÅŸÄ±r. KalÄ±cÄ± yerel DB'ye yazma yapÄ±lmamÄ±ÅŸtÄ±r.
+
+
+
+
+
+## 4. DROUGHT-1 Additive Migration (`dr_0002_national_data`)
+
+
+
+- **`down_revision`:** `dr_0001_foundation` (tam zincir: `met_0009_verification -> dr_0001_foundation -> dr_0002_national_data`).
+
+- **DROUGHT-0R SQL SertleÅŸtirmeleri:** `drought_baseline_references` Ã¼zerine `chk_dr_baseline_frozen_proof`, `chk_dr_baseline_eval_pair`, `chk_dr_baseline_fit_eval_disjoint`; `drought_observation_asset_metadata` Ã¼zerine `chk_dr_obs_asset_sha256_fmt` (`^[0-9a-f]{64}$`), `chk_dr_obs_asset_nonneg_bytes`, `chk_dr_obs_asset_valid_order`.
+
+- **11 Yeni Tablo Ailesi (`drought.*`):** `drought_basin_geometries` (`MultiPolygon, 4326`, GIST + `ST_IsValid`), `drought_native_grids`, `drought_native_grid_cells` (`Polygon, 4326`, GIST + `ST_IsValid`), `drought_spatial_crosswalk`, `drought_land_cover_classes`, `drought_land_cover_summaries`, `drought_acquisition_packages`, `drought_monthly_coverage`, `drought_baseline_adequacy`, `drought_station_grid_comparisons`, `drought_source_qa_records`.
+
+- **GÃ¼venlik:** Zero `BYTEA`, `afet360_app` yalnÄ±z `SELECT`, `scripts/quality_recovery.py` `REQUIRED_HEAD = "dr_0002_national_data"`.
+
+
+
+
+
+## DROUGHT-2 Migration Güncellemesi (dr_0003_meteorological_drought)
+
+- **Zincir:** `met_0009_verification -> dr_0001_foundation -> dr_0002_national_data -> dr_0003_meteorological_drought` (scripts/quality_recovery.py `REQUIRED_HEAD` güncellendi).
+
+- **Yeni 11 Tablo (drought şeması):** `drought_methodology_revisions`, `drought_scientific_baselines`, `drought_spi_fit_parameters`, `drought_spi_distribution_qc`, `drought_spi_grid_assets`, `drought_indicator_availability`, `drought_precipitation_anomalies`, `drought_spatial_aggregate_summaries`, `drought_severity_area_summaries`, `drought_meteorological_episodes`, `drought_cross_source_comparisons`.
+
+- **Güvenlik:** Ham `BYTEA` raster yok, `afet360_app` yalnız `SELECT`, `is_synthetic` ayrımı ve `global_system_baseline_frozen=false` CHECK kısıtı aktif.
+
+## DROUGHT-3 Migration Güncellemesi (`dr_0004_evapotranspiration_spei`)
+- **Zincir:** `met_0009_verification -> dr_0001_foundation -> dr_0002_national_data -> dr_0003_meteorological_drought -> dr_0004_evapotranspiration_spei` (`scripts/quality_recovery.py` `REQUIRED_HEAD` güncellendi).
+- **Yeni 11 Tablo (`drought` şeması):** `drought_et_method_registry`, `drought_et_input_readiness`, `drought_evapotranspiration_results`, `drought_climatic_water_balance`, `drought_spei_baselines`, `drought_spei_parameter_artifacts`, `drought_spei_results`, `drought_spei_spatial_summaries`, `drought_spei_episodes`, `drought_spi_spei_comparisons`, `drought_spei_validation_results`.
+- **Güvenlik:** Sıfır `BYTEA` raster, `afet360_app` yalnız `SELECT`, `is_synthetic` ayrımı, `global_system_baseline_frozen = FALSE` CHECK kısıtı ve 5-hash provenance sütunları aktif.
