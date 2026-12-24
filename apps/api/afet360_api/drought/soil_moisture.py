@@ -542,6 +542,75 @@ def fit_ssmi_empirical_reference(
     }
 
 
+# Explicit empirical SSMI support & tail status codes (persisted in status_matrix)
+SSMI_STATUS_MISSING_OBS = 0
+SSMI_STATUS_IN_REFERENCE_SUPPORT = 1
+SSMI_STATUS_TIE = 2
+SSMI_STATUS_BELOW_REFERENCE_MIN = 3
+SSMI_STATUS_ABOVE_REFERENCE_MAX = 4
+SSMI_STATUS_INSUFFICIENT_SAMPLE = 5
+SSMI_STATUS_CONSTANT_SERIES = 6
+
+SSMI_STATUS_CODE_LABELS: dict[int, str] = {
+    SSMI_STATUS_MISSING_OBS: "MISSING_OBSERVATION",
+    SSMI_STATUS_IN_REFERENCE_SUPPORT: "IN_REFERENCE_SUPPORT",
+    SSMI_STATUS_TIE: "TIE",
+    SSMI_STATUS_BELOW_REFERENCE_MIN: "BELOW_REFERENCE_MIN",
+    SSMI_STATUS_ABOVE_REFERENCE_MAX: "ABOVE_REFERENCE_MAX",
+    SSMI_STATUS_INSUFFICIENT_SAMPLE: "INSUFFICIENT_SAMPLE",
+    SSMI_STATUS_CONSTANT_SERIES: "CONSTANT_SERIES",
+}
+
+
+def compute_severity_area_dual_denominators(
+    *,
+    cell_areas_km2: np.ndarray,
+    total_target_area_km2: float,
+    ref_eligible_mask: np.ndarray,
+    obs_valid_mask: np.ndarray,
+    percentile_values: np.ndarray,
+    threshold_pct: float,
+) -> dict[str, Any]:
+    """Compute exact 7-area breakdown and dual-denominator drought percentages.
+
+    Unclassified/constant/missing cells are NEVER counted as non-drought area.
+    """
+    areas = np.asarray(cell_areas_km2, dtype=np.float64)
+    ref_m = np.asarray(ref_eligible_mask, dtype=bool)
+    obs_m = np.asarray(obs_valid_mask, dtype=bool)
+    pct = np.asarray(percentile_values, dtype=np.float64)
+    idx_m = np.isfinite(pct)
+    classified_m = idx_m
+    drought_m = classified_m & (pct < threshold_pct)
+
+    ref_elig_a = float(np.sum(areas[ref_m]))
+    obs_val_a = float(np.sum(areas[obs_m]))
+    idx_val_a = float(np.sum(areas[idx_m]))
+    classified_a = idx_val_a
+    unclassified_a = max(0.0, float(total_target_area_km2) - classified_a)
+    drought_a = float(np.sum(areas[drought_m]))
+
+    return {
+        "threshold_percentile": threshold_pct,
+        "total_target_area_km2": round(float(total_target_area_km2), 2),
+        "reference_eligible_area_km2": round(ref_elig_a, 2),
+        "observation_valid_area_km2": round(obs_val_a, 2),
+        "index_valid_area_km2": round(idx_val_a, 2),
+        "classified_area_km2": round(classified_a, 2),
+        "unclassified_area_km2": round(unclassified_a, 2),
+        "drought_area_km2": round(drought_a, 2),
+        "pct_of_total_target_area": round(
+            100.0 * drought_a / float(total_target_area_km2), 2
+        )
+        if total_target_area_km2 > 0
+        else None,
+        "pct_of_classified_area": round(100.0 * drought_a / classified_a, 2)
+        if classified_a > 0
+        else None,
+        "unclassified_not_counted_as_non_drought": True,
+    }
+
+
 def eval_ssmi_empirical_matrix(
     ym_list: Sequence[tuple[int, int]],
     rolling_sm_matrix: np.ndarray,
@@ -573,11 +642,13 @@ def eval_ssmi_empirical_matrix(
 
     ssmi_out = np.full((t_len, n_cells), np.nan, dtype=np.float32)
     pct_out = np.full((t_len, n_cells), np.nan, dtype=np.float32)
+    status_out = np.full((t_len, n_cells), SSMI_STATUS_MISSING_OBS, dtype=np.int8)
 
     below_ref_min_ref = 0
     above_ref_max_ref = 0
     below_ref_min_eval = 0
     above_ref_max_eval = 0
+    tie_count_eval = 0
 
     ref_sorted = np.asarray(fitted_ref["ref_sorted"], dtype=np.float64)
     n_valid = np.asarray(fitted_ref["n_valid"], dtype=np.int32)
@@ -586,10 +657,22 @@ def eval_ssmi_empirical_matrix(
     for m in range(1, 13):
         mi = m - 1
         ok_c = fit_valid[mi]
-        if not np.any(ok_c):
-            continue
         app_idx = np.where((months == m) & (years >= reference_start_year))[0]
         if app_idx.size == 0:
+            continue
+        # Label rejected cells (INSUFFICIENT_SAMPLE vs CONSTANT_SERIES)
+        bad_cols = np.where(~ok_c)[0]
+        if bad_cols.size > 0:
+            bad_nv = n_valid[mi, bad_cols]
+            insuff_cols = bad_cols[bad_nv < 24]
+            const_cols = bad_cols[bad_nv >= 24]
+            if insuff_cols.size > 0:
+                status_out[np.ix_(app_idx, insuff_cols)] = (
+                    SSMI_STATUS_INSUFFICIENT_SAMPLE
+                )
+            if const_cols.size > 0:
+                status_out[np.ix_(app_idx, const_cols)] = SSMI_STATUS_CONSTANT_SERIES
+        if not np.any(ok_c):
             continue
         cols = np.where(ok_c)[0]
         sub_x = arr[np.ix_(app_idx, cols)]  # (T_m, K)
@@ -627,6 +710,26 @@ def eval_ssmi_empirical_matrix(
             above_ref_max_ref += int(np.sum(above_max & is_ref_m))
             below_ref_min_eval += int(np.sum(below_min & is_eval_m))
             above_ref_max_eval += int(np.sum(above_max & is_eval_m))
+            is_tie = fin_x & (c_eq > 1.0)
+            tie_count_eval += int(np.sum(is_tie & is_eval_m))
+
+            st_chunk = np.where(
+                ~fin_x,
+                SSMI_STATUS_MISSING_OBS,
+                np.where(
+                    below_min,
+                    SSMI_STATUS_BELOW_REFERENCE_MIN,
+                    np.where(
+                        above_max,
+                        SSMI_STATUS_ABOVE_REFERENCE_MAX,
+                        np.where(
+                            is_tie,
+                            SSMI_STATUS_TIE,
+                            SSMI_STATUS_IN_REFERENCE_SUPPORT,
+                        ),
+                    ),
+                ),
+            ).astype(np.int8)
 
             # Tie-aware mid-rank: exact 1-based mid-rank for ties & in-sample;
             # midpoint rank c_lt + 0.5 for between-sample; empirical tail cap at 0.5 / N+0.5
@@ -646,19 +749,31 @@ def eval_ssmi_empirical_matrix(
 
             ssmi_out[np.ix_(app_idx, cols[c0:c1])] = ssmi_chunk
             pct_out[np.ix_(app_idx, cols[c0:c1])] = pct_chunk
+            status_out[np.ix_(app_idx, cols[c0:c1])] = st_chunk
 
     ref_rows = (years >= reference_start_year) & (years <= reference_end_year)
     eval_rows = (years >= eval_start_year) & (years <= eval_end_year)
+    eval_st = status_out[eval_rows, :]
     return {
         "method_id": SSMI_METHOD_EMPIRICAL_GRINGORTEN,
         "ssmi_matrix": ssmi_out,
         "percentile_matrix": pct_out,
+        "status_matrix": status_out,
         "valid_reference_values": int(np.sum(np.isfinite(ssmi_out[ref_rows, :]))),
         "valid_evaluation_values": int(np.sum(np.isfinite(ssmi_out[eval_rows, :]))),
         "below_ref_min_ref_count": below_ref_min_ref,
         "above_ref_max_ref_count": above_ref_max_ref,
         "below_ref_min_eval_count": below_ref_min_eval,
         "above_ref_max_eval_count": above_ref_max_eval,
+        "eval_status_counts": {
+            label: int(np.sum(eval_st == code))
+            for code, label in SSMI_STATUS_CODE_LABELS.items()
+        },
+        "tail_cap_semantics_note": (
+            "For N=30, out-of-reference observations below R_min are capped at r=0.5 "
+            "(SSMI=-2.8794); this is an empirical boundary for indistinguishable "
+            "below-minimum observations, NOT a calibrated 0.2% return probability."
+        ),
     }
 
 
@@ -728,6 +843,57 @@ def compute_lag_response_correlation(
     }
 
 
+def evaluate_fixed_reference_lag(
+    driver_ref: np.ndarray,
+    response_ref: np.ndarray,
+    driver_eval: np.ndarray,
+    response_eval: np.ndarray,
+    *,
+    max_lag_months: int = 12,
+) -> dict[str, Any]:
+    """Select best lag on 1991-2020 reference ONLY, then evaluate 2021-2025 at that FIXED lag."""
+    ref_res = compute_lag_response_correlation(
+        driver_ref, response_ref, max_lag_months=max_lag_months
+    )
+    eval_exploratory = compute_lag_response_correlation(
+        driver_eval, response_eval, max_lag_months=max_lag_months
+    )
+    ref_lag = ref_res["best_lag_months"]
+    fixed_eval_r = None
+    fixed_eval_n = 0
+    ci95 = None
+    if ref_lag is not None:
+        matched = next(
+            (row for row in eval_exploratory["lags"] if row["lag_months"] == ref_lag),
+            None,
+        )
+        if matched is not None and matched["pearson_r"] is not None:
+            fixed_eval_r = float(matched["pearson_r"])
+            fixed_eval_n = int(matched["n_samples"])
+            if fixed_eval_n > 3 and abs(fixed_eval_r) < 0.9999:
+                z = math.atanh(fixed_eval_r)
+                se = 1.0 / math.sqrt(fixed_eval_n - 3)
+                ci95 = [
+                    round(math.tanh(z - 1.96 * se), 4),
+                    round(math.tanh(z + 1.96 * se), 4),
+                ]
+    return {
+        "reference_selected_lag_months": ref_lag,
+        "reference_best_pearson_r": ref_res["best_pearson_r"],
+        "eval_correlation_at_fixed_ref_lag": fixed_eval_r,
+        "eval_n_at_fixed_ref_lag": fixed_eval_n,
+        "eval_fisher_z_95ci_nominal": ci95,
+        "exploratory_eval_best_lag_months": eval_exploratory["best_lag_months"],
+        "exploratory_eval_best_pearson_r": eval_exploratory["best_pearson_r"],
+        "autocorrelation_uncertainty_note": (
+            "Nominal Fisher-z CI assumes independent samples; monthly rolling autocorrelation "
+            "reduces effective degrees of freedom, so results remain exploratory."
+        ),
+        "attribution_claim": False,
+        "shared_ecmwf_forcing_limitation": True,
+    }
+
+
 # ---------------------------------------------------------------------------
 # 6. Reference-Only Parameter Artifact SHA-256 & Method Fingerprint
 # ---------------------------------------------------------------------------
@@ -739,19 +905,33 @@ def compute_ssmi_method_artifact_fingerprint(
     layer_id: str,
     grid_fingerprint: str,
 ) -> dict[str, Any]:
-    impl_src = inspect.getsource(eval_ssmi_empirical_matrix)
+    """Comprehensive method artifact fingerprint covering QC, root-zone, rolling, fit, eval, norm_ppf, constants."""
+    code_parts = "\n".join(
+        inspect.getsource(fn)
+        for fn in (
+            qc_soil_moisture_layer,
+            compute_root_zone_soil_moisture,
+            compute_day_weighted_rolling_mean,
+            fit_ssmi_empirical_reference,
+            eval_ssmi_empirical_matrix,
+            _norm_ppf_np,
+        )
+    )
     descriptor = {
         "method_id": method_id,
+        "method_version": "1.0-dr4r",
         "layer_id": layer_id,
         "plotting_position": "gringorten_tie_aware_(r_mid - 0.44)/(N + 0.12)",
         "rolling_aggregation": "day_weighted_contiguous_mean_no_zero_fill",
+        "tail_cap_policy": "r=0.5_below_ref_min_r=N+0.5_above_ref_max_persisted_status",
         "root_zone_weights": {
             "swvl1": ROOT_ZONE_WEIGHT_L1,
             "swvl2": ROOT_ZONE_WEIGHT_L2,
             "swvl3": ROOT_ZONE_WEIGHT_L3,
         },
-        "implementation_code_sha256": hashlib.sha256(
-            impl_src.encode("utf-8")
+        "percentile_thresholds": [5.0, 10.0, 20.0, 80.0],
+        "full_pipeline_code_sha256": hashlib.sha256(
+            code_parts.encode("utf-8")
         ).hexdigest(),
         "grid_fingerprint": grid_fingerprint,
     }
