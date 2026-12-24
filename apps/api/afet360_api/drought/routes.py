@@ -61,6 +61,15 @@ from .readiness import (
     build_drought_geography_overview,
     build_drought_readiness,
 )
+from .soil_moisture import (
+    AGRICULTURAL_DROUGHT_READINESS_REGISTER,
+    CROSS_HAZARD_SOIL_MOISTURE_HANDOFFS,
+    ROOT_ZONE_METHOD_THICKNESS_WEIGHTED,
+    SOIL_MOISTURE_LAYER_REGISTRY,
+    SSMI_BASELINE_ROOT_ZONE_ID,
+    SSMI_METHOD_EMPIRICAL_GRINGORTEN,
+    SSMI_WINDOWS_MONTHS,
+)
 from .source_registry import (
     DROUGHT_SOURCE_REGISTRY,
     is_source_eligible_for_acquisition,
@@ -2122,4 +2131,570 @@ async def get_drought_spei_limitations(connection: Database) -> dict[str, object
             "SPEI out-of-support observations (x <= gamma) are withheld as NULL rather than silently coerced.",
             "official_drought_declaration=false, MODEL_NOT_TRAINED, NOT_MODEL_READY, global_system_baseline_frozen=false.",
         ],
+    }
+
+
+# ---------------------------------------------------------------------------
+# DROUGHT-4: 19 Read-Only Soil Moisture & Agricultural Drought Endpoints
+# ---------------------------------------------------------------------------
+
+
+@router.get("/soil-moisture/layers")
+async def get_drought_soil_moisture_layers(connection: Database) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_soil_moisture_layers")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_layers": cnt,
+        "layers": list(SOIL_MOISTURE_LAYER_REGISTRY),
+        "is_in_situ_observation": False,
+        "official_agricultural_drought_declaration": False,
+    }
+
+
+@router.get("/soil-moisture/coverage")
+async def get_drought_soil_moisture_coverage(
+    connection: Database,
+    layer_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if layer_id is not None:
+        clauses.append("layer_id = :lid")
+        params["lid"] = layer_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_ssmi_baselines {where}",
+        f"SELECT ssmi_baseline_id, layer_id, grid_fingerprint, eligible_cells_count, "
+        f"excluded_cells_count, global_system_baseline_frozen "
+        f"FROM drought.drought_ssmi_baselines {where} ORDER BY ssmi_baseline_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"geometric_vs_valid_data_separated": True, **page}
+
+
+@router.get("/soil-moisture/timeseries")
+async def get_drought_soil_moisture_timeseries(
+    connection: Database,
+    layer_id: str = Query("swvl1"),
+    entity_id: str | None = Query(None),
+    start_ym: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    end_ym: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["layer_id = :lid"]
+    params: dict[str, object] = {"lid": layer_id}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if start_ym is not None:
+        clauses.append("ym >= :sym")
+        params["sym"] = start_ym
+    if end_ym is not None:
+        clauses.append("ym <= :eym")
+        params["eym"] = end_ym
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_soil_moisture_monthly {where}",
+        f"SELECT sm_monthly_id, layer_id, source_revision, entity_type, entity_id, ym, "
+        f"volumetric_m3_m3, qc_status, frozen_soil_context, snow_cover_context "
+        f"FROM drought.drought_soil_moisture_monthly {where} ORDER BY ym ASC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"layer_id": layer_id, "native_unit": "m3/m3", **page}
+
+
+@router.get("/soil-moisture/root-zone")
+async def get_drought_soil_moisture_root_zone(
+    connection: Database,
+    entity_id: str | None = Query(None),
+    start_ym: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    end_ym: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if start_ym is not None:
+        clauses.append("ym >= :sym")
+        params["sym"] = start_ym
+    if end_ym is not None:
+        clauses.append("ym <= :eym")
+        params["eym"] = end_ym
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_root_zone_moisture {where}",
+        f"SELECT rz_id, method_id, entity_type, entity_id, ym, root_zone_m3_m3, "
+        f"total_water_depth_mm, is_plant_available_water, l4_excluded "
+        f"FROM drought.drought_root_zone_moisture {where} ORDER BY ym ASC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "method_id": ROOT_ZONE_METHOD_THICKNESS_WEIGHTED,
+        "weights": {"swvl1": 0.07, "swvl2": 0.21, "swvl3": 0.72},
+        "is_plant_available_water": False,
+        "l4_excluded": True,
+        **page,
+    }
+
+
+@router.get("/soil-moisture/climatology")
+async def get_drought_soil_moisture_climatology(
+    connection: Database,
+    layer_id: str = Query("root_zone_0_100cm"),
+    entity_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["layer_id = :lid"]
+    params: dict[str, object] = {"lid": layer_id}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_soil_moisture_climatology {where}",
+        f"SELECT clim_id, layer_id, reference_period, calendar_month, entity_id, "
+        f"mean_m3_m3, median_m3_m3, std_m3_m3, p10_m3_m3, p20_m3_m3, p50_m3_m3, p90_m3_m3, "
+        f"sample_count, missingness FROM drought.drought_soil_moisture_climatology {where} "
+        f"ORDER BY calendar_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"reference_period": "1991-2020", "evaluation_excluded": True, **page}
+
+
+@router.get("/soil-moisture/anomalies")
+async def get_drought_soil_moisture_anomalies(
+    connection: Database,
+    layer_id: str = Query("root_zone_0_100cm"),
+    entity_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["layer_id = :lid"]
+    params: dict[str, object] = {"lid": layer_id}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_soil_moisture_spatial_summaries {where}",
+        f"SELECT summary_id, layer_id, entity_type, entity_id, ym, window_months, "
+        f"aggregation_approach, anomaly_m3_m3 FROM drought.drought_soil_moisture_spatial_summaries {where} "
+        f"ORDER BY ym, entity_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"drought_direction": "negative_anomaly_indicates_drier_soil", **page}
+
+
+@router.get("/soil-moisture/percentiles")
+async def get_drought_soil_moisture_percentiles(
+    connection: Database,
+    layer_id: str = Query("root_zone_0_100cm"),
+    entity_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["layer_id = :lid"]
+    params: dict[str, object] = {"lid": layer_id}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_soil_moisture_spatial_summaries {where}",
+        f"SELECT summary_id, layer_id, entity_type, entity_id, ym, window_months, "
+        f"aggregation_approach, percentile_value FROM drought.drought_soil_moisture_spatial_summaries {where} "
+        f"ORDER BY ym, entity_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"thresholds_not_official_mgm": True, **page}
+
+
+@router.get("/soil-moisture/ssmi/baselines")
+async def get_drought_ssmi_baselines(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_ssmi_baselines {where}",
+        f"SELECT ssmi_baseline_id, layer_id, method_id, grid_fingerprint, "
+        f"reference_input_manifest_sha256, method_artifact_sha256, fitted_parameter_artifact_sha256, "
+        f"evaluation_input_manifest_sha256, evaluation_result_artifact_sha256, "
+        f"eligible_cells_count, excluded_cells_count, baseline_frozen, global_system_baseline_frozen "
+        f"FROM drought.drought_ssmi_baselines {where} ORDER BY ssmi_baseline_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {
+        "active_root_zone_baseline_id": SSMI_BASELINE_ROOT_ZONE_ID,
+        "method_id": SSMI_METHOD_EMPIRICAL_GRINGORTEN,
+        "supported_windows": list(SSMI_WINDOWS_MONTHS),
+        "global_system_baseline_frozen": False,
+        **page,
+    }
+
+
+@router.get("/soil-moisture/ssmi/timeseries")
+async def get_drought_ssmi_timeseries(
+    connection: Database,
+    ssmi_baseline_id: str = Query(SSMI_BASELINE_ROOT_ZONE_ID),
+    entity_id: str | None = Query(None),
+    window_months: int | None = Query(None, ge=1, le=12),
+    aggregation_approach: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["ssmi_baseline_id = :bid"]
+    params: dict[str, object] = {"bid": ssmi_baseline_id}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    if aggregation_approach is not None:
+        clauses.append("aggregation_approach = :agg")
+        params["agg"] = aggregation_approach
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_soil_moisture_spatial_summaries {where}",
+        f"SELECT summary_id, ssmi_baseline_id, layer_id, entity_type, entity_id, ym, "
+        f"window_months, aggregation_approach, ssmi_value, percentile_value "
+        f"FROM drought.drought_soil_moisture_spatial_summaries {where} ORDER BY ym ASC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"ssmi_baseline_id": ssmi_baseline_id, **page}
+
+
+@router.get("/soil-moisture/provinces")
+async def get_drought_soil_moisture_provinces(
+    connection: Database,
+    ssmi_baseline_id: str = Query(SSMI_BASELINE_ROOT_ZONE_ID),
+    window_months: int | None = Query(None, ge=1, le=12),
+    aggregation_approach: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["entity_type = 'PROVINCE'", "ssmi_baseline_id = :bid"]
+    params: dict[str, object] = {"bid": ssmi_baseline_id}
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    if aggregation_approach is not None:
+        clauses.append("aggregation_approach = :agg")
+        params["agg"] = aggregation_approach
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_soil_moisture_spatial_summaries {where}",
+        f"SELECT summary_id, entity_id, ym, window_months, aggregation_approach, "
+        f"total_target_area_km2, valid_data_area_km2, ssmi_value, percentile_value "
+        f"FROM drought.drought_soil_moisture_spatial_summaries {where} ORDER BY entity_id, ym LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"administrative_layer": "81_PROVINCES_REUSED", **page}
+
+
+@router.get("/soil-moisture/basins")
+async def get_drought_soil_moisture_basins(
+    connection: Database,
+    ssmi_baseline_id: str = Query(SSMI_BASELINE_ROOT_ZONE_ID),
+    window_months: int | None = Query(None, ge=1, le=12),
+    aggregation_approach: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["entity_type = 'HYDROBASIN_L6'", "ssmi_baseline_id = :bid"]
+    params: dict[str, object] = {"bid": ssmi_baseline_id}
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    if aggregation_approach is not None:
+        clauses.append("aggregation_approach = :agg")
+        params["agg"] = aggregation_approach
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_soil_moisture_spatial_summaries {where}",
+        f"SELECT summary_id, entity_id, ym, window_months, aggregation_approach, "
+        f"total_target_area_km2, valid_data_area_km2, ssmi_value, percentile_value "
+        f"FROM drought.drought_soil_moisture_spatial_summaries {where} ORDER BY entity_id, ym LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "basin_layer": "HYDROBASINS_EU_L6_RESEARCH_SUBBASINS",
+        "not_official_25_sygm_basins": True,
+        **page,
+    }
+
+
+@router.get("/soil-moisture/spatial-summaries")
+async def get_drought_soil_moisture_spatial_summaries(
+    connection: Database,
+    ssmi_baseline_id: str = Query(SSMI_BASELINE_ROOT_ZONE_ID),
+    aggregation_approach: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["ssmi_baseline_id = :bid"]
+    params: dict[str, object] = {"bid": ssmi_baseline_id}
+    if aggregation_approach is not None:
+        clauses.append("aggregation_approach = :agg")
+        params["agg"] = aggregation_approach
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_soil_moisture_spatial_summaries {where}",
+        f"SELECT summary_id, layer_id, entity_type, entity_id, ym, window_months, "
+        f"aggregation_approach, total_target_area_km2, valid_data_area_km2, ssmi_value "
+        f"FROM drought.drought_soil_moisture_spatial_summaries {where} ORDER BY ym, entity_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"dual_denominators_reported": True, **page}
+
+
+@router.get("/soil-moisture/episodes")
+async def get_drought_soil_moisture_episodes(
+    connection: Database,
+    ssmi_baseline_id: str = Query(SSMI_BASELINE_ROOT_ZONE_ID),
+    layer_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["ssmi_baseline_id = :bid"]
+    params: dict[str, object] = {"bid": ssmi_baseline_id}
+    if layer_id is not None:
+        clauses.append("layer_id = :lid")
+        params["lid"] = layer_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_soil_moisture_episodes {where}",
+        f"SELECT episode_id, ssmi_baseline_id, layer_id, entity_type, entity_id, window_months, "
+        f"start_ym, end_ym, duration_months, min_ssmi, peak_severity, cumulative_magnitude, "
+        f"left_censored, right_censored, missing_data_interrupted, recovery_confirmed "
+        f"FROM drought.drought_soil_moisture_episodes {where} ORDER BY start_ym LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "episode_category": "RESEARCH_INDICATOR_EPISODE",
+        "official_agricultural_drought_declaration": False,
+        **page,
+    }
+
+
+@router.get("/soil-moisture/cross-source-comparison")
+async def get_drought_soil_moisture_cross_source(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_soil_moisture_cross_source {where}",
+        f"SELECT comparison_id, primary_source_id, comparison_source_id, comparison_scope, "
+        f"acquisition_status, common_samples, bias_m3_m3, rmse_m3_m3, ubrmse_m3_m3, "
+        f"pearson_r, spearman_r, shared_forcing_or_rescaling_limitation "
+        f"FROM drought.drought_soil_moisture_cross_source {where} ORDER BY comparison_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {"smap_l4_is_assimilation_not_direct_deep_retrieval": True, **page}
+
+
+@router.get("/soil-moisture/spi-spei-ssmi-comparison")
+async def get_drought_spi_spei_ssmi_comparison(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["comparison_scope = 'SPI_SPEI_SSMI_LAG'"]
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_soil_moisture_cross_source {where}",
+        f"SELECT comparison_id, primary_source_id, comparison_source_id, common_samples, "
+        f"pearson_r, spearman_r, shared_forcing_or_rescaling_limitation "
+        f"FROM drought.drought_soil_moisture_cross_source {where} ORDER BY comparison_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {
+        "attribution_claim": False,
+        "shared_ecmwf_forcing_not_independent_validation": True,
+        **page,
+    }
+
+
+@router.get("/agricultural-drought/readiness")
+async def get_drought_agricultural_readiness(connection: Database) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_agricultural_readiness")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_records": cnt,
+        "readiness_register": list(AGRICULTURAL_DROUGHT_READINESS_REGISTER),
+        "cross_hazard_handoffs": list(CROSS_HAZARD_SOIL_MOISTURE_HANDOFFS),
+        "crop_yield_prediction_active": False,
+        "crop_loss_estimation_active": False,
+        "official_agricultural_drought_declaration": False,
+        "MODEL_NOT_TRAINED": True,
+        "NOT_MODEL_READY": True,
+    }
+
+
+@router.get("/agricultural-drought/land-cover")
+async def get_drought_agricultural_land_cover(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_land_cover_readiness {where}",
+        f"SELECT land_cover_id, source_id, reference_year, cropland_mask_status, "
+        f"irrigation_mask_status, total_cropland_area_km2, valid_cropland_data_area_km2, notes "
+        f"FROM drought.drought_land_cover_readiness {where} ORDER BY land_cover_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {
+        "corine_2018_status": "FEASIBILITY_ONLY_NOT_ACQUIRED",
+        "irrigation_mask_status": "NOT_AVAILABLE",
+        **page,
+    }
+
+
+@router.get("/soil-moisture/data-quality")
+async def get_drought_soil_moisture_data_quality(
+    connection: Database,
+    ssmi_baseline_id: str = Query(SSMI_BASELINE_ROOT_ZONE_ID),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["ssmi_baseline_id = :bid"]
+    params: dict[str, object] = {"bid": ssmi_baseline_id}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_ssmi_results {where}",
+        f"SELECT ssmi_result_id, ssmi_baseline_id, window_months, eligible_cells, excluded_cells, "
+        f"successful_fits, failed_fits, valid_reference_values, valid_evaluation_values, "
+        f"below_ref_min_eval_count, above_ref_max_eval_count "
+        f"FROM drought.drought_ssmi_results {where} ORDER BY window_months LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"genuine_low_moisture_extremes_preserved": True, **page}
+
+
+@router.get("/soil-moisture/map/layers")
+async def get_drought_soil_moisture_map_layers(
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_ssmi_baselines")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_ssmi_baselines": cnt,
+        "layers": [
+            {
+                "layer_id": "drought_sm_provinces_81",
+                "endpoint": "/api/v1/drought/soil-moisture/provinces",
+                "type": "PROVINCE_SSMI_SUMMARY",
+                "is_tile_endpoint": False,
+            },
+            {
+                "layer_id": "drought_sm_basins_115",
+                "endpoint": "/api/v1/drought/soil-moisture/basins",
+                "type": "HYDROBASIN_L6_SSMI_SUMMARY",
+                "is_tile_endpoint": False,
+            },
+        ],
+        "official_agricultural_drought_declaration": False,
     }
