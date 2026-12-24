@@ -55,8 +55,8 @@ Beguería et al. (2014) ve Hosking (1990) standardı uyarınca, her hücre ve he
 ## 4. Kümülatif Dağılım (CDF), Destek Dışı Gözlemler ve Kuyruk Kırpma
 
 - **Destek Dışı (Out-of-Support) Koruma:** $\kappa \ne 0$ için $y = 1 - \kappa \frac{x - \xi_{\text{glo}}}{\alpha_{\text{glo}}} \le 0$ koşulunu sağlayan (ör. sağ-çarpık Log-Lojistik dağılımda $x \le \gamma$) gözlemler **sessizce uç değere zorlanmaz**; açıkça `NaN` (`out_of_support_count`) olarak alıkonur ve kalite raporunda ayrı sayılır.
-- **Standart Normal Dönüşüm:**
-  $$F(x) = \frac{1}{1 + \exp\left(-\frac{1}{\kappa}\ln y\right)} \quad (\kappa \ne 0), \qquad \text{SPEI} = \Phi^{-1}\!\left(\operatorname{clip}(F(x), 10^{-6}, 1 - 10^{-6})\right)$$
+- **Standart Normal Dönüşüm (Hosking 1990 GLO CDF, artan $x$ için kesinlikle artan):**
+  $$F(x) = \frac{1}{1 + y^{1/\kappa}} = \frac{1}{1 + \exp\left(\frac{1}{\kappa}\ln y\right)} \quad (\kappa \ne 0), \qquad F(x) = \frac{1}{1 + \exp\left(-\frac{x - \xi_{\text{glo}}}{\alpha_{\text{glo}}}\right)} \quad (\kappa = 0), \qquad \text{SPEI} = \Phi^{-1}\!\left(\operatorname{clip}(F(x), 10^{-6}, 1 - 10^{-6})\right)$$
 - **Ayrık Kuyruk Kırpma Muhasebesi:** Alt kuyruk ($F < 10^{-6}$, `lower_tail_clipped`) ve üst kuyruk ($F > 1 - 10^{-6}$, `upper_tail_clipped`) kırpma sayıları her pencere için ayrı ayrı raporlanır.
 
 ---

@@ -259,3 +259,129 @@ def test_dr3_18_new_readonly_apis_empty_503_and_dr0004_migration() -> None:
     )
     assert "BYTEA" not in non_comment_sql.upper()
     assert "GRANT SELECT ON" in mig_sql
+
+
+def test_dr3r_zero_leakage_eval_mutation_preserves_reference_params_and_hash() -> None:
+    """Mutating 2021-2025 evaluation data must NOT alter 1991-2020 fitted parameters or artifact hash."""
+    ym = [(y, m) for y in range(1989, 2026) for m in range(1, 13)]
+    rng = np.random.default_rng(2026)
+    base_d = rng.normal(loc=-10.0, scale=40.0, size=(len(ym), 5))
+    mutated_d = base_d.copy()
+    # Corrupt 2021-2025 with NaNs and extreme values
+    eval_start_idx = (2021 - 1989) * 12
+    mutated_d[eval_start_idx:, 0] = np.nan
+    mutated_d[eval_start_idx:, 1] = -9999.0
+
+    fit_a = fit_loglogistic_pwm_matrix_vectorized(ym, base_d, min_valid_samples=24)
+    fit_b = fit_loglogistic_pwm_matrix_vectorized(ym, mutated_d, min_valid_samples=24)
+    np.testing.assert_allclose(fit_a["xi"], fit_b["xi"], equal_nan=True)
+    np.testing.assert_allclose(fit_a["alpha"], fit_b["alpha"], equal_nan=True)
+    np.testing.assert_allclose(fit_a["kappa"], fit_b["kappa"], equal_nan=True)
+    assert np.array_equal(fit_a["fit_valid"], fit_b["fit_valid"])
+
+    h_a = compute_true_spei_parameter_artifact_sha256(
+        {1: fit_a},
+        cell_ids=[f"c{i}" for i in range(5)],
+        reference_input_manifest_sha256={"ref": "abc"},
+        et0_method_id=ET0_METHOD_FAO56_MONTHLY_APPROX,
+        grid_fingerprint="gfp",
+    )
+    h_b = compute_true_spei_parameter_artifact_sha256(
+        {1: fit_b},
+        cell_ids=[f"c{i}" for i in range(5)],
+        reference_input_manifest_sha256={"ref": "abc"},
+        et0_method_id=ET0_METHOD_FAO56_MONTHLY_APPROX,
+        grid_fingerprint="gfp",
+    )
+    assert h_a == h_b
+
+
+def test_dr3r_et0_qc_flags_and_masking_of_invalid_physical_inputs() -> None:
+    """Negative ET0, d2m > t2m + 0.5, negative ssrd, and nonfinite values must be masked and flagged."""
+    ym = [(2024, 1), (2024, 7)]
+    t2m = np.array([[5.0, 20.0, 20.0, np.nan], [25.0, 25.0, 25.0, 25.0]])
+    d2m = np.array(
+        [[2.0, 22.0, 10.0, 10.0], [15.0, 15.0, 15.0, 15.0]]
+    )  # col 1: d2m > t2m + 0.5
+    sp = np.full((2, 4), 101325.0)
+    u10 = np.full((2, 4), 2.0)
+    v10 = np.full((2, 4), 0.0)
+    ssrd = np.array(
+        [[1e6, 10e6, -500.0, 10e6], [25e6, 25e6, 25e6, 25e6]]
+    )  # col 2: negative ssrd
+    str_net = np.array(
+        [[-20e6, -5e6, -5e6, -5e6], [-5e6, -5e6, -5e6, -5e6]]
+    )  # col 0 row 0 -> negative ET0
+
+    res = compute_fao56_et0_monthly_approx_matrix(
+        t2m_c=t2m,
+        d2m_c=d2m,
+        sp_pa=sp,
+        u10_ms=u10,
+        v10_ms=v10,
+        ssrd_j_m2_day=ssrd,
+        str_net_j_m2_day=str_net,
+        ym_list=ym,
+    )
+    qc = res["qc_flags"]
+    assert qc["nonfinite_input_cell_months"] == 1
+    assert qc["invalid_radiation_cell_months"] == 1
+    assert qc["dewpoint_gt_t2m_masked_cell_months"] == 1
+    assert qc["negative_et0_masked_cell_months"] >= 1
+    assert res["strict_as_of_requires_provider_publication_provenance"] is True
+    # All 4 invalid cells in row 0 must be NaN (never silently passed to D = P - ET0)
+    assert np.all(np.isnan(res["et0_mm_month"][0, :]))
+    assert np.all(np.isfinite(res["et0_mm_month"][1, :]))
+
+
+def test_dr3r_glo_cdf_monotonicity_scalar_vectorized_parity_and_oos_split() -> None:
+    """Verify GLO CDF increases with x for right-skewed, left-skewed, and logistic limit; verify 8-cat OOS."""
+    from afet360_api.drought.evapotranspiration_spei import (
+        compute_et0_method_artifact_fingerprint,
+    )
+
+    rng = np.random.default_rng(77)
+    # Right-skewed (kappa < 0), left-skewed (kappa > 0), symmetric (~0)
+    right_s = np.exp(rng.normal(0.0, 0.5, size=30)) * 50.0 - 20.0
+    left_s = -np.exp(rng.normal(0.0, 0.5, size=30)) * 50.0 + 20.0
+    sym_s = np.linspace(-30.0, 30.0, 30)
+
+    for arr in (right_s, left_s, sym_s):
+        fit = fit_loglogistic_pwm_scalar(arr.tolist(), min_valid_samples=24)
+        assert fit["fit_valid"] is True
+        # Check CDF monotonicity across interior grid
+        q_grid = np.linspace(
+            float(np.percentile(arr, 15)), float(np.percentile(arr, 85)), 7
+        )
+        cdfs = [
+            eval_loglogistic_spei_scalar(float(v), fit)["unclipped_f"] for v in q_grid
+        ]
+        assert all(cdfs[i] < cdfs[i + 1] for i in range(len(cdfs) - 1))
+
+    # Vectorized 8-category OOS breakdown check
+    ym = [(y, 1) for y in range(1991, 2026)]
+    mat = np.column_stack(
+        [
+            np.concatenate([right_s, [-500.0, 0.0, 10.0, 20.0, 30.0]]),
+            np.concatenate([left_s, [500.0, 0.0, -10.0, -20.0, -30.0]]),
+        ]
+    )
+    vf = fit_loglogistic_pwm_matrix_vectorized(ym, mat, min_valid_samples=24)
+    ve = eval_spei_from_fitted_parameters_matrix(ym, mat, vf)
+    assert ve["eval_lower_out_of_support"] >= 1
+    assert ve["eval_upper_out_of_support"] >= 1
+    assert ve["out_of_support_count"] == (
+        ve["ref_lower_out_of_support"]
+        + ve["ref_upper_out_of_support"]
+        + ve["eval_lower_out_of_support"]
+        + ve["eval_upper_out_of_support"]
+    )
+
+    # Real ET0 method artifact fingerprint includes implementation code SHA-256
+    fp = compute_et0_method_artifact_fingerprint(
+        method_id=ET0_METHOD_FAO56_MONTHLY_APPROX,
+        grid_fingerprint="gfp",
+        input_provenance={"a": "1"},
+    )
+    assert len(fp["et0_method_artifact_sha256"]) == 64
+    assert len(fp["descriptor"]["implementation_code_sha256"]) == 64

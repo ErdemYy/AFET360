@@ -3,7 +3,7 @@
 **Faz:** DROUGHT-3  
 **Tarih:** 2026-12-24  
 **Mekânsal Katmanlar:** 81 İl (`81_PROVINCES_REUSED`) + 115 HydroBASINS EU L6 Araştırma Alt Havzası (`not_official_25_sygm_basins = true`)  
-**Aggregation Yöntemi:** `CELL_SPEI_AREA_WEIGHTED_SUMMARY` (çift payda korumalı: `total_target_area_km2` ve `valid_data_area_km2`)  
+**Aggregation Yöntemleri (DROUGHT-3R'de ayrıştırıldı):** `CELL_SPEI_AREA_WEIGHTED_SUMMARY` ve `AGGREGATED_WATER_BALANCE_SPEI` (her ikisi ayrı ayrı hesaplanır; aşağıdaki tablo V1 `AGGREGATED_WATER_BALANCE_SPEI` özetidir, V2 ikili kıyası `DROUGHT_3R_SCIENTIFIC_CONTRACT_QA_REPORT.md` içindedir)  
 **Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS`
 
 ---

@@ -22,5 +22,5 @@
 | 14 | Additive migration `dr_0004_evapotranspiration_spei` | 11 tablo, 0 `BYTEA`, `afet360_app` yalnız `SELECT`, `quality_recovery.py` güncellendi | `PASS` |
 | 15 | +18 salt okunur GET API (71 toplam) | 53 mevcut endpoint korundu, `include_synthetic=false` varsayılan | `PASS` |
 | 16 | Donanım & bellek bütçesi (`<= 2 GiB RSS`, `<= 3 GiB disk`) | OS Peak RSS `1.547,96 MiB`, Traced `1.403,25 MiB`, Disk `189,38 MiB`, `<= 2` thread | `PASS` |
-| 17 | Yazılım testleri, lint, tip kontrolü & Full CI | `ruff=0`, `mypy=0`, `pytest` 35/35 PASS, Draft PR Full CI sonucu PR sonrası eklenecek | `PENDING_CI` |
+| 17 | Yazılım testleri, lint, tip kontrolü & Full CI | `ruff=0`, `mypy=0`, `pytest` 38/38 PASS, Draft PR #35 ilk Full CI `51595062497` PASS (DROUGHT-3R exact-head CI güncellenecek) | `PASS` |
 | 18 | Bilimsel sınırlar & Graphify | `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `global_system_baseline_frozen=false`, `official_drought_declaration=false`, Graphify `NOT_RUN` | `PASS` |

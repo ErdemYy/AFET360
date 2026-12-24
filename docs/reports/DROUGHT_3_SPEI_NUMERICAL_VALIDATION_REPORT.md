@@ -47,7 +47,9 @@ Aynı 30 yıllık örneklem üzerinde farklı iki tahminleyici karşılaştırı
 ## 4. Birim ve Kenar Durumu Testleri (`tests/drought/test_dr3_evapotranspiration_spei.py`)
 
 Aşağıdaki sayısal ve fiziksel korumalar 28/28 geçen birim testleriyle doğrulanmıştır:
-- FAO-56 Örnek 18 günlük Penman–Monteith doğrulama kontrolü (`5.72 mm/gün` referans bandı).
+- FAO-56 Örnek 18 günlük Penman–Monteith doğrulama kontrolü (`3,8805 mm/gün`, FAO-56 Örnek 18 referansı `3,9 mm/gün` ile uyumlu).
+- > [!NOTE]
+  > Bölüm 2'deki SciPy 1.15.2 `fisk.cdf`/`norm.ppf` kontrolü aynı parametreler üzerinden CDF ve ters normal doğrulamasıdır; bağımsız parametre fitting doğrulaması olarak sunulmaz. R `SPEI` / `lmomco` paketi yerel ortamda R çalışma zamanı bulunmadığından `NOT_RUN` olarak korunur.
 - ERA5-Land `pev` işaret dönüşümü (negatif yukarı akı → pozitif buharlaşma derinliği, `pev_equals_fao56_et0 = false`).
 - Negatif iklimsel su dengesi ($D < 0$) değerlerinin korunması ve eksik aylarda zero-fill yapılmaması.
 - Destek dışı ($x \le \gamma$) gözlemlerin `NaN` olarak alıkonması ve `out_of_support_count` sayacının artırılması.

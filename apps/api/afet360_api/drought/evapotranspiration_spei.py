@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import calendar
 import hashlib
+import inspect
 import json
 import math
 from typing import Any, Literal, Mapping, Sequence
@@ -32,6 +33,7 @@ PET_METHOD_HARGREAVES = "hargreaves_samani_1985_v1.0"
 
 SPEI_METHOD_LOGLOGISTIC_PWM = "spei_loglogistic_unbiased_pwm_v1.0"
 SPEI_BASELINE_FAO56_APPROX_ID = "ERA5_LAND_MONTHLY_SPEI_FAO56_APPROX_1991_2020_V1"
+SPEI_BASELINE_FAO56_APPROX_V2_ID = "ERA5_LAND_MONTHLY_SPEI_FAO56_APPROX_1991_2020_V2"
 SPEI_BASELINE_THORNTHWAITE_ID = "ERA5_LAND_MONTHLY_SPEI_THORNTHWAITE_1991_2020_V1"
 SPEI_EPISODE_METHOD_VERSION = "mckee_1993_spei_negative_run_reaching_neg1_v1.0"
 
@@ -286,16 +288,27 @@ def compute_fao56_et0_monthly_approx_matrix(
         [calendar.monthrange(y, m)[1] for y, m in ym_list], dtype=np.float64
     )[:, None]
 
-    valid = (
+    finite_all = (
         np.isfinite(t2m_c)
         & np.isfinite(d2m_c)
         & np.isfinite(sp_pa)
-        & (sp_pa > 0.0)
         & np.isfinite(u10_ms)
         & np.isfinite(v10_ms)
         & np.isfinite(ssrd_j_m2_day)
-        & (ssrd_j_m2_day >= 0.0)
         & np.isfinite(str_net_j_m2_day)
+    )
+    nonfinite_input_count = int(np.sum(~finite_all))
+    invalid_pressure_mask = finite_all & (sp_pa <= 0.0)
+    invalid_radiation_mask = finite_all & (ssrd_j_m2_day < 0.0)
+    # Physical violation: dewpoint exceeding air temperature by > 0.5 C
+    dewpoint_gt_t2m_mask = finite_all & ((d2m_c - t2m_c) > 0.5)
+    minor_dewpoint_cap_mask = finite_all & (d2m_c > t2m_c) & ((d2m_c - t2m_c) <= 0.5)
+
+    valid = (
+        finite_all
+        & (~invalid_pressure_mask)
+        & (~invalid_radiation_mask)
+        & (~dewpoint_gt_t2m_mask)
     )
 
     es = saturation_vapour_pressure_kpa(np.where(valid, t2m_c, 15.0))
@@ -323,16 +336,27 @@ def compute_fao56_et0_monthly_approx_matrix(
         + gamma * (900.0 / (np.where(valid, t2m_c, 15.0) + 273.0)) * u2 * vpd
     ) / (delta + gamma * (1.0 + 0.34 * u2))
 
-    neg_count = int(np.sum(valid & (et0_day < 0.0)))
-    # Do NOT silently coerce negative/nonfinite ET0 to valid positive values; mark QC!
-    et0_mm_month = np.where(valid & np.isfinite(et0_day), et0_day * days_vec, np.nan)
+    neg_mask = valid & np.isfinite(et0_day) & (et0_day < 0.0)
+    neg_count = int(np.sum(neg_mask))
+    # Mask negative/nonfinite ET0 to NaN so physically invalid values never silently enter D = P - ET0
+    phys_ok = valid & np.isfinite(et0_day) & (et0_day >= 0.0)
+    et0_mm_month = np.where(phys_ok, et0_day * days_vec, np.nan)
     return {
         "method_id": ET0_METHOD_FAO56_MONTHLY_APPROX,
         "readiness_status": "APPROXIMATE_METHOD",
-        "soil_heat_flux_policy": "G=0_STRICT_AS_OF_SAFE_NO_FUTURE_MONTH_LOOKAHEAD",
+        "soil_heat_flux_policy": "G=0_NO_FUTURE_MONTH_LOOKAHEAD_NOT_ALONE_STRICT_AS_OF",
+        "strict_as_of_requires_provider_publication_provenance": True,
         "et0_mm_month": et0_mm_month,
-        "vpd_kpa": np.where(valid, vpd, np.nan),
+        "vpd_kpa": np.where(phys_ok, vpd, np.nan),
         "negative_et0_cell_months": neg_count,
+        "qc_flags": {
+            "nonfinite_input_cell_months": nonfinite_input_count,
+            "invalid_pressure_cell_months": int(np.sum(invalid_pressure_mask)),
+            "invalid_radiation_cell_months": int(np.sum(invalid_radiation_mask)),
+            "dewpoint_gt_t2m_masked_cell_months": int(np.sum(dewpoint_gt_t2m_mask)),
+            "minor_dewpoint_cap_cell_months": int(np.sum(minor_dewpoint_cap_mask)),
+            "negative_et0_masked_cell_months": neg_count,
+        },
         "valid_cell_months": int(np.sum(np.isfinite(et0_mm_month))),
     }
 
@@ -452,12 +476,6 @@ def compute_rolling_water_balance_sums(
 # 3. 3-Parameter Log-Logistic Unbiased-PWM SPEI Engine
 #    (Vicente-Serrano et al. 2010; Begueria et al. 2014)
 # ---------------------------------------------------------------------------
-
-_GAMMA_UFUNC = np.frompyfunc(math.gamma, 1, 1)
-
-
-def _gamma_np(x: np.ndarray) -> np.ndarray:
-    return np.asarray(_GAMMA_UFUNC(x), dtype=np.float64)
 
 
 def fit_loglogistic_pwm_scalar(
@@ -744,14 +762,25 @@ def eval_spei_from_fitted_parameters_matrix(
     lower_clipped = 0
     upper_clipped = 0
     out_of_support = 0
+    ref_lower_oos = 0
+    ref_upper_oos = 0
+    eval_lower_oos = 0
+    eval_upper_oos = 0
+    missing_input_count = 0
+    failed_fit_withheld = 0
+    oos_full_mask = np.zeros((t_len, n_cells), dtype=bool)
 
     for m in range(1, 13):
         mi = m - 1
         ok_fit = np.asarray(fitted_params["fit_valid"][mi], dtype=bool)
-        if not np.any(ok_fit):
-            continue
         app_idx = np.where((months == m) & (years >= reference_start_year))[0]
         if app_idx.size == 0:
+            continue
+        if np.any(~ok_fit):
+            sub_bad = rolling_d_matrix[app_idx][:, ~ok_fit]
+            failed_fit_withheld += int(np.sum(np.isfinite(sub_bad)))
+            missing_input_count += int(np.sum(~np.isfinite(sub_bad)))
+        if not np.any(ok_fit):
             continue
         sub_x = rolling_d_matrix[app_idx][:, ok_fit]
         xi = np.asarray(fitted_params["xi"][mi][ok_fit], dtype=np.float64)[None, :]
@@ -759,10 +788,22 @@ def eval_spei_from_fitted_parameters_matrix(
         ka = np.asarray(fitted_params["kappa"][mi][ok_fit], dtype=np.float64)[None, :]
 
         fin_x = np.isfinite(sub_x)
+        missing_input_count += int(np.sum(~fin_x))
         near_zero = np.abs(ka) < 1e-7
         arg = 1.0 - ka * ((sub_x - xi) / al)
         oos_mask = fin_x & (~near_zero) & (arg <= 0.0)
         out_of_support += int(np.sum(oos_mask))
+
+        # GLO support: kappa < 0 -> lower bound xi + alpha/kappa; kappa > 0 -> upper bound xi + alpha/kappa
+        lower_oos_m = oos_mask & (ka < 0.0)
+        upper_oos_m = oos_mask & (ka > 0.0)
+        app_yrs = years[app_idx][:, None]
+        is_ref_m = (app_yrs >= reference_start_year) & (app_yrs <= reference_end_year)
+        is_eval_m = (app_yrs >= eval_start_year) & (app_yrs <= eval_end_year)
+        ref_lower_oos += int(np.sum(lower_oos_m & is_ref_m))
+        ref_upper_oos += int(np.sum(upper_oos_m & is_ref_m))
+        eval_lower_oos += int(np.sum(lower_oos_m & is_eval_m))
+        eval_upper_oos += int(np.sum(upper_oos_m & is_eval_m))
 
         in_sup = fin_x & (near_zero | (arg > 0.0))
         y_val = np.where(
@@ -793,11 +834,13 @@ def eval_spei_from_fitted_parameters_matrix(
 
         cols = np.where(ok_fit)[0]
         spei_out[np.ix_(app_idx, cols)] = spei_sub
+        oos_full_mask[np.ix_(app_idx, cols)] = oos_mask
 
     ref_rows = (years >= reference_start_year) & (years <= reference_end_year)
     eval_rows = (years >= eval_start_year) & (years <= eval_end_year)
     return {
         "spei_matrix": spei_out,
+        "oos_mask": oos_full_mask,
         "valid_reference_spei_values": int(np.sum(np.isfinite(spei_out[ref_rows, :]))),
         "valid_evaluation_spei_values": int(
             np.sum(np.isfinite(spei_out[eval_rows, :]))
@@ -806,6 +849,55 @@ def eval_spei_from_fitted_parameters_matrix(
         "upper_tail_clipped": upper_clipped,
         "clipped_probabilities": lower_clipped + upper_clipped,
         "out_of_support_count": out_of_support,
+        "ref_lower_out_of_support": ref_lower_oos,
+        "ref_upper_out_of_support": ref_upper_oos,
+        "eval_lower_out_of_support": eval_lower_oos,
+        "eval_upper_out_of_support": eval_upper_oos,
+        "missing_input_count": missing_input_count,
+        "failed_fit_withheld_count": failed_fit_withheld,
+    }
+
+
+def compute_et0_method_artifact_fingerprint(
+    *,
+    method_id: str,
+    grid_fingerprint: str,
+    input_provenance: Mapping[str, str],
+) -> dict[str, Any]:
+    """Compute genuine reproducible ET0 method artifact descriptor + SHA-256 over code, constants, units, and inputs."""
+    impl_src = inspect.getsource(compute_fao56_et0_monthly_approx_matrix)
+    impl_sha = hashlib.sha256(impl_src.encode("utf-8")).hexdigest()
+    descriptor = {
+        "method_id": method_id,
+        "method_version": "1.0-dr3r",
+        "readiness_status": "APPROXIMATE_METHOD",
+        "implementation_code_sha256": impl_sha,
+        "formulas_and_constants": {
+            "reference_grass_albedo": 0.23,
+            "wind_10m_to_2m_log_factor": round(float(wind_10m_to_2m_fao56(1.0)), 8),
+            "psychrometric_coeff": 0.000665,
+            "penman_monteith_cn_monthly_daily": 900.0,
+            "penman_monteith_cd": 0.34,
+            "soil_heat_flux_g_mj_m2_day": 0.0,
+            "dewpoint_gt_t2m_mask_threshold_c": 0.5,
+            "negative_et0_policy": "MASKED_TO_NAN",
+        },
+        "unit_conversions": {
+            "t2m": "K -> C (-273.15)",
+            "d2m": "K -> C (-273.15)",
+            "sp": "Pa -> kPa (/1000.0)",
+            "ssrd_str": "J/m2/day -> MJ/m2/day (/1e6)",
+            "et0": "mm/day * days_in_month -> mm/month",
+        },
+        "grid_fingerprint": grid_fingerprint,
+        "input_provenance_sha256": dict(sorted(input_provenance.items())),
+    }
+    canonical = json.dumps(descriptor, sort_keys=True, separators=(",", ":")).encode(
+        "utf-8"
+    )
+    return {
+        "descriptor": descriptor,
+        "et0_method_artifact_sha256": hashlib.sha256(canonical).hexdigest(),
     }
 
 
