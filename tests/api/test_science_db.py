@@ -54,9 +54,13 @@ def databases():
             command.upgrade(config, "head")
             assert connection.scalar(text("SELECT count(*) FROM pg_tables WHERE schemaname='science'")) == 26
             assert connection.scalar(text("SELECT version_num FROM public.afet360_alembic_version"))
+        with owner.begin() as connection:
+            config = migration_config(connection, name)
             command.downgrade(config, "base")
             assert connection.scalar(text("SELECT to_regnamespace('science')")) is None
             assert connection.scalar(text("SELECT postgis_version()")).startswith("3.6")
+        with owner.begin() as connection:
+            config = migration_config(connection, name)
             command.upgrade(config, "head")
             command.check(config)
         yield owner, runtime
