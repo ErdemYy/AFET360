@@ -1,31 +1,66 @@
-# AFET360 KuraklÄ±k ModÃ¼lÃ¼ â€” Aday GeliÅŸtirme Yol HaritasÄ± (DROUGHT-0..DROUGHT-FE)
-
-**StatÃ¼:** Aday Roadmap (DROUGHT-1 ve sonrasÄ± kullanÄ±cÄ± aÃ§Ä±k onayÄ± olmadan baÅŸlatÄ±lmaz)  
-**Taban Checkpoint:** MET-9R (`209b066399e12a8669e1b2c2537ce11a7f3f4b75`, CI `49992488408` SUCCESS)
-
-| Faz | AmaÃ§ ve Bilimsel Kapsam | Ã–n KoÅŸul / BaÄŸÄ±mlÄ±lÄ±k | Durum |
-|---|---|---|---|
-| **DROUGHT-0 / 0R** | Foundation & Contract QA: 12 kavramlÄ± taksonomi, 30 fail-closed kaynak (9 boyutlu yÃ¶netiÅŸim), 37 deÄŸiÅŸken, 16 indeks, 14 sertleÅŸtirilmiÅŸ contract, SPI/SPEI warm-up & yeterlilik kapÄ±sÄ±, `dr_0001_foundation` ve 13 API | MET-9R (`209b0663`) | `REVIEW_REQUIRED_WITH_LIMITATIONS` (PR #31 `59746dd`, CI `50049168723` SUCCESS) |
-| **DROUGHT-1** | Ulusal coÄŸrafya (81 il + 115 HydroBASINS EU L6, %99,997 kapsama), CORINE 2018 fizibilitesi, resumable 500 MiB acquisition motoru, ERA5-Land aylÄ±k `0,10Â°` gerÃ§ek edinim (`1989â€“2025` warm-up/ref/eval), crosswalk, istasyon-grid QA, `dr_0002_national_data` (11 tablo) ve 33 salt okunur API | DROUGHT-0R (`59746dd`) + 500 MiB bÃ¼tÃ§e | `REVIEW_REQUIRED_WITH_LIMITATIONS` |
-| **DROUGHT-2** | Meteorolojik kuraklÄ±k: donmuÅŸ 1991â€“2020 baseline Ã¼zerinde SPI-1/3/6/9/12/24, yaÄŸÄ±ÅŸ anomalisi, CDD entegrasyonu ve kuru-yaz sÄ±fÄ±r-yaÄŸÄ±ÅŸ belirsizliÄŸi | `baseline_frozen=true` (ERA5 1991â€“2020) + DROUGHT-1 | `NOT_STARTED` |
-| **DROUGHT-3** | FAO-56 Penmanâ€“Monteith ET0, Hargreavesâ€“Samani/Thornthwaite karÅŸÄ±laÅŸtÄ±rmalÄ± PET, iklimsel su dengesi (`P - ET0`) ve SPEI-1/3/6/9/12/24 | ERA5-Land radyasyon/nem/rÃ¼zgÃ¢r + DROUGHT-2 | `NOT_STARTED` |
-| **DROUGHT-4** | Toprak nemi ve tarÄ±msal kuraklÄ±k: ERA5-Land L1â€“L4 (`0â€“7`, `7â€“28`, `28â€“100`, `100â€“289 cm`), kÃ¶k bÃ¶lgesi (`0â€“100 cm`), SSMI ve ESA CCI/SMAP Ã§apraz kontrolÃ¼ | DROUGHT-1/3 + sulama/arazi Ã¶rtÃ¼sÃ¼ maskesi | `NOT_STARTED` |
-| **DROUGHT-5** | Uydu bitki stresi: MODIS NDVI/EVI/LST (AppEEARS subset), VCI, TCI, VHI (soÄŸuk-bÃ¶lge enerji-kÄ±sÄ±tlÄ± maske ile) ve ESI | DROUGHT-4 + Earthdata kontrollÃ¼ bÃ¼tÃ§e | `NOT_STARTED` |
-| **DROUGHT-6** | Hidrolojik kuraklÄ±k: GloFAS akÄ±m (SSI), ERA5-Land akÄ±ÅŸ (SRI), kar su eÅŸdeÄŸeri (SWE â‰  SNWD), JRC yÃ¼zey suyu alanÄ± (alan â‰  hacim) ve GRACE TWS (TWS â‰  yeraltÄ± suyu) | DROUGHT-1 + 25 havza geometrisi | `NOT_STARTED` |
-| **DROUGHT-7** | Flash drought Ã§oklu-tanÄ±m ailesi (Ford & Labosier 2017, SESR, EDDI), ekolojik kuraklÄ±k ve MET-4 bileÅŸik sÄ±caklÄ±kâ€“kuraklÄ±k epizotlarÄ± | DROUGHT-3/4/5 + MET-4 epizotlarÄ± | `NOT_STARTED` |
-| **DROUGHT-8** | Tarihsel kuraklÄ±k envanteri ve doÄŸrulanmÄ±ÅŸ etki veri kaynaklarÄ± (MGM/DSÄ°/TarÄ±m BakanlÄ±ÄŸÄ± lisans izinli veya hakemli akademik olay kataloÄŸu) | Lisans/izin doÄŸrulamasÄ± | `NOT_STARTED` |
-| **DROUGHT-9** | KuraklÄ±k tahmini, C3S ECMWF SEAS5 mevsimsel ensemble hindcast doÄŸrulamasÄ± ve strict-as-of erken uyarÄ± araÅŸtÄ±rmasÄ± | DROUGHT-2..8 + strict-as-of protokolÃ¼ | `NOT_STARTED` |
-| **DROUGHT-10** | Bilimsel doÄŸrulama, kalibrasyon hazÄ±rlÄ±ÄŸÄ±, cross-hazard entegrasyon denetimi ve backend final kapanÄ±ÅŸÄ± | DROUGHT-9 | `NOT_STARTED` |
-| **DROUGHT-FE** | Codex frontend araÅŸtÄ±rma Ã§alÄ±ÅŸma alanÄ± devri (`apps/web/` sÄ±fÄ±r deÄŸiÅŸiklik kuralÄ± backend fazlarÄ±nda korunur) | DROUGHT-10 + OpenAPI parity sÃ¶zleÅŸmesi | `NOT_STARTED` |
-
-> **Revizyon PolitikasÄ±:** Kaynak eriÅŸimi, veri lisansÄ±, bilimsel yeterlilik ve CPU-only donanÄ±m bÃ¼tÃ§esi (`<= 2 GiB RSS`) sonuÃ§larÄ±na gÃ¶re faz sÄ±rasÄ± veya kapsamÄ± gerekÃ§eli olarak revize edilebilir.
-
-
-## DROUGHT-1R + DROUGHT-2 Durum Güncellemesi (21 Aralık 2026)
-- **DROUGHT-1R (PR #32):** `REVIEW_REQUIRED_WITH_LIMITATIONS` (HEAD `98fd083b`, CI `50624323206` SUCCESS).
-- **DROUGHT-2 (PR #34 Draft):** `REVIEW_REQUIRED_WITH_LIMITATIONS` — ulusal SPI-1/3/6/9/12/24 motoru, `ERA5_LAND_MONTHLY_PRCP_1991_2020_V1` ürüne özgü kontrollü freeze (genel `baseline_frozen=false`), `dr_0003_meteorological_drought`, +20 API (53 toplam), 11 DROUGHT-2 raporu. CHIRPS/GPCC `NOT_ACQUIRED` (`0 B`).
-- **DROUGHT-3 (Aday / NOT_STARTED):** Bkz. [DROUGHT_3_EVAPOTRANSPIRATION_SPEI_PLAN.md](DROUGHT_3_EVAPOTRANSPIRATION_SPEI_PLAN.md) (kullanıcı açık onayı olmadan başlatılmaz).
-
-
-## DROUGHT-2R Incident Recovery Kapanışı (21 Aralık 2026)
-- PR #34 üzerinde ECMWF DR2_ERA5L_ACCUMULATION_202209_202402 onarımı, SciPy sayısal QA, V2 gerçek parametre artifact'ı ve ulusal SPI-1..24 yeniden hesaplaması tamamlandı (REVIEW_REQUIRED_WITH_LIMITATIONS). DROUGHT-3 kullanıcı onayı olmadan başlatılmaz.
+# AFET360 KuraklÄ±k ModÃ¼lÃ¼ â€” Aday GeliÅŸtirme Yol HaritasÄ± (DROUGHT-0..DROUGHT-FE)
+
+
+
+**StatÃ¼:** Aday Roadmap (DROUGHT-1 ve sonrasÄ± kullanÄ±cÄ± aÃ§Ä±k onayÄ± olmadan baÅŸlatÄ±lmaz)  
+
+**Taban Checkpoint:** MET-9R (`209b066399e12a8669e1b2c2537ce11a7f3f4b75`, CI `49992488408` SUCCESS)
+
+
+
+| Faz | AmaÃ§ ve Bilimsel Kapsam | Ã–n KoÅŸul / BaÄŸÄ±mlÄ±lÄ±k | Durum |
+
+|---|---|---|---|
+
+| **DROUGHT-0 / 0R** | Foundation & Contract QA: 12 kavramlÄ± taksonomi, 30 fail-closed kaynak (9 boyutlu yÃ¶netiÅŸim), 37 deÄŸiÅŸken, 16 indeks, 14 sertleÅŸtirilmiÅŸ contract, SPI/SPEI warm-up & yeterlilik kapÄ±sÄ±, `dr_0001_foundation` ve 13 API | MET-9R (`209b0663`) | `REVIEW_REQUIRED_WITH_LIMITATIONS` (PR #31 `59746dd`, CI `50049168723` SUCCESS) |
+
+| **DROUGHT-1** | Ulusal coÄŸrafya (81 il + 115 HydroBASINS EU L6, %99,997 kapsama), CORINE 2018 fizibilitesi, resumable 500 MiB acquisition motoru, ERA5-Land aylÄ±k `0,10Â°` gerÃ§ek edinim (`1989â€“2025` warm-up/ref/eval), crosswalk, istasyon-grid QA, `dr_0002_national_data` (11 tablo) ve 33 salt okunur API | DROUGHT-0R (`59746dd`) + 500 MiB bÃ¼tÃ§e | `REVIEW_REQUIRED_WITH_LIMITATIONS` |
+
+| **DROUGHT-2** | Meteorolojik kuraklÄ±k: donmuÅŸ 1991â€“2020 baseline Ã¼zerinde SPI-1/3/6/9/12/24, yaÄŸÄ±ÅŸ anomalisi, CDD entegrasyonu ve kuru-yaz sÄ±fÄ±r-yaÄŸÄ±ÅŸ belirsizliÄŸi | `baseline_frozen=true` (ERA5 1991â€“2020) + DROUGHT-1 | `NOT_STARTED` |
+
+| **DROUGHT-3** | FAO-56 Penmanâ€“Monteith ET0, Hargreavesâ€“Samani/Thornthwaite karÅŸÄ±laÅŸtÄ±rmalÄ± PET, iklimsel su dengesi (`P - ET0`) ve SPEI-1/3/6/9/12/24 | ERA5-Land radyasyon/nem/rÃ¼zgÃ¢r + DROUGHT-2 | `NOT_STARTED` |
+
+| **DROUGHT-4** | Toprak nemi ve tarÄ±msal kuraklÄ±k: ERA5-Land L1â€“L4 (`0â€“7`, `7â€“28`, `28â€“100`, `100â€“289 cm`), kÃ¶k bÃ¶lgesi (`0â€“100 cm`), SSMI ve ESA CCI/SMAP Ã§apraz kontrolÃ¼ | DROUGHT-1/3 + sulama/arazi Ã¶rtÃ¼sÃ¼ maskesi | `NOT_STARTED` |
+
+| **DROUGHT-5** | Uydu bitki stresi: MODIS NDVI/EVI/LST (AppEEARS subset), VCI, TCI, VHI (soÄŸuk-bÃ¶lge enerji-kÄ±sÄ±tlÄ± maske ile) ve ESI | DROUGHT-4 + Earthdata kontrollÃ¼ bÃ¼tÃ§e | `NOT_STARTED` |
+
+| **DROUGHT-6** | Hidrolojik kuraklÄ±k: GloFAS akÄ±m (SSI), ERA5-Land akÄ±ÅŸ (SRI), kar su eÅŸdeÄŸeri (SWE â‰  SNWD), JRC yÃ¼zey suyu alanÄ± (alan â‰  hacim) ve GRACE TWS (TWS â‰  yeraltÄ± suyu) | DROUGHT-1 + 25 havza geometrisi | `NOT_STARTED` |
+
+| **DROUGHT-7** | Flash drought Ã§oklu-tanÄ±m ailesi (Ford & Labosier 2017, SESR, EDDI), ekolojik kuraklÄ±k ve MET-4 bileÅŸik sÄ±caklÄ±kâ€“kuraklÄ±k epizotlarÄ± | DROUGHT-3/4/5 + MET-4 epizotlarÄ± | `NOT_STARTED` |
+
+| **DROUGHT-8** | Tarihsel kuraklÄ±k envanteri ve doÄŸrulanmÄ±ÅŸ etki veri kaynaklarÄ± (MGM/DSÄ°/TarÄ±m BakanlÄ±ÄŸÄ± lisans izinli veya hakemli akademik olay kataloÄŸu) | Lisans/izin doÄŸrulamasÄ± | `NOT_STARTED` |
+
+| **DROUGHT-9** | KuraklÄ±k tahmini, C3S ECMWF SEAS5 mevsimsel ensemble hindcast doÄŸrulamasÄ± ve strict-as-of erken uyarÄ± araÅŸtÄ±rmasÄ± | DROUGHT-2..8 + strict-as-of protokolÃ¼ | `NOT_STARTED` |
+
+| **DROUGHT-10** | Bilimsel doÄŸrulama, kalibrasyon hazÄ±rlÄ±ÄŸÄ±, cross-hazard entegrasyon denetimi ve backend final kapanÄ±ÅŸÄ± | DROUGHT-9 | `NOT_STARTED` |
+
+| **DROUGHT-FE** | Codex frontend araÅŸtÄ±rma Ã§alÄ±ÅŸma alanÄ± devri (`apps/web/` sÄ±fÄ±r deÄŸiÅŸiklik kuralÄ± backend fazlarÄ±nda korunur) | DROUGHT-10 + OpenAPI parity sÃ¶zleÅŸmesi | `NOT_STARTED` |
+
+
+
+> **Revizyon PolitikasÄ±:** Kaynak eriÅŸimi, veri lisansÄ±, bilimsel yeterlilik ve CPU-only donanÄ±m bÃ¼tÃ§esi (`<= 2 GiB RSS`) sonuÃ§larÄ±na gÃ¶re faz sÄ±rasÄ± veya kapsamÄ± gerekÃ§eli olarak revize edilebilir.
+
+
+
+
+
+## DROUGHT-1R + DROUGHT-2 Durum Güncellemesi (21 Aralık 2026)
+
+- **DROUGHT-1R (PR #32):** `REVIEW_REQUIRED_WITH_LIMITATIONS` (HEAD `98fd083b`, CI `50624323206` SUCCESS).
+
+- **DROUGHT-2 (PR #34 Draft):** `REVIEW_REQUIRED_WITH_LIMITATIONS` — ulusal SPI-1/3/6/9/12/24 motoru, `ERA5_LAND_MONTHLY_PRCP_1991_2020_V1` ürüne özgü kontrollü freeze (genel `baseline_frozen=false`), `dr_0003_meteorological_drought`, +20 API (53 toplam), 11 DROUGHT-2 raporu. CHIRPS/GPCC `NOT_ACQUIRED` (`0 B`).
+
+- **DROUGHT-3 (Aday / NOT_STARTED):** Bkz. [DROUGHT_3_EVAPOTRANSPIRATION_SPEI_PLAN.md](DROUGHT_3_EVAPOTRANSPIRATION_SPEI_PLAN.md) (kullanıcı açık onayı olmadan başlatılmaz).
+
+
+
+
+
+## DROUGHT-2R Incident Recovery Kapanışı (21 Aralık 2026)
+
+- PR #34 üzerinde ECMWF DR2_ERA5L_ACCUMULATION_202209_202402 onarımı, SciPy sayısal QA, V2 gerçek parametre artifact'ı ve ulusal SPI-1..24 yeniden hesaplaması tamamlandı (REVIEW_REQUIRED_WITH_LIMITATIONS). DROUGHT-3 kullanıcı onayı olmadan başlatılmaz.
+
+## DROUGHT-2R Final QA + DROUGHT-3 Durum Güncellemesi (24 Aralık 2026)
+- **DROUGHT-2R Final QA (PR #34):** Exact HEAD `744669eb7c15b648f8564e7b05584260f4cc2b39`, Full CI `50849503258` **SUCCESS**.
+- **DROUGHT-3 (`antigravity/drought-dr3-evapotranspiration-spei`):** `REVIEW_REQUIRED_WITH_LIMITATIONS` — 17/17 Grup B (`103,43 MiB <= 250 MiB`), FAO-56 aylık yaklaşık ET0, sağlayıcı `pev` ayrımı, Thornthwaite keşifsel PET, `D = P - ET0`, SPEI-1/3/6/9/12/24 (`8.258` hücre, `594.576/594.576` fit, 5-hash provenance, izole SciPy 1.15.2 `PASS`), `dr_0004_evapotranspiration_spei` (11 tablo), 71 GET API.
+- **DROUGHT-4 (Toprak Nemi ve Tarımsal Kuraklık):** `NOT_STARTED` (kullanıcı açık onayı olmadan başlatılmaz).

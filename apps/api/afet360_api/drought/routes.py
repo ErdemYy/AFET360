@@ -25,6 +25,14 @@ from .contracts import (
     SPEI_CANDIDATE_WINDOWS_MONTHS,
     SPI_CANDIDATE_WINDOWS_MONTHS,
 )
+from .evapotranspiration_spei import (
+    ET0_METHOD_FAO56_MONTHLY_APPROX,
+    ET0_METHOD_REGISTRY,
+    PET_METHOD_ERA5L_PEV,
+    SPEI_BASELINE_FAO56_APPROX_ID,
+    SPEI_METHOD_LOGLOGISTIC_PWM,
+    SPEI_WINDOWS_MONTHS,
+)
 from .indicator_registry import (
     DROUGHT_INDICATOR_MAP,
     DROUGHT_INDICATOR_REGISTRY,
@@ -1581,4 +1589,537 @@ async def get_drought_meteorological_map_layers(
             },
         ],
         "official_drought_declaration": False,
+    }
+
+
+# ---------------------------------------------------------------------------
+# DROUGHT-3: 18 Read-Only Evapotranspiration, Water Balance & SPEI Endpoints
+# ---------------------------------------------------------------------------
+
+
+@router.get("/evapotranspiration/methods")
+async def get_drought_et_methods(connection: Database) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_et_method_registry")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_methods": cnt,
+        "methods": list(ET0_METHOD_REGISTRY),
+        "pev_equals_fao56_et0": False,
+        "official_drought_declaration": False,
+    }
+
+
+@router.get("/evapotranspiration/readiness")
+async def get_drought_et_readiness(
+    connection: Database,
+    method_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if method_id is not None:
+        clauses.append("method_id = :mid")
+        params["mid"] = method_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_et_input_readiness {where}",
+        f"SELECT readiness_id, method_id, variable_id, source_id, valid_months_count, "
+        f"valid_cells_count, readiness_status, units, sign_convention, is_synthetic "
+        f"FROM drought.drought_et_input_readiness {where} ORDER BY readiness_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"missing_inputs_never_claimed_complete": True, **page}
+
+
+@router.get("/evapotranspiration/summary")
+async def get_drought_et_summary(
+    connection: Database,
+    method_id: str = Query(ET0_METHOD_FAO56_MONTHLY_APPROX),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["method_id = :mid", "entity_type = 'NATIONAL'"]
+    params: dict[str, object] = {"mid": method_id}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_evapotranspiration_results {where}",
+        f"SELECT et_result_id, method_id, entity_type, entity_id, ym, et_mm_month, vpd_kpa, units, is_synthetic "
+        f"FROM drought.drought_evapotranspiration_results {where} ORDER BY ym LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"method_id": method_id, "official_drought_declaration": False, **page}
+
+
+@router.get("/evapotranspiration/timeseries")
+async def get_drought_et_timeseries(
+    connection: Database,
+    entity_id: str | None = Query(None),
+    method_id: str = Query(ET0_METHOD_FAO56_MONTHLY_APPROX),
+    start_ym: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    end_ym: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["method_id = :mid"]
+    params: dict[str, object] = {"mid": method_id}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if start_ym is not None:
+        clauses.append("ym >= :sym")
+        params["sym"] = start_ym
+    if end_ym is not None:
+        clauses.append("ym <= :eym")
+        params["eym"] = end_ym
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_evapotranspiration_results {where}",
+        f"SELECT et_result_id, method_id, entity_type, entity_id, ym, et_mm_month, vpd_kpa, units "
+        f"FROM drought.drought_evapotranspiration_results {where} ORDER BY ym ASC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"method_id": method_id, **page}
+
+
+@router.get("/evapotranspiration/provider-pev")
+async def get_drought_provider_pev(
+    connection: Database,
+    entity_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["method_id = :mid"]
+    params: dict[str, object] = {"mid": PET_METHOD_ERA5L_PEV}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_evapotranspiration_results {where}",
+        f"SELECT et_result_id, method_id, entity_type, entity_id, ym, et_mm_month, units "
+        f"FROM drought.drought_evapotranspiration_results {where} ORDER BY ym ASC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "method_id": PET_METHOD_ERA5L_PEV,
+        "is_fao56_reference_et0": False,
+        "provider_definition": "ERA5-Land open-water/pan potential evaporation (parameter 228251, sign inverted to positive upward depth)",
+        **page,
+    }
+
+
+@router.get("/water-balance")
+async def get_drought_water_balance(
+    connection: Database,
+    et_method_id: str = Query(ET0_METHOD_FAO56_MONTHLY_APPROX),
+    entity_type: str | None = Query(None),
+    entity_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["et_method_id = :mid", "precip_baseline_id = :pbid"]
+    params: dict[str, object] = {
+        "mid": et_method_id,
+        "pbid": ERA5L_PRCP_BASELINE_V2_ID,
+    }
+    if entity_type is not None:
+        clauses.append("entity_type = :et")
+        params["et"] = entity_type
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_climatic_water_balance {where}",
+        f"SELECT wb_id, et_method_id, precip_baseline_id, entity_type, entity_id, ym, "
+        f"precip_mm, et_mm, water_balance_d_mm, is_synthetic "
+        f"FROM drought.drought_climatic_water_balance {where} ORDER BY ym, entity_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "equation": "D = P - ET0",
+        "negative_water_balance_preserved": True,
+        **page,
+    }
+
+
+@router.get("/water-balance/anomalies")
+async def get_drought_water_balance_anomalies(
+    connection: Database,
+    et_method_id: str = Query(ET0_METHOD_FAO56_MONTHLY_APPROX),
+    entity_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["et_method_id = :mid"]
+    params: dict[str, object] = {"mid": et_method_id}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_climatic_water_balance {where}",
+        f"SELECT wb_id, et_method_id, entity_type, entity_id, ym, water_balance_d_mm, "
+        f"reference_mean_d_mm, anomaly_d_mm, cumulative_deficit_d_mm "
+        f"FROM drought.drought_climatic_water_balance {where} ORDER BY ym, entity_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"misleading_zero_mean_percent_anomaly_omitted": True, **page}
+
+
+@router.get("/spei/baselines")
+async def get_drought_spei_baselines(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_spei_baselines {where}",
+        f"SELECT spei_baseline_id, et_method_id, precip_baseline_id, distribution_family, "
+        f"grid_fingerprint, reference_input_manifest_sha256, fitted_parameter_artifact_sha256, "
+        f"evaluation_input_manifest_sha256, evaluation_result_artifact_sha256, "
+        f"eligible_cells_count, excluded_cells_count, baseline_frozen, global_system_baseline_frozen, is_exploratory "
+        f"FROM drought.drought_spei_baselines {where} ORDER BY spei_baseline_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {
+        "active_spei_baseline_id": SPEI_BASELINE_FAO56_APPROX_ID,
+        "distribution_method": SPEI_METHOD_LOGLOGISTIC_PWM,
+        "global_system_baseline_frozen": False,
+        **page,
+    }
+
+
+@router.get("/spei/timeseries")
+async def get_drought_spei_timeseries(
+    connection: Database,
+    spei_baseline_id: str = Query(SPEI_BASELINE_FAO56_APPROX_ID),
+    entity_id: str | None = Query(None),
+    window_months: int | None = Query(None, ge=1, le=24),
+    start_ym: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    end_ym: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["spei_baseline_id = :bid"]
+    params: dict[str, object] = {"bid": spei_baseline_id}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    if start_ym is not None:
+        clauses.append("ym >= :sym")
+        params["sym"] = start_ym
+    if end_ym is not None:
+        clauses.append("ym <= :eym")
+        params["eym"] = end_ym
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_spei_spatial_summaries {where}",
+        f"SELECT summary_id, spei_baseline_id, entity_type, entity_id, ym, window_months, "
+        f"aggregation_approach, total_target_area_km2, valid_data_area_km2, spei_value "
+        f"FROM drought.drought_spei_spatial_summaries {where} ORDER BY ym ASC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "spei_baseline_id": spei_baseline_id,
+        "supported_windows": list(SPEI_WINDOWS_MONTHS),
+        **page,
+    }
+
+
+@router.get("/spei/spatial-summaries")
+async def get_drought_spei_spatial_summaries(
+    connection: Database,
+    spei_baseline_id: str = Query(SPEI_BASELINE_FAO56_APPROX_ID),
+    window_months: int | None = Query(None, ge=1, le=24),
+    aggregation_approach: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["spei_baseline_id = :bid"]
+    params: dict[str, object] = {"bid": spei_baseline_id}
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    if aggregation_approach is not None:
+        clauses.append("aggregation_approach = :agg")
+        params["agg"] = aggregation_approach
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_spei_spatial_summaries {where}",
+        f"SELECT summary_id, spei_baseline_id, entity_type, entity_id, ym, window_months, "
+        f"aggregation_approach, total_target_area_km2, valid_data_area_km2, spei_value "
+        f"FROM drought.drought_spei_spatial_summaries {where} ORDER BY ym, entity_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"dual_denominators_reported": True, **page}
+
+
+@router.get("/spei/provinces")
+async def get_drought_spei_provinces(
+    connection: Database,
+    spei_baseline_id: str = Query(SPEI_BASELINE_FAO56_APPROX_ID),
+    window_months: int | None = Query(None, ge=1, le=24),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["entity_type = 'PROVINCE'", "spei_baseline_id = :bid"]
+    params: dict[str, object] = {"bid": spei_baseline_id}
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_spei_spatial_summaries {where}",
+        f"SELECT summary_id, spei_baseline_id, entity_id, ym, window_months, aggregation_approach, "
+        f"total_target_area_km2, valid_data_area_km2, spei_value "
+        f"FROM drought.drought_spei_spatial_summaries {where} ORDER BY entity_id, ym LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"administrative_layer": "81_PROVINCES_REUSED", **page}
+
+
+@router.get("/spei/basins")
+async def get_drought_spei_basins(
+    connection: Database,
+    spei_baseline_id: str = Query(SPEI_BASELINE_FAO56_APPROX_ID),
+    window_months: int | None = Query(None, ge=1, le=24),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["entity_type = 'HYDROBASIN_L6'", "spei_baseline_id = :bid"]
+    params: dict[str, object] = {"bid": spei_baseline_id}
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_spei_spatial_summaries {where}",
+        f"SELECT summary_id, spei_baseline_id, entity_id, ym, window_months, aggregation_approach, "
+        f"total_target_area_km2, valid_data_area_km2, spei_value "
+        f"FROM drought.drought_spei_spatial_summaries {where} ORDER BY entity_id, ym LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "basin_layer": "HYDROBASINS_EU_L6_RESEARCH_SUBBASINS",
+        "not_official_25_sygm_basins": True,
+        **page,
+    }
+
+
+@router.get("/spei/episodes")
+async def get_drought_spei_episodes(
+    connection: Database,
+    spei_baseline_id: str = Query(SPEI_BASELINE_FAO56_APPROX_ID),
+    window_months: int | None = Query(None, ge=1, le=24),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["spei_baseline_id = :bid"]
+    params: dict[str, object] = {"bid": spei_baseline_id}
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_spei_episodes {where}",
+        f"SELECT episode_id, spei_baseline_id, episode_category, entity_type, entity_id, "
+        f"window_months, start_ym, end_ym, duration_months, min_spei, peak_severity, "
+        f"cumulative_magnitude, left_censored, right_censored, missing_data_interrupted, recovery_confirmed "
+        f"FROM drought.drought_spei_episodes {where} ORDER BY start_ym, episode_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "episode_category": "RESEARCH_INDICATOR_EPISODE",
+        "official_drought_declaration": False,
+        **page,
+    }
+
+
+@router.get("/spei/spi-comparison")
+async def get_drought_spi_spei_comparison(
+    connection: Database,
+    window_months: int | None = Query(None, ge=1, le=24),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_spi_spei_comparisons {where}",
+        f"SELECT comparison_id, spi_baseline_id, spei_baseline_id, window_months, period_tag, "
+        f"common_samples, pearson_r, spearman_r, mean_spei_minus_spi, dry_threshold_agreement_fraction "
+        f"FROM drought.drought_spi_spei_comparisons {where} ORDER BY window_months, period_tag LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"attribution_claim": False, **page}
+
+
+@router.get("/spei/validation")
+async def get_drought_spei_validation(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    page = await _fetch_paginated_rows(
+        connection,
+        "SELECT COUNT(*) FROM drought.drought_spei_validation_results",
+        "SELECT validation_id, validation_scope, reference_software, max_abs_diff, verdict, notes, validated_at_utc "
+        "FROM drought.drought_spei_validation_results ORDER BY validation_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {**page}
+
+
+@router.get("/spei/data-quality")
+async def get_drought_spei_data_quality(
+    connection: Database,
+    spei_baseline_id: str = Query(SPEI_BASELINE_FAO56_APPROX_ID),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["spei_baseline_id = :bid"]
+    params: dict[str, object] = {"bid": spei_baseline_id}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_spei_results {where}",
+        f"SELECT spei_result_id, spei_baseline_id, window_months, eligible_cells, excluded_cells, "
+        f"successful_fits, failed_fits, valid_reference_values, valid_evaluation_values, "
+        f"lower_tail_clipped, upper_tail_clipped, out_of_support_count "
+        f"FROM drought.drought_spei_results {where} ORDER BY window_months LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"out_of_support_explicitly_withheld": True, **page}
+
+
+@router.get("/spei/map/layers")
+async def get_drought_spei_map_layers(connection: Database) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_spei_parameter_artifacts")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_spei_artifacts": cnt,
+        "layers": [
+            {
+                "layer_id": "drought_spei_provinces_81",
+                "endpoint": "/api/v1/drought/spei/provinces",
+                "type": "PROVINCE_SPEI_SUMMARY",
+                "is_tile_endpoint": False,
+            },
+            {
+                "layer_id": "drought_spei_basins_115",
+                "endpoint": "/api/v1/drought/spei/basins",
+                "type": "HYDROBASIN_L6_SPEI_SUMMARY",
+                "is_tile_endpoint": False,
+            },
+        ],
+        "official_drought_declaration": False,
+    }
+
+
+@router.get("/spei/limitations")
+async def get_drought_spei_limitations(connection: Database) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_spei_baselines")
+    return {
+        "database_status": _db_status(cnt),
+        "limitations": [
+            "Monthly ERA5-Land FAO-56 ET0 is tagged APPROXIMATE_METHOD (uses monthly mean T2m, d2m, and vector wind norm rather than daily Tmax/Tmin and scalar wind speed).",
+            "ERA5-Land potential_evaporation (pev) is open-water/pan equivalent, NOT FAO-56 reference grass crop ET0.",
+            "Thornthwaite (1948) PET is EXPLORATORY temperature-only PET and uses its own separate SPEI baseline.",
+            "Hargreaves-Samani and Daily FAO-56 are INSUFFICIENT_INPUTS nationally (MET-3 daily ERA5 is 0/105).",
+            "SPEI out-of-support observations (x <= gamma) are withheld as NULL rather than silently coerced.",
+            "official_drought_declaration=false, MODEL_NOT_TRAINED, NOT_MODEL_READY, global_system_baseline_frozen=false.",
+        ],
     }
