@@ -227,7 +227,7 @@ def test_dr4_19_endpoints_90_total_and_dr0005_migration_integrity() -> None:
     mig_sql = Path(
         "infrastructure/alembic/versions/dr_0005_soil_moisture_agricultural_drought.sql"
     ).read_text(encoding="utf-8")
-    assert 'revision = "dr_0005_soil_moisture_agricultural_drought"' in mig_py
+    assert 'revision = "dr_0005_soil_moisture_agri"' in mig_py
     assert 'down_revision = "dr_0004_evapotranspiration_spei"' in mig_py
     non_comment_sql = "\n".join(
         ln for ln in mig_sql.splitlines() if not ln.lstrip().startswith("--")

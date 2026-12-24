@@ -14,7 +14,7 @@ from pathlib import Path
 from alembic import op
 from sqlalchemy import text
 
-revision = "dr_0005_soil_moisture_agricultural_drought"
+revision = "dr_0005_soil_moisture_agri"
 down_revision = "dr_0004_evapotranspiration_spei"
 branch_labels = None
 depends_on = None
