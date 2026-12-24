@@ -457,3 +457,12 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
   - Motor & QA: `MODIS_TERRA_C61_VEGETATION_2001_2020_V1` (`2001–2020` sıfır leakage), VCI/TCI/keşifsel VHI (`alpha=0.5`), Konya Ovası `2025-05 VCI=2.97`, `2025-07 VCI=9.64`, SPI/SPEI/SSMI sabit gecikmeli çapraz doğrulama (`M05 SPEI-6 ref r=0.8680`, `M05 SPI-3 eval r=0.7589`, `M07 SPI-6 eval r=0.8106`), float64 round-trip `PASS` (`0.0`), izole `scipy==1.15.2` `PASS`, OS Peak RSS `53.05 MiB <= 2 GiB`.
   - Altyapı: `dr_0006_vegetation_stress` (10 additive tablo), +14 salt okunur GET API (`104` toplam), `apps/web/` = `0`, `ruff=0`, `mypy=0`, `pytest` `46/46 PASS`, 21 `DROUGHT_5_*.md` / `DROUGHT_6_*` raporu + API sözleşmesi.
 - **Sonraki Faz (Onay Bekler):** DROUGHT-6 (`PLANNED_NOT_STARTED` — hidrolojik kuraklık, kar depolama ve yeraltı suyu).
+
+## Oturum Devri — Antigravity (DROUGHT-5R + DROUGHT-6 Tamamlandı, 24 Aralık 2026)
+
+- **DROUGHT-5R (PR #37):** Exact HEAD `273686ee6f8328ff819665b885648a3243ebd4d9`, GitHub Full CI `51618574944` **PASS**.
+- **DROUGHT-6 (`antigravity/drought-dr6-hydrological-groundwater`, worktree `AFET360-Drought-DR6`, `REVIEW_REQUIRED_WITH_LIMITATIONS`):**
+  - **Gerçek Edinim (`62.471 MiB <= 250 MiB`, smoke `0.2995 MiB <= 30 MiB`):** 10/10 ulusal 444 aylık ERA5-Land Grup D (`ro`, `sro`, `ssro`, `sf`, `smlt` 2022-09..2024-02 `00:00` UTC onarımlı + `sd`, `sde`, `rsn`) + 5/5 JRC Global Surface Water 30m göl/baraj ROI. GloFAS v4 EWDS `CATALOGUE_VERIFIED_EWDS_SEPARATE_AUTH_OR_TERMS_REQUIRED`, GRACE `AUTH_REQUIRED`, DSİ `NOT_ACQUIRED_LICENSE_REVIEW_REQUIRED`, 25 SYGM `OFFICIAL_BASIN_GEOMETRY_NOT_ACQUIRED`.
+  - **Motor & QA:** `8258` geçerli kara hücresi, `ro ≈ sro + ssro` `PASS`, SRI-1/3/6/12/24 (Aralık 2025 SRI-12 `-1.8094`), Doğu Anadolu kar kuraklığı, sabit gecikmeli yayılım, float64 round-trip `PASS`, Peak OS RSS `892.82 MiB <= 2 GiB`.
+  - **Altyapı:** `dr_0007_hydrological_drought` (14 tablo), `126` salt okunur GET API (`+22`), `apps/web/` = `0`, 24 yeni DROUGHT-6 raporu/sözleşmesi.
+- **Sonraki Faz (Onay Bekler):** DROUGHT-7 (`NOT_STARTED`).
