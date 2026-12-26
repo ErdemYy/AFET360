@@ -28,3 +28,10 @@ Bu yol haritası, AFET360 Türkiye Ulusal Çoklu Afet Araştırma Platformu alt�
 1. **AV-1 (DEM ve Arazi) ilk fiziki edinim fazıdır** çünkü Copernicus DEM GLO-30 açık lisanslıdır (`OPEN_VERIFIED`), Muğla ve Rize paftaları yerel olarak hazırdır ve Türkiye'nin gerçek çığ araştırma zonlarını (Doğu Anadolu, Doğu Karadeniz, Toroslar) tanımlamadan kar/tetikleyici/yayılım çalışması yapılamaz.
 2. **AFAD TABB ve MGM yüksek irtifa istasyonları** `BLOCKED_PERMISSION_REQUIRED` statüsündedir; bu nedenle AV-2 ve AV-5 planları kurumsal izin alınamadığı durumda açık/hakemli ikincil yollar ile dürüst sınırlama raporlaması üzerine kuruludur.
 3. **AV-0 aşamasında AV-1 başlatılmaz.**
+
+
+## AVALANCHE-0R ve AVALANCHE-1 Güncellemesi (26 Aralık 2026)
+
+- **AV-0R (`bb0c4997c761c8deb46a60a49d2b18cee9a4433b`, PR #43, CI `51952610647` SUCCESS):** Zamansal/mekânsal olay sözleşmesi (`av0r.contracts.v2`), 7 boyutlu fail-closed lisans/kimlik doğrulama/koşul allowlist kapısı ve 3 AV-0R QA raporu tamamlandı.
+- **AV-1 (`antigravity/avalanche-av1-national-terrain`, `REVIEW_REQUIRED_WITH_LIMITATIONS`):** 81 il (`780.043,46 km²`), 19 Copernicus DEM GLO-30 paftası (`8` yeniden kullanım + `11` yeni = `401,47 MiB`), 3 yeni ESA WorldCover 2021 10 m paftası (`212,42 MiB`), toplam yeni transfer `615,888 MiB <= 700 MiB` (`0 B` retry), Peak OS RSS `989,38 MiB <= 2 GiB`, 8/8 analitik sayısal doğrulama PASS, `av_0002_national_terrain` migration (`22` tablo, `0 BYTEA`, `afet360_app` SELECT-only) ve `25` salt okunur GET API teslim edildi.
+- **Sonraki Onay Bekleyen Faz:** `AV-2` (`PLANNED_NOT_STARTED` — `docs/avalanche/AVALANCHE_2_HISTORICAL_EVENT_ACQUISITION_PLAN.md`).

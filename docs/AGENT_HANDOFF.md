@@ -496,3 +496,12 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
 - **Tamamlananlar:** `apps/api/afet360_api/avalanche/` (17 kavram, 14 fail-closed kaynak, 24 değişken, 7 yöntem, kanonik 10 alanlı tarihsel olay sözleşmesi, 11 salt okunur GET API), `av_0001_foundation` additive migration (`12` tablo, `0 BYTEA`, `afet360_app` SELECT-only), `scripts/quality_recovery.py` head güncellemesi, `tests/avalanche/test_av0_foundation.py` ve 12 zorunlu `AVALANCHE_*` belgesi.
 - **Korunan Hatlar & Sınırlar:** `main`, Codex Kuraklık frontend ve diğer tüm afet modülleri/worktree'leri dokunulmadan korundu; `apps/web/` = `0`; yeni dış transfer = `0 B`; kalıcı DB'ye migration uygulanmadı; Graphify `NOT_RUN`; `REVIEW_REQUIRED_WITH_LIMITATIONS`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `official_avalanche_warning=false`, `operational_avalanche_forecast=false`, `forecast_active=false`.
 - **Sonraki Adım:** Kullanıcı incelemesi sonrası açık onay verilirse `AV-1` (Ulusal Coğrafi ve Arazi Altyapısı — `docs/avalanche/AVALANCHE_1_ACQUISITION_PLAN.md`); onay olmadan başlatılmaz.
+
+
+## AVALANCHE-0R + AVALANCHE-1 Oturum Kapanış Özeti (26 Aralık 2026 — Google Antigravity)
+
+- **AV-0R (PR #43 `antigravity/avalanche-av0-foundation`):** Final HEAD `bb0c4997c761c8deb46a60a49d2b18cee9a4433b`, Exact-Head Full CI `51952610647` **SUCCESS**.
+- **AV-1 (`antigravity/avalanche-av1-national-terrain`, worktree `AFET360-Avalanche-AV1`, base = `bb0c4997...`):**
+  - Gerçek veri edinimi (`615,888 MiB <= 700 MiB`, smoke `2,00 MiB <= 20 MiB`, `0 B` retry, Peak OS RSS `989,38 MiB <= 2 GiB`, disk `804,14 MiB <= 5 GiB`): 11 yeni + 8 yeniden kullanılan Copernicus DEM GLO-30 paftası (`138.735,43 km²` geçerli DEM, `%17,79`), 3 yeni + 5 yeniden kullanılan ESA WorldCover 2021 10 m (`147.227,09 km²`), 81 il gerçek sınır kesişimleri (`4 HIGH_PRIORITY_ALPINE_RESEARCH`, `3 MODERATE_MOUNTAIN_RESEARCH`, `0 LOW`, `74 DATA_INSUFFICIENT_UNASSESSED`), `22.390,88 km²` `28°–55°` `TERRAIN_RESEARCH_CANDIDATE_ONLY`.
+  - Altyapı: `terrain_engine.py`, `acquisition.py`, `av_0002_national_terrain` (`22` tablo, `0 BYTEA`, `afet360_app` SELECT-only), `25` salt okunur GET endpoint, `15/15` avalanche pytest PASS, 13 yeni AV-1 raporu + AV-2 planı.
+- **Korunan Sınırlar:** `apps/web/` = `0`, PR #44 Kuraklık frontend ve diğer tüm afet hatları korundu, kalıcı kullanıcı DB'sine migration uygulanmadı, Graphify `NOT_RUN`, `REVIEW_REQUIRED_WITH_LIMITATIONS`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `official_avalanche_warning=false`, `AV-2 PLANNED_NOT_STARTED`.

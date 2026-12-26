@@ -28,3 +28,9 @@
 | `avalanche_runout_flow_height_m` | DYNAMICS | `m` | 5–30 m DEM ağı | Senaryo | Yerel kalibrasyon olmadan mühendislik sertifikasyonu değildir. |
 | `avalanche_impact_pressure_kpa` | DYNAMICS | `kPa` | 5–30 m DEM ağı | Senaryo | Yalnız araştırma duyarlılık kestirimidir; resmî tehlike bölgesi basıncı değildir. |
 | `exposed_buildings_and_road_km` | EXPOSURE | `adet/km` | Vektör çakışma | Statik maruziyet | Mekânsal çakışma can kaybı tahmini veya yapısal dayanım kanıtı değildir. |
+
+
+## AVALANCHE-1 Topografik ve Arazi Örtüsü Türetim Güncellemesi (26 Aralık 2026)
+
+- `av1.terrain_engine.horn1981_zt1987_riley1999.v1` motoruyla WGS84 jeodezik `dx_m(lat)`/`dy_m(lat)` desteği kullanılarak 8 katman (`elevation_m`, `slope_deg`, `aspect_deg` [düz alanda `NULL`], `profile_curvature_m_inv`, `plan_curvature_m_inv`, `tri_m`, `local_relief_m`, `validity_mask`) 19 GLO-30 paftasında üretilmiştir.
+- ESA WorldCover 2021 v200 kategorik sınıfları (`10..100`) bilinear interpolasyon kullanılmadan korunmuştur.

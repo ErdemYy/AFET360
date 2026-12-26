@@ -24,3 +24,9 @@
 - **OpenStreetMap (`ODbL 1.0`)**: Erişim açıktır ancak türev veritabanının yeniden dağıtımı Share-Alike yükümlülüğü doğurur.
 - **AFAD TABB ve MGM**: Web arayüzünden kamuya açık bilgi görüntülenebilmesi, toplu veri çekimi veya yeniden dağıtım izni anlamına **gelmez**.
 - **Akademik Yayınlar**: Makalenin çevrimiçi okunabilir olması, telifli tablo veya şekillerin lisans denetimi olmadan veritabanına aktarılmasına izin vermez.
+
+
+## AVALANCHE-0R ve AVALANCHE-1 Güncellemesi (26 Aralık 2026)
+
+- **AV-0R Allowlist Sertleştirmesi:** Tüm 14 kaynak artık `data_license`, `license_status`, `acquisition_permission`, `redistribution_permission`, `authentication_status`, `terms_acceptance_status` ve `production_ingestion_eligible` boyutlarıyla fail-closed denetlenir. `modis_snow_cover_mod10a1` yerel hesap/koşul doğrulaması olmadığı için `BLOCKED_AUTH_NOT_VERIFIED:ACCOUNT_REQUIRED_NOT_CONFIGURED` statüsüne çekilmiştir.
+- **AV-1 Gerçek Edinim:** `copernicus_dem_glo30` (`11` yeni pafta, `401,47 MiB`) + `esa_worldcover_10m` (`3` yeni pafta, `212,42 MiB`) + smoke (`2,00 MiB`) = `615,888 MiB <= 700 MiB`, `0 B` retry; mevcut 8 DEM + 5 WorldCover + geoBoundaries (`0 B` yeni transfer) salt okunur yeniden kullanılmıştır.
