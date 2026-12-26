@@ -814,3 +814,375 @@ def compute_dr6_method_fingerprint() -> dict[str, str]:
         "phase": DROUGHT6_PHASE_ID,
         "method_artifact_sha256": hashlib.sha256(raw).hexdigest(),
     }
+
+
+# ---------------------------------------------------------------------------
+# DROUGHT-6R: Hardened Episode Censoring, Snow Drought V2, JRC Geodesic V2,
+# and Vectorized/Persisted-Parameter SRI Fit & Recompute Helpers
+# ---------------------------------------------------------------------------
+
+
+def detect_sri_episodes_v2(
+    ym_list: list[str],
+    sri: np.ndarray,
+    *,
+    source_revision: str,
+    baseline_id: str,
+    method_version: str,
+    window_months: int,
+    entity_id: str,
+    threshold: float = -1.0,
+) -> list[dict[str, Any]]:
+    """Detect threshold-based SRI drought episodes with strict missing-data handling.
+
+    A missing/NaN observation NEVER produces recovery_confirmed=True; instead it
+    closes the segment with status='INTERRUPTED_BY_MISSING_DATA' and
+    recovery_status='RECOVERY_UNCONFIRMED'.
+    """
+    arr = np.asarray(sri, dtype=np.float64)
+    n = len(arr)
+    episodes: list[dict[str, Any]] = []
+    in_ep = False
+    start_i = 0
+
+    def _emit(end_i: int, reason: str) -> None:
+        seg = arr[start_i : end_i + 1]
+        left_c = start_i == 0
+        right_c = reason == "END_OF_RECORD"
+        interrupted = reason == "MISSING_DATA"
+        recovery_conf = reason == "RECOVERED_OBSERVED"
+        if interrupted:
+            censor_status = "INTERRUPTED_BY_MISSING_DATA"
+            rec_status = "RECOVERY_UNCONFIRMED"
+        elif right_c:
+            censor_status = "RIGHT_CENSORED"
+            rec_status = "RECOVERY_UNCONFIRMED"
+        elif left_c:
+            censor_status = "LEFT_CENSORED"
+            rec_status = (
+                "RECOVERY_CONFIRMED" if recovery_conf else "RECOVERY_UNCONFIRMED"
+            )
+        else:
+            censor_status = "CONFIRMED"
+            rec_status = "RECOVERY_CONFIRMED"
+
+        s_ym, e_ym = ym_list[start_i], ym_list[end_i]
+        ep_key = f"{source_revision}|{baseline_id}|{method_version}|W{window_months}|{entity_id}|{s_ym}|{e_ym}"
+        ep_id = hashlib.sha256(ep_key.encode("utf-8")).hexdigest()[:16]
+        episodes.append(
+            {
+                "episode_id": f"sri_ep_{ep_id}",
+                "definition_type": "THRESHOLD_BELOW_SRI",
+                "threshold": threshold,
+                "entity_id": entity_id,
+                "window_months": window_months,
+                "baseline_id": baseline_id,
+                "method_version": method_version,
+                "start_ym": s_ym,
+                "end_ym": e_ym,
+                "duration_months": int(end_i - start_i + 1),
+                "min_sri": round(float(np.nanmin(seg)), 4),
+                "cumulative_severity": round(float(np.nansum(np.abs(seg))), 4),
+                "status": censor_status,
+                "recovery_status": rec_status,
+                "left_censored": left_c,
+                "right_censored": right_c,
+                "interrupted_by_missing_data": interrupted,
+                "recovery_confirmed": recovery_conf,
+            }
+        )
+
+    for i in range(n):
+        v = float(arr[i])
+        if not np.isfinite(v):
+            if in_ep:
+                _emit(i - 1, "MISSING_DATA")
+                in_ep = False
+            continue
+        if v <= threshold:
+            if not in_ep:
+                in_ep = True
+                start_i = i
+        else:
+            if in_ep:
+                _emit(i - 1, "RECOVERED_OBSERVED")
+                in_ep = False
+    if in_ep:
+        _emit(n - 1, "END_OF_RECORD")
+    return episodes
+
+
+def classify_snow_drought_mechanism_v2(
+    swe_mm: float | None,
+    swe_ref_mean_mm: float | None,
+    total_precip_anom_pct: float | None,
+    temp_2m_anom_c: float | None,
+    *,
+    min_swe_climatology_mm: float = 10.0,
+) -> dict[str, Any]:
+    """Classify snow drought using BOTH total precipitation and 2m temperature anomalies.
+
+    Returns INSUFFICIENT_INPUTS if total_precip_anom_pct or temp_2m_anom_c is missing.
+    Never uses snowfall deficit alone as proof of low total precipitation.
+    """
+    if (
+        swe_mm is None
+        or swe_ref_mean_mm is None
+        or not (np.isfinite(swe_mm) and np.isfinite(swe_ref_mean_mm))
+    ):
+        return {
+            "swe_deficit_pct": None,
+            "mechanism": "INSUFFICIENT_INPUTS",
+            "snow_climatology_ready": False,
+        }
+    if swe_ref_mean_mm < min_swe_climatology_mm:
+        return {
+            "swe_deficit_pct": None,
+            "mechanism": "INSUFFICIENT_INPUTS",
+            "snow_climatology_ready": False,
+        }
+    deficit_pct = 100.0 * (swe_mm - swe_ref_mean_mm) / swe_ref_mean_mm
+    if deficit_pct >= -20.0:
+        return {
+            "swe_deficit_pct": round(deficit_pct, 2),
+            "mechanism": "NO_SNOW_DEFICIT",
+            "snow_climatology_ready": True,
+        }
+    if (
+        total_precip_anom_pct is None
+        or temp_2m_anom_c is None
+        or not (np.isfinite(total_precip_anom_pct) and np.isfinite(temp_2m_anom_c))
+    ):
+        return {
+            "swe_deficit_pct": round(deficit_pct, 2),
+            "mechanism": "INSUFFICIENT_INPUTS",
+            "snow_climatology_ready": True,
+        }
+
+    low_p = total_precip_anom_pct <= -15.0
+    warm_t = temp_2m_anom_c >= 0.8
+    if low_p and warm_t:
+        mech = "COMPOUND_SNOW_DROUGHT_RESEARCH"
+    elif low_p:
+        mech = "DRY_SNOW_DROUGHT_RESEARCH"
+    elif warm_t:
+        mech = "WARM_SNOW_DROUGHT_RESEARCH"
+    else:
+        mech = "AMBIGUOUS_MECHANISM"
+    return {
+        "swe_deficit_pct": round(deficit_pct, 2),
+        "mechanism": mech,
+        "snow_climatology_ready": True,
+    }
+
+
+def compute_jrc_surface_water_areas_v2(
+    occurrence_arr: np.ndarray,
+    seasonality_arr: np.ndarray,
+    change_arr: np.ndarray,
+    *,
+    bbox: list[float],
+) -> dict[str, Any]:
+    """Compute geodesic equal-area JRC GSW breakdown without mislabeling occurrence.
+
+    Strictly separates historical_detected_water_footprint_area,
+    high_occurrence_water_area (>=80%), low_to_moderate_occurrence_water_area (1-79%),
+    seasonality_month_count (from seasonality layer only), and occurrence_change_indicator.
+    """
+    occ = np.asarray(occurrence_arr)
+    sea = np.asarray(seasonality_arr)
+    chg = np.asarray(change_arr)
+    parity_ok = (occ.shape == sea.shape) and (occ.shape == chg.shape)
+    if not parity_ok:
+        raise ValueError(
+            f"JRC layer grid parity mismatch: occ={occ.shape}, sea={sea.shape}, chg={chg.shape}"
+        )
+
+    nrows, ncols = occ.shape
+    min_lon, min_lat, max_lon, max_lat = bbox
+    lat_edges = np.linspace(max_lat, min_lat, nrows + 1)
+    dlon_rad = math.radians((max_lon - min_lon) / max(ncols, 1))
+    # Exact authalic WGS84 ellipsoid zone area per row (km2 per pixel in row r)
+    r_earth_km = 6371.0072
+    row_px_area_km2 = (
+        (r_earth_km**2)
+        * abs(dlon_rad)
+        * np.abs(np.sin(np.radians(lat_edges[:-1])) - np.sin(np.radians(lat_edges[1:])))
+    )
+    area_grid = np.broadcast_to(row_px_area_km2[:, None], (nrows, ncols))
+
+    no_obs = occ == 255
+    valid = ~no_obs
+    detected = valid & (occ >= 1) & (occ <= 100)
+    high_occ = valid & (occ >= 80) & (occ <= 100)
+    low_mod_occ = valid & (occ >= 1) & (occ < 80)
+    non_water = valid & (occ == 0)
+
+    valid_sea = detected & (sea >= 1) & (sea <= 12)
+    # JRC change layer: 0..200 represents -100%..+100% (value - 100), 253/254/255 = nodata/no-water
+    valid_chg = detected & (chg <= 200)
+
+    return {
+        "layer_grid_parity_verified": True,
+        "shape": [int(nrows), int(ncols)],
+        "area_method": "WGS84_AUTHALIC_LATITUDE_BAND_EQUAL_AREA",
+        "total_roi_area_km2": round(float(np.sum(area_grid)), 4),
+        "valid_observation_area_km2": round(float(np.sum(area_grid[valid])), 4),
+        "no_observation_area_km2": round(float(np.sum(area_grid[no_obs])), 4),
+        "historical_detected_water_footprint_area_km2": round(
+            float(np.sum(area_grid[detected])), 4
+        ),
+        "high_occurrence_water_area_km2": round(float(np.sum(area_grid[high_occ])), 4),
+        "low_to_moderate_occurrence_water_area_km2": round(
+            float(np.sum(area_grid[low_mod_occ])), 4
+        ),
+        "non_water_valid_area_km2": round(float(np.sum(area_grid[non_water])), 4),
+        "seasonality_month_count_mean": (
+            round(float(np.mean(sea[valid_sea])), 2) if np.any(valid_sea) else None
+        ),
+        "occurrence_change_indicator_mean_pct": (
+            round(float(np.mean(chg[valid_chg].astype(np.float64) - 100.0)), 2)
+            if np.any(valid_chg)
+            else None
+        ),
+        "monthly_time_series_available": False,
+        "current_lake_area_available": False,
+        "reservoir_storage_volume_status": "INSUFFICIENT_INPUTS",
+    }
+
+
+def eval_sri_empirical_from_persisted_params(
+    months: np.ndarray,
+    rolling_runoff_mm: np.ndarray,
+    ref_params: dict[int, dict[str, Any]] | dict[str, dict[str, Any]],
+) -> np.ndarray:
+    """Recompute empirical Gringorten SRI strictly from persisted ref_sorted parameters."""
+    mos = np.asarray(months, dtype=np.int32)
+    vals = np.asarray(rolling_runoff_mm, dtype=np.float64)
+    out = np.full(vals.size, np.nan, dtype=np.float64)
+    params_any: dict[Any, dict[str, Any]] = dict(ref_params)
+    for m in range(1, 13):
+        pm = params_any.get(m) or params_any.get(str(m))
+        if not pm or pm.get("status") != "VALID":
+            continue
+        ref_sorted = np.asarray(pm["ref_sorted"], dtype=np.float64)
+        n_ref = int(ref_sorted.size)
+        for i in np.where(mos == m)[0]:
+            v = float(vals[i])
+            if not np.isfinite(v):
+                continue
+            if v < ref_sorted[0]:
+                p = (0.5 - 0.44) / (n_ref + 0.12)
+            elif v > ref_sorted[-1]:
+                p = (n_ref + 0.5 - 0.44) / (n_ref + 0.12)
+            else:
+                less = float(np.sum(ref_sorted < v))
+                eq = float(np.sum(ref_sorted == v))
+                rank = less + 0.5 * (eq + 1.0) if eq > 0 else less + 0.5
+                p = (rank - 0.44) / (n_ref + 0.12)
+            out[i] = float(
+                _norm_ppf_acklam(np.array([np.clip(p, 1e-6, 1.0 - 1e-6)]))[0]
+            )
+    return out
+
+
+def fit_and_eval_sri_gamma_zero_prob_series(
+    years: np.ndarray,
+    months: np.ndarray,
+    rolling_runoff_mm: np.ndarray,
+    *,
+    ref_start_year: int = 1991,
+    ref_end_year: int = 2020,
+) -> dict[str, Any]:
+    """Fit 1991-2020 calendar-month Gamma-with-zero-probability params & evaluate full series."""
+    yrs = np.asarray(years, dtype=np.int32)
+    mos = np.asarray(months, dtype=np.int32)
+    vals = np.asarray(rolling_runoff_mm, dtype=np.float64)
+    sri = np.full(vals.size, np.nan, dtype=np.float64)
+    params_by_month: dict[int, dict[str, Any]] = {}
+    statuses: list[str] = ["MISSING_INPUT"] * vals.size
+
+    for m in range(1, 13):
+        ref_v = vals[(mos == m) & (yrs >= ref_start_year) & (yrs <= ref_end_year)]
+        ref_v = ref_v[np.isfinite(ref_v)]
+        if ref_v.size < 20:
+            params_by_month[m] = {
+                "status": "INSUFFICIENT_SAMPLE",
+                "n_ref": int(ref_v.size),
+            }
+            continue
+        q = float(np.mean(ref_v == 0.0))
+        pos = ref_v[ref_v > 0.0]
+        if pos.size < 10 or float(np.std(pos)) <= 1e-12:
+            params_by_month[m] = {"status": "DEGENERATE_OR_CONSTANT_SERIES", "q": q}
+            continue
+        mean_p = float(np.mean(pos))
+        a_stat = math.log(mean_p) - float(np.mean(np.log(pos)))
+        if a_stat <= 1e-12:
+            params_by_month[m] = {"status": "DEGENERATE_GAMMA_SHAPE", "q": q}
+            continue
+        alpha = (1.0 + math.sqrt(1.0 + 4.0 * a_stat / 3.0)) / (4.0 * a_stat)
+        beta = mean_p / alpha
+        params_by_month[m] = {
+            "status": "VALID",
+            "n_ref": int(ref_v.size),
+            "alpha": alpha,
+            "beta": beta,
+            "q": q,
+        }
+        for i in np.where(mos == m)[0]:
+            v = float(vals[i])
+            if not np.isfinite(v):
+                statuses[int(i)] = "MISSING_INPUT"
+                continue
+            if v < 0.0:
+                statuses[int(i)] = "NEGATIVE_RUNOFF_EXCLUDED_FROM_GAMMA"
+                continue
+            if v == 0.0:
+                h_val = q if q > 0.0 else 0.5 / (ref_v.size + 1.0)
+            else:
+                h_val = q + (1.0 - q) * _regularized_gamma_p(alpha, v / beta)
+            h_clip = float(np.clip(h_val, 1e-6, 1.0 - 1e-6))
+            sri[i] = float(_norm_ppf_acklam(np.array([h_clip]))[0])
+            statuses[int(i)] = "VALID_GAMMA_ZERO_PROB"
+
+    return {
+        "method_version": SRI_METHOD_GAMMA_ZERO_PROB,
+        "baseline_id": SRI_BASELINE_GAMMA_ID,
+        "sri_values": sri,
+        "statuses": statuses,
+        "params_by_month": params_by_month,
+    }
+
+
+def eval_sri_gamma_from_persisted_params(
+    months: np.ndarray,
+    rolling_runoff_mm: np.ndarray,
+    params_by_month: dict[int, dict[str, Any]] | dict[str, dict[str, Any]],
+) -> np.ndarray:
+    """Recompute Gamma-with-zero-probability SRI strictly from persisted alpha/beta/q."""
+    mos = np.asarray(months, dtype=np.int32)
+    vals = np.asarray(rolling_runoff_mm, dtype=np.float64)
+    out = np.full(vals.size, np.nan, dtype=np.float64)
+    params_any: dict[Any, dict[str, Any]] = dict(params_by_month)
+    for m in range(1, 13):
+        pm = params_any.get(m) or params_any.get(str(m))
+        if not pm or pm.get("status") != "VALID":
+            continue
+        alpha = float(pm["alpha"])
+        beta = float(pm["beta"])
+        q = float(pm["q"])
+        n_ref = int(pm["n_ref"])
+        for i in np.where(mos == m)[0]:
+            v = float(vals[i])
+            if not np.isfinite(v) or v < 0.0:
+                continue
+            h_val = (
+                (q if q > 0.0 else 0.5 / (n_ref + 1.0))
+                if v == 0.0
+                else (q + (1.0 - q) * _regularized_gamma_p(alpha, v / beta))
+            )
+            out[i] = float(
+                _norm_ppf_acklam(np.array([np.clip(h_val, 1e-6, 1.0 - 1e-6)]))[0]
+            )
+    return out

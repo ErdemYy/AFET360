@@ -16,15 +16,21 @@ from afet360_api.drought.hydrological_drought import (
     HYDROLOGICAL_CONCEPT_TAXONOMY,
     IMMUTABLE_HYDROLOGICAL_STATUS,
     classify_snow_drought_mechanism,
+    classify_snow_drought_mechanism_v2,
     compute_dr6_method_fingerprint,
     compute_exploratory_water_balance_residual,
     compute_jrc_surface_water_areas,
+    compute_jrc_surface_water_areas_v2,
     compute_kge,
     compute_nse,
     compute_rolling_runoff_sums,
     compute_runoff_generation_volume_m3,
     compute_sri_gamma_zero_prob_1d,
+    detect_sri_episodes_v2,
+    eval_sri_empirical_from_persisted_params,
+    eval_sri_gamma_from_persisted_params,
     fit_and_eval_sri_empirical_1d,
+    fit_and_eval_sri_gamma_zero_prob_series,
     verify_runoff_partition,
 )
 from afet360_api.drought.routes import router as drought_router
@@ -212,3 +218,109 @@ def test_drought6_22_endpoints_126_total_openapi_and_migration() -> None:
     assert f'revision = "{DROUGHT6_SCHEMA_REVISION}"' in txt
     assert 'down_revision = "dr_0006_vegetation_stress"' in txt
     assert len(DROUGHT6_SCHEMA_REVISION) <= 32
+
+
+def test_dr6r_episode_missing_data_interruption_and_deterministic_id() -> None:
+    ym = ["2024-01", "2024-02", "2024-03", "2024-04", "2024-05", "2024-06"]
+    # Episode interrupted by NaN at 2024-04 -> MUST NOT mark recovery_confirmed=True!
+    vals = np.array([0.2, -1.3, -1.5, np.nan, -0.2, 0.4])
+    eps = detect_sri_episodes_v2(
+        ym,
+        vals,
+        threshold=-1.0,
+        source_revision="ERA5L_GRPD_V2",
+        baseline_id="SRI12_V2",
+        method_version="EMP_V2",
+        window_months=12,
+        entity_id="TURKIYE",
+    )
+    assert len(eps) == 1
+    assert eps[0]["status"] == "INTERRUPTED_BY_MISSING_DATA"
+    assert eps[0]["recovery_status"] == "RECOVERY_UNCONFIRMED"
+    assert eps[0]["recovery_confirmed"] is False
+    assert eps[0]["definition_type"] == "THRESHOLD_BELOW_SRI"
+    # Deterministic ID parity
+    eps2 = detect_sri_episodes_v2(
+        ym,
+        vals,
+        threshold=-1.0,
+        source_revision="ERA5L_GRPD_V2",
+        baseline_id="SRI12_V2",
+        method_version="EMP_V2",
+        window_months=12,
+        entity_id="TURKIYE",
+    )
+    assert eps[0]["episode_id"] == eps2[0]["episode_id"]
+
+    # Confirmed recovery when followed by valid above-threshold value
+    vals_rec = np.array([0.2, -1.3, -1.5, -0.4, 0.1, 0.4])
+    eps_rec = detect_sri_episodes_v2(
+        ym,
+        vals_rec,
+        threshold=-1.0,
+        source_revision="ERA5L_GRPD_V2",
+        baseline_id="SRI12_V2",
+        method_version="EMP_V2",
+        window_months=12,
+        entity_id="TURKIYE",
+    )
+    assert len(eps_rec) == 1
+    assert eps_rec[0]["status"] == "CONFIRMED"
+    assert eps_rec[0]["recovery_status"] == "RECOVERY_CONFIRMED"
+    assert eps_rec[0]["recovery_confirmed"] is True
+
+
+def test_dr6r_snow_v2_missing_temp_and_jrc_v2_geodesic_separation() -> None:
+    # Missing temperature MUST return INSUFFICIENT_INPUTS
+    miss_t = classify_snow_drought_mechanism_v2(40.0, 100.0, -30.0, None)
+    assert miss_t["mechanism"] == "INSUFFICIENT_INPUTS"
+    miss_p = classify_snow_drought_mechanism_v2(40.0, 100.0, None, 2.5)
+    assert miss_p["mechanism"] == "INSUFFICIENT_INPUTS"
+    comp = classify_snow_drought_mechanism_v2(40.0, 100.0, -30.0, 2.5)
+    assert comp["mechanism"] == "COMPOUND_SNOW_DROUGHT_RESEARCH"
+
+    # JRC V2 geodesic equal-area & layer parity guard
+    occ = np.array([[100, 30], [0, 255]], dtype=np.uint8)
+    sea = np.array([[12, 4], [0, 255]], dtype=np.uint8)
+    chg = np.array([[0, 110], [253, 255]], dtype=np.uint8)
+    res = compute_jrc_surface_water_areas_v2(
+        occ,
+        sea,
+        chg,
+        bbox=[32.0, 38.5, 32.0005, 38.5005],
+    )
+    assert res["layer_grid_parity_verified"] is True
+    assert res["area_method"] == "WGS84_AUTHALIC_LATITUDE_BAND_EQUAL_AREA"
+    assert res["high_occurrence_water_area_km2"] > 0.0
+    assert res["low_to_moderate_occurrence_water_area_km2"] > 0.0
+    assert res["historical_detected_water_footprint_area_km2"] == pytest.approx(
+        res["high_occurrence_water_area_km2"]
+        + res["low_to_moderate_occurrence_water_area_km2"],
+        abs=1e-4,
+    )
+    assert res["seasonality_month_count_mean"] == pytest.approx(8.0)
+    assert res["reservoir_storage_volume_status"] == "INSUFFICIENT_INPUTS"
+    # Grid mismatch raises ValueError
+    with pytest.raises(ValueError, match="grid parity mismatch"):
+        compute_jrc_surface_water_areas_v2(
+            occ, sea[:1, :], chg, bbox=[32.0, 38.5, 32.0005, 38.5005]
+        )
+
+
+def test_dr6r_persisted_parameter_recomputation_roundtrip() -> None:
+    years = np.repeat(np.arange(1991, 2026), 12)
+    months = np.tile(np.arange(1, 13), 35)
+    rng = np.random.default_rng(123)
+    ro = rng.gamma(2.5, 12.0, size=years.size)
+
+    emp = fit_and_eval_sri_empirical_1d(years, months, ro)
+    re_emp = eval_sri_empirical_from_persisted_params(months, ro, emp["ref_params"])
+    assert np.nanmax(np.abs(emp["sri_values"] - re_emp)) == pytest.approx(
+        0.0, abs=1e-12
+    )
+
+    gam = fit_and_eval_sri_gamma_zero_prob_series(years, months, ro)
+    re_gam = eval_sri_gamma_from_persisted_params(months, ro, gam["params_by_month"])
+    assert np.nanmax(np.abs(gam["sri_values"] - re_gam)) == pytest.approx(
+        0.0, abs=1e-12
+    )
