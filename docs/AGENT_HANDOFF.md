@@ -473,3 +473,10 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
 - **DROUGHT-7 (PR #39 Draft, base: DROUGHT-6R):** `antigravity/drought-dr7-compound-flash-drought` · Migration `dr_0008_compound_drought` · `146` salt okunur GET endpoint · Ulusal bileşik kuraklık (SPI V2 + SPEI V2 + SSMI V2 + SRI V2 + T2m anomalisi) + duyarlılık analizi + 4 çapraz tehlike handoff sözleşmesi + Ford & Labosier (2017) pentad flash drought motoru (günlük CDS pilotu `PENDING_PROVIDER_QUEUE`, uydurma olay yok).
 - **Korunan Hatlar:** `main`, PR #7, #10–13, #14–18, #25, #19–30, #31–38, `apps/web/` (`0` değişiklik).
 - **Sonraki Adım:** Kullanıcı incelemesi sonrası onaylanırsa DROUGHT-8; onay olmadan yeni faza geçilmeyecek.
+
+## DROUGHT-7R + DROUGHT-8 Oturum Kapanış Özeti
+
+- **DROUGHT-7R (PR #39):** `70bb469753bc8e50774ca5472cfac6aabb5d3c95` · Full CI `51936344969` **PASS**.
+- **DROUGHT-8 (Stacked Draft PR #40, base: DROUGHT-7R):** `antigravity/drought-dr8-historical-impacts` · Migration `dr_0009_historical_impacts` · `166` salt okunur GET endpoint · Tarihsel kuraklık envanteri, gerçek ulusal tarımsal verim/alan/üretim QA, sızıntısız detrended anomaliler, kuraklık–verim ilişkileri, ekonomik/nominal-real QA ve label readiness sözleşmesi.
+- **Korunan Hatlar:** `main`, PR #7..#39, `apps/web/` (`0` değişiklik).
+- **Sonraki Adım:** Kullanıcı incelemesi sonrası açık onay verilirse DROUGHT-9; onay olmadan başlatılmaz.

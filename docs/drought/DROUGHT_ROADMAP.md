@@ -79,3 +79,8 @@
 
 - Ulusal 444 aylık ERA5-Land Grup D runoff/snow, SRI-1/3/6/12/24, Warm/Dry kar kuraklığı, 5 göl/baraj JRC 30m yüzey suyu alanı, `dr_0007_hydrological_drought` ve `126` salt okunur GET API teslim edildi.
 - **DROUGHT-7 (Bileşik Kuraklık, Flash Drought & Sosyoekonomik/Sistem Entegrasyonu):** `NOT_STARTED` (kullanıcı açık onayı beklenir).
+
+### DROUGHT-7R & DROUGHT-8 Tamamlanma Notu
+- **DROUGHT-7R:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (PR #39 `70bb4697`, CI `51936344969` PASS).
+- **DROUGHT-8:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (Stacked Draft PR #40, `dr_0009_historical_impacts`, `166` GET endpoint, ulusal tarihsel etki/tarımsal verim/ekonomik QA tamamlandı).
+- **DROUGHT-9:** `PLANNED_NOT_STARTED` (taslak plan: `docs/drought/DROUGHT_9_FORECAST_VERIFICATION_RESEARCH_PLAN.md`).

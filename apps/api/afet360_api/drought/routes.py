@@ -42,6 +42,15 @@ from .evapotranspiration_spei import (
     SPEI_METHOD_LOGLOGISTIC_PWM,
     SPEI_WINDOWS_MONTHS,
 )
+from .historical_drought_impacts import (
+    DROUGHT8_METHOD_VERSION,
+    DROUGHT8_SCHEMA_REVISION,
+    FOUR_CONCEPT_SEPARATION,
+    IMMUTABLE_DR8_STATUS,
+    TURKIYE_CROP_REGISTRY,
+    TURKIYE_REGIONAL_CROP_CALENDARS,
+    compute_dr8_method_fingerprint,
+)
 from .indicator_registry import (
     DROUGHT_INDICATOR_MAP,
     DROUGHT_INDICATOR_REGISTRY,
@@ -4405,4 +4414,549 @@ async def get_drought_compound_status(
         "schema_revision": DROUGHT7_SCHEMA_REVISION,
         "method_version": DROUGHT7_METHOD_VERSION,
         **IMMUTABLE_DR7_STATUS,
+    }
+
+
+# ============================================================================
+# DROUGHT-8: Historical Drought Inventory, Agricultural & Economic Impacts (20)
+# ============================================================================
+
+
+@router.get("/impacts/sources")
+async def get_drought_impact_sources(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_source_documents {where}",
+        f"SELECT document_id, provider, title, data_license, access_terms, "
+        f"acquisition_permission, redistribution_permission, expected_coverage, "
+        f"actual_coverage, acquisition_status, source_url, retrieval_timestamp "
+        f"FROM drought.drought_source_documents {where} "
+        f"ORDER BY document_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {
+        "four_concept_separation": list(FOUR_CONCEPT_SEPARATION),
+        **IMMUTABLE_DR8_STATUS,
+        **page,
+    }
+
+
+@router.get("/impacts/events")
+async def get_drought_impact_events(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_canonical_events {where}",
+        f"SELECT canonical_event_id, canonical_episode_key, title, start_year, end_year, "
+        f"date_precision, spatial_scope, status, source_record_count, "
+        f"highest_evidence_tier, is_official_declaration "
+        f"FROM drought.drought_canonical_events {where} "
+        f"ORDER BY start_year DESC LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {**IMMUTABLE_DR8_STATUS, **page}
+
+
+@router.get("/impacts/events/{event_id}")
+async def get_drought_impact_event_detail(
+    event_id: str,
+    connection: Database,
+    include_synthetic: bool = Query(False),
+) -> dict[str, object]:
+    clauses = ["canonical_event_id = :eid"]
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_canonical_events {where}",
+        f"SELECT canonical_event_id, canonical_episode_key, title, start_year, end_year, "
+        f"date_precision, spatial_scope, status, source_record_count, "
+        f"highest_evidence_tier, is_official_declaration "
+        f"FROM drought.drought_canonical_events {where} LIMIT :limit OFFSET :offset",
+        {"eid": event_id},
+        1,
+        0,
+    )
+    return {"event_id": event_id, **IMMUTABLE_DR8_STATUS, **page}
+
+
+@router.get("/impacts/observations")
+async def get_drought_impact_observations(
+    connection: Database,
+    impact_domain: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if impact_domain is not None:
+        clauses.append("impact_domain = :dom")
+        params["dom"] = impact_domain
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_impact_observations {where}",
+        f"SELECT observation_id, canonical_event_id, document_id, impact_domain, "
+        f"entity_type, entity_id, observation_year, date_precision, evidence_tier, "
+        f"causal_attribution_verified, summary "
+        f"FROM drought.drought_impact_observations {where} "
+        f"ORDER BY observation_year DESC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {**IMMUTABLE_DR8_STATUS, **page}
+
+
+@router.get("/impacts/reconciliation")
+async def get_drought_impact_reconciliation(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_event_reconciliations {where}",
+        f"SELECT reconciliation_id, canonical_event_id, source_record_id, "
+        f"reconciliation_status, reconciliation_evidence "
+        f"FROM drought.drought_event_reconciliations {where} "
+        f"ORDER BY reconciliation_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {"duplicate_source_collapsing_enforced": True, **page}
+
+
+@router.get("/impacts/coverage")
+async def get_drought_impact_coverage(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    page = await _fetch_paginated_rows(
+        connection,
+        "SELECT COUNT(*) FROM drought.drought_impact_coverage",
+        "SELECT coverage_id, domain, entity_type, target_entities_count, "
+        "observed_entities_count, coverage_status, notes "
+        "FROM drought.drought_impact_coverage "
+        "ORDER BY coverage_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {"national_vs_81_provinces_separated": True, **page}
+
+
+@router.get("/impacts/agriculture/crops")
+async def get_drought_impact_agriculture_crops(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    page = await _fetch_paginated_rows(
+        connection,
+        "SELECT COUNT(*) FROM drought.drought_crop_registry",
+        "SELECT crop_id, name_tr, season_type, tuik_group "
+        "FROM drought.drought_crop_registry "
+        "ORDER BY crop_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {"crop_catalog": list(TURKIYE_CROP_REGISTRY), **page}
+
+
+@router.get("/impacts/agriculture/calendars")
+async def get_drought_impact_agriculture_calendars(
+    connection: Database,
+    crop_id: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if crop_id is not None:
+        clauses.append("crop_id = :cid")
+        params["cid"] = crop_id
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_crop_calendars {where}",
+        f"SELECT calendar_id, crop_id, agroclimatic_region, season_type, "
+        f"sowing_months_json, flowering_months_json, harvest_months_json, "
+        f"critical_drought_windows_json, irrigation_context "
+        f"FROM drought.drought_crop_calendars {where} "
+        f"ORDER BY crop_id, agroclimatic_region LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "regional_calendar_catalog": list(TURKIYE_REGIONAL_CROP_CALENDARS),
+        "uniform_national_calendar_prohibited": True,
+        **page,
+    }
+
+
+@router.get("/impacts/agriculture/production")
+async def get_drought_impact_agriculture_production(
+    connection: Database,
+    crop_id: str | None = Query(None),
+    entity_type: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if crop_id is not None:
+        clauses.append("crop_id = :cid")
+        params["cid"] = crop_id
+    if entity_type is not None:
+        clauses.append("entity_type = :et")
+        params["et"] = entity_type
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_agricultural_statistics {where}",
+        f"SELECT stat_id, entity_type, entity_id, crop_id, observation_year, "
+        f"production_tonnes, planted_area_hectares, harvested_area_hectares, "
+        f"yield_kg_per_hectare, original_unit, record_status, identity_qa_status "
+        f"FROM drought.drought_agricultural_statistics {where} "
+        f"ORDER BY observation_year DESC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"preliminary_vs_final_separated": True, **page}
+
+
+@router.get("/impacts/agriculture/yield")
+async def get_drought_impact_agriculture_yield(
+    connection: Database,
+    crop_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if crop_id is not None:
+        clauses.append("crop_id = :cid")
+        params["cid"] = crop_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_agricultural_statistics {where}",
+        f"SELECT stat_id, entity_type, entity_id, crop_id, observation_year, "
+        f"yield_kg_per_hectare, harvested_area_hectares, record_status, identity_qa_status "
+        f"FROM drought.drought_agricultural_statistics {where} "
+        f"ORDER BY observation_year DESC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"crop_yield_prediction_active": False, **page}
+
+
+@router.get("/impacts/agriculture/anomalies")
+async def get_drought_impact_agriculture_anomalies(
+    connection: Database,
+    crop_id: str | None = Query(None),
+    period_role: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if crop_id is not None:
+        clauses.append("crop_id = :cid")
+        params["cid"] = crop_id
+    if period_role is not None:
+        clauses.append("period_role = :pr")
+        params["pr"] = period_role
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_yield_anomaly_records {where}",
+        f"SELECT anomaly_id, entity_type, entity_id, crop_id, observation_year, "
+        f"period_role, baseline_id, yield_kg_per_hectare, pct_anom_vs_ref_mean, "
+        f"detrended_pct_anom, detrended_z_score, is_yield_forecast "
+        f"FROM drought.drought_yield_anomaly_records {where} "
+        f"ORDER BY observation_year DESC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"trend_fitted_strictly_on_reference_period": True, **page}
+
+
+@router.get("/impacts/agriculture/correlations")
+async def get_drought_impact_agriculture_correlations(
+    connection: Database,
+    crop_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if crop_id is not None:
+        clauses.append("crop_id = :cid")
+        params["cid"] = crop_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_impact_indicator_links {where}",
+        f"SELECT link_id, entity_type, entity_id, crop_id, indicator_id, period_role, "
+        f"sample_count, pearson_r, spearman_rho, bootstrap_ci95_low, "
+        f"bootstrap_ci95_high, irrigation_status, correlation_is_not_causation "
+        f"FROM drought.drought_impact_indicator_links {where} "
+        f"ORDER BY link_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"correlation_is_not_causation": True, **page}
+
+
+@router.get("/impacts/water-resources")
+async def get_drought_impact_water_resources(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_water_resource_impacts {where}",
+        f"SELECT water_impact_id, document_id, impact_category, entity_type, entity_id, "
+        f"observation_year, date_precision, quantitative_value, unit, evidence_tier, "
+        f"drought_causation_documented, summary "
+        f"FROM drought.drought_water_resource_impacts {where} "
+        f"ORDER BY observation_year DESC LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {"era5l_runoff_not_reservoir_or_groundwater": True, **page}
+
+
+@router.get("/impacts/economic")
+async def get_drought_impact_economic(
+    connection: Database,
+    economic_class: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if economic_class is not None:
+        clauses.append("economic_class = :ec")
+        params["ec"] = economic_class
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_economic_impact_records {where}",
+        f"SELECT economic_record_id, document_id, economic_class, original_amount, "
+        f"currency, price_year, nominal_or_real, real_deflated_amount, deflator_formula, "
+        f"economic_sector, spatial_scope_level, reporting_period, evidence_tier "
+        f"FROM drought.drought_economic_impact_records {where} "
+        f"ORDER BY economic_record_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "insurance_payout_not_total_economic_loss": True,
+        "production_times_price_prohibited_as_verified_loss": True,
+        **IMMUTABLE_DR8_STATUS,
+        **page,
+    }
+
+
+@router.get("/impacts/provinces")
+async def get_drought_impact_provinces(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["entity_type = 'PROVINCE'"]
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_impact_observations {where}",
+        f"SELECT observation_id, entity_id, impact_domain, observation_year, "
+        f"date_precision, evidence_tier, summary "
+        f"FROM drought.drought_impact_observations {where} "
+        f"ORDER BY entity_id, observation_year DESC LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {
+        "province_infrastructure_count": 81,
+        "no_fake_point_coordinates_from_province_records": True,
+        **page,
+    }
+
+
+@router.get("/impacts/basins")
+async def get_drought_impact_basins(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(150, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["entity_type = 'HYDROBASIN_L6'"]
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_impact_observations {where}",
+        f"SELECT observation_id, entity_id, impact_domain, observation_year, "
+        f"date_precision, evidence_tier, summary "
+        f"FROM drought.drought_impact_observations {where} "
+        f"ORDER BY entity_id, observation_year DESC LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {"not_official_25_sygm_basins": True, **page}
+
+
+@router.get("/impacts/map/layers")
+async def get_drought_impact_map_layers(
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_impact_observations")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_impact_observations": cnt,
+        "layers": [
+            {
+                "layer_id": "historical_drought_periods",
+                "endpoint": "/api/v1/drought/impacts/events",
+            },
+            {
+                "layer_id": "province_indicator_coverage_81",
+                "endpoint": "/api/v1/drought/impacts/coverage",
+            },
+            {
+                "layer_id": "agricultural_production_anomalies",
+                "endpoint": "/api/v1/drought/impacts/agriculture/production",
+            },
+            {
+                "layer_id": "agricultural_yield_anomalies",
+                "endpoint": "/api/v1/drought/impacts/agriculture/anomalies",
+            },
+            {
+                "layer_id": "water_resource_impacts",
+                "endpoint": "/api/v1/drought/impacts/water-resources",
+            },
+            {
+                "layer_id": "economic_impacts",
+                "endpoint": "/api/v1/drought/impacts/economic",
+            },
+            {
+                "layer_id": "evidence_tier_and_missing_coverage",
+                "endpoint": "/api/v1/drought/impacts/sources",
+            },
+        ],
+        **IMMUTABLE_DR8_STATUS,
+    }
+
+
+@router.get("/impacts/data-quality")
+async def get_drought_impact_data_quality(
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_source_documents")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_source_documents": cnt,
+        "schema_revision": DROUGHT8_SCHEMA_REVISION,
+        "method_version": DROUGHT8_METHOD_VERSION,
+        "fingerprint": compute_dr8_method_fingerprint(),
+        **IMMUTABLE_DR8_STATUS,
+    }
+
+
+@router.get("/impacts/label-readiness")
+async def get_drought_impact_label_readiness(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_label_readiness {where}",
+        f"SELECT label_id, entity_type, entity_id, event_year, label_domain, "
+        f"label_state, publication_year, is_negative_example, as_of_eligible, reason "
+        f"FROM drought.drought_label_readiness {where} "
+        f"ORDER BY event_year DESC LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {
+        "missing_or_unobserved_never_negative": True,
+        "strict_as_of_publication_enforced": True,
+        **IMMUTABLE_DR8_STATUS,
+        **page,
+    }
+
+
+@router.get("/impacts/model-readiness")
+async def get_drought_impact_model_readiness(
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_label_readiness")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_labels": cnt,
+        "drought_9_status": "PLANNED_NOT_STARTED",
+        "schema_revision": DROUGHT8_SCHEMA_REVISION,
+        **IMMUTABLE_DR8_STATUS,
     }

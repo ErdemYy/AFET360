@@ -66,3 +66,9 @@
 - ERA5-Land runoff (`ro`, `sro`, `ssro`) yönlendirilmiş nehir debisi (`m³/s`) veya yeraltı suyu recharge ölçümü değildir.
 - Resmî 25 SYGM havza poligonları (`OFFICIAL_BASIN_GEOMETRY_NOT_ACQUIRED`), DSİ istasyon/kuyu verileri (`NOT_ACQUIRED_LICENSE_REVIEW_REQUIRED`), GloFAS v4 EWDS (`SEPARATE_AUTH_OR_TERMS_REQUIRED`) ve NASA GRACE (`AUTH_REQUIRED`) edinilmemiştir.
 - JRC 30m yüzey suyu alanından batimetri olmadan baraj hacmi hesaplanmaz (`INSUFFICIENT_INPUTS`); `P - E - R` `EXPLORATORY_UNCLOSED_WATER_BALANCE` olarak kalır; resmî hidrolojik kuraklık ilanı veya baraj işletme tahmini yoktur.
+
+## DROUGHT-8 Sınırlılık Kayıtları
+- **DR8-L1 (81 İl Tarımsal İstatistik):** TÜİK il-bazlı toplu API erişimi olmadığından gerçek nicel tarımsal seri ulusal World Bank/FAOSTAT (`1991–2024`) düzeyindedir; 81 il kapsamı olarak sunulmaz.
+- **DR8-L2 (Ekonomik Kayıp):** Açık doğrulanmış yıllık parasal kuraklık zararı envanteri olmadığından yıllık zarar `NULL` tutulmuştur; sigorta ödemesi veya üretim×fiyat ikame edilmez.
+- **DR8-L3 (Su Kaynakları):** DSİ nicel baraj/yeraltı suyu serileri `NOT_ACQUIRED`; ERA5-Land runoff ikame edilmez.
+- **DR8-L4 (Nedensellik ve Sulama):** Kuraklık–verim korelasyonları keşifseldir (`MIXED` sulama); nedensellik veya yağmura bağlı duyarlılık iddiası yapılmaz.
