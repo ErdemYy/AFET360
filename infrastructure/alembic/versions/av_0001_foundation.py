@@ -42,22 +42,4 @@ def downgrade() -> None:
         raise RuntimeError(
             "AVALANCHE-0 downgrade requires empty avalanche_research_runs table."
         )
-    op.execute(
-        """
-        DROP TABLE IF EXISTS
-            avalanche.avalanche_cross_hazard_handoffs,
-            avalanche.avalanche_readiness_assessments,
-            avalanche.avalanche_observation_asset_metadata,
-            avalanche.avalanche_acquisition_manifests,
-            avalanche.avalanche_data_quality,
-            avalanche.avalanche_research_runs,
-            avalanche.avalanche_historical_events,
-            avalanche.avalanche_spatial_domains,
-            avalanche.avalanche_method_registry,
-            avalanche.avalanche_variable_registry,
-            avalanche.avalanche_dataset_revisions,
-            avalanche.avalanche_source_registry
-        CASCADE;
-        DROP SCHEMA IF EXISTS avalanche;
-        """
-    )
+    op.execute("DROP SCHEMA IF EXISTS avalanche CASCADE")
