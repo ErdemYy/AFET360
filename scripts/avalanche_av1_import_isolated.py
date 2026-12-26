@@ -1,15 +1,19 @@
-"""AVALANCHE-1: Isolated Disposable PostGIS Importer & Live API Verification Script.
+"""AVALANCHE-1R: Isolated Disposable PostGIS Importer & Live API Verification Script.
 
 STRICT SAFETY: Refuses to run against any database whose name does not start with
 'afet360_test_'. Never touches the persistent user database.
+Verifies artifact manifest SHA-256 before transactional import, imports crosswalks,
+supports idempotent second import, and validates FK integrity.
 """
 
 from __future__ import annotations
 
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import sys
+from typing import Any
 
 from sqlalchemy import create_engine, text
 
@@ -23,10 +27,56 @@ GEOBOUNDARIES_PATH = Path(
 )
 
 
+def _file_sha256(path: Path) -> str:
+    h = sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def verify_artifact_manifest_hashes(summary: dict[str, Any]) -> dict[str, int]:
+    """Verify real on-disk SHA-256 for every persisted raster artifact before DB import."""
+    verified = 0
+    for art in summary.get("artifacts_manifest", []):
+        p = Path(art["storage_uri"])
+        if not p.exists():
+            raise FileNotFoundError(
+                f"Persisted artifact missing on disk: {art['artifact_id']} -> {p}"
+            )
+        actual_sha = _file_sha256(p)
+        if actual_sha != art["output_sha256"]:
+            raise ValueError(
+                f"Artifact SHA-256 mismatch for {art['artifact_id']}: "
+                f"expected {art['output_sha256']}, got {actual_sha}"
+            )
+        verified += 1
+    return {"verified_artifacts": verified}
+
+
 def import_av1_into_isolated_db(
-    admin_db_url: str, summary_path: Path
+    admin_db_url: str,
+    summary_path: Path,
+    *,
+    verify_artifact_files: bool = True,
 ) -> dict[str, int]:
-    """Import verified AV-1 artifacts into an isolated disposable PostGIS test DB."""
+    """Import verified AV-1/AV-1R artifacts into an isolated disposable PostGIS test DB."""
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    if verify_artifact_files:
+        verify_artifact_manifest_hashes(summary)
+
+    xwalk_name = (
+        "av1r_province_tile_crosswalk.json"
+        if summary_path.name.startswith("av1r_")
+        else "av1_province_tile_crosswalk.json"
+    )
+    xwalk = json.loads(summary_path.with_name(xwalk_name).read_text(encoding="utf-8"))
+    gb_json = json.loads(GEOBOUNDARIES_PATH.read_text(encoding="utf-8"))
+    geom_by_name = {
+        f["properties"]["shapeName"]: json.dumps(f["geometry"])
+        for f in gb_json["features"]
+    }
+
     engine = create_engine(admin_db_url)
     with engine.begin() as conn:
         db_name = str(conn.scalar(text("SELECT current_database()")))
@@ -34,18 +84,6 @@ def import_av1_into_isolated_db(
             raise RuntimeError(
                 f"SAFETY BLOCK: Refusing to import into non-isolated DB {db_name!r}"
             )
-
-        summary = json.loads(summary_path.read_text(encoding="utf-8"))
-        xwalk = json.loads(
-            summary_path.with_name("av1_province_tile_crosswalk.json").read_text(
-                encoding="utf-8"
-            )
-        )
-        gb_json = json.loads(GEOBOUNDARIES_PATH.read_text(encoding="utf-8"))
-        geom_by_name = {
-            f["properties"]["shapeName"]: json.dumps(f["geometry"])
-            for f in gb_json["features"]
-        }
 
         # 1. Seed source registry
         for s in AVALANCHE_SOURCE_REGISTRY:
@@ -67,11 +105,10 @@ def import_av1_into_isolated_db(
                 s.model_dump(mode="json"),
             )
 
-        # 2. Import 81 provinces
+        # 2. Import 81 provinces (preserving both region_tr and region_en)
         prov_meta = {p["province_id"]: p for p in summary["province_summaries"]}
         for feat in gb_json["features"]:
             name = feat["properties"]["shapeName"]
-            # match by name
             ps = next(
                 x for x in summary["province_summaries"] if x["province_name"] == name
             )
@@ -97,7 +134,7 @@ def import_av1_into_isolated_db(
                     "code": ps["province_code"],
                     "name": name,
                     "rtr": ps["region_tr"],
-                    "ren": ps["region_tr"],
+                    "ren": ps.get("region_en", ps["region_tr"]),
                     "area": ps["total_target_area_km2"],
                     "sha": summary["geoboundaries"]["sha256"],
                     "g": g_str,
@@ -105,7 +142,7 @@ def import_av1_into_isolated_db(
                 },
             )
 
-        # 3. Mountain domains
+        # 3. Mountain domains (ADMINISTRATIVE_MOUNTAIN_RESEARCH_GROUP)
         for d in summary["mountain_domains"]:
             conn.execute(
                 text(
@@ -123,10 +160,12 @@ def import_av1_into_isolated_db(
                 {**d, "provs": json.dumps(d["representative_provinces"])},
             )
 
-        # 4. Terrain tiles (19 available)
+        # 4. Terrain tiles (19 available with real turkey_intersection_km2)
+        available_tile_ids: set[str] = set()
         for t in summary["tile_qc"]:
             lat = int(t["tile_id"][1:3])
             lon = int(t["tile_id"][4:7])
+            available_tile_ids.add(t["tile_id"])
             conn.execute(
                 text(
                     "INSERT INTO avalanche.avalanche_terrain_tiles "
@@ -135,7 +174,7 @@ def import_av1_into_isolated_db(
                     "raster_width, raster_height, valid_pixel_fraction, min_elevation_m, "
                     "max_elevation_m, mean_elevation_m, qc_status) "
                     "VALUES (:tile_id, 'copernicus_dem_glo30', 'copernicus_dem_glo30_public_2024', "
-                    ":origin, :lat, :lon, 0.0, :file_bytes, :new_transfer_bytes, :sha256, "
+                    ":origin, :lat, :lon, :tr_km2, :file_bytes, :new_transfer_bytes, :sha256, "
                     ":w, :h, :vpf, :mine, :maxe, :meane, :qc_status) "
                     "ON CONFLICT (tile_id) DO NOTHING"
                 ),
@@ -143,6 +182,7 @@ def import_av1_into_isolated_db(
                     **t,
                     "lat": lat,
                     "lon": lon,
+                    "tr_km2": t.get("turkey_intersection_km2", 0.0),
                     "h": t["shape"][0],
                     "w": t["shape"][1],
                     "vpf": t["valid_pixel_fraction"],
@@ -151,6 +191,24 @@ def import_av1_into_isolated_db(
                     "meane": t["mean_elevation_m"],
                 },
             )
+
+        # 4b. Province-Tile crosswalk rows for available tiles (FK-safe)
+        xwalk_inserted = 0
+        for xw in xwalk:
+            if xw["tile_id"] not in available_tile_ids:
+                continue
+            conn.execute(
+                text(
+                    "INSERT INTO avalanche.avalanche_province_tile_crosswalk "
+                    "(crosswalk_id, province_id, tile_id, intersection_area_km2, "
+                    "fraction_of_province, tile_available_locally) "
+                    "VALUES (:crosswalk_id, :province_id, :tile_id, :intersection_area_km2, "
+                    ":fraction_of_province, :tile_available_locally) "
+                    "ON CONFLICT (crosswalk_id) DO NOTHING"
+                ),
+                xw,
+            )
+            xwalk_inserted += 1
 
         # 5. Derivatives
         for d in summary["tile_derivatives"]:
@@ -232,6 +290,16 @@ def import_av1_into_isolated_db(
 
         # 9. National coverage assessment & QA run
         nc = summary["national_coverage"]
+        rev_tag = (
+            "av1r_national_terrain_v2"
+            if summary.get("phase") == "AVALANCHE-1R"
+            else "av1_national_terrain_v1"
+        )
+        qa_id = (
+            "av1r_qa_run_v2"
+            if summary.get("phase") == "AVALANCHE-1R"
+            else "av1_qa_run_v1"
+        )
         conn.execute(
             text(
                 "INSERT INTO avalanche.avalanche_coverage_assessments "
@@ -239,9 +307,9 @@ def import_av1_into_isolated_db(
                 "valid_dem_area_km2, unassessed_area_km2, worldcover_covered_area_km2, "
                 "acquired_tile_count, reused_tile_count, missing_tile_count, coverage_fraction, "
                 "source_revision, limitations_note) "
-                "VALUES ('av1_national_turkiye', 'NATIONAL', 'TUR', :tot, :dem, :vdem, :unass, :wc, "
-                ":acq, :reused, :miss, :cov, 'av1_national_terrain_v1', "
-                "'Partial national mountain coverage within 700 MiB AV-1 budget; missing tiles are DATA_INSUFFICIENT_UNASSESSED.') "
+                "VALUES ('av1r_national_turkiye', 'NATIONAL', 'TUR', :tot, :dem, :vdem, :unass, :wc, "
+                ":acq, :reused, :miss, :cov, :rev, "
+                "'Partial national mountain coverage within AV-1/AV-1R budget; missing tiles are DATA_INSUFFICIENT_UNASSESSED.') "
                 "ON CONFLICT (assessment_id) DO NOTHING"
             ),
             {
@@ -254,6 +322,7 @@ def import_av1_into_isolated_db(
                 "reused": nc["reused_dem_tiles_count"],
                 "miss": nc["missing_dem_tiles_count"],
                 "cov": nc["coverage_fraction"],
+                "rev": rev_tag,
             },
         )
 
@@ -263,10 +332,11 @@ def import_av1_into_isolated_db(
                 "(qa_run_id, method_version, analytical_tests_passed, external_gdal_comparison_status, "
                 "seam_pairs_checked, seam_max_abs_diff_m, peak_os_rss_mib, total_new_transfer_bytes, "
                 "retry_and_failed_bytes, within_all_budgets) "
-                "VALUES ('av1_qa_run_v1', :mv, :ap, :gdal, :sp, :smax, :rss, :xfer, :retry, :wb) "
+                "VALUES (:qa_id, :mv, :ap, :gdal, :sp, :smax, :rss, :xfer, :retry, :wb) "
                 "ON CONFLICT (qa_run_id) DO NOTHING"
             ),
             {
+                "qa_id": qa_id,
                 "mv": summary["method_version"],
                 "ap": summary["numerical_validation"]["all_passed"],
                 "gdal": summary["numerical_validation"][
@@ -284,6 +354,7 @@ def import_av1_into_isolated_db(
         counts = {
             "provinces": len(prov_meta),
             "tiles": len(summary["tile_qc"]),
+            "crosswalk_inserted": xwalk_inserted,
             "derivatives": len(summary["tile_derivatives"]),
             "land_cover": len(summary["land_cover_summaries"]),
             "artifacts": len(summary["artifacts_manifest"]),
@@ -295,5 +366,7 @@ def import_av1_into_isolated_db(
 
 if __name__ == "__main__":
     db_url = os.environ["AFET360_ISOLATED_ADMIN_DATABASE_URL"]
-    summary_file = REPO_ROOT / ".local/research/avalanche/av1/av1_terrain_summary.json"
+    summary_file = (
+        REPO_ROOT / ".local/research/avalanche/av1/av1r_terrain_summary.json"
+    )
     print(json.dumps(import_av1_into_isolated_db(db_url, summary_file), indent=2))

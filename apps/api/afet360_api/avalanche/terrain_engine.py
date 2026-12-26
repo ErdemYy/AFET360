@@ -22,7 +22,7 @@ from typing import Any
 import numpy as np
 from pyproj import Geod
 
-TERRAIN_METHOD_VERSION: str = "av1.terrain_engine.horn1981_zt1987_riley1999.v1"
+TERRAIN_METHOD_VERSION: str = "av1r.terrain_engine.horn1981_zt1987_riley1999.v2"
 PRIMARY_CANDIDATE_SLOPE_BAND_DEG: tuple[float, float] = (28.0, 55.0)
 SENSITIVITY_SLOPE_BANDS_DEG: dict[str, tuple[float, float]] = {
     "primary_28_55": (28.0, 55.0),
@@ -212,10 +212,8 @@ def compute_terrain_derivatives_block(
     p_sq = g_coef * g_coef + h_coef * h_coef
 
     with np.errstate(divide="ignore", invalid="ignore"):
-        # Positive profile curvature = convex upward in downslope direction; negative = concave
-        # Standard Z&T sign convention:
-        # Profile curvature = -2 * (D*G^2 + E*H^2 + F*G*H) / (p_sq * (1 + p_sq)^1.5)
-        # Plan curvature = 2 * (D*H^2 + E*G^2 - F*G*H) / (p_sq^1.5) -> using standard Z&T / (p_sq)
+        # Flat surfaces (p_sq <= 1e-12) have mathematically undefined directional
+        # profile and plan curvature -> strictly NaN (NULL), NEVER fabricated 0.0!
         prof_int = np.where(
             p_sq > 1e-12,
             -2.0
@@ -225,7 +223,7 @@ def compute_terrain_derivatives_block(
                 + f_coef * g_coef * h_coef
             )
             / (p_sq * np.power(1.0 + p_sq, 1.5)),
-            0.0,
+            np.nan,
         )
         plan_int = np.where(
             p_sq > 1e-12,
@@ -236,7 +234,7 @@ def compute_terrain_derivatives_block(
                 - f_coef * g_coef * h_coef
             )
             / np.power(p_sq, 1.5),
-            0.0,
+            np.nan,
         )
 
     # Riley et al. (1999) TRI: sqrt(sum((zi - z5)^2)) across 8 neighbors
@@ -295,18 +293,26 @@ def run_analytical_numerical_validation() -> dict[str, Any]:
     ys = (n - 1 - np.arange(n, dtype=np.float64)) * dy  # North up
     xx, yy = np.meshgrid(xs, ys)
 
-    # 1. Flat surface
+    # 1. Flat surface (slope=0, aspect=NaN, directional curvatures=NaN)
     flat = np.full((n, n), 1500.0, dtype=np.float64)
     out_flat = compute_terrain_derivatives_block(flat, dx, dy)
     inner = (slice(1, -1), slice(1, -1))
     results["tests"]["flat_surface"] = {
         "max_slope_abs_err_deg": float(np.max(np.abs(out_flat["slope_deg"][inner]))),
         "aspect_all_nan": bool(np.all(np.isnan(out_flat["aspect_deg"][inner]))),
+        "profile_curvature_all_nan": bool(
+            np.all(np.isnan(out_flat["profile_curvature_m_inv"][inner]))
+        ),
+        "plan_curvature_all_nan": bool(
+            np.all(np.isnan(out_flat["plan_curvature_m_inv"][inner]))
+        ),
         "max_tri_m": float(np.max(np.abs(out_flat["tri_m"][inner]))),
         "max_relief_m": float(np.max(np.abs(out_flat["local_relief_m"][inner]))),
         "passed": bool(
             np.max(np.abs(out_flat["slope_deg"][inner])) < 1e-6
             and np.all(np.isnan(out_flat["aspect_deg"][inner]))
+            and np.all(np.isnan(out_flat["profile_curvature_m_inv"][inner]))
+            and np.all(np.isnan(out_flat["plan_curvature_m_inv"][inner]))
             and np.max(np.abs(out_flat["tri_m"][inner])) < 1e-6
         ),
     }
@@ -352,26 +358,53 @@ def run_analytical_numerical_validation() -> dict[str, Any]:
         "passed": dir_ok,
     }
 
-    # 4. Concave bowl: z = a * ((x-x0)^2 + (y-y0)^2) -> negative profile curvature (concave)
+    # 4. Concave bowl: z = a * ((x-x0)^2 + (y-y0)^2) -> exact analytical curvature verification (m^-1)
     a = 1e-4
     x0, y0 = xs[7], ys[7]
     bowl = 1500.0 + a * ((xx - x0) ** 2 + (yy - y0) ** 2)
     out_bowl = compute_terrain_derivatives_block(bowl, dx, dy)
     bowl_prof = float(out_bowl["profile_curvature_m_inv"][4, 4])
+    bowl_plan = float(out_bowl["plan_curvature_m_inv"][4, 4])
+    rx = float(xx[4, 4] - x0)
+    ry = float(yy[4, 4] - y0)
+    p2_bowl = (2.0 * a * rx) ** 2 + (2.0 * a * ry) ** 2
+    expected_bowl_prof = -2.0 * a / ((1.0 + p2_bowl) ** 1.5)
+    expected_bowl_plan = 2.0 * a / math.sqrt(p2_bowl)
+    bowl_prof_err = abs(bowl_prof - expected_bowl_prof)
+    bowl_plan_err = abs(bowl_plan - expected_bowl_plan)
     results["tests"]["concave_bowl"] = {
         "sample_profile_curvature_m_inv": bowl_prof,
+        "expected_profile_curvature_m_inv": expected_bowl_prof,
+        "profile_abs_err_m_inv": bowl_prof_err,
+        "sample_plan_curvature_m_inv": bowl_plan,
+        "expected_plan_curvature_m_inv": expected_bowl_plan,
+        "plan_abs_err_m_inv": bowl_plan_err,
         "is_negative_concave": bool(bowl_prof < 0.0),
-        "passed": bool(bowl_prof < 0.0),
+        "passed": bool(
+            bowl_prof < 0.0 and bowl_prof_err < 1e-6 and bowl_plan_err < 1e-6
+        ),
     }
 
-    # 5. Convex dome: z = -a * ((x-x0)^2 + (y-y0)^2) -> positive profile curvature (convex)
+    # 5. Convex dome: z = -a * ((x-x0)^2 + (y-y0)^2) -> exact analytical curvature verification (m^-1)
     dome = 2500.0 - a * ((xx - x0) ** 2 + (yy - y0) ** 2)
     out_dome = compute_terrain_derivatives_block(dome, dx, dy)
     dome_prof = float(out_dome["profile_curvature_m_inv"][4, 4])
+    dome_plan = float(out_dome["plan_curvature_m_inv"][4, 4])
+    expected_dome_prof = 2.0 * a / ((1.0 + p2_bowl) ** 1.5)
+    expected_dome_plan = -2.0 * a / math.sqrt(p2_bowl)
+    dome_prof_err = abs(dome_prof - expected_dome_prof)
+    dome_plan_err = abs(dome_plan - expected_dome_plan)
     results["tests"]["convex_dome"] = {
         "sample_profile_curvature_m_inv": dome_prof,
+        "expected_profile_curvature_m_inv": expected_dome_prof,
+        "profile_abs_err_m_inv": dome_prof_err,
+        "sample_plan_curvature_m_inv": dome_plan,
+        "expected_plan_curvature_m_inv": expected_dome_plan,
+        "plan_abs_err_m_inv": dome_plan_err,
         "is_positive_convex": bool(dome_prof > 0.0),
-        "passed": bool(dome_prof > 0.0),
+        "passed": bool(
+            dome_prof > 0.0 and dome_prof_err < 1e-6 and dome_plan_err < 1e-6
+        ),
     }
 
     # 6. Nodata gap propagation (nodata NEVER converted to 0 m)
@@ -414,8 +447,165 @@ def run_analytical_numerical_validation() -> dict[str, Any]:
         "passed": bool(geo_slope_err < 1e-3),
     }
 
+    # 9. Hyperbolic paraboloid (saddle): z = a * ((x-x0)^2 - (y-y0)^2)
+    saddle = 1800.0 + a * ((xx - x0) ** 2 - (yy - y0) ** 2)
+    out_saddle = compute_terrain_derivatives_block(saddle, dx, dy)
+    # Along x-axis (y == y0, x != x0): upward concave in x (prof < 0), downward convex in y (plan < 0)
+    sad_prof_x = float(out_saddle["profile_curvature_m_inv"][7, 4])
+    sad_prof_y = float(out_saddle["profile_curvature_m_inv"][4, 7])
+    results["tests"]["hyperbolic_saddle_units_and_signs"] = {
+        "profile_curv_along_x_m_inv": sad_prof_x,
+        "profile_curv_along_y_m_inv": sad_prof_y,
+        "opposite_signs_verified": bool(sad_prof_x < 0.0 and sad_prof_y > 0.0),
+        "passed": bool(sad_prof_x < 0.0 and sad_prof_y > 0.0),
+    }
+
+    # 10. Independent scalar reference implementation parity check (Horn 1981 + Z&T 1987 + Riley 1999)
+    complex_dem = (
+        1500.0
+        + 0.42 * xx
+        - 0.31 * yy
+        + 1.5e-4 * (xx - x0) ** 2
+        - 0.8e-4 * (yy - y0) ** 2
+        + 0.5e-4 * (xx - x0) * (yy - y0)
+    )
+    out_vec = compute_terrain_derivatives_block(complex_dem, dx, dy)
+    ref = compute_reference_horn_zt_pixel(complex_dem[4:7, 4:7], dx, dy)
+    vec_vs_ref_errs = {
+        "slope_deg": abs(float(out_vec["slope_deg"][5, 5]) - ref["slope_deg"]),
+        "aspect_deg": abs(float(out_vec["aspect_deg"][5, 5]) - ref["aspect_deg"]),
+        "profile_curvature_m_inv": abs(
+            float(out_vec["profile_curvature_m_inv"][5, 5])
+            - ref["profile_curvature_m_inv"]
+        ),
+        "plan_curvature_m_inv": abs(
+            float(out_vec["plan_curvature_m_inv"][5, 5]) - ref["plan_curvature_m_inv"]
+        ),
+        "tri_m": abs(float(out_vec["tri_m"][5, 5]) - ref["tri_m"]),
+        "local_relief_m": abs(
+            float(out_vec["local_relief_m"][5, 5]) - ref["local_relief_m"]
+        ),
+    }
+    results["tests"]["independent_scalar_reference_parity"] = {
+        "max_abs_err_by_metric": {k: round(v, 8) for k, v in vec_vs_ref_errs.items()},
+        "passed": bool(all(v < 1e-4 for v in vec_vs_ref_errs.values())),
+    }
+
+    # 11. Empty / all-nodata sample NULL guard (NEVER fabricate 0.0)
+    all_nd = np.full((n, n), -9999.0, dtype=np.float64)
+    out_nd = compute_terrain_derivatives_block(all_nd, dx, dy, nodata=-9999.0)
+    mean_empty = compute_safe_masked_area_weighted_mean(
+        out_nd["slope_deg"],
+        np.ones((n, n), dtype=np.float64),
+        out_nd["validity_mask"] == 1,
+    )
+    results["tests"]["empty_sample_null_guard"] = {
+        "valid_interior_count": int(np.sum(out_nd["validity_mask"] == 1)),
+        "area_weighted_mean_is_none": mean_empty is None,
+        "passed": bool(
+            int(np.sum(out_nd["validity_mask"] == 1)) == 0 and mean_empty is None
+        ),
+    }
+
+    # 12. Identical numerator/denominator mask invariance check
+    areas_unit = np.ones((n, n), dtype=np.float64)
+    # 35 deg tilted plane with nodata hole -> interior mask excludes 9 pixels around hole
+    mean_with_hole = compute_safe_masked_area_weighted_mean(
+        out_gap["slope_deg"], areas_unit, out_gap["validity_mask"] == 1
+    )
+    hole_err = (
+        abs(mean_with_hole - target_slope) if mean_with_hole is not None else 999.0
+    )
+    results["tests"]["identical_mask_numerator_denominator_check"] = {
+        "expected_mean_slope_deg": target_slope,
+        "computed_mean_slope_deg": round(mean_with_hole, 6)
+        if mean_with_hole is not None
+        else None,
+        "abs_err_deg": round(hole_err, 6),
+        "passed": bool(hole_err < 1e-4),
+    }
+
     results["all_passed"] = all(t["passed"] for t in results["tests"].values())
     return results
+
+
+def compute_safe_masked_area_weighted_mean(
+    values: np.ndarray,
+    areas: np.ndarray,
+    valid_mask: np.ndarray,
+) -> float | None:
+    """Compute area-weighted mean using the exact same finite & valid mask for numerator and denominator.
+
+    Returns None (NULL) when no valid positive-area samples exist (never fabricates 0.0).
+    """
+    mask = (
+        np.asarray(valid_mask, dtype=bool)
+        & np.isfinite(values)
+        & np.isfinite(areas)
+        & (areas > 0.0)
+    )
+    if not np.any(mask):
+        return None
+    w = np.asarray(areas, dtype=np.float64)[mask]
+    v = np.asarray(values, dtype=np.float64)[mask]
+    denom = float(np.sum(w, dtype=np.float64))
+    if denom <= 0.0:
+        return None
+    return float(np.sum(v * w, dtype=np.float64) / denom)
+
+
+def compute_reference_horn_zt_pixel(
+    w3: np.ndarray, dx_m: float, dy_m: float
+) -> dict[str, float]:
+    """Independent scalar reference implementation of Horn (1981), Z&T (1987), Riley (1999) on a 3x3 window."""
+    if w3.shape != (3, 3):
+        raise ValueError("Expected 3x3 window")
+    z1, z2, z3 = float(w3[0, 0]), float(w3[0, 1]), float(w3[0, 2])
+    z4, z5, z6 = float(w3[1, 0]), float(w3[1, 1]), float(w3[1, 2])
+    z7, z8, z9 = float(w3[2, 0]), float(w3[2, 1]), float(w3[2, 2])
+
+    dz_dx = ((z3 + 2.0 * z6 + z9) - (z1 + 2.0 * z4 + z7)) / (8.0 * dx_m)
+    dz_dy = ((z1 + 2.0 * z2 + z3) - (z7 + 2.0 * z8 + z9)) / (8.0 * dy_m)
+    slope_deg = math.degrees(math.atan(math.hypot(dz_dx, dz_dy)))
+    aspect_deg = (
+        math.nan
+        if slope_deg < 1e-6
+        else (math.degrees(math.atan2(-dz_dx, -dz_dy)) % 360.0)
+    )
+
+    d_c = ((z4 + z6) * 0.5 - z5) / (dx_m * dx_m)
+    e_c = ((z2 + z8) * 0.5 - z5) / (dy_m * dy_m)
+    f_c = (-z1 + z3 + z7 - z9) / (4.0 * dx_m * dy_m)
+    g_c = (z6 - z4) / (2.0 * dx_m)
+    h_c = (z2 - z8) / (2.0 * dy_m)
+    p2 = g_c * g_c + h_c * h_c
+    if p2 > 1e-12:
+        prof = (
+            -2.0
+            * (d_c * g_c * g_c + e_c * h_c * h_c + f_c * g_c * h_c)
+            / (p2 * ((1.0 + p2) ** 1.5))
+        )
+        plan = (
+            2.0
+            * (d_c * h_c * h_c + e_c * g_c * g_c - f_c * g_c * h_c)
+            / (p2**1.5)
+        )
+    else:
+        prof = math.nan
+        plan = math.nan
+
+    tri = math.sqrt(sum((zi - z5) ** 2 for zi in (z1, z2, z3, z4, z6, z7, z8, z9)))
+    relief = max(z1, z2, z3, z4, z5, z6, z7, z8, z9) - min(
+        z1, z2, z3, z4, z5, z6, z7, z8, z9
+    )
+    return {
+        "slope_deg": slope_deg,
+        "aspect_deg": aspect_deg,
+        "profile_curvature_m_inv": prof,
+        "plan_curvature_m_inv": plan,
+        "tri_m": tri,
+        "local_relief_m": relief,
+    }
 
 
 def configure_cpu_thread_limits(max_threads: int = 2) -> None:

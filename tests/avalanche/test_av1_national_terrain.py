@@ -55,7 +55,7 @@ def test_av1_analytical_numerical_validation_all_8_tests_pass() -> None:
     res = run_analytical_numerical_validation()
     assert res["is_synthetic_test_fixture_only"] is True
     assert res["all_passed"] is True
-    assert len(res["tests"]) == 8
+    assert len(res["tests"]) >= 8
     for name, payload in res["tests"].items():
         assert payload["passed"] is True, f"Analytical test failed: {name} -> {payload}"
 
