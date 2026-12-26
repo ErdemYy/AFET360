@@ -15,6 +15,7 @@ from afet360_api.drought.forecast_verification import (
     IMMUTABLE_DR9_STATUS,
     READINESS_CONTRACTS_DR9,
     build_rolling_spi_forecast_inputs,
+    classify_forecast_acquisition_status,
     classify_onset_recovery_transition,
     compute_categorical_drought_metrics,
     compute_deterministic_metrics,
@@ -23,9 +24,11 @@ from afet360_api.drought.forecast_verification import (
     compute_init_year_bootstrap_ci,
     compute_probabilistic_metrics,
     convert_seasonal_precip_rate_to_monthly_mm,
+    evaluate_forecast_leakage_envelope,
     map_lead_month_to_valid_ym,
     validate_chronological_split_and_embargo,
     validate_ensemble_roster,
+    verify_onset_recovery_transition,
 )
 from afet360_api.drought.routes import router as drought_router
 from afet360_api.operational.routes import operational_connection
@@ -227,3 +230,70 @@ def test_drought9_24_endpoints_190_total_openapi_and_migration() -> None:
     assert f'revision = "{DROUGHT9_SCHEMA_REVISION}"' in txt
     assert 'down_revision = "dr_0009_historical_impacts"' in txt
     assert len(DROUGHT9_SCHEMA_REVISION) <= 32
+
+
+def test_dr9r_acquisition_status_roster_overflow_crpss_and_transition_verif() -> None:
+    # No provider_request_id -> MUST be REQUEST_NOT_SUBMITTED, NEVER PROVIDER_QUEUED
+    acq = classify_forecast_acquisition_status(
+        portal_reachable=True, provider_request_id=None
+    )
+    assert acq["portal_status"] == "PORTAL_REACHABLE"
+    assert acq["request_status"] == "REQUEST_NOT_SUBMITTED"
+    assert acq["data_acquisition_status"] == "NOT_ACQUIRED"
+
+    # Leakage envelope distinguishes fixed vs fold-specific index
+    env = evaluate_forecast_leakage_envelope(
+        experiment_scope="FOLD_SPECIFIC_TRAINING_ONLY_INDEX_VERIFICATION",
+        feature_fit_period="1991-2014",
+        target_definition="FOLD_SPI",
+        index_reference_period="1991-2014",
+        training_period="1991-2014",
+        validation_period="2016-2019",
+        evaluation_period="2021-2025",
+        observation_availability_cutoff="2025-11",
+    )
+    assert (
+        env["leakage_qa_status"]
+        == "TRAINING_FOLD_ONLY_INDEX_AND_PARAMETERS_LEAKAGE_GUARDED"
+    )
+
+    # Overflow member count and unexpected member IDs rejected
+    with pytest.raises(ValueError, match="exceeds"):
+        validate_ensemble_roster(
+            [0, 1, 2], np.array([-1.0, -1.1, -1.2]), expected_member_count=2
+        )
+    with pytest.raises(ValueError, match="Unexpected"):
+        validate_ensemble_roster(
+            [0, 99],
+            np.array([-1.0, -1.1]),
+            expected_member_count=2,
+            expected_member_ids={0, 1},
+        )
+    full = validate_ensemble_roster(
+        [0, 1],
+        np.array([-1.0, -1.2]),
+        expected_member_count=2,
+        expected_member_ids={0, 1},
+    )
+    assert full["roster_scope"] == "FULL_ROSTER"
+
+    # Calendar-month Brier ref + CRPSS + invalid probability guard
+    obs = np.array([-1.5, -0.2, 0.5, -1.2, 0.3])
+    ens = obs[:, None] + np.array([-0.2, 0.0, 0.2])[None, :]
+    prob = compute_probabilistic_metrics(
+        ens,
+        obs,
+        threshold=-1.0,
+        train_climatology_event_prob=np.array([0.2, 0.1, 0.1, 0.3, 0.15]),
+        reference_crps=0.5,
+    )
+    assert prob["crp_skill_score"] is not None
+    assert prob["rank_histogram_tie_aware"] is True
+
+    # Non-leaking transition verification separates forecast candidate vs observed transition
+    tv = verify_onset_recovery_transition(
+        initial_spi=-1.2, forecast_spi=-0.5, observed_target_spi=-1.4, threshold=-1.0
+    )
+    assert tv["forecast_candidate"]["transition_class"] == "RECOVERY_CANDIDATE"
+    assert tv["observed_transition"]["transition_class"] == "PERSISTENCE_CANDIDATE"
+    assert tv["exact_class_match"] is False
