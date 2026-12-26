@@ -318,3 +318,8 @@ Onaylanan kapsam MuÄŸla pilotu ve orman yangÄ±nÄ± tehlikesi, Next.js/TypeS
 
 - **DROUGHT-4R (PR #36):** `REVIEW_REQUIRED_WITH_LIMITATIONS` — HEAD `9c595a4ef97080645f95b786c07c7f4dc62e3b44`, Full CI `51606132704` **PASS**.
 - **DROUGHT-5 (`antigravity/drought-dr5-satellite-vegetation-stress`):** `REVIEW_REQUIRED_WITH_LIMITATIONS` — 60 gerçek native Terra MODIS C6.1 (`MOD13A1.061` + `MOD11A2.061`) + 5 gerçek ESA WorldCover 2021 10m pilot arşivi, `dr_0006_vegetation_stress` migration (10 tablo), `104` salt okunur kuraklık GET API (`+14`), `apps/web/` = `0`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `official_drought_declaration=false`, `crop_yield_prediction_active=false`, Graphify `NOT_RUN`.
+
+## DROUGHT-5R + DROUGHT-6 Durumu (24 Aralık 2026)
+
+- **DROUGHT-5R (PR #37):** HEAD `273686ee6f8328ff819665b885648a3243ebd4d9`, Full CI `51618574944` **PASS**.
+- **DROUGHT-6 (`antigravity/drought-dr6-hydrological-groundwater`):** `REVIEW_REQUIRED_WITH_LIMITATIONS` — 444 aylık ulusal ERA5-Land Grup D (`00:00` UTC onarımlı) + 5 göl JRC 30m (`62.471 MiB <= 250 MiB`), `dr_0007_hydrological_drought` (14 tablo), `126` salt okunur GET API, `apps/web/` = `0`, `MODEL_NOT_TRAINED`, `official_hydrological_drought_declaration=false`, Graphify `NOT_RUN`.

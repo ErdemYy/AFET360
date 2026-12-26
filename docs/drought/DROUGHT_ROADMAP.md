@@ -74,3 +74,8 @@
 
 - Gerçek native Terra MODIS C6.1 (`MOD13A1.061` 500m + `MOD11A2.061` 1km) ve ESA WorldCover 2021 10m (`CC-BY-4.0`) 5 agro-iklim pilot bölgesi, `2001–2020` uydu klimatolojisi, VCI/TCI/VHI, sabit gecikmeli SPI/SPEI/SSMI çapraz doğrulama, `dr_0006_vegetation_stress` ve 14 yeni GET API (toplam `104`) teslim edildi.
 - **DROUGHT-6 (Hidrolojik Kuraklık, Kar Depolama & Yeraltı Suyu):** `PLANNED_NOT_STARTED` (kullanıcı açık onayı beklenir).
+
+## DROUGHT-6 — Ulusal Hidrolojik Kuraklık, Kar Depolama ve Yeraltı Suyu (Tamamlandı — `REVIEW_REQUIRED_WITH_LIMITATIONS`)
+
+- Ulusal 444 aylık ERA5-Land Grup D runoff/snow, SRI-1/3/6/12/24, Warm/Dry kar kuraklığı, 5 göl/baraj JRC 30m yüzey suyu alanı, `dr_0007_hydrological_drought` ve `126` salt okunur GET API teslim edildi.
+- **DROUGHT-7 (Bileşik Kuraklık, Flash Drought & Sosyoekonomik/Sistem Entegrasyonu):** `NOT_STARTED` (kullanıcı açık onayı beklenir).

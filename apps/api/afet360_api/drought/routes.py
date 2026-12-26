@@ -78,6 +78,17 @@ from .taxonomy import (
     DROUGHT_CROSS_HAZARD_HANDOFFS,
     DROUGHT_TAXONOMY_REGISTRY,
 )
+from .hydrological_drought import (
+    CROSS_HAZARD_HYDROLOGICAL_HANDOFFS,
+    DROUGHT6_PHASE_ID,
+    HYDROLOGICAL_CONCEPT_TAXONOMY,
+    HYDROLOGICAL_SOURCE_REGISTRY,
+    IMMUTABLE_HYDROLOGICAL_STATUS,
+    SRI_BASELINE_EMPIRICAL_ID,
+    SRI_BASELINE_GAMMA_ID,
+    SRI_WINDOWS_MONTHS,
+    compute_dr6_method_fingerprint,
+)
 from .variable_registry import DROUGHT_VARIABLE_REGISTRY
 from .vegetation_stress import (
     CROSS_HAZARD_HANDOFF_CONTRACTS,
@@ -3191,4 +3202,638 @@ async def get_drought_vegetation_limitations(connection: Database) -> dict[str, 
             "No crop yield prediction, crop loss estimation, ML model training, or official/operational drought declarations.",
         ],
         **DROUGHT5_IMMUTABLE_STATUS,
+    }
+
+
+# ---------------------------------------------------------------------------
+# DROUGHT-6: 22 Read-Only Hydrological Drought, Snow & Groundwater Endpoints
+# Total Drought Read-Only GET Routes: 104 + 22 = 126
+# ---------------------------------------------------------------------------
+
+
+@router.get("/hydrological/sources")
+async def get_drought_hydrological_sources(connection: Database) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_hydrological_sources")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_sources": cnt,
+        "taxonomy_concepts": list(HYDROLOGICAL_CONCEPT_TAXONOMY),
+        "sources": list(HYDROLOGICAL_SOURCE_REGISTRY),
+        "method_fingerprint": compute_dr6_method_fingerprint(),
+        **IMMUTABLE_HYDROLOGICAL_STATUS,
+    }
+
+
+@router.get("/hydrological/coverage")
+async def get_drought_hydrological_coverage(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    ro_cnt = int(
+        (
+            await connection.execute(
+                text(
+                    f"SELECT COUNT(*) FROM drought.drought_runoff_observations {where}"
+                )
+            )
+        ).scalar_one()
+    )
+    sw_cnt = int(
+        (
+            await connection.execute(
+                text(
+                    f"SELECT COUNT(*) FROM drought.drought_surface_water_observations {where}"
+                )
+            )
+        ).scalar_one()
+    )
+    return {
+        "database_status": _db_status(ro_cnt + sw_cnt),
+        "persisted_runoff_observations": ro_cnt,
+        "persisted_surface_water_observations": sw_cnt,
+        "official_25_sygm_basin_geometry": "OFFICIAL_BASIN_GEOMETRY_NOT_ACQUIRED",
+        "research_subbasins": "115_HYDROBASINS_EU_L6_SEPARATE_FROM_OFFICIAL_25",
+        "transboundary_scope_note": "TURKIYE_CLIPPED_PORTION_NOT_FULL_TRANSBOUNDARY_CATCHMENT",
+        **IMMUTABLE_HYDROLOGICAL_STATUS,
+    }
+
+
+@router.get("/hydrological/runoff/timeseries")
+async def get_drought_hydrological_runoff_timeseries(
+    connection: Database,
+    entity_type: str | None = Query(None),
+    entity_id: str | None = Query(None),
+    revision_tag: str = Query("V1"),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["revision_tag = :rev", "is_active = TRUE"]
+    params: dict[str, object] = {"rev": revision_tag}
+    if entity_type is not None:
+        clauses.append("entity_type = :et")
+        params["et"] = entity_type
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_runoff_observations {where}",
+        f"SELECT id, source_id, entity_type, entity_id, obs_year, obs_month, ro_mm, "
+        f"sro_mm, ssro_mm, runoff_volume_m3, partition_residual_mm, "
+        f"is_routed_outlet_discharge, qc_status "
+        f"FROM drought.drought_runoff_observations {where} "
+        f"ORDER BY entity_id, obs_year, obs_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"runoff_is_not_routed_river_discharge": True, **page}
+
+
+@router.get("/hydrological/runoff/climatology")
+async def get_drought_hydrological_runoff_climatology(
+    connection: Database,
+    baseline_id: str = Query(SRI_BASELINE_EMPIRICAL_ID),
+    entity_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["baseline_id = :bid", "is_active = TRUE"]
+    params: dict[str, object] = {"bid": baseline_id}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_runoff_climatology {where}",
+        f"SELECT id, baseline_id, entity_type, entity_id, calendar_month, ref_start_year, "
+        f"ref_end_year, sample_count, mean_ro_mm, median_ro_mm, std_ro_mm, zero_fraction, "
+        f"canonical_param_sha256 FROM drought.drought_runoff_climatology {where} "
+        f"ORDER BY entity_id, calendar_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"reference_period": "1991-2020", "evaluation_excluded": True, **page}
+
+
+@router.get("/hydrological/runoff/anomalies")
+async def get_drought_hydrological_runoff_anomalies(
+    connection: Database,
+    entity_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["is_active = TRUE"]
+    params: dict[str, object] = {}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_runoff_observations {where}",
+        f"SELECT id, entity_type, entity_id, obs_year, obs_month, ro_mm, runoff_volume_m3, "
+        f"qc_status FROM drought.drought_runoff_observations {where} "
+        f"ORDER BY entity_id, obs_year, obs_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"negative_runoff_not_auto_zeroed": True, **page}
+
+
+@router.get("/hydrological/sri/baselines")
+async def get_drought_hydrological_sri_baselines(
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_runoff_climatology")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_climatology_rows": cnt,
+        "empirical_baseline_id": SRI_BASELINE_EMPIRICAL_ID,
+        "gamma_baseline_id": SRI_BASELINE_GAMMA_ID,
+        "supported_windows": list(SRI_WINDOWS_MONTHS),
+        **IMMUTABLE_HYDROLOGICAL_STATUS,
+    }
+
+
+@router.get("/hydrological/sri/timeseries")
+async def get_drought_hydrological_sri_timeseries(
+    connection: Database,
+    baseline_id: str = Query(SRI_BASELINE_EMPIRICAL_ID),
+    entity_id: str | None = Query(None),
+    window_months: int | None = Query(None, ge=1, le=24),
+    aggregation_approach: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["baseline_id = :bid", "is_active = TRUE"]
+    params: dict[str, object] = {"bid": baseline_id}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    if aggregation_approach is not None:
+        clauses.append("aggregation_approach = :agg")
+        params["agg"] = aggregation_approach
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_sri_results {where}",
+        f"SELECT id, baseline_id, method_version, aggregation_approach, entity_type, "
+        f"entity_id, window_months, obs_year, obs_month, sri_value, tail_status, "
+        f"valid_area_km2 FROM drought.drought_sri_results {where} "
+        f"ORDER BY entity_id, obs_year, obs_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"sri_is_not_streamflow_ssi": True, **page}
+
+
+@router.get("/hydrological/streamflow/points")
+async def get_drought_hydrological_streamflow_points(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_river_network_points {where}",
+        f"SELECT point_id, river_name, basin_name, source_id, lat, lon, "
+        f"upstream_area_km2, turkiye_internal_area_km2, is_transboundary, access_status "
+        f"FROM drought.drought_river_network_points {where} "
+        f"ORDER BY point_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {
+        "glofas_status": "CATALOGUE_VERIFIED_EWDS_SEPARATE_AUTH_OR_TERMS_REQUIRED",
+        "dsi_gauge_status": "NOT_ACQUIRED_LICENSE_REVIEW_REQUIRED",
+        **page,
+    }
+
+
+@router.get("/hydrological/streamflow/timeseries")
+async def get_drought_hydrological_streamflow_timeseries(
+    connection: Database,
+    point_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["is_active = TRUE"]
+    params: dict[str, object] = {}
+    if point_id is not None:
+        clauses.append("point_id = :pid")
+        params["pid"] = point_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_streamflow_observations {where}",
+        f"SELECT id, point_id, obs_year, obs_month, mean_discharge_m3_s, "
+        f"monthly_volume_mcm, daily_completeness, is_in_situ_dsi_gauge "
+        f"FROM drought.drought_streamflow_observations {where} "
+        f"ORDER BY point_id, obs_year, obs_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"units": "m3/s", "never_averaged_over_province_area": True, **page}
+
+
+@router.get("/hydrological/ssi")
+async def get_drought_hydrological_ssi(
+    connection: Database,
+    point_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["is_active = TRUE"]
+    params: dict[str, object] = {}
+    if point_id is not None:
+        clauses.append("point_id = :pid")
+        params["pid"] = point_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_ssi_results {where}",
+        f"SELECT id, point_id, window_months, obs_year, obs_month, ssi_value, "
+        f"low_flow_percentile, readiness_status FROM drought.drought_ssi_results {where} "
+        f"ORDER BY point_id, obs_year, obs_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"ssi_requires_verified_long_streamflow_record": True, **page}
+
+
+@router.get("/hydrological/snow/swe")
+async def get_drought_hydrological_snow_swe(
+    connection: Database,
+    entity_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["is_active = TRUE"]
+    params: dict[str, object] = {}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_snow_storage_research {where}",
+        f"SELECT id, entity_type, entity_id, obs_year, obs_month, swe_mm_we, "
+        f"physical_snow_depth_m, snowfall_mm_we, snowmelt_mm_we "
+        f"FROM drought.drought_snow_storage_research {where} "
+        f"ORDER BY entity_id, obs_year, obs_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "swe_is_state_not_flux": True,
+        "swe_distinct_from_physical_depth": True,
+        **page,
+    }
+
+
+@router.get("/hydrological/snow/cover")
+async def get_drought_hydrological_snow_cover(
+    connection: Database,
+    entity_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["is_active = TRUE"]
+    params: dict[str, object] = {}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_snow_storage_research {where}",
+        f"SELECT id, entity_type, entity_id, obs_year, obs_month, snow_cover_fraction "
+        f"FROM drought.drought_snow_storage_research {where} "
+        f"ORDER BY entity_id, obs_year, obs_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"snow_cover_unit": "fraction_0_to_1", **page}
+
+
+@router.get("/hydrological/snow/drought")
+async def get_drought_hydrological_snow_drought(
+    connection: Database,
+    entity_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["is_active = TRUE"]
+    params: dict[str, object] = {}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_snow_storage_research {where}",
+        f"SELECT id, entity_type, entity_id, obs_year, obs_month, swe_mm_we, "
+        f"snow_drought_mechanism FROM drought.drought_snow_storage_research {where} "
+        f"ORDER BY entity_id, obs_year, obs_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"warm_vs_dry_snow_drought_separated": True, **page}
+
+
+@router.get("/hydrological/surface-water")
+async def get_drought_hydrological_surface_water(
+    connection: Database,
+    roi_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if roi_id is not None:
+        clauses.append("roi_id = :rid")
+        params["rid"] = roi_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_surface_water_observations {where}",
+        f"SELECT id, roi_id, roi_name, source_id, total_roi_area_km2, "
+        f"valid_observation_area_km2, water_classified_area_km2, permanent_water_area_km2, "
+        f"seasonal_water_area_km2, no_observation_area_km2, reservoir_storage_volume_status, "
+        f"artifact_sha256 FROM drought.drought_surface_water_observations {where} "
+        f"ORDER BY roi_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "reservoir_storage_volume_status": "INSUFFICIENT_INPUTS",
+        **IMMUTABLE_HYDROLOGICAL_STATUS,
+        **page,
+    }
+
+
+@router.get("/hydrological/tws")
+async def get_drought_hydrological_tws(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_tws_research_records {where}",
+        f"SELECT id, source_id, obs_year, obs_month, tws_anomaly_cm_we, uncertainty_cm_we, "
+        f"not_direct_groundwater, access_status "
+        f"FROM drought.drought_tws_research_records {where} "
+        f"ORDER BY obs_year, obs_month LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {
+        "grace_access_status": "AUTH_REQUIRED",
+        "tws_is_not_direct_groundwater": True,
+        "never_downscaled_to_81_provinces": True,
+        **page,
+    }
+
+
+@router.get("/hydrological/groundwater/readiness")
+async def get_drought_hydrological_groundwater_readiness(
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_groundwater_readiness")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_readiness_rows": cnt,
+        "groundwater_storage_derivation": "INSUFFICIENT_INPUTS_GRACE_AUTH_REQUIRED",
+        "dsi_groundwater_wells": "NOT_ACQUIRED_LICENSE_REVIEW_REQUIRED",
+        "subsurface_runoff_is_not_groundwater_recharge": True,
+        **IMMUTABLE_HYDROLOGICAL_STATUS,
+    }
+
+
+@router.get("/hydrological/episodes")
+async def get_drought_hydrological_episodes(
+    connection: Database,
+    entity_id: str | None = Query(None),
+    indicator_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["is_active = TRUE"]
+    params: dict[str, object] = {}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if indicator_id is not None:
+        clauses.append("indicator_id = :iid")
+        params["iid"] = indicator_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_hydrological_episodes {where}",
+        f"SELECT id, entity_type, entity_id, indicator_id, baseline_id, start_year, "
+        f"start_month, end_year, end_month, duration_months, min_index_value, "
+        f"cumulative_severity, left_censored, right_censored, recovery_confirmed "
+        f"FROM drought.drought_hydrological_episodes {where} "
+        f"ORDER BY start_year, start_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {**IMMUTABLE_HYDROLOGICAL_STATUS, **page}
+
+
+@router.get("/hydrological/provinces")
+async def get_drought_hydrological_provinces(
+    connection: Database,
+    entity_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["entity_type = 'PROVINCE'", "is_active = TRUE"]
+    params: dict[str, object] = {}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_hydrological_spatial_summaries {where}",
+        f"SELECT id, entity_id, obs_year, obs_month, total_target_area_km2, "
+        f"valid_data_area_km2, ro_mm, runoff_volume_mcm, sri_12_cell_weighted, "
+        f"sri_12_aggregated_runoff, swe_mm_we "
+        f"FROM drought.drought_hydrological_spatial_summaries {where} "
+        f"ORDER BY entity_id, obs_year, obs_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"administrative_layer": "81_PROVINCES_REUSED", **page}
+
+
+@router.get("/hydrological/basins")
+async def get_drought_hydrological_basins(
+    connection: Database,
+    entity_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["entity_type = 'HYDROBASIN_L6'", "is_active = TRUE"]
+    params: dict[str, object] = {}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_hydrological_spatial_summaries {where}",
+        f"SELECT id, entity_id, obs_year, obs_month, total_target_area_km2, "
+        f"valid_data_area_km2, ro_mm, runoff_volume_mcm, sri_12_cell_weighted, "
+        f"sri_12_aggregated_runoff, swe_mm_we "
+        f"FROM drought.drought_hydrological_spatial_summaries {where} "
+        f"ORDER BY entity_id, obs_year, obs_month LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "basin_layer": "HYDROBASINS_EU_L6_RESEARCH_SUBBASINS",
+        "not_official_25_sygm_basins": True,
+        **page,
+    }
+
+
+@router.get("/hydrological/propagation")
+async def get_drought_hydrological_propagation(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["is_active = TRUE"]
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_hydrological_propagation {where}",
+        f"SELECT id, driver_indicator, target_indicator, ref_selected_lag_months, "
+        f"ref_pearson_r, eval_pearson_r_at_fixed_lag, ref_sample_count, "
+        f"eval_sample_count, exploratory_only "
+        f"FROM drought.drought_hydrological_propagation {where} "
+        f"ORDER BY driver_indicator, target_indicator LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {"exploratory_only": True, "causal_claim": False, **page}
+
+
+@router.get("/hydrological/data-quality")
+async def get_drought_hydrological_data_quality(
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_sri_results")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_sri_results": cnt,
+        "ecmwf_known_issue_202209_202402_repaired_00utc": True,
+        "cross_hazard_handoffs": list(CROSS_HAZARD_HYDROLOGICAL_HANDOFFS),
+        "phase": DROUGHT6_PHASE_ID,
+        **IMMUTABLE_HYDROLOGICAL_STATUS,
+    }
+
+
+@router.get("/hydrological/map/layers")
+async def get_drought_hydrological_map_layers(
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_drought_table(
+        connection, "drought_hydrological_spatial_summaries"
+    )
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_spatial_summaries": cnt,
+        "layers": [
+            {
+                "layer_id": "drought_hydro_provinces_81",
+                "endpoint": "/api/v1/drought/hydrological/provinces",
+                "type": "PROVINCE_SRI_SWE_SUMMARY",
+                "is_tile_endpoint": False,
+            },
+            {
+                "layer_id": "drought_hydro_basins_115",
+                "endpoint": "/api/v1/drought/hydrological/basins",
+                "type": "HYDROBASIN_L6_SRI_RUNOFF_VOLUME_SUMMARY",
+                "is_tile_endpoint": False,
+            },
+            {
+                "layer_id": "drought_hydro_surface_water_5_rois",
+                "endpoint": "/api/v1/drought/hydrological/surface-water",
+                "type": "JRC_GSW_30M_PILOT_EXTENT",
+                "is_tile_endpoint": False,
+            },
+        ],
+        **IMMUTABLE_HYDROLOGICAL_STATUS,
     }

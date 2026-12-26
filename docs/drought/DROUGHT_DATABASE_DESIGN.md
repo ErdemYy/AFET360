@@ -102,3 +102,8 @@
 
 - **Migration Zinciri:** `dr_0005_soil_moisture_agri -> dr_0006_vegetation_stress` (`25` karakter `<= VARCHAR(32)`).
 - **10 Yeni Tablo (`drought.*`):** `drought_satellite_products`, `drought_satellite_vi_observations`, `drought_satellite_lst_observations`, `drought_vegetation_climatology`, `drought_vegetation_stress_indices`, `drought_land_cover_fractions`, `drought_evaporative_stress_exploratory`, `drought_vegetation_stress_episodes`, `drought_vegetation_spatial_summaries`, `drought_vegetation_cross_indicator`.
+
+## DROUGHT-6 Additive Şema Uzantısı (`dr_0007_hydrological_drought`)
+
+- **Migration Zinciri:** `dr_0006_vegetation_stress -> dr_0007_hydrological_drought` (`28 <= VARCHAR(32)`).
+- **14 Yeni Tablo (`drought.*`):** `drought_hydrological_sources`, `drought_runoff_observations`, `drought_runoff_climatology`, `drought_sri_results`, `drought_river_network_points`, `drought_streamflow_observations`, `drought_ssi_results`, `drought_snow_storage_research`, `drought_surface_water_observations`, `drought_tws_research_records`, `drought_groundwater_readiness`, `drought_hydrological_episodes`, `drought_hydrological_spatial_summaries`, `drought_hydrological_propagation`.

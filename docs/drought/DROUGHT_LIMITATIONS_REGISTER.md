@@ -60,3 +60,9 @@
 - Planetary Computer MODIS COG overview piramitleri kategorik QA bitmask'larını bozduğu için yasaklanmış ve yalnızca native çözünürlük kullanılmıştır.
 - `2001–2020` uydu referans dönemi (`N<=20`), `1991–2020` ERA5-Land iklim baseline'ından (`N=30`) kesin olarak ayrıdır.
 - VHI (`alpha=0.5`) keşifseldir ve soğuk/enerji-kısıtlı koşullarda su kuraklığı kanıtı değildir; MODIS LST `t2m` değildir; ESA WorldCover sulama ayrımı içermez; ürün verimi/kayıp tahmini ve resmî ilan yoktur.
+
+## DROUGHT-6 Hidrolojik Kuraklık Sınırlılıkları (24 Aralık 2026)
+
+- ERA5-Land runoff (`ro`, `sro`, `ssro`) yönlendirilmiş nehir debisi (`m³/s`) veya yeraltı suyu recharge ölçümü değildir.
+- Resmî 25 SYGM havza poligonları (`OFFICIAL_BASIN_GEOMETRY_NOT_ACQUIRED`), DSİ istasyon/kuyu verileri (`NOT_ACQUIRED_LICENSE_REVIEW_REQUIRED`), GloFAS v4 EWDS (`SEPARATE_AUTH_OR_TERMS_REQUIRED`) ve NASA GRACE (`AUTH_REQUIRED`) edinilmemiştir.
+- JRC 30m yüzey suyu alanından batimetri olmadan baraj hacmi hesaplanmaz (`INSUFFICIENT_INPUTS`); `P - E - R` `EXPLORATORY_UNCLOSED_WATER_BALANCE` olarak kalır; resmî hidrolojik kuraklık ilanı veya baraj işletme tahmini yoktur.
