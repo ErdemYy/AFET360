@@ -1,0 +1,42 @@
+# AFET360 — Çığ Araştırma Modülü Veritabanı Tasarımı (`AVALANCHE_DATABASE_DESIGN`)
+
+**Migration Revision:** `av_0001_foundation` (`18 <= 32` karakter)  
+**Down Revision:** `dr_0010_forecast_verification`  
+**Şema:** `avalanche` (mevcut `science`, `operational`, `meteorology` ve `drought` şemalarına sıfır değişiklik)  
+**Kalıcı Kullanıcı Veritabanı Durumu:** Migration yerel kalıcı kullanıcı veritabanına **uygulanmamıştır**; yalnızca izole test veritabanı ve CI hattında doğrulanır.
+
+## 1. Migration Zinciri Doğrulaması
+
+```text
+... -> met_0009_verification
+    -> dr_0001_foundation -> ... -> dr_0010_forecast_verification
+    -> av_0001_foundation  (AVALANCHE-0)
+```
+
+## 2. Güvenlik ve Bilimsel Bütünlük İlkeleri
+
+- **Ayrı Şema:** Tüm tablolar `avalanche.*` altında oluşturulur; diğer modüllerin tabloları kopyalanmaz ve değiştirilmez.
+- **Sıfır `BYTEA` Raster:** Büyük raster veya NetCDF/GeoTIFF ikili verileri veritabanında saklanmaz; yalnızca `storage_uri`, `file_bytes` ve `sha256` metadata'sı tutulur.
+- **Fail-Closed Lisans ve İzin Kısıtları (`CHECK`):** `avalanche_source_registry` tablosunda `production_ingestion_eligible = TRUE` yalnızca izinli lisans sınıfları ve `acquisition_permission <> 'BLOCKED_PERMISSION_REQUIRED'` koşuluyla mümkündür.
+- **Tarihsel Olay Kanıt Kısıtları (`CHECK`):**
+  - `chk_av_event_coords_pair`: Enlem ve boylam ya birlikte bulunur ya da birlikte `NULL` olur.
+  - `chk_av_event_no_fabricated_time`: `event_time_precision = 'UNKNOWN'` iken `event_time_utc` dolu olamaz.
+  - `chk_av_event_no_fabricated_coords`: `geometry_type = 'UNKNOWN'` iken koordinat dolu olamaz.
+  - `chk_av_event_verified_for_training`: Doğrulanmamış (`UNVERIFIED_REPORT`, `DISPUTED`, `METADATA_ONLY_UNACQUIRED`) veya sentetik (`is_synthetic = TRUE`) kayıtlar `training_label_eligible = TRUE` olamaz.
+- **Resmî Uyarı ve Yabancı Eşik Kısıtları (`CHECK`):** `official_avalanche_warning = FALSE`, `operational_avalanche_forecast = FALSE`, `forecast_active = FALSE` ve `foreign_threshold_prohibited_as_official_tr = TRUE` veritabanı düzeyinde zorlanır.
+- **Asgari Yetki (`afet360_app`):** Uygulama rolüne yalnız `USAGE ON SCHEMA avalanche` ve 12 tablo için `SELECT` yetkisi verilir (`INSERT`/`UPDATE`/`DELETE` yok).
+
+## 3. Tablo Kataloğu (12 Additive Tablo)
+
+1. `avalanche.avalanche_source_registry` — Fail-closed veri kaynakları, lisans, erişim ve yeniden dağıtım izinleri.
+2. `avalanche.avalanche_dataset_revisions` — Kaynak sürümleri ve SHA-256 manifest izleri.
+3. `avalanche.avalanche_variable_registry` — 24+ fiziksel değişken, birimler ve eşdeğer olmama kuralları.
+4. `avalanche.avalanche_method_registry` — Bilimsel yöntemler, literatür DOI/URL ve yabancı eşik koruyucusu.
+5. `avalanche.avalanche_spatial_domains` — 81 il ve dağlık araştırma zonları (`LOW_PHYSICAL_SUSCEPTIBILITY_CLIMATE_TERRAIN` vs `DATA_INSUFFICIENT_UNASSESSED`).
+6. `avalanche.avalanche_historical_events` — Kanonik 10 alanlı tarihsel çığ olayı şeması.
+7. `avalanche.avalanche_research_runs` — Sürümlü araştırma çalıştırma kayıtları (gerçek vs sentetik ayrımı).
+8. `avalanche.avalanche_data_quality` — Kaynak kalite değerlendirmeleri (`suitable_for_daily_snowpack_stability=FALSE`).
+9. `avalanche.avalanche_acquisition_manifests` — Transfer bütçesi ve SHA-256 edinim defteri.
+10. `avalanche.avalanche_observation_asset_metadata` — Yerel/harici varlık metadata'sı (0 `BYTEA`).
+11. `avalanche.avalanche_readiness_assessments` — Model/kalibrasyon hazırlık ve engel kayıtları.
+12. `avalanche.avalanche_cross_hazard_handoffs` — Diğer AFET360 modülleriyle salt okunur devir sözleşmeleri.

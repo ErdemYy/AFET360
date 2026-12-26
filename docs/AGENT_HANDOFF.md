@@ -487,3 +487,12 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
 - **DROUGHT-9 (Stacked Draft PR #41, base: DROUGHT-8R):** `antigravity/drought-dr9-forecast-verification` · Migration `dr_0010_forecast_verification` · `190` salt okunur GET endpoint · Mevsimsel tahmin doğrulama, referans becerisi (5 istatistiksel baseline), kronolojik split/embargo, deterministik/kategorik/olasılıksal metrikler, başlatma-yılı bootstrap GA, kalibrasyon hazırlığı (`NOT_CALIBRATED`) ve prospective capture protokolü.
 - **Korunan Hatlar:** `main`, PR #7..#40, `apps/web/` (`0` değişiklik).
 - **Sonraki Adım:** Kullanıcı incelemesi sonrası açık onay verilirse DROUGHT-10 nihai backend denetimi; onay olmadan başlatılmaz.
+
+
+## AVALANCHE-0 Oturum Kapanış Özeti (26 Aralık 2026 — Google Antigravity)
+
+- **Taban:** DROUGHT-10 PR #42 (`6c1da32158be8e572ec5b27b49e1dfc577dc53ec`, CI `51944762041` SUCCESS, `dr_0010_forecast_verification`).
+- **Branch / Worktree:** `antigravity/avalanche-av0-foundation` (`AFET360-Avalanche-Foundation`, stacked Draft PR).
+- **Tamamlananlar:** `apps/api/afet360_api/avalanche/` (17 kavram, 14 fail-closed kaynak, 24 değişken, 7 yöntem, kanonik 10 alanlı tarihsel olay sözleşmesi, 11 salt okunur GET API), `av_0001_foundation` additive migration (`12` tablo, `0 BYTEA`, `afet360_app` SELECT-only), `scripts/quality_recovery.py` head güncellemesi, `tests/avalanche/test_av0_foundation.py` ve 12 zorunlu `AVALANCHE_*` belgesi.
+- **Korunan Hatlar & Sınırlar:** `main`, Codex Kuraklık frontend ve diğer tüm afet modülleri/worktree'leri dokunulmadan korundu; `apps/web/` = `0`; yeni dış transfer = `0 B`; kalıcı DB'ye migration uygulanmadı; Graphify `NOT_RUN`; `REVIEW_REQUIRED_WITH_LIMITATIONS`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `official_avalanche_warning=false`, `operational_avalanche_forecast=false`, `forecast_active=false`.
+- **Sonraki Adım:** Kullanıcı incelemesi sonrası açık onay verilirse `AV-1` (Ulusal Coğrafi ve Arazi Altyapısı — `docs/avalanche/AVALANCHE_1_ACQUISITION_PLAN.md`); onay olmadan başlatılmaz.
