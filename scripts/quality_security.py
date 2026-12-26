@@ -194,6 +194,10 @@ def verified_false_positive_finding(
         )
     if mode == "git" and relative == "apps/api/afet360_api/flood/routes.py":
         return bool(re.fullmatch(r'"layer_key":\s*"hydrobasins_l[68]",?', stripped))
+    if relative == "scripts/avalanche_av2_acquire_sources.py":
+        return bool(re.fullmatch(r'"source_key":\s*"[a-z0-9_]+",?', stripped))
+    if relative == "scripts/avalanche_av2_pipeline.py":
+        return bool(re.fullmatch(r'source_key="aydin_2014_nhess",?', stripped))
     if (
         mode == "git"
         and relative
