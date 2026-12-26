@@ -1,0 +1,15 @@
+# AFET360 — DROUGHT-8 Kaynak Erişim ve Lisans Raporu
+
+- **Ölçülen Toplam Yeni Dış Transfer:** `48,177 B` (`47.05 KiB <= 150 MiB` bütçe içinde).
+- **Açık Erişim != Açık Yeniden Dağıtım:** Her kaynak için erişim ve yeniden dağıtım koşulları ayrı kaydedilmiştir.
+
+| Dataset ID | Sağlayıcı | Lisans | Yeniden Dağıtım | Erişilebilirlik |
+|---|---|---|---|---|
+| `WB_OPEN_DATA_TUR_AGRI_MACRO` | `World Bank Open Data (FAO/WDI)` | `CC-BY-4.0` | `ALLOWED_WITH_ATTRIBUTION` | `True` (`HTTP 200`) |
+| `MGM_DROUGHT_ANALYSIS_PORTAL` | `Meteoroloji Genel Müdürlüğü (MGM)` | `PUBLIC_OFFICIAL_PORTAL_TERMS_VERIFY_BEFORE_REDISTRIBUTION` | `METADATA_AND_PUBLISHED_SUMMARY_CITATION_ONLY` | `True` (`HTTP 200`) |
+| `TUIK_DATA_PORTAL_CROP_STATS` | `Türkiye İstatistik Kurumu (TÜİK)` | `OFFICIAL_PUBLIC_STATISTICS_ATTRIBUTION_REQUIRED` | `PROVINCE_BULK_API_REQUIRES_INTERACTIVE_PORTAL_EXPORT` | `True` (`HTTP 200`) |
+| `DSI_OFFICIAL_WATER_STATS` | `Devlet Su İşleri (DSİ)` | `OFFICIAL_PUBLIC_REPORTS_NO_OPEN_BULK_API` | `PUBLISHED_REPORT_CITATION_ONLY` | `True` (`HTTP 200`) |
+| `TOB_AGRICULTURAL_DROUGHT_PLANS` | `T.C. Tarım ve Orman Bakanlığı` | `OFFICIAL_PUBLIC_REPORTS` | `PUBLISHED_REPORT_CITATION_ONLY` | `True` (`HTTP 200`) |
+| `FAOSTAT_QCL_TURKIYE` | `FAO (FAOSTAT)` | `CC-BY-4.0_IGO_VERIFY_DATASET_TERMS` | `ALLOWED_WITH_FAO_ATTRIBUTION` | `True` (`HTTP 200`) |
+| `EMDAT_DROUGHT_INVENTORY` | `CRED / UCLouvain (EM-DAT)` | `NON_COMMERCIAL_ACADEMIC_REGISTRATION_REQUIRED` | `PROHIBITED_WITHOUT_CRED_PERMISSION` | `True` (`HTTP 200`) |
+| `EDO_EDII_EUROPEAN_DROUGHT` | `Copernicus / JRC EDO & University of Freiburg EDII` | `COPERNICUS_OPEN_AND_RESEARCH_TERMS` | `RESEARCH_CITATION_AND_TERMS_CHECK` | `True` (`HTTP 200`) |

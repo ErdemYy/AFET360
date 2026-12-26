@@ -107,3 +107,7 @@
 
 - **Migration Zinciri:** `dr_0006_vegetation_stress -> dr_0007_hydrological_drought` (`28 <= VARCHAR(32)`).
 - **14 Yeni Tablo (`drought.*`):** `drought_hydrological_sources`, `drought_runoff_observations`, `drought_runoff_climatology`, `drought_sri_results`, `drought_river_network_points`, `drought_streamflow_observations`, `drought_ssi_results`, `drought_snow_storage_research`, `drought_surface_water_observations`, `drought_tws_research_records`, `drought_groundwater_readiness`, `drought_hydrological_episodes`, `drought_hydrological_spatial_summaries`, `drought_hydrological_propagation`.
+
+## DROUGHT-8 Additive Migration (`dr_0009_historical_impacts`)
+- **Zincir:** `dr_0008_compound_drought -> dr_0009_historical_impacts` (`14` yeni tablo, `0 BYTEA`, `afet360_app` `SELECT`-only).
+- **Tablolar:** `drought_source_documents`, `drought_historical_source_records`, `drought_canonical_events`, `drought_event_reconciliations`, `drought_impact_observations`, `drought_crop_registry`, `drought_crop_calendars`, `drought_agricultural_statistics`, `drought_yield_anomaly_records`, `drought_water_resource_impacts`, `drought_economic_impact_records`, `drought_impact_indicator_links`, `drought_impact_coverage`, `drought_label_readiness`.
