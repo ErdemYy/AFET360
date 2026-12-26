@@ -18,3 +18,5 @@ Uygulama commit’i `20a986a4bbb261112700a5cea551bdef2e9d8af8`. Raporları içer
 Bilimsel doğrulama NOT_RUN. Gerçek veritabanı testinde yalnız boş depolama ve statik metadata görüldü. Dolu seri yalnız izole test fixture’ıdır. Altı varsayılan sorgu 503 veriyor. İl geometrisi ve raster yok. Havza geometrisi ile grid noktalarının dolu gerçek veride doğrulaması bekliyor. Resmî veya operasyonel ilan, eğitilmiş model, kalibrasyon, canlı tahmin ve zarar tahmini sunulmaz.
 
 Kullanıcı görsel incelemesi ve sınırlamaların kabulü bekleniyor. Main’e birleştirme ve sonraki faza geçiş yapılmadı.
+
+Ek kontrolde temiz kurulumun uygulama rolünde 10 uydu ve bitki tablosu için SELECT eksikliği saptandı. Yalnız geçici önizleme DB’sine okuma izni verilince yedi bitki paneli yanıt verdi. Ayrıntılar [API matrisinde](DR_FE_01_API_PARITY_MATRIX.md).

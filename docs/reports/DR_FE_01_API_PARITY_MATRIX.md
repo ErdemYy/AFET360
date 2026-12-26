@@ -204,3 +204,9 @@
 | `vegetation/vi-observations` | region_id, obs_year, obs_month, revision_tag, include_synthetic, limit, offset | Evet | 200 |
 | `water-balance` | et_method_id, entity_type, entity_id, include_synthetic, limit, offset | Evet | 200 |
 | `water-balance/anomalies` | et_method_id, entity_id, include_synthetic, limit, offset | — | 200 |
+
+## Uygulama rolüyle ek doğrulama
+
+İlk HTTP tablosu izole kurulumun veritabanı sahibi ile alınmıştır. İkinci temiz PostGIS üzerinde aynı migration sonrası uygulama rolüyle 320 px genişlikte 94 panel seçimi denendi. Bitki stresi için products, vi-observations, vci, tci, vhi, coverage ve indices 503 verdi. PostgreSQL yetki denetiminde 10 uydu ve bitki tablosunda SELECT eksikti. Bu durum veri yokluğu olarak yorumlanmamalıdır.
+
+Yalnız geçici önizleme veritabanında bu on tablo için okuma izni verildi. 94 panel seçiminin tekrarında 93 yanıt başarılı oldu, assets sorgusu 503 kaldı. Bu ikinci kontrol katman ve kayıt detay isteklerini içermez. Yukarıdaki altı varsayılan sorgu sorunu sürüyor. Kalıcı kullanıcı DB’si, rol tanımları içeren proje dosyaları, backend ve migration değiştirilmedi. Standart kurulumdaki yetkiler backend incelemesi gerektiriyor.

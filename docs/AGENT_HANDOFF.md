@@ -491,3 +491,4 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
 ## DR-FE-01 · Codex · 26 Aralık 2026
 
 [Draft PR #44](https://github.com/ErdemYy/AFET360/pull/44), PR #42 tabanlı. REVIEW_REQUIRED_WITH_LIMITATIONS. [Teslim raporu](reports/DR_FE_01_FRONTEND_REPORT.md) ve [API matrisi](reports/DR_FE_01_API_PARITY_MATRIX.md) hazır. 12 rota, 190 GET, Vitest 15/15, Playwright 4/4. Gerçek boş PostGIS üzerinde altı varsayılan sorguda 503, il geometrisi ve raster eksik. Bilimsel doğrulama ve Graphify NOT_RUN. Backend ve migration değişmedi. Kullanıcı görsel kabulü bekleniyor. Sonraki faz ve merge için onay yok.
+Ek bulgu — Temiz kurulumda uygulama rolünün 10 uydu ve bitki tablosu için okuma izinleri incelenmeli. Geçici önizlemede yerel SELECT verildi, kalıcı düzeltme yapılmadı.
