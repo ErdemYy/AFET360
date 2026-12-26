@@ -11,7 +11,7 @@ services:
       POSTGRES_HOST_AUTH_METHOD: scram-sha-256
       TZ: UTC
       PGTZ: UTC
-    command: ["postgres", "-c", "timezone=UTC", "-c", "max_connections=32", "-c", "shared_buffers=128MB"]
+    command: ["postgres", "-c", "timezone=UTC", "-c", "max_connections=32", "-c", "shared_buffers=128MB", "-c", "max_locks_per_transaction=256"]
     ports:
       - "127.0.0.1:55432:5432"
     secrets:
