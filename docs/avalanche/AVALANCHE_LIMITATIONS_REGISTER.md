@@ -11,3 +11,11 @@
 | `AV0-LIM-005` | `REMOTE_SENSING` | `HIGH` | Kış Bulutluluğu ve Dik Vadilerde SAR Geometrik Bozulması | MODIS ve Sentinel-2 fırtına dönemlerinde yoğun kış bulutluluğundan etkilenir. Sentinel-1 C-bant SAR dik Türk vadilerinde layover/shadow (gölgeleme) yaşar ve kuru karda sınırlı duyarlılığa sahiptir. | AV-3 / AV-6 |
 | `AV0-LIM-006` | `THRESHOLDS_AND_STANDARDS` | `HIGH` | Yabancı Çığ Uyarı Eşiklerinin Türkiye İçin Doğrulanmamış Olması | EAWS (Avrupa Alpleri) tehlike matrisi ve dış ülke kar/rüzgâr eşikleri yalnız bilimsel referanstır; Türkiye'de doğrulanmış resmî eşik olarak kullanılamaz (`NOT_CALIBRATED`). | AV-5 / AV-8 |
 | `AV0-LIM-007` | `INSTITUTIONAL_BOUNDARY` | `CRITICAL` | Resmî Çığ Uyarısı Yetki Ayrımı | Resmî kamu çığ uyarıları yalnız AFAD, MGM ve Valiliklerin yetkisindedir (`official_avalanche_warning=false`, `operational_avalanche_forecast=false`, `forecast_active=false`). | Kalıcı Platform Kuralı |
+
+
+## AVALANCHE-1 Güncellemesi (26 Aralık 2026)
+
+- **AV1-LIM-001 (Kısmi Ulusal 30 m DEM Kapsamı):** 700 MiB AV-1 bütçesi içinde Türkiye kara alanının `%17,79`'u (`138.735,43 km²` geçerli DEM, 19/118 pafta) işlenmiştir; kalan `%82,21` (`641.308,03 km²`, 99 pafta) dürüstçe `DATA_INSUFFICIENT_UNASSESSED` (74 il) bırakılmıştır.
+- **AV1-LIM-002 (Harici `gdaldem` Kıyas):** Ortamda `gdaldem` CLI kurulu olmadığı için harici kıyas `NOT_RUN` raporlanmıştır; 8 sentetik analitik test `8/8 PASS` vermiştir.
+- **AV1-LIM-003 (Arazi Adayı Sınırı):** `28°–55°` filtresi (`22.390,88 km²`) yalnız `TERRAIN_RESEARCH_CANDIDATE_ONLY` olup gerçek çığ başlangıç alanı (PRA), aktif çığ tehlikesi veya resmî uyarı değildir.
+- **AV1-LIM-004 (WorldCover 2021):** Statik 2021 haritası canlı orman durumu değildir ve ağaç örtüsü tek başına çığ koruyucu orman işlevini kanıtlamaz.

@@ -349,3 +349,12 @@ Onaylanan kapsam MuÄŸla pilotu ve orman yangÄ±nÄ± tehlikesi, Next.js/TypeS
 - **Branch / Worktree:** `antigravity/avalanche-av0-foundation` (`AFET360-Avalanche-Foundation`, PR #42 tabanlı stacked Draft PR).
 - **Teslimatlar:** `apps/api/afet360_api/avalanche/` (17 ayrı bilimsel kavram, 5 ürün ayrımı, 14 fail-closed kaynak, 24 fiziksel değişken, 7 yöntem/EAWS yabancı eşik yasağı, kanonik 10 alanlı tarihsel olay sözleşmesi, 81 il + 4 dağlık araştırma alanı coğrafyası, 11 salt okunur GET `/api/v1/avalanche/*` endpoint'i), additive `av_0001_foundation` migration (`12` tablo, `0 BYTEA`, `afet360_app` yalnız `SELECT`), `tests/avalanche/test_av0_foundation.py` ve 12 zorunlu `AVALANCHE_*` belgesi/raporu.
 - **Korunan Sınırlar:** Yeni dış transfer `0 B` (`<= 20 MiB`), `apps/web/` değişikliği `0`, diğer modüllerde runtime değişikliği `0`, kalıcı kullanıcı DB'sine migration uygulanmadı, Graphify `NOT_RUN`, `REVIEW_REQUIRED_WITH_LIMITATIONS`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `official_avalanche_warning=false`, `operational_avalanche_forecast=false`, `forecast_active=false`, `AV-1 PLANNED_NOT_STARTED`.
+
+
+## AVALANCHE-0R ve AVALANCHE-1 Durumu (26 Aralık 2026)
+
+- **AV-0R (PR #43):** Final HEAD `bb0c4997c761c8deb46a60a49d2b18cee9a4433b` · Exact-Head Full CI `51952610647` **SUCCESS** (zamansal/mekânsal/poligon/eğitim parity sertleştirmesi, 7 boyutlu fail-closed lisans allowlist kapısı, `modis_snow_cover_mod10a1` BLOCKED düzeltmesi, 3 AV-0R QA raporu).
+- **AV-1 (Stacked Draft PR, `antigravity/avalanche-av1-national-terrain`, `AFET360-Avalanche-AV1`):**
+  - 81 il (`780.043,46 km²`, `geoBoundaries` SHA-256 `7f2bd35a...`), 19 Copernicus DEM GLO-30 paftası (`8` yeniden kullanım + `11` yeni `401,47 MiB`), 3 yeni ESA WorldCover 2021 10 m paftası (`212,42 MiB`), toplam yeni transfer `615,888 MiB <= 700 MiB` (`0 B` retry), Peak OS RSS `989,38 MiB <= 2 GiB`, disk `804,14 MiB <= 5 GiB`.
+  - Geçerli DEM: `138.735,43 km²` (`%17,79`), değerlendirilmemiş: `641.308,03 km²` (`74` il `DATA_INSUFFICIENT_UNASSESSED`), aday 28–55°: `22.390,88 km²` (`TERRAIN_RESEARCH_CANDIDATE_ONLY`), 21 pafta sınırı çifti QA, 8/8 analitik doğrulama PASS (`gdaldem` `NOT_RUN`).
+  - Migration `av_0002_national_terrain` (`22` tablo, `0 BYTEA`, `afet360_app` SELECT-only), **`25`** salt okunur GET API (`+14`), `apps/web/` = `0`, Graphify `NOT_RUN`, `REVIEW_REQUIRED_WITH_LIMITATIONS`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `official_avalanche_warning=false`, `AV-2 PLANNED_NOT_STARTED`.

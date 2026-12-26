@@ -40,3 +40,11 @@
 10. `avalanche.avalanche_observation_asset_metadata` — Yerel/harici varlık metadata'sı (0 `BYTEA`).
 11. `avalanche.avalanche_readiness_assessments` — Model/kalibrasyon hazırlık ve engel kayıtları.
 12. `avalanche.avalanche_cross_hazard_handoffs` — Diğer AFET360 modülleriyle salt okunur devir sözleşmeleri.
+
+
+## AVALANCHE-1 Additive Migration Güncellemesi (`av_0002_national_terrain`)
+
+- **Revision:** `av_0002_national_terrain` · **Down Revision:** `av_0001_foundation`
+- **Bölüm A (AV-0R Parity):** Mevcut `av_0001` tablolarına additive `authentication_status`/`terms_acceptance_status` kolonları, `avalanche_historical_events` için `avalanche_dataset_revisions` FK + kaba zaman/poligon/lisans/eğitim uygunluğu CHECK parity, SHA-256 regex, sonlu değer ve negatif boyut kısıtları eklenmiştir.
+- **Bölüm B (10 Yeni Tablo — Toplam 22 `avalanche.*` Tablosu):** `avalanche_provinces`, `avalanche_mountain_domains`, `avalanche_terrain_tiles`, `avalanche_province_tile_crosswalk`, `avalanche_terrain_derivatives`, `avalanche_land_cover_summaries`, `avalanche_province_terrain_summaries`, `avalanche_artifact_provenance`, `avalanche_coverage_assessments`, `avalanche_terrain_qa_runs`.
+- **Güvenlik:** `0 BYTEA`, `afet360_app` yalnız `USAGE` ve `SELECT` (22/22 tablo); kalıcı kullanıcı DB'sine uygulanmamıştır.

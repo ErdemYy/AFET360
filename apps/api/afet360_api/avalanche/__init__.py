@@ -8,10 +8,10 @@ training, and zero frontend modifications.
 
 from __future__ import annotations
 
-AVALANCHE_MODULE_VERSION: str = "av0r.foundation.v2"
-AVALANCHE_PHASE: str = "AVALANCHE-0R"
-AVALANCHE_SCHEMA_REVISION: str = "av_0001_foundation"
-AVALANCHE_DOWN_REVISION: str = "dr_0010_forecast_verification"
+AVALANCHE_MODULE_VERSION: str = "av1.national_terrain.v1"
+AVALANCHE_PHASE: str = "AVALANCHE-1"
+AVALANCHE_SCHEMA_REVISION: str = "av_0002_national_terrain"
+AVALANCHE_DOWN_REVISION: str = "av_0001_foundation"
 
 IMMUTABLE_AVALANCHE_STATUS: dict[str, object] = {
     "phase": AVALANCHE_PHASE,
