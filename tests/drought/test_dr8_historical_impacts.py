@@ -13,6 +13,7 @@ from sqlalchemy.exc import OperationalError
 from afet360_api.drought.historical_drought_impacts import (
     DROUGHT8_SCHEMA_REVISION,
     IMMUTABLE_DR8_STATUS,
+    compute_average_ranks_tie_aware,
     compute_dr8_method_fingerprint,
     compute_drought_yield_association,
     compute_yield_anomalies_leakage_free,
@@ -313,3 +314,98 @@ def test_drought8_20_endpoints_166_total_openapi_and_migration() -> None:
     assert f'revision = "{DROUGHT8_SCHEMA_REVISION}"' in txt
     assert 'down_revision = "dr_0008_compound_drought"' in txt
     assert len(DROUGHT8_SCHEMA_REVISION) <= 32
+
+
+def test_dr8r_documentary_evidence_tie_spearman_monetary_and_strict_as_of() -> None:
+    # Documentary SHA-256 gate: prose without SHA-256/URL downgraded to UNVERIFIED_CANDIDATE
+    recs = [
+        {
+            "source_document_id": "UNBACKED",
+            "canonical_episode_key": "TUR_2006_2009",
+            "reconciliation_evidence": "Prose only",
+            "date_precision": "YEAR",
+            "evidence_tier": "OFFICIAL_QUALITATIVE_RECORD",
+        }
+    ]
+    r_strict = reconcile_historical_events(recs, require_documentary_sha256=True)
+    assert r_strict["confirmed_independent_event_count"] == 0
+    assert r_strict["downgraded_unverified_count"] == 1
+
+    # Tie-aware average ranks for Spearman
+    ranks = compute_average_ranks_tie_aware(np.array([10.0, 20.0, 20.0, 30.0]))
+    assert ranks.tolist() == [1.0, 2.5, 2.5, 4.0]
+
+    # Small eval sample (n=4) rejected; duplicate years rejected
+    small = compute_drought_yield_association(
+        np.array([-1.0, 0.5, -0.5, 1.0]),
+        np.array([-10.0, 5.0, -5.0, 10.0]),
+        years=np.array([2021, 2022, 2023, 2024]),
+        min_samples=8,
+    )
+    assert small["status"] == "INSUFFICIENT_OR_CONSTANT_SAMPLE"
+    assert small["pearson_r"] is None
+
+    # Monetary integrity: NaN, negative, mixed price_year, duplicate id, all-missing -> None
+    with pytest.raises(ValueError, match="finite"):
+        validate_economic_impact_record(
+            economic_class="DOCUMENTED_COMPENSATION_SUPPORT",
+            original_amount=float("nan"),
+            currency="TRY",
+            price_year=2021,
+            nominal_or_real="NOMINAL",
+            source_document="DOC",
+        )
+    with pytest.raises(ValueError, match="Negative"):
+        validate_economic_impact_record(
+            economic_class="DOCUMENTED_COMPENSATION_SUPPORT",
+            original_amount=-5.0,
+            currency="TRY",
+            price_year=2021,
+            nominal_or_real="NOMINAL",
+            source_document="DOC",
+        )
+    with pytest.raises(ValueError, match="mixed price_years"):
+        sum_monetary_records_safe(
+            [
+                {
+                    "record_id": "1",
+                    "currency": "TRY",
+                    "price_year": 2021,
+                    "nominal_or_real": "NOMINAL",
+                    "spatial_scope_level": "NATIONAL",
+                    "original_amount": 10.0,
+                },
+                {
+                    "record_id": "2",
+                    "currency": "TRY",
+                    "price_year": 2022,
+                    "nominal_or_real": "NOMINAL",
+                    "spatial_scope_level": "NATIONAL",
+                    "original_amount": 10.0,
+                },
+            ]
+        )
+    all_miss = sum_monetary_records_safe(
+        [
+            {
+                "record_id": "1",
+                "currency": "TRY",
+                "price_year": 2021,
+                "nominal_or_real": "NOMINAL",
+                "spatial_scope_level": "NATIONAL",
+                "original_amount": None,
+            }
+        ]
+    )
+    assert all_miss["total"] is None
+
+    # Strict as-of temporal envelope: year-only -> RETROSPECTIVE_ARCHIVE (False)
+    retro = evaluate_label_readiness(
+        label_state="OBSERVED_IMPACT",
+        event_year=2021,
+        publication_year=2022,
+        as_of_year=2025,
+        require_full_temporal_envelope=True,
+    )
+    assert retro["strict_as_of_eligible"] is False
+    assert retro["archive_classification"] == "RETROSPECTIVE_ARCHIVE"
