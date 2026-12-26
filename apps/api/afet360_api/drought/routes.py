@@ -20,6 +20,15 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from ..operational.routes import operational_connection
 from . import DROUGHT_MODULE_VERSION
+from .compound_drought import (
+    CROSS_HAZARD_DR7_HANDOFFS,
+    DROUGHT7_METHOD_VERSION,
+    DROUGHT7_SCHEMA_REVISION,
+    EDDI_SESR_READINESS_CONTRACTS,
+    IMMUTABLE_DR7_STATUS,
+    MULTI_INDICATOR_REGISTRY,
+    compute_dr7_method_fingerprint,
+)
 from .contracts import (
     FLASH_DROUGHT_DEFINITION_FAMILY,
     SPEI_CANDIDATE_WINDOWS_MONTHS,
@@ -3836,4 +3845,564 @@ async def get_drought_hydrological_map_layers(
             },
         ],
         **IMMUTABLE_HYDROLOGICAL_STATUS,
+    }
+
+
+# ============================================================================
+# DROUGHT-7: National Compound Drought, Flash Drought & Multi-Indicator (20 GET)
+# ============================================================================
+
+
+@router.get("/compound/indicators")
+async def get_drought_compound_indicators(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_compound_indicator_registry {where}",
+        f"SELECT indicator_id, domain, source_phase, baseline_period, evaluation_period, "
+        f"sign_convention, drought_threshold, spatial_coverage, shared_input_group, artifact_sha256 "
+        f"FROM drought.drought_compound_indicator_registry {where} "
+        f"ORDER BY indicator_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {
+        "registry_catalog": list(MULTI_INDICATOR_REGISTRY),
+        "modis_baseline_separate_2001_2020": True,
+        **IMMUTABLE_DR7_STATUS,
+        **page,
+    }
+
+
+@router.get("/compound/state")
+async def get_drought_compound_state(
+    connection: Database,
+    entity_type: str = Query("NATIONAL"),
+    entity_id: str | None = Query(None),
+    window_months: int = Query(3, ge=1, le=24),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["entity_type = :et", "window_months = :wm"]
+    params: dict[str, object] = {"et": entity_type, "wm": window_months}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_compound_state_series {where}",
+        f"SELECT record_id, entity_type, entity_id, ym, period_role, window_months, "
+        f"spi_value, spei_value, ssmi_value, sri_value, t2m_anomaly_c, compound_state, "
+        f"completeness_status, active_domain_count, hot_stress_flag, spi_spei_disagreement, "
+        f"exploratory_domain_balanced_stress_score, silent_reweighting_applied "
+        f"FROM drought.drought_compound_state_series {where} "
+        f"ORDER BY ym DESC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"silent_reweighting_prohibited": True, **IMMUTABLE_DR7_STATUS, **page}
+
+
+@router.get("/compound/timeseries")
+async def get_drought_compound_timeseries(
+    connection: Database,
+    entity_type: str = Query("NATIONAL"),
+    entity_id: str = Query("TURKIYE"),
+    window_months: int = Query(3, ge=1, le=24),
+    period_role: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["entity_type = :et", "entity_id = :eid", "window_months = :wm"]
+    params: dict[str, object] = {
+        "et": entity_type,
+        "eid": entity_id,
+        "wm": window_months,
+    }
+    if period_role is not None:
+        clauses.append("period_role = :pr")
+        params["pr"] = period_role
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_compound_state_series {where}",
+        f"SELECT ym, period_role, spi_value, spei_value, ssmi_value, sri_value, "
+        f"t2m_anomaly_c, compound_state, active_domain_count, hot_stress_flag, "
+        f"exploratory_domain_balanced_stress_score "
+        f"FROM drought.drought_compound_state_series {where} "
+        f"ORDER BY ym ASC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"entity_id": entity_id, **IMMUTABLE_DR7_STATUS, **page}
+
+
+@router.get("/compound/agreement")
+async def get_drought_compound_agreement(
+    connection: Database,
+    window_months: int = Query(3, ge=1, le=24),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["window_months = :wm", "active_domain_count >= 2"]
+    params: dict[str, object] = {"wm": window_months}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_compound_state_series {where}",
+        f"SELECT entity_type, entity_id, ym, period_role, compound_state, "
+        f"active_domain_count, spi_value, spei_value, ssmi_value, sri_value "
+        f"FROM drought.drought_compound_state_series {where} "
+        f"ORDER BY ym DESC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "correlated_spi_spei_double_counting_guarded": True,
+        **IMMUTABLE_DR7_STATUS,
+        **page,
+    }
+
+
+@router.get("/compound/disagreement")
+async def get_drought_compound_disagreement(
+    connection: Database,
+    window_months: int = Query(3, ge=1, le=24),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["window_months = :wm", "spi_spei_disagreement = TRUE"]
+    params: dict[str, object] = {"wm": window_months}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_compound_state_series {where}",
+        f"SELECT entity_type, entity_id, ym, period_role, spi_value, spei_value, "
+        f"ssmi_value, sri_value, t2m_anomaly_c, compound_state "
+        f"FROM drought.drought_compound_state_series {where} "
+        f"ORDER BY ym DESC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"focus": "SPI_VS_SPEI_EVAPORATIVE_DEMAND_DISAGREEMENT", **page}
+
+
+@router.get("/compound/sensitivity")
+async def get_drought_compound_sensitivity(
+    connection: Database,
+    window_months: int | None = Query(None, ge=1, le=24),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_compound_sensitivity_runs {where}",
+        f"SELECT run_id, entity_type, entity_id, window_months, period_role, valid_samples, "
+        f"mean_abs_diff_equal4_vs_domain3, max_abs_diff_equal4_vs_domain3, "
+        f"corr_equal4_vs_domain3, pct_ge_1_equal4, pct_ge_1_domain3, "
+        f"pct_ge_1_no_spi, pct_ge_1_no_spei, method_artifact_sha256 "
+        f"FROM drought.drought_compound_sensitivity_runs {where} "
+        f"ORDER BY run_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"exploratory_composite_only": True, **IMMUTABLE_DR7_STATUS, **page}
+
+
+@router.get("/compound/provinces")
+async def get_drought_compound_provinces(
+    connection: Database,
+    window_months: int = Query(3, ge=1, le=24),
+    period_role: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["entity_type = 'PROVINCE'", "window_months = :wm"]
+    params: dict[str, object] = {"wm": window_months}
+    if period_role is not None:
+        clauses.append("period_role = :pr")
+        params["pr"] = period_role
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_compound_spatial_summaries {where}",
+        f"SELECT entity_id, entity_name, period_role, window_months, valid_data_area_km2, "
+        f"triple_drought_month_pct, dual_drought_month_pct, hot_dry_month_pct, "
+        f"spi_spei_disagreement_pct, dec_2025_compound_state "
+        f"FROM drought.drought_compound_spatial_summaries {where} "
+        f"ORDER BY entity_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"administrative_layer": "81_PROVINCES_CONSERVATIVE_AREA", **page}
+
+
+@router.get("/compound/basins")
+async def get_drought_compound_basins(
+    connection: Database,
+    window_months: int = Query(3, ge=1, le=24),
+    period_role: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(150, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["entity_type = 'HYDROBASIN_L6'", "window_months = :wm"]
+    params: dict[str, object] = {"wm": window_months}
+    if period_role is not None:
+        clauses.append("period_role = :pr")
+        params["pr"] = period_role
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_compound_spatial_summaries {where}",
+        f"SELECT entity_id, entity_name, period_role, window_months, valid_data_area_km2, "
+        f"triple_drought_month_pct, dual_drought_month_pct, hot_dry_month_pct, "
+        f"spi_spei_disagreement_pct, dec_2025_compound_state "
+        f"FROM drought.drought_compound_spatial_summaries {where} "
+        f"ORDER BY entity_id LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "basin_layer": "HYDROBASINS_EU_L6_RESEARCH_SUBBASINS",
+        "not_official_25_sygm_basins": True,
+        **page,
+    }
+
+
+@router.get("/compound/episodes")
+async def get_drought_compound_episodes(
+    connection: Database,
+    entity_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_compound_episodes {where}",
+        f"SELECT episode_id, entity_type, entity_id, window_months, start_ym, end_ym, "
+        f"duration_months, peak_active_domains, peak_exploratory_stress, "
+        f"censoring_status, recovery_confirmed "
+        f"FROM drought.drought_compound_episodes {where} "
+        f"ORDER BY start_ym DESC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {**IMMUTABLE_DR7_STATUS, **page}
+
+
+@router.get("/compound/heat-drought")
+async def get_drought_compound_heat_drought(
+    connection: Database,
+    entity_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if entity_id is not None:
+        clauses.append("entity_id = :eid")
+        params["eid"] = entity_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_compound_heat_drought_records {where}",
+        f"SELECT record_id, entity_type, entity_id, ym, period_role, t2m_anomaly_c, "
+        f"spei_3, ssmi_1, hot_dry_compound_flag, met4r_context_aligned, attribution_claim "
+        f"FROM drought.drought_compound_heat_drought_records {where} "
+        f"ORDER BY ym DESC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"attribution_claim": False, **page}
+
+
+@router.get("/compound/modis-overlap")
+async def get_drought_compound_modis_overlap(
+    connection: Database,
+    pilot_region_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if pilot_region_id is not None:
+        clauses.append("pilot_region_id = :pid")
+        params["pid"] = pilot_region_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_compound_modis_overlap {where}",
+        f"SELECT record_id, pilot_region_id, ym, modis_baseline_period, vhi_value, "
+        f"spi_3, spei_3, ssmi_1, sri_3, temporal_support_label, is_national_wall_to_wall "
+        f"FROM drought.drought_compound_modis_overlap {where} "
+        f"ORDER BY ym DESC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "is_national_wall_to_wall": False,
+        "modis_baseline_period": "2001-2020",
+        **page,
+    }
+
+
+@router.get("/compound/flash/pilot-regions")
+async def get_drought_flash_pilot_regions(
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_flash_pentad_percentiles")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_pentad_rows": cnt,
+        "pilot_regions": [
+            {
+                "pilot_region_id": "KONYA_OVASI_DAILY_PILOT",
+                "bbox_nwse": [38.0, 32.5, 37.5, 33.0],
+                "dataset": "derived-era5-land-daily-statistics",
+                "temporal_resolution": "DAILY_AGGREGATED_TO_73_CALENDAR_PENTADS",
+                "depth_methods": [
+                    "FORD_LABOSIER_2017_SURFACE_0_7CM",
+                    "FORD_LABOSIER_2017_ROOTZONE_0_100CM",
+                ],
+                "is_national_wall_to_wall": False,
+            }
+        ],
+        **IMMUTABLE_DR7_STATUS,
+    }
+
+
+@router.get("/compound/flash/pentad-percentiles")
+async def get_drought_flash_pentad_percentiles(
+    connection: Database,
+    pilot_region_id: str = Query("KONYA_OVASI_DAILY_PILOT"),
+    depth_method_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["pilot_region_id = :pid"]
+    params: dict[str, object] = {"pid": pilot_region_id}
+    if depth_method_id is not None:
+        clauses.append("depth_method_id = :dm")
+        params["dm"] = depth_method_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_flash_pentad_percentiles {where}",
+        f"SELECT pilot_region_id, depth_method_id, year, pentad, period_role, "
+        f"soil_moisture_m3_m3, percentile, day_count, leap_year_policy, "
+        f"gap_interpolation_applied "
+        f"FROM drought.drought_flash_pentad_percentiles {where} "
+        f"ORDER BY year DESC, pentad DESC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {"monthly_substitution_allowed": False, **IMMUTABLE_DR7_STATUS, **page}
+
+
+@router.get("/compound/flash/events")
+async def get_drought_flash_events(
+    connection: Database,
+    pilot_region_id: str = Query("KONYA_OVASI_DAILY_PILOT"),
+    depth_method_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["pilot_region_id = :pid"]
+    params: dict[str, object] = {"pid": pilot_region_id}
+    if depth_method_id is not None:
+        clauses.append("depth_method_id = :dm")
+        params["dm"] = depth_method_id
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_flash_drought_events {where}",
+        f"SELECT event_id, pilot_region_id, depth_method_id, pre_onset_year, "
+        f"pre_onset_pentad, pre_onset_pct, drought_onset_year, drought_onset_pentad, "
+        f"onset_speed_pentads, end_year, end_pentad, sustained_pentads, min_percentile, "
+        f"censoring_status, recovery_confirmed, is_official_flash_drought_warning "
+        f"FROM drought.drought_flash_drought_events {where} "
+        f"ORDER BY drought_onset_year DESC, drought_onset_pentad DESC "
+        f"LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "official_flash_drought_warning": False,
+        "is_national_wall_to_wall": False,
+        **page,
+    }
+
+
+@router.get("/compound/flash/eddi-sesr-readiness")
+async def get_drought_flash_eddi_sesr_readiness(
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_flash_eddi_sesr_readiness")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_rows": cnt,
+        "contracts": dict(EDDI_SESR_READINESS_CONTRACTS),
+        **IMMUTABLE_DR7_STATUS,
+    }
+
+
+@router.get("/compound/cross-hazard-handoffs")
+async def get_drought_compound_cross_hazard_handoffs(
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_drought_table(
+        connection, "drought_compound_cross_hazard_handoffs"
+    )
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_rows": cnt,
+        "runtime_coupling_active": False,
+        "handoffs": list(CROSS_HAZARD_DR7_HANDOFFS),
+        **IMMUTABLE_DR7_STATUS,
+    }
+
+
+@router.get("/compound/data-quality")
+async def get_drought_compound_data_quality(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    page = await _fetch_paginated_rows(
+        connection,
+        "SELECT COUNT(*) FROM drought.drought_compound_data_quality_audit",
+        "SELECT audit_id, phase, check_name, status, measured_value, notes, "
+        "method_artifact_sha256 FROM drought.drought_compound_data_quality_audit "
+        "ORDER BY audit_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {**IMMUTABLE_DR7_STATUS, **page}
+
+
+@router.get("/compound/method-fingerprint")
+async def get_drought_compound_method_fingerprint(
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_compound_state_series")
+    return {
+        "database_status": _db_status(cnt),
+        "schema_revision": DROUGHT7_SCHEMA_REVISION,
+        "method_version": DROUGHT7_METHOD_VERSION,
+        "fingerprint": compute_dr7_method_fingerprint(),
+        **IMMUTABLE_DR7_STATUS,
+    }
+
+
+@router.get("/compound/map/layers")
+async def get_drought_compound_map_layers(
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_compound_spatial_summaries")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_spatial_summaries": cnt,
+        "layers": [
+            {
+                "layer_id": "drought_compound_provinces_81",
+                "endpoint": "/api/v1/drought/compound/provinces",
+                "type": "PROVINCE_COMPOUND_STATE_SUMMARY",
+                "is_tile_endpoint": False,
+            },
+            {
+                "layer_id": "drought_compound_basins_115",
+                "endpoint": "/api/v1/drought/compound/basins",
+                "type": "HYDROBASIN_L6_COMPOUND_STATE_SUMMARY",
+                "is_tile_endpoint": False,
+            },
+            {
+                "layer_id": "drought_flash_konya_pilot",
+                "endpoint": "/api/v1/drought/compound/flash/events",
+                "type": "PILOT_PENTAD_FLASH_DROUGHT_NOT_NATIONAL",
+                "is_tile_endpoint": False,
+            },
+        ],
+        **IMMUTABLE_DR7_STATUS,
+    }
+
+
+@router.get("/compound/status")
+async def get_drought_compound_status(
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_compound_state_series")
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_state_rows": cnt,
+        "schema_revision": DROUGHT7_SCHEMA_REVISION,
+        "method_version": DROUGHT7_METHOD_VERSION,
+        **IMMUTABLE_DR7_STATUS,
     }

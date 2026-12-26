@@ -323,3 +323,9 @@ Onaylanan kapsam MuÄŸla pilotu ve orman yangÄ±nÄ± tehlikesi, Next.js/TypeS
 
 - **DROUGHT-5R (PR #37):** HEAD `273686ee6f8328ff819665b885648a3243ebd4d9`, Full CI `51618574944` **PASS**.
 - **DROUGHT-6 (`antigravity/drought-dr6-hydrological-groundwater`):** `REVIEW_REQUIRED_WITH_LIMITATIONS` — 444 aylık ulusal ERA5-Land Grup D (`00:00` UTC onarımlı) + 5 göl JRC 30m (`62.471 MiB <= 250 MiB`), `dr_0007_hydrological_drought` (14 tablo), `126` salt okunur GET API, `apps/web/` = `0`, `MODEL_NOT_TRAINED`, `official_hydrological_drought_declaration=false`, Graphify `NOT_RUN`.
+
+## DROUGHT-6R ve DROUGHT-7 Durumu
+
+- **DROUGHT-6R (PR #38):** Exact HEAD `e4eb40d5d356ca346c586f3a2354abc22690f48d` · Full CI `51930691660` **PASS** (`0 B` transfer, konservatif Türkiye kesişim hacmi `138.880,43 mcm`, tam Empirical + Gamma-Zero SRI-1..24, 81 il & 115 HydroBASINS EU L6, JFM+DJF kar kuraklığı V2, JRC geodezik V2).
+- **DROUGHT-7 (Stacked Draft PR #39):** Branch `antigravity/drought-dr7-compound-flash-drought` · Migration `dr_0008_compound_drought` (`12` yeni tablo, `afet360_app` `SELECT`-only, `0 BYTEA`) · **`146`** salt okunur Kuraklık GET endpoint'i (`126 + 20`) · Ulusal bileşik kuraklık (`8.613` hücre, `81` il, `115` HydroBASINS EU L6; Aralık 2025 üçlü bileşik kuraklık alanı `%48,37`) · Flash drought günlük CDS pilotu `PENDING_PROVIDER_QUEUE` (`0 B` transfer, uydurma olay yok) · EDDI/SESR `NOT_AVAILABLE` · `apps/web/` değişikliği `0`.
+- **Nihai Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS` · `MODEL_NOT_TRAINED` · `NOT_MODEL_READY` · `NOT_CALIBRATED` · Graphify `NOT_RUN`.
