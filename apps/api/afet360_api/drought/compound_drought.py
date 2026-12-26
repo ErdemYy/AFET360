@@ -1,4 +1,4 @@
-"""DROUGHT-7 National Compound Drought, Flash Drought & Multi-Indicator Research Engine.
+"""DROUGHT-7 / 7R National Compound Drought, Flash Drought & Multi-Indicator Research Engine.
 
 Strict scientific boundaries:
 - Research-grade outputs ONLY; never operational/official drought declarations or flash
@@ -6,14 +6,20 @@ Strict scientific boundaries:
 - Sign-normalized multi-indicator comparison with explicit agreement/disagreement matrix
   and correlated-indicator double-counting guard (SPI & SPEI share precipitation).
 - NEVER silently reweights missing indicators into a full-coverage composite.
-- Ford & Labosier (2017) pentad flash drought engine strictly separated by depth
-  (0-7 cm surface vs 0-100 cm root-zone), zero 2021-2025 leakage, zero daily gap
-  interpolation/zero-filling, explicit censoring statuses.
+- Explicit hot_stress_status ('HOT' / 'NOT_HOT' / 'UNKNOWN') when temperature is missing.
+- Compound episodes strictly reject duplicate/misordered/missing timeline steps and NEVER
+  mark recovery_confirmed=True across missing data.
+- Ford & Labosier (2017) pentad flash drought engine explicitly distinguishes original
+  US 0-40 cm root-zone formulation from AFET360 0-7 cm and 0-100 cm adaptations; rejects
+  duplicate/invalid/misordered dates, constant reference series, out-of-range percentiles,
+  and non-consecutive pentad jumps; includes region_id in deterministic event IDs; supports
+  exact persisted-parameter recomputation round-trip.
 - EDDI and SESR explicitly marked NOT_AVAILABLE where required sub-monthly inputs are absent.
 """
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import inspect
 import json
@@ -22,11 +28,10 @@ from typing import Any
 import numpy as np
 
 DROUGHT7_SCHEMA_REVISION = "dr_0008_compound_drought"
-DROUGHT7_METHOD_VERSION = "DR7_COMPOUND_FLASH_RESEARCH_V1"
+DROUGHT7_METHOD_VERSION = "DR7R_COMPOUND_FLASH_RESEARCH_V2"
 
-# Section 27 Immutable Research & Governance Statuses
 IMMUTABLE_DR7_STATUS: dict[str, Any] = {
-    "phase": "DROUGHT-7",
+    "phase": "DROUGHT-7R",
     "status": "REVIEW_REQUIRED_WITH_LIMITATIONS",
     "ml_status": "MODEL_NOT_TRAINED",
     "model_readiness": "NOT_MODEL_READY",
@@ -78,14 +83,14 @@ MULTI_INDICATOR_REGISTRY: list[dict[str, Any]] = [
         "shared_input_group": "SOIL_MOISTURE_ERA5L_GROUP_C",
     },
     {
-        "indicator_id": "SRI_V2",
+        "indicator_id": "SRI_V3_FULL_SPATIAL",
         "domain": "HYDROLOGICAL_RUNOFF",
-        "source_phase": "DROUGHT-6R",
+        "source_phase": "DROUGHT-7R",
         "baseline_period": "1991-2020",
         "evaluation_period": "2021-2025",
         "sign_convention": "NEGATIVE_IS_DRY",
         "drought_threshold": -1.0,
-        "spatial_coverage": "NATIONAL_8258_CELLS_81_PROVINCES_115_BASINS",
+        "spatial_coverage": "NATIONAL_8258_CELLS_81_PROVINCES_115_BASINS_ALL_5_WINDOWS",
         "shared_input_group": "RUNOFF_ERA5L_GROUP_D_REPAIRED",
     },
     {
@@ -142,7 +147,7 @@ EDDI_SESR_READINESS_CONTRACTS: dict[str, dict[str, Any]] = {
         "reason": (
             "Requires pentad/weekly actual evapotranspiration (ET) and potential "
             "evapotranspiration (PET) ratio time series over 1991-2025; not acquired "
-            "within DROUGHT-7 150 MiB pilot budget."
+            "within DROUGHT-7/7R pilot budget."
         ),
         "monthly_substitution_allowed": False,
     },
@@ -214,18 +219,26 @@ CROSS_HAZARD_DR7_HANDOFFS: list[dict[str, Any]] = [
     },
 ]
 
+FLASH_DROUGHT_ADAPTATION_METADATA: dict[str, dict[str, str]] = {
+    "FORD_LABOSIER_2017_SURFACE_0_7CM": {
+        "original_reference": "Ford & Labosier (2017), Agric. For. Meteorol. (US 0-40 cm root-zone)",
+        "adaptation_status": "AFET360_SURFACE_0_7CM_ADAPTATION_NOT_IDENTICAL_TO_ORIGINAL_0_40CM",
+        "depth_cm": "0-7",
+    },
+    "FORD_LABOSIER_2017_ROOTZONE_0_100CM": {
+        "original_reference": "Ford & Labosier (2017), Agric. For. Meteorol. (US 0-40 cm root-zone)",
+        "adaptation_status": "AFET360_ROOTZONE_0_100CM_ADAPTATION_NOT_IDENTICAL_TO_ORIGINAL_0_40CM",
+        "depth_cm": "0-100",
+    },
+}
+
 
 def normalize_indicator_sign(
     value: float | None,
     *,
     sign_convention: str,
 ) -> float | None:
-    """Normalize an indicator to stress-positive scale (higher = drier/more stressed).
-
-    - NEGATIVE_IS_DRY (SPI, SPEI, SSMI, SRI): stress = -value
-    - POSITIVE_IS_HOT_STRESS (T2m anomaly z-score): stress = +value
-    - LOW_VALUE_IS_STRESS_0_TO_100 (VHI 0..100): stress = (50.0 - value) / 15.0
-    """
+    """Normalize an indicator to stress-positive scale (higher = drier/more stressed)."""
     if value is None or not np.isfinite(value):
         return None
     if sign_convention == "NEGATIVE_IS_DRY":
@@ -235,6 +248,20 @@ def normalize_indicator_sign(
     if sign_convention == "LOW_VALUE_IS_STRESS_0_TO_100":
         return float((50.0 - value) / 15.0)
     raise ValueError(f"Unsupported sign_convention: {sign_convention}")
+
+
+def safe_pearson_corr(x: np.ndarray, y: np.ndarray) -> float | None:
+    """Compute Pearson r returning None (NULL) on constant, invalid, or <3 samples."""
+    a = np.asarray(x, dtype=np.float64)
+    b = np.asarray(y, dtype=np.float64)
+    ok = np.isfinite(a) & np.isfinite(b)
+    if int(np.sum(ok)) < 3:
+        return None
+    ax, by = a[ok], b[ok]
+    if float(np.std(ax)) <= 1e-12 or float(np.std(by)) <= 1e-12:
+        return None
+    r = float(np.corrcoef(ax, by)[0, 1])
+    return round(r, 4) if np.isfinite(r) else None
 
 
 def evaluate_compound_drought_state(
@@ -249,14 +276,8 @@ def evaluate_compound_drought_state(
 ) -> dict[str, Any]:
     """Evaluate multi-indicator compound drought state with zero silent reweighting.
 
-    Explicitly separates:
-    - meteorological (SPI / SPEI, flagging shared precipitation correlation),
-    - agricultural soil moisture (SSMI),
-    - hydrological runoff (SRI),
-    - thermal heat stress (T2m anomaly >= heat_threshold_c).
-    If any of the 4 core drought indicators (SPI, SPEI, SSMI, SRI) is missing/NaN,
-    marks completeness_status = 'INCOMPLETE_INDICATOR_SET' and NEVER silently reweights
-    an exploratory composite score as if all 4 indicators were present.
+    Explicitly separates hot_stress_status ('HOT', 'NOT_HOT', 'UNKNOWN') when
+    temperature anomaly is missing or non-finite.
     """
     core = {"spi": spi, "spei": spei, "ssmi": ssmi, "sri": sri}
     present = {k: float(v) for k, v in core.items() if v is not None and np.isfinite(v)}
@@ -265,7 +286,6 @@ def evaluate_compound_drought_state(
     dry_flags = {k: (v <= drought_threshold) for k, v in present.items()}
     dry_count = sum(1 for flag in dry_flags.values() if flag)
 
-    # Independent physical domains (preventing SPI+SPEI correlated double-counting!)
     met_dry = bool(dry_flags.get("spi", False) or dry_flags.get("spei", False))
     agri_dry = bool(dry_flags.get("ssmi", False))
     hydro_dry = bool(dry_flags.get("sri", False))
@@ -278,11 +298,16 @@ def evaluate_compound_drought_state(
         )
         if flag
     ]
-    hot_flag = bool(
-        t2m_anom_c is not None
-        and np.isfinite(t2m_anom_c)
-        and t2m_anom_c >= heat_threshold_c
-    )
+
+    if t2m_anom_c is None or not np.isfinite(t2m_anom_c):
+        hot_stress_status = "UNKNOWN"
+        hot_flag = False
+    elif t2m_anom_c >= heat_threshold_c:
+        hot_stress_status = "HOT"
+        hot_flag = True
+    else:
+        hot_stress_status = "NOT_HOT"
+        hot_flag = False
 
     if missing:
         completeness = "INCOMPLETE_INDICATOR_SET"
@@ -290,8 +315,6 @@ def evaluate_compound_drought_state(
         state = "INCOMPLETE_INDICATOR_SET"
     else:
         completeness = "COMPLETE_4_CORE_INDICATORS"
-        # Domain-balanced exploratory score: Meteorological gets 1/3 (avg of SPI & SPEI)
-        # to prevent correlated precipitation double-counting, Soil Moisture 1/3, Runoff 1/3.
         met_stress = -0.5 * (present["spi"] + present["spei"])
         agri_stress = -present["ssmi"]
         hydro_stress = -present["sri"]
@@ -321,6 +344,7 @@ def evaluate_compound_drought_state(
         "dry_indicator_count": dry_count,
         "active_physical_domains": active_domains,
         "active_domain_count": len(active_domains),
+        "hot_stress_status": hot_stress_status,
         "hot_stress_flag": hot_flag,
         "correlated_met_double_count_guarded": True,
         "spi_spei_disagreement": spi_spei_disagree,
@@ -328,6 +352,131 @@ def evaluate_compound_drought_state(
         "silent_reweighting_applied": False,
         "is_official_drought_index": False,
     }
+
+
+def _parse_ym_index(ym: str) -> int:
+    parts = ym.split("-")
+    if len(parts) != 2:
+        raise ValueError(f"Invalid YYYY-MM format: {ym}")
+    y, m = int(parts[0]), int(parts[1])
+    if not (1 <= m <= 12):
+        raise ValueError(f"Invalid calendar month in {ym}")
+    return y * 12 + (m - 1)
+
+
+def detect_compound_episodes_v2(
+    ym_list: list[str],
+    state_records: list[dict[str, Any]],
+    *,
+    dataset_revision: str,
+    baseline_id: str,
+    method_version: str,
+    entity_id: str,
+    window_months: int,
+    min_domains: int = 2,
+) -> list[dict[str, Any]]:
+    """Detect compound drought episodes with strict timeline & missing-data QA.
+
+    - Rejects duplicate or misordered YYYY-MM entries.
+    - Detects missing calendar month jumps and treats them as INTERRUPTED_BY_MISSING_DATA.
+    - NEVER produces recovery_confirmed=True when interrupted by missing/incomplete data.
+    - Deterministic episode_id includes revision, baseline, method, entity, window, span.
+    """
+    if len(ym_list) != len(state_records):
+        raise ValueError("ym_list and state_records length mismatch")
+    if not ym_list:
+        return []
+
+    ym_indices = [_parse_ym_index(ym) for ym in ym_list]
+    if len(set(ym_indices)) != len(ym_indices):
+        raise ValueError("Duplicate YYYY-MM detected in compound episode timeline")
+    if any(ym_indices[i] <= ym_indices[i - 1] for i in range(1, len(ym_indices))):
+        raise ValueError("Misordered YYYY-MM detected in compound episode timeline")
+
+    episodes: list[dict[str, Any]] = []
+    n = len(ym_list)
+    in_ep = False
+    start_i = 0
+
+    def _emit(end_i: int, reason: str) -> None:
+        s_ym, e_ym = ym_list[start_i], ym_list[end_i]
+        seg = state_records[start_i : end_i + 1]
+        peak_dom = max(int(r["active_domain_count"]) for r in seg)
+        scores = [
+            float(r["exploratory_domain_balanced_stress_score"])
+            for r in seg
+            if r.get("exploratory_domain_balanced_stress_score") is not None
+        ]
+        left_c = start_i == 0
+        right_c = reason == "END_OF_RECORD"
+        interrupted = reason == "MISSING_DATA"
+        rec_conf = reason == "RECOVERED_OBSERVED"
+
+        if interrupted:
+            censor_status = "INTERRUPTED_BY_MISSING_DATA"
+            rec_status = "RECOVERY_UNCONFIRMED"
+        elif right_c:
+            censor_status = "RIGHT_CENSORED"
+            rec_status = "RECOVERY_UNCONFIRMED"
+        elif left_c:
+            censor_status = "LEFT_CENSORED"
+            rec_status = "RECOVERY_CONFIRMED" if rec_conf else "RECOVERY_UNCONFIRMED"
+        else:
+            censor_status = "CONFIRMED"
+            rec_status = "RECOVERY_CONFIRMED"
+
+        ep_key = (
+            f"{dataset_revision}|{baseline_id}|{method_version}|"
+            f"{entity_id}|W{window_months}|{s_ym}|{e_ym}"
+        )
+        episodes.append(
+            {
+                "episode_id": f"cmp_ep_{hashlib.sha256(ep_key.encode('utf-8')).hexdigest()[:16]}",
+                "dataset_revision": dataset_revision,
+                "baseline_id": baseline_id,
+                "method_version": method_version,
+                "entity_id": entity_id,
+                "window_months": window_months,
+                "start_ym": s_ym,
+                "end_ym": e_ym,
+                "duration_months": end_i - start_i + 1,
+                "peak_active_domains": peak_dom,
+                "peak_exploratory_stress": round(max(scores), 4) if scores else None,
+                "censoring_status": censor_status,
+                "recovery_status": rec_status,
+                "left_censored": left_c,
+                "right_censored": right_c,
+                "interrupted_by_missing_data": interrupted,
+                "recovery_confirmed": rec_conf,
+            }
+        )
+
+    for i in range(n):
+        # Calendar gap between i-1 and i interrupts an open episode!
+        if i > 0 and (ym_indices[i] - ym_indices[i - 1]) > 1 and in_ep:
+            _emit(i - 1, "MISSING_DATA")
+            in_ep = False
+
+        rec = state_records[i]
+        is_complete = rec.get("completeness_status") == "COMPLETE_4_CORE_INDICATORS"
+        if not is_complete:
+            if in_ep:
+                _emit(i - 1, "MISSING_DATA")
+                in_ep = False
+            continue
+
+        if int(rec["active_domain_count"]) >= min_domains:
+            if not in_ep:
+                in_ep = True
+                start_i = i
+        else:
+            if in_ep:
+                _emit(i - 1, "RECOVERED_OBSERVED")
+                in_ep = False
+
+    if in_ep:
+        _emit(n - 1, "END_OF_RECORD")
+    return episodes
 
 
 def compute_compound_sensitivity_analysis(
@@ -360,11 +509,6 @@ def compute_compound_sensitivity_analysis(
     no_spi = (s2 + s3 + s4) / 3.0
     no_spei = (s1 + s3 + s4) / 3.0
 
-    def _corr(x: np.ndarray, y: np.ndarray) -> float | None:
-        if x.size < 3 or np.std(x) <= 1e-12 or np.std(y) <= 1e-12:
-            return None
-        return round(float(np.corrcoef(x, y)[0, 1]), 4)
-
     return {
         "status": "COMPUTED",
         "valid_samples": int(np.sum(ok)),
@@ -377,8 +521,8 @@ def compute_compound_sensitivity_analysis(
         "mean_abs_diff_no_spi_vs_no_spei": round(
             float(np.mean(np.abs(no_spi - no_spei))), 4
         ),
-        "corr_equal4_vs_domain3": _corr(equal_4, domain_3),
-        "corr_no_spi_vs_no_spei": _corr(no_spi, no_spei),
+        "corr_equal4_vs_domain3": safe_pearson_corr(equal_4, domain_3),
+        "corr_no_spi_vs_no_spei": safe_pearson_corr(no_spi, no_spei),
         "pct_ge_1_equal4": round(float(100.0 * np.mean(equal_4 >= 1.0)), 2),
         "pct_ge_1_domain3": round(float(100.0 * np.mean(domain_3 >= 1.0)), 2),
         "pct_ge_1_no_spi": round(float(100.0 * np.mean(no_spi >= 1.0)), 2),
@@ -387,11 +531,11 @@ def compute_compound_sensitivity_analysis(
 
 
 def _doy_to_pentad(year: int, month: int, day: int) -> int:
-    """Map calendar date to 1..73 calendar pentad (leap-day Feb 29 -> pentad 12)."""
+    """Map validated calendar date to 1..73 calendar pentad (Feb 29 -> pentad 12)."""
+    d = dt.date(year, month, day)  # Raises ValueError on invalid calendar dates!
     is_leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
-    mdays = [31, 29 if is_leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-    doy = sum(mdays[: month - 1]) + day
-    if is_leap and doy == 60:  # Feb 29 -> absorbed into pentad 12 (Feb 25..Mar 1)
+    doy = d.timetuple().tm_yday
+    if is_leap and doy == 60:
         return 12
     adj_doy = doy - 1 if (is_leap and doy > 60) else doy
     return min(73, (adj_doy - 1) // 5 + 1)
@@ -401,27 +545,38 @@ def aggregate_daily_to_calendar_pentads(
     dates_ymd: list[tuple[int, int, int]],
     daily_values: np.ndarray,
 ) -> dict[str, Any]:
-    """Aggregate daily series to 73 calendar pentads/year with ZERO gap interpolation.
+    """Aggregate daily series to 73 calendar pentads/year with strict QA.
 
-    If ANY day in a pentad is missing/NaN (or fewer than 5 expected days exist),
-    that pentad is strictly NaN (never zero-filled or interpolated).
+    - Validates every (y, m, d) as a real calendar date.
+    - Rejects duplicate calendar dates (prevents duplicate days from masking missing days).
+    - Rejects misordered daily records.
+    - Preserves full contiguous year span [min_year..max_year] so missing years never vanish.
+    - ZERO gap interpolation or zero-filling: any incomplete/NaN pentad -> NaN.
     """
     vals = np.asarray(daily_values, dtype=np.float64)
     if vals.shape[0] != len(dates_ymd):
         raise ValueError("dates_ymd and daily_values length mismatch")
+    if not dates_ymd:
+        raise ValueError("dates_ymd cannot be empty")
+
+    parsed_dates: list[dt.date] = [dt.date(y, m, d) for y, m, d in dates_ymd]
+    if len(set(parsed_dates)) != len(parsed_dates):
+        raise ValueError("Duplicate calendar date detected in daily input series")
+    if any(parsed_dates[i] <= parsed_dates[i - 1] for i in range(1, len(parsed_dates))):
+        raise ValueError("Misordered calendar dates detected in daily input series")
 
     buckets: dict[tuple[int, int], list[float]] = {}
-    for (y, m, d), v in zip(dates_ymd, vals.tolist(), strict=True):
-        p = _doy_to_pentad(y, m, d)
-        buckets.setdefault((y, p), []).append(float(v))
+    for d, v in zip(parsed_dates, vals.tolist(), strict=True):
+        p = _doy_to_pentad(d.year, d.month, d.day)
+        buckets.setdefault((d.year, p), []).append(float(v))
 
-    years_sorted = sorted({y for y, _, _ in dates_ymd})
+    min_y, max_y = parsed_dates[0].year, parsed_dates[-1].year
     out_years: list[int] = []
     out_pentads: list[int] = []
     out_vals: list[float] = []
     out_day_counts: list[int] = []
 
-    for y in years_sorted:
+    for y in range(min_y, max_y + 1):
         is_leap = y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
         for p in range(1, 74):
             expected_days = 6 if (is_leap and p == 12) else 5
@@ -453,10 +608,20 @@ def fit_and_eval_pentad_soil_moisture_percentiles(
     ref_end_year: int = 2020,
     min_ref_years: int = 20,
 ) -> dict[str, Any]:
-    """Compute leakage-free Gringorten empirical percentiles per calendar pentad 1..73."""
+    """Compute leakage-free Gringorten empirical percentiles per calendar pentad 1..73.
+
+    - Rejects duplicate (year, pentad) pairs.
+    - Rejects constant reference series (status='CONSTANT_SERIES', returns NaN).
+    """
     yrs = np.asarray(years, dtype=np.int32)
     pts = np.asarray(pentads, dtype=np.int32)
     vals = np.asarray(values, dtype=np.float64)
+    if not (yrs.size == pts.size == vals.size):
+        raise ValueError("years, pentads, and values length mismatch")
+    pairs = list(zip(yrs.tolist(), pts.tolist(), strict=True))
+    if len(set(pairs)) != len(pairs):
+        raise ValueError("Duplicate (year, pentad) sample detected")
+
     pct = np.full(vals.size, np.nan, dtype=np.float64)
     ref_params: dict[int, dict[str, Any]] = {}
 
@@ -466,6 +631,9 @@ def fit_and_eval_pentad_soil_moisture_percentiles(
         n_ref = int(ref_valid.size)
         if n_ref < min_ref_years:
             ref_params[p] = {"status": "INSUFFICIENT_SAMPLE", "n_ref": n_ref}
+            continue
+        if float(ref_valid[-1] - ref_valid[0]) <= 1e-12:
+            ref_params[p] = {"status": "CONSTANT_SERIES", "n_ref": n_ref}
             continue
         ref_params[p] = {
             "status": "VALID",
@@ -496,12 +664,45 @@ def fit_and_eval_pentad_soil_moisture_percentiles(
     }
 
 
+def eval_pentad_percentiles_from_persisted_params(
+    pentads: np.ndarray,
+    values: np.ndarray,
+    ref_params: dict[int, dict[str, Any]] | dict[str, dict[str, Any]],
+) -> np.ndarray:
+    """Recompute pentad empirical percentiles strictly from persisted ref_sorted params."""
+    pts = np.asarray(pentads, dtype=np.int32)
+    vals = np.asarray(values, dtype=np.float64)
+    out = np.full(vals.size, np.nan, dtype=np.float64)
+    params_any: dict[Any, dict[str, Any]] = dict(ref_params)
+    for p in range(1, 74):
+        pm = params_any.get(p) or params_any.get(str(p))
+        if not pm or pm.get("status") != "VALID":
+            continue
+        ref_valid = np.asarray(pm["ref_sorted"], dtype=np.float64)
+        n_ref = int(ref_valid.size)
+        for i in np.where(pts == p)[0]:
+            v = float(vals[i])
+            if not np.isfinite(v):
+                continue
+            if v < ref_valid[0]:
+                rank = 0.5
+            elif v > ref_valid[-1]:
+                rank = n_ref + 0.5
+            else:
+                less = float(np.sum(ref_valid < v))
+                eq = float(np.sum(ref_valid == v))
+                rank = less + 0.5 * (eq + 1.0) if eq > 0 else less + 0.5
+            out[i] = float(100.0 * (rank - 0.44) / (n_ref + 0.12))
+    return out
+
+
 def detect_ford_labosier_flash_drought(
     years: np.ndarray,
     pentads: np.ndarray,
     percentiles: np.ndarray,
     *,
     depth_method_id: str,
+    region_id: str = "KONYA_OVASI_DAILY_PILOT",
     onset_upper_pct: float = 40.0,
     drought_lower_pct: float = 20.0,
     max_onset_pentads: int = 4,
@@ -509,28 +710,30 @@ def detect_ford_labosier_flash_drought(
     warm_season_pentads: tuple[int, int] = (19, 60),
     is_submonthly_input: bool = True,
 ) -> dict[str, Any]:
-    """Detect Ford & Labosier (2017) pentad flash drought events.
+    """Detect AFET360 Ford & Labosier (2017) adapted pentad flash drought events.
 
-    Criteria:
-    1. Input MUST be sub-monthly (pentad); monthly inputs are strictly rejected.
-    2. Soil moisture drops from >= 40th percentile to <= 20th percentile in <= 4 pentads
-       (with no NaN gaps during the rapid intensification transition).
-    3. Remains <= 20th percentile for >= 2 consecutive pentads before recovering > 20th.
-    4. Tracks explicit censoring (CONFIRMED, RIGHT_CENSORED, INTERRUPTED_BY_MISSING_DATA).
+    Hardened QA guards:
+    - Rejects monthly input substitution.
+    - Rejects percentiles outside [0, 100].
+    - Enforces exact consecutive pentad step (+1) during rapid intensification & sustain.
+    - Requires BOTH pre-onset and drought-onset pentad inside warm_season_pentads.
+    - Includes region_id in deterministic event_id to prevent cross-region collisions.
     """
     if not is_submonthly_input:
         raise ValueError(
             "Flash drought detection strictly prohibits monthly input substitution."
         )
-    if depth_method_id not in (
-        "FORD_LABOSIER_2017_SURFACE_0_7CM",
-        "FORD_LABOSIER_2017_ROOTZONE_0_100CM",
-    ):
+    if depth_method_id not in FLASH_DROUGHT_ADAPTATION_METADATA:
         raise ValueError(f"Unsupported depth_method_id: {depth_method_id}")
 
     yrs = np.asarray(years, dtype=np.int32)
     pts = np.asarray(pentads, dtype=np.int32)
     pct = np.asarray(percentiles, dtype=np.float64)
+    finite_pct = pct[np.isfinite(pct)]
+    if np.any((finite_pct < 0.0) | (finite_pct > 100.0)):
+        raise ValueError("Percentiles must lie strictly within [0, 100]")
+
+    p_idx = yrs * 73 + (pts - 1)
     n = pct.size
     events: list[dict[str, Any]] = []
     i = 0
@@ -542,12 +745,17 @@ def detect_ford_labosier_flash_drought(
         if not (warm_season_pentads[0] <= int(pts[i]) <= warm_season_pentads[1]):
             i += 1
             continue
-        # Search within 1..max_onset_pentads for drop to <= drought_lower_pct
+
         drop_idx: int | None = None
         for step in range(1, max_onset_pentads + 1):
             j = i + step
             if j >= n or not np.isfinite(pct[j]):
-                break  # Missing pentad breaks rapid-onset continuity
+                break
+            # Enforce exact consecutive calendar pentad continuity!
+            if int(p_idx[j] - p_idx[j - 1]) != 1:
+                break
+            if not (warm_season_pentads[0] <= int(pts[j]) <= warm_season_pentads[1]):
+                break
             if pct[j] <= drought_lower_pct:
                 drop_idx = j
                 break
@@ -555,11 +763,13 @@ def detect_ford_labosier_flash_drought(
             i += 1
             continue
 
-        # Check sustained <= drought_lower_pct duration starting at drop_idx
         end_idx = drop_idx
         censor_status = "CONFIRMED"
         recovery_confirmed = False
         while end_idx + 1 < n:
+            if int(p_idx[end_idx + 1] - p_idx[end_idx]) != 1:
+                censor_status = "INTERRUPTED_BY_MISSING_DATA"
+                break
             nxt = pct[end_idx + 1]
             if not np.isfinite(nxt):
                 censor_status = "INTERRUPTED_BY_MISSING_DATA"
@@ -569,17 +779,24 @@ def detect_ford_labosier_flash_drought(
             else:
                 recovery_confirmed = True
                 break
-        if end_idx + 1 == n and not recovery_confirmed:
+        if end_idx + 1 == n and not recovery_confirmed and censor_status == "CONFIRMED":
             censor_status = "RIGHT_CENSORED"
 
         sustained = end_idx - drop_idx + 1
         if sustained >= min_sustained_pentads:
             onset_pentads = drop_idx - i
-            ev_key = f"{depth_method_id}|{yrs[i]}-P{pts[i]:02d}|{yrs[drop_idx]}-P{pts[drop_idx]:02d}"
+            ev_key = (
+                f"{region_id}|{depth_method_id}|"
+                f"{yrs[i]}-P{pts[i]:02d}|{yrs[drop_idx]}-P{pts[drop_idx]:02d}"
+            )
             events.append(
                 {
                     "event_id": f"fd_{hashlib.sha256(ev_key.encode('utf-8')).hexdigest()[:14]}",
+                    "region_id": region_id,
                     "method_id": depth_method_id,
+                    "adaptation_status": FLASH_DROUGHT_ADAPTATION_METADATA[
+                        depth_method_id
+                    ]["adaptation_status"],
                     "pre_onset_year": int(yrs[i]),
                     "pre_onset_pentad": int(pts[i]),
                     "pre_onset_pct": round(float(pct[i]), 2),
@@ -602,7 +819,9 @@ def detect_ford_labosier_flash_drought(
             i += 1
 
     return {
+        "region_id": region_id,
         "method_id": depth_method_id,
+        "adaptation_metadata": FLASH_DROUGHT_ADAPTATION_METADATA[depth_method_id],
         "event_count": len(events),
         "events": events,
         "criteria": {
@@ -611,19 +830,23 @@ def detect_ford_labosier_flash_drought(
             "max_onset_pentads": max_onset_pentads,
             "min_sustained_pentads": min_sustained_pentads,
             "warm_season_pentads": list(warm_season_pentads),
+            "warm_season_boundary_policy": "BOTH_PRE_ONSET_AND_DROUGHT_ONSET_WITHIN_WARM_SEASON",
         },
         "is_official_flash_drought_warning": False,
     }
 
 
 def compute_dr7_method_fingerprint() -> dict[str, Any]:
-    """Generate deterministic SHA-256 fingerprint of DROUGHT-7 method functions."""
+    """Generate deterministic SHA-256 fingerprint of DROUGHT-7/7R method functions."""
     fns: list[Any] = [
         normalize_indicator_sign,
+        safe_pearson_corr,
         evaluate_compound_drought_state,
+        detect_compound_episodes_v2,
         compute_compound_sensitivity_analysis,
         aggregate_daily_to_calendar_pentads,
         fit_and_eval_pentad_soil_moisture_percentiles,
+        eval_pentad_percentiles_from_persisted_params,
         detect_ford_labosier_flash_drought,
     ]
     payload = {

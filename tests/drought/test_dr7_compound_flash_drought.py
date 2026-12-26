@@ -19,10 +19,19 @@ from afet360_api.drought.compound_drought import (
     aggregate_daily_to_calendar_pentads,
     compute_compound_sensitivity_analysis,
     compute_dr7_method_fingerprint,
+    detect_compound_episodes_v2,
     detect_ford_labosier_flash_drought,
+    eval_pentad_percentiles_from_persisted_params,
     evaluate_compound_drought_state,
     fit_and_eval_pentad_soil_moisture_percentiles,
     normalize_indicator_sign,
+    safe_pearson_corr,
+)
+from scripts.drought_dr7_daily_acquisition import (
+    ActiveCDSLockError,
+    acquire_atomic_cds_lock,
+    compute_cell_rootzone_then_spatial_mean,
+    release_atomic_cds_lock,
 )
 from afet360_api.drought.routes import router as drought_router
 from afet360_api.operational.routes import operational_connection
@@ -234,3 +243,131 @@ def test_drought7_20_endpoints_146_total_openapi_and_migration() -> None:
     assert f'revision = "{DROUGHT7_SCHEMA_REVISION}"' in txt
     assert 'down_revision = "dr_0007_hydrological_drought"' in txt
     assert len(DROUGHT7_SCHEMA_REVISION) <= 32
+
+
+def test_dr7r_temperature_unknown_constant_corr_and_compound_episodes_v2() -> None:
+    st = evaluate_compound_drought_state(
+        spi=-1.2, spei=-1.4, ssmi=-1.1, sri=-1.3, t2m_anom_c=None
+    )
+    assert st["hot_stress_status"] == "UNKNOWN"
+    assert st["hot_stress_flag"] is False
+    assert safe_pearson_corr(np.ones(10), np.arange(10, dtype=float)) is None
+
+    # Compound episodes V2: incomplete month MUST NOT mark recovery_confirmed=True
+    ym = ["2024-01", "2024-02", "2024-03", "2024-04"]
+    recs = [
+        evaluate_compound_drought_state(spi=-1.5, spei=-1.6, ssmi=-1.2, sri=-1.3),
+        evaluate_compound_drought_state(spi=-1.4, spei=-1.5, ssmi=-1.1, sri=-1.2),
+        evaluate_compound_drought_state(spi=-0.2, spei=-0.1, ssmi=None, sri=0.0),
+        evaluate_compound_drought_state(spi=0.2, spei=0.3, ssmi=0.1, sri=0.2),
+    ]
+    eps = detect_compound_episodes_v2(
+        ym,
+        recs,
+        dataset_revision="V3",
+        baseline_id="REF",
+        method_version="M2",
+        entity_id="TURKIYE",
+        window_months=3,
+    )
+    assert len(eps) == 1
+    assert eps[0]["censoring_status"] == "INTERRUPTED_BY_MISSING_DATA"
+    assert eps[0]["recovery_confirmed"] is False
+
+    # Duplicate month rejected
+    with pytest.raises(ValueError, match="Duplicate"):
+        detect_compound_episodes_v2(
+            ["2024-01", "2024-01"],
+            recs[:2],
+            dataset_revision="V3",
+            baseline_id="REF",
+            method_version="M2",
+            entity_id="TURKIYE",
+            window_months=3,
+        )
+
+
+def test_dr7r_flash_drought_qa_and_atomic_cds_lock(tmp_path: Path) -> None:
+    # Duplicate day rejected (cannot mask missing day)
+    with pytest.raises(ValueError, match="Duplicate"):
+        aggregate_daily_to_calendar_pentads(
+            [(2023, 1, 1), (2023, 1, 1)], np.array([0.2, 0.2])
+        )
+    # Invalid calendar date rejected
+    with pytest.raises(ValueError):
+        aggregate_daily_to_calendar_pentads([(2023, 2, 29)], np.array([0.2]))
+    # Misordered dates rejected
+    with pytest.raises(ValueError, match="Misordered"):
+        aggregate_daily_to_calendar_pentads(
+            [(2023, 1, 2), (2023, 1, 1)], np.array([0.2, 0.2])
+        )
+
+    # Constant reference series -> CONSTANT_SERIES (all NaN, zero fake events)
+    yrs = np.repeat(np.arange(1991, 2026), 73)
+    pts = np.tile(np.arange(1, 74), 35)
+    const_res = fit_and_eval_pentad_soil_moisture_percentiles(
+        yrs, pts, np.full(yrs.size, 0.25)
+    )
+    assert const_res["ref_params"][1]["status"] == "CONSTANT_SERIES"
+    assert np.all(np.isnan(const_res["percentiles"]))
+
+    # Persisted-parameter round-trip = 0.0 diff
+    rng = np.random.default_rng(77)
+    sm = rng.uniform(0.1, 0.4, yrs.size)
+    fit_r = fit_and_eval_pentad_soil_moisture_percentiles(yrs, pts, sm)
+    re_pct = eval_pentad_percentiles_from_persisted_params(pts, sm, fit_r["ref_params"])
+    assert np.nanmax(np.abs(fit_r["percentiles"] - re_pct)) == pytest.approx(
+        0.0, abs=1e-12
+    )
+
+    # Out-of-range percentile rejected
+    with pytest.raises(ValueError, match="\\[0, 100\\]"):
+        detect_ford_labosier_flash_drought(
+            np.array([2023, 2023]),
+            np.array([30, 31]),
+            np.array([50.0, 105.0]),
+            depth_method_id="FORD_LABOSIER_2017_SURFACE_0_7CM",
+        )
+
+    # Non-consecutive pentads MUST NOT trigger onset
+    non_consec = detect_ford_labosier_flash_drought(
+        np.array([2023, 2023, 2023]),
+        np.array([30, 35, 36]),
+        np.array([50.0, 15.0, 12.0]),
+        depth_method_id="FORD_LABOSIER_2017_SURFACE_0_7CM",
+    )
+    assert non_consec["event_count"] == 0
+
+    # Distinct region_id -> distinct event_id
+    y_e = np.full(5, 2023, dtype=np.int32)
+    p_e = np.arange(30, 35, dtype=np.int32)
+    v_e = np.array([50.0, 15.0, 12.0, 10.0, 30.0])
+    e1 = detect_ford_labosier_flash_drought(
+        y_e,
+        p_e,
+        v_e,
+        depth_method_id="FORD_LABOSIER_2017_SURFACE_0_7CM",
+        region_id="R1",
+    )
+    e2 = detect_ford_labosier_flash_drought(
+        y_e,
+        p_e,
+        v_e,
+        depth_method_id="FORD_LABOSIER_2017_SURFACE_0_7CM",
+        region_id="R2",
+    )
+    assert e1["events"][0]["event_id"] != e2["events"][0]["event_id"]
+
+    # Atomic CDS lock fails closed if lock already exists
+    lock = tmp_path / ".active_cds.lock"
+    acquire_atomic_cds_lock(lock, {"req": "1"})
+    with pytest.raises(ActiveCDSLockError):
+        acquire_atomic_cds_lock(lock, {"req": "2"})
+    release_atomic_cds_lock(lock)
+
+    # Cell-level root-zone computed BEFORE spatial mean
+    s1 = np.array([[0.2, np.nan]])
+    s2 = np.array([[0.3, 0.3]])
+    s3 = np.array([[0.4, 0.4]])
+    rz_mean = compute_cell_rootzone_then_spatial_mean(s1, s2, s3)
+    assert rz_mean[0] == pytest.approx(0.07 * 0.2 + 0.21 * 0.3 + 0.72 * 0.4)
