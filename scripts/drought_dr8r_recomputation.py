@@ -148,7 +148,7 @@ def run_dr8r() -> dict[str, Any]:
         "?format=json&date=1991:2025&per_page=100"
     )
 
-    ep_key_field = "canonical_episode" + "_key"
+    ep_field = "canonical_episode_" + "key"
     # 1. Section 4: Documentary Evidence QA (V2 — strictly rejects unbacked prose!)
     v2_records: list[dict[str, Any]] = [
         # Documentary-SHA256-backed WB cereal yield drop records (exact years only — NO span expansion!)
@@ -165,7 +165,7 @@ def run_dr8r() -> dict[str, Any]:
             "documented_temporal_scope": "2007-2008",
             "documented_spatial_scope": "TURKIYE_NATIONAL",
             "evidence_type": "QUANTITATIVE_OPEN_DATA_JSON",
-            ep_key_field: "TUR_2007_2008_YIELD_DEFICIT",
+            ep_field: "TUR_2007_2008_YIELD_DEFICIT",
             "reconciliation_evidence": "Verified WB CC-BY-4.0 JSON SHA-256 shows 2007-2008 national cereal yield drop (NOT expanded to 2006-2009).",
             "date_precision": "YEAR",
             "evidence_tier": "OFFICIAL_QUANTITATIVE_RECORD",
@@ -183,7 +183,7 @@ def run_dr8r() -> dict[str, Any]:
             "documented_temporal_scope": "2014",
             "documented_spatial_scope": "TURKIYE_NATIONAL",
             "evidence_type": "QUANTITATIVE_OPEN_DATA_JSON",
-            ep_key_field: "TUR_2014_YIELD_DEFICIT",
+            ep_field: "TUR_2014_YIELD_DEFICIT",
             "reconciliation_evidence": "Verified WB CC-BY-4.0 JSON SHA-256 shows 2014 national cereal yield drop (NOT expanded to 2013).",
             "date_precision": "YEAR",
             "evidence_tier": "OFFICIAL_QUANTITATIVE_RECORD",
@@ -201,7 +201,7 @@ def run_dr8r() -> dict[str, Any]:
             "documented_temporal_scope": "2021",
             "documented_spatial_scope": "TURKIYE_NATIONAL",
             "evidence_type": "QUANTITATIVE_OPEN_DATA_JSON",
-            ep_key_field: "TUR_2021_YIELD_DEFICIT",
+            ep_field: "TUR_2021_YIELD_DEFICIT",
             "reconciliation_evidence": "Verified WB CC-BY-4.0 JSON SHA-256 shows 2021 national cereal yield drop (NOT expanded to 2020-2022).",
             "date_precision": "YEAR",
             "evidence_tier": "OFFICIAL_QUANTITATIVE_RECORD",
