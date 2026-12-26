@@ -206,16 +206,20 @@ def test_av0_canonical_historical_event_invariants() -> None:
             evidence_status="VERIFIED_PEER_REVIEWED",
         )
 
-    # Valid verified peer-reviewed event with explicit missing/present fields
+    # Valid verified peer-reviewed event with explicit polygon geometry & license clearance
     valid_ev = CanonicalAvalancheEventContract(
         event_id="av_ev_verified_1",
         source_record_id="nhess_2014_uzengili",
         source_revision="aydin_et_al_2014",
+        source_license_cleared_for_training=True,
         event_time_utc=datetime(1993, 1, 18, 0, 0, tzinfo=timezone.utc),
         event_time_precision="EXACT_DAY",
         geometry_type="PATH_POLYGON",
         latitude_deg=40.35,
         longitude_deg=40.15,
+        has_verified_polygon_geometry=True,
+        geometry_wkt_or_uri="internal://avalanche/polygons/uzengili_1993.geojson",
+        geometry_sha256="a" * 64,
         location_uncertainty=LocationUncertaintyContract(
             uncertainty_radius_m=250.0,
             uncertainty_band="M_50_TO_500",
@@ -228,13 +232,14 @@ def test_av0_canonical_historical_event_invariants() -> None:
             affected_infrastructure=("settlement_buildings",),
         ),
         evidence_status="VERIFIED_PEER_REVIEWED",
+        training_target_problem="DYNAMIC_HAZARD_TIMING",
         training_label_eligible=True,
         is_synthetic=False,
     )
     assert valid_ev.absence_of_record_is_negative_sample is False
     ok_train, reason_train = evaluate_event_training_eligibility(valid_ev)
     assert ok_train is True
-    assert reason_train == "ELIGIBLE_VERIFIED_POSITIVE_CANDIDATE"
+    assert reason_train == "ELIGIBLE_VERIFIED_POSITIVE_CANDIDATE:DYNAMIC_HAZARD_TIMING"
 
 
 def test_av0_geography_readiness_and_immutable_statuses() -> None:

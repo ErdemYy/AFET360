@@ -47,6 +47,46 @@ AcquisitionStatus = Literal[
 ]
 
 
+AuthenticationStatus = Literal[
+    "NOT_REQUIRED",
+    "ACCOUNT_VERIFIED_LOCAL",
+    "ACCOUNT_REQUIRED_NOT_CONFIGURED",
+    "INSTITUTIONAL_PROTOCOL_REQUIRED",
+]
+
+TermsAcceptanceStatus = Literal[
+    "NOT_REQUIRED",
+    "ACCEPTED_VERIFIED",
+    "NOT_ACCEPTED_OR_UNVERIFIED",
+    "WRITTEN_PERMISSION_REQUIRED",
+]
+
+ALLOWED_ACQUISITION_LICENSE_STATUSES: frozenset[str] = frozenset(
+    {"OPEN_VERIFIED", "OPEN_WITH_SHAREALIKE", "AUTH_AND_TERMS_REQUIRED"}
+)
+ALLOWED_ACQUISITION_PERMISSIONS: frozenset[str] = frozenset(
+    {
+        "PERMITTED_WITH_ATTRIBUTION",
+        "PERMITTED_WITH_SHAREALIKE_COMPLIANCE",
+        "PERMITTED_AFTER_ACCOUNT_AND_TERMS",
+    }
+)
+ALLOWED_REDISTRIBUTION_PERMISSIONS: frozenset[str] = frozenset(
+    {
+        "REDISTRIBUTION_PERMITTED_WITH_ATTRIBUTION",
+        "REDISTRIBUTION_REQUIRES_ODBL_SHAREALIKE",
+        "DERIVED_PRODUCTS_ONLY_CHECK_TERMS",
+        "REDISTRIBUTION_PROHIBITED_WITHOUT_WRITTEN_PERMISSION",
+    }
+)
+ALLOWED_AUTH_STATUSES_FOR_OPEN: frozenset[str] = frozenset(
+    {"NOT_REQUIRED", "ACCOUNT_VERIFIED_LOCAL"}
+)
+ALLOWED_TERMS_STATUSES_FOR_OPEN: frozenset[str] = frozenset(
+    {"NOT_REQUIRED", "ACCEPTED_VERIFIED"}
+)
+
+
 class AvalancheDataSourceRecord(_StrictModel):
     source_id: str
     category: Literal[
@@ -65,6 +105,8 @@ class AvalancheDataSourceRecord(_StrictModel):
     access_terms: str
     acquisition_permission: AcquisitionPermission
     redistribution_permission: RedistributionPermission
+    authentication_status: AuthenticationStatus
+    terms_acceptance_status: TermsAcceptanceStatus
     temporal_coverage: str
     spatial_resolution: str
     observation_latency: str
@@ -86,6 +128,8 @@ AVALANCHE_SOURCE_REGISTRY: tuple[AvalancheDataSourceRecord, ...] = (
         access_terms="Web portal inspection; institutional permission required for bulk programmatic ingestion and redistribution",
         acquisition_permission="BLOCKED_PERMISSION_REQUIRED",
         redistribution_permission="REDISTRIBUTION_PROHIBITED_WITHOUT_WRITTEN_PERMISSION",
+        authentication_status="INSTITUTIONAL_PROTOCOL_REQUIRED",
+        terms_acceptance_status="WRITTEN_PERMISSION_REQUIRED",
         temporal_coverage="Historical multi-decade Turkish disaster records (completeness varies by decade)",
         spatial_resolution="Settlement / village / district / road-corridor level (often non-polygon)",
         observation_latency="Post-event administrative compilation (days to months)",
@@ -107,6 +151,8 @@ AVALANCHE_SOURCE_REGISTRY: tuple[AvalancheDataSourceRecord, ...] = (
         access_terms="Written institutional protocol / data purchase required; public web bulletins are NOT bulk open datasets",
         acquisition_permission="BLOCKED_PERMISSION_REQUIRED",
         redistribution_permission="REDISTRIBUTION_PROHIBITED_WITHOUT_WRITTEN_PERMISSION",
+        authentication_status="INSTITUTIONAL_PROTOCOL_REQUIRED",
+        terms_acceptance_status="WRITTEN_PERMISSION_REQUIRED",
         temporal_coverage="Multi-decade national network (high-altitude automated snow stations sparse)",
         spatial_resolution="Point meteorological stations (valley/urban bias; sparse above 2,000 m)",
         observation_latency="Near-real-time operationally for MGM; archival release by institutional request",
@@ -128,6 +174,8 @@ AVALANCHE_SOURCE_REGISTRY: tuple[AvalancheDataSourceRecord, ...] = (
         access_terms="Free CDS account + dataset license acceptance; rate-limited CDS queue",
         acquisition_permission="PERMITTED_AFTER_ACCOUNT_AND_TERMS",
         redistribution_permission="REDISTRIBUTION_PERMITTED_WITH_ATTRIBUTION",
+        authentication_status="ACCOUNT_VERIFIED_LOCAL",
+        terms_acceptance_status="ACCEPTED_VERIFIED",
         temporal_coverage="1940-present (hourly / daily)",
         spatial_resolution="0.25 deg (~25-28 km over Turkiye)",
         observation_latency="~5 days (ERA5T preliminary) / ~2-3 months (final ERA5)",
@@ -150,6 +198,8 @@ AVALANCHE_SOURCE_REGISTRY: tuple[AvalancheDataSourceRecord, ...] = (
         access_terms="Free CDS account + dataset license acceptance; note 2022-09..2024-02 monthly accumulation known issue",
         acquisition_permission="PERMITTED_AFTER_ACCOUNT_AND_TERMS",
         redistribution_permission="REDISTRIBUTION_PERMITTED_WITH_ATTRIBUTION",
+        authentication_status="ACCOUNT_VERIFIED_LOCAL",
+        terms_acceptance_status="ACCEPTED_VERIFIED",
         temporal_coverage="1950-present (reused monthly 1989-2025 from DROUGHT-6R; hourly NOT acquired in AV-0)",
         spatial_resolution="0.10 deg (~9 km over Turkiye, 8,258 valid land cells)",
         observation_latency="~5 days (preliminary) / ~2-3 months (final)",
@@ -172,6 +222,8 @@ AVALANCHE_SOURCE_REGISTRY: tuple[AvalancheDataSourceRecord, ...] = (
         access_terms="Anonymous HTTPS via AWS Open Data / Copernicus Data Space Ecosystem (CDSE)",
         acquisition_permission="PERMITTED_WITH_ATTRIBUTION",
         redistribution_permission="REDISTRIBUTION_PERMITTED_WITH_ATTRIBUTION",
+        authentication_status="NOT_REQUIRED",
+        terms_acceptance_status="NOT_REQUIRED",
         temporal_coverage="Static reference surface (TanDEM-X acquisition 2011-2015)",
         spatial_resolution="1 arcsec (~30 m horizontal)",
         observation_latency="Static reference dataset",
@@ -194,6 +246,8 @@ AVALANCHE_SOURCE_REGISTRY: tuple[AvalancheDataSourceRecord, ...] = (
         access_terms="Read-only local reuse; zero re-download of cached tiles",
         acquisition_permission="PERMITTED_WITH_ATTRIBUTION",
         redistribution_permission="REDISTRIBUTION_PERMITTED_WITH_ATTRIBUTION",
+        authentication_status="NOT_REQUIRED",
+        terms_acceptance_status="NOT_REQUIRED",
         temporal_coverage="Static DEM (already staged locally for Mugla and Rize/Eastern Black Sea)",
         spatial_resolution="30 m (GLO-30 raw tiles + EPSG:32635 COGs)",
         observation_latency="Immediate local read-only reuse",
@@ -216,6 +270,8 @@ AVALANCHE_SOURCE_REGISTRY: tuple[AvalancheDataSourceRecord, ...] = (
         access_terms="NASA Earthdata Login (or Planetary Computer STAC/SAS COG mirror); TLS verified",
         acquisition_permission="PERMITTED_AFTER_ACCOUNT_AND_TERMS",
         redistribution_permission="REDISTRIBUTION_PERMITTED_WITH_ATTRIBUTION",
+        authentication_status="ACCOUNT_REQUIRED_NOT_CONFIGURED",
+        terms_acceptance_status="NOT_ACCEPTED_OR_UNVERIFIED",
         temporal_coverage="2000-02-24 to present (Terra) / 2002-07-04 to present (Aqua)",
         spatial_resolution="500 m Sinusoidal grid (NDSI Snow Cover)",
         observation_latency="1-3 days",
@@ -237,6 +293,8 @@ AVALANCHE_SOURCE_REGISTRY: tuple[AvalancheDataSourceRecord, ...] = (
         access_terms="Copernicus Data Space Ecosystem (CDSE) / AWS / Planetary Computer (account/API token for CDSE)",
         acquisition_permission="PERMITTED_WITH_ATTRIBUTION",
         redistribution_permission="REDISTRIBUTION_PERMITTED_WITH_ATTRIBUTION",
+        authentication_status="NOT_REQUIRED",
+        terms_acceptance_status="NOT_REQUIRED",
         temporal_coverage="2014-10 to present (6-12 day repeat; S1B retired Dec 2021, S1C launched Dec 2024)",
         spatial_resolution="10 m pixel spacing (~20 m spatial resolution)",
         observation_latency="Hours to 1 day (NRT/archive)",
@@ -258,6 +316,8 @@ AVALANCHE_SOURCE_REGISTRY: tuple[AvalancheDataSourceRecord, ...] = (
         access_terms="Copernicus Data Space Ecosystem (CDSE) / Planetary Computer / AWS Open Data",
         acquisition_permission="PERMITTED_WITH_ATTRIBUTION",
         redistribution_permission="REDISTRIBUTION_PERMITTED_WITH_ATTRIBUTION",
+        authentication_status="NOT_REQUIRED",
+        terms_acceptance_status="NOT_REQUIRED",
         temporal_coverage="2015-06 to present (5-day revisit with S2A+S2B)",
         spatial_resolution="10 m (VNIR) / 20 m (SWIR for NDSI)",
         observation_latency="Hours to 1 day",
@@ -279,6 +339,8 @@ AVALANCHE_SOURCE_REGISTRY: tuple[AvalancheDataSourceRecord, ...] = (
         access_terms="Open download via Zenodo / ESA / Planetary Computer",
         acquisition_permission="PERMITTED_WITH_ATTRIBUTION",
         redistribution_permission="REDISTRIBUTION_PERMITTED_WITH_ATTRIBUTION",
+        authentication_status="NOT_REQUIRED",
+        terms_acceptance_status="NOT_REQUIRED",
         temporal_coverage="2020 (v100) and 2021 (v200) static global land cover",
         spatial_resolution="10 m",
         observation_latency="Static annual product",
@@ -301,6 +363,8 @@ AVALANCHE_SOURCE_REGISTRY: tuple[AvalancheDataSourceRecord, ...] = (
         access_terms="Open access; redistribution of derived databases triggers ODbL Share-Alike & attribution",
         acquisition_permission="PERMITTED_WITH_SHAREALIKE_COMPLIANCE",
         redistribution_permission="REDISTRIBUTION_REQUIRES_ODBL_SHAREALIKE",
+        authentication_status="NOT_REQUIRED",
+        terms_acceptance_status="NOT_REQUIRED",
         temporal_coverage="Continuously updated crowd-sourced vector database",
         spatial_resolution="Vector features (building footprints, road centerlines, place nodes)",
         observation_latency="Daily extracts (Geofabrik)",
@@ -322,6 +386,8 @@ AVALANCHE_SOURCE_REGISTRY: tuple[AvalancheDataSourceRecord, ...] = (
         access_terms="Open-access reading for NHESS/DergiPark; bulk digitization of copyrighted tables/polygons requires license verification",
         acquisition_permission="BLOCKED_PERMISSION_REQUIRED",
         redistribution_permission="DERIVED_PRODUCTS_ONLY_CHECK_TERMS",
+        authentication_status="NOT_REQUIRED",
+        terms_acceptance_status="WRITTEN_PERMISSION_REQUIRED",
         temporal_coverage="Selected catastrophic and regional events (1950s-2021)",
         spatial_resolution="Case-study paths (e.g., Uzengili, Yaylaonu, Bahcesaray, Uzungol) to provincial tables",
         observation_latency="Peer-reviewed publication cycle (months to years)",
@@ -343,6 +409,8 @@ AVALANCHE_SOURCE_REGISTRY: tuple[AvalancheDataSourceRecord, ...] = (
         access_terms="Read-only local reuse from AFET360 MET-1 / MET-3 / MET-7 archives",
         acquisition_permission="PERMITTED_WITH_ATTRIBUTION",
         redistribution_permission="REDISTRIBUTION_PERMITTED_WITH_ATTRIBUTION",
+        authentication_status="NOT_REQUIRED",
+        terms_acceptance_status="NOT_REQUIRED",
         temporal_coverage="Multi-decade GHCN-Daily (59 stations); 2023-2024 ISD pilot (7 stations)",
         spatial_resolution="Point synoptic/airport stations (54/81 provinces for GHCN; valley/low-altitude bias)",
         observation_latency="1-3 days upstream; local snapshot reused read-only",
@@ -365,6 +433,8 @@ AVALANCHE_SOURCE_REGISTRY: tuple[AvalancheDataSourceRecord, ...] = (
         access_terms="Read-only local reuse from AFET360 MET-1 archive (780,043.46 km2, SHA-256 verified)",
         acquisition_permission="PERMITTED_WITH_ATTRIBUTION",
         redistribution_permission="REDISTRIBUTION_PERMITTED_WITH_ATTRIBUTION",
+        authentication_status="NOT_REQUIRED",
+        terms_acceptance_status="NOT_REQUIRED",
         temporal_coverage="Static administrative boundary reference",
         spatial_resolution="Provincial ADM1 polygons (81 provinces)",
         observation_latency="Static reference dataset",
@@ -386,13 +456,94 @@ AVALANCHE_SOURCE_MAP: dict[str, AvalancheDataSourceRecord] = {
 def is_avalanche_source_eligible_for_acquisition(
     source: AvalancheDataSourceRecord,
 ) -> tuple[bool, str]:
-    """Fail-closed eligibility check distinguishing open access from acquisition/redistribution permission."""
-    if source.acquisition_permission == "BLOCKED_PERMISSION_REQUIRED":
-        return False, f"BLOCKED_PERMISSION_REQUIRED:{source.license_status}"
+    """Strict allowlist fail-closed acquisition gate (AV-0R hardened).
+
+    Explicitly evaluates all 7 governance dimensions:
+    data_license, license_status, acquisition_permission, redistribution_permission,
+    authentication_status, terms_acceptance_status, production_ingestion_eligible.
+    Unknown or contradictory states ALWAYS fail closed.
+    """
+    if not source.data_license or not source.data_license.strip():
+        return False, "BLOCKED_MISSING_DATA_LICENSE"
     if not source.production_ingestion_eligible:
         return False, f"BLOCKED_NOT_PRODUCTION_ELIGIBLE:{source.license_status}"
+    if source.license_status not in ALLOWED_ACQUISITION_LICENSE_STATUSES:
+        return False, f"BLOCKED_UNALLOWLISTED_LICENSE_STATUS:{source.license_status}"
+    if source.acquisition_permission not in ALLOWED_ACQUISITION_PERMISSIONS:
+        return (
+            False,
+            f"BLOCKED_ACQUISITION_PERMISSION:{source.acquisition_permission}",
+        )
+    if source.redistribution_permission not in ALLOWED_REDISTRIBUTION_PERMISSIONS:
+        return (
+            False,
+            f"BLOCKED_UNKNOWN_REDISTRIBUTION_PERMISSION:{source.redistribution_permission}",
+        )
+
+    if source.license_status == "OPEN_VERIFIED":
+        if source.acquisition_permission != "PERMITTED_WITH_ATTRIBUTION":
+            return (
+                False,
+                "BLOCKED_CONTRADICTORY_OPEN_VERIFIED_PERMISSION:"
+                f"{source.acquisition_permission}",
+            )
+        if source.authentication_status not in ALLOWED_AUTH_STATUSES_FOR_OPEN:
+            return (
+                False,
+                f"BLOCKED_AUTH_REQUIRED:{source.authentication_status}",
+            )
+        if source.terms_acceptance_status not in ALLOWED_TERMS_STATUSES_FOR_OPEN:
+            return (
+                False,
+                f"BLOCKED_TERMS_REQUIRED:{source.terms_acceptance_status}",
+            )
+        return True, "ELIGIBLE_OPEN_VERIFIED"
+
     if source.license_status == "OPEN_WITH_SHAREALIKE":
+        if source.acquisition_permission != "PERMITTED_WITH_SHAREALIKE_COMPLIANCE":
+            return (
+                False,
+                "BLOCKED_CONTRADICTORY_SHAREALIKE_PERMISSION:"
+                f"{source.acquisition_permission}",
+            )
+        if (
+            source.redistribution_permission
+            != "REDISTRIBUTION_REQUIRES_ODBL_SHAREALIKE"
+        ):
+            return (
+                False,
+                "BLOCKED_CONTRADICTORY_SHAREALIKE_REDISTRIBUTION:"
+                f"{source.redistribution_permission}",
+            )
+        if source.authentication_status not in ALLOWED_AUTH_STATUSES_FOR_OPEN:
+            return (
+                False,
+                f"BLOCKED_AUTH_REQUIRED:{source.authentication_status}",
+            )
+        if source.terms_acceptance_status not in ALLOWED_TERMS_STATUSES_FOR_OPEN:
+            return (
+                False,
+                f"BLOCKED_TERMS_REQUIRED:{source.terms_acceptance_status}",
+            )
         return True, "ELIGIBLE_WITH_ODBL_SHAREALIKE_COMPLIANCE"
+
     if source.license_status == "AUTH_AND_TERMS_REQUIRED":
-        return True, "ELIGIBLE_WITH_ACCOUNT_AND_TERMS_ACCEPTANCE"
-    return True, "ELIGIBLE_OPEN_VERIFIED"
+        if source.acquisition_permission != "PERMITTED_AFTER_ACCOUNT_AND_TERMS":
+            return (
+                False,
+                "BLOCKED_CONTRADICTORY_AUTH_PERMISSION:"
+                f"{source.acquisition_permission}",
+            )
+        if source.authentication_status != "ACCOUNT_VERIFIED_LOCAL":
+            return (
+                False,
+                f"BLOCKED_AUTH_NOT_VERIFIED:{source.authentication_status}",
+            )
+        if source.terms_acceptance_status != "ACCEPTED_VERIFIED":
+            return (
+                False,
+                f"BLOCKED_TERMS_NOT_ACCEPTED:{source.terms_acceptance_status}",
+            )
+        return True, "ELIGIBLE_WITH_VERIFIED_ACCOUNT_AND_TERMS"
+
+    return False, f"BLOCKED_FAIL_CLOSED_UNHANDLED_STATE:{source.license_status}"

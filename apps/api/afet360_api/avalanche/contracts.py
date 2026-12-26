@@ -13,13 +13,63 @@ Enforces:
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timezone
 import math
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-AVALANCHE_CONTRACT_VERSION: str = "av0.contracts.v1"
+AVALANCHE_CONTRACT_VERSION: str = "av0r.contracts.v2"
+
+EXACT_TIME_PRECISIONS: frozenset[str] = frozenset(
+    {"EXACT_MINUTE", "EXACT_HOUR", "EXACT_DAY"}
+)
+COARSE_TIME_PRECISIONS: frozenset[str] = frozenset(
+    {"MONTH_ONLY", "YEAR_ONLY", "SEASON_ONLY"}
+)
+
+POLYGON_GEOMETRY_TYPES: frozenset[str] = frozenset(
+    {"RELEASE_POLYGON", "PATH_POLYGON", "DEPOSIT_POLYGON"}
+)
+POINT_LIKE_GEOMETRY_TYPES: frozenset[str] = frozenset(
+    {"POINT_RELEASE", "POINT_IMPACT", "ROAD_CORRIDOR_SEGMENT", "SETTLEMENT_CENTROID"}
+)
+RELEASE_ELIGIBLE_GEOMETRY_TYPES: frozenset[str] = frozenset(
+    {"RELEASE_POLYGON", "POINT_RELEASE"}
+)
+IMPACT_ELIGIBLE_GEOMETRY_TYPES: frozenset[str] = frozenset(
+    {"PATH_POLYGON", "DEPOSIT_POLYGON", "POINT_IMPACT", "ROAD_CORRIDOR_SEGMENT"}
+)
+DYNAMIC_ELIGIBLE_GEOMETRY_TYPES: frozenset[str] = frozenset(
+    {
+        "RELEASE_POLYGON",
+        "PATH_POLYGON",
+        "DEPOSIT_POLYGON",
+        "POINT_RELEASE",
+        "POINT_IMPACT",
+        "ROAD_CORRIDOR_SEGMENT",
+    }
+)
+NON_RELEASE_LOCATION_TYPES: frozenset[str] = frozenset(
+    {
+        "POINT_IMPACT",
+        "ROAD_CORRIDOR_SEGMENT",
+        "SETTLEMENT_CENTROID",
+        "ADMIN_PROVINCE_ONLY",
+        "UNKNOWN",
+    }
+)
+FINE_UNCERTAINTY_BANDS: frozenset[str] = frozenset({"SUB_50M", "M_50_TO_500"})
+
+TrainingTargetProblem = Literal[
+    "RELEASE_ZONE_SUSCEPTIBILITY",
+    "DYNAMIC_HAZARD_TIMING",
+    "IMPACT_EXPOSURE_RUNOUT",
+]
+
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_SEASON_LABEL_RE = re.compile(r"^\d{4}-\d{4}_(WINTER|SPRING|AUTUMN|SNOW_SEASON)$")
 
 EventTimePrecision = Literal[
     "EXACT_MINUTE",
@@ -153,38 +203,54 @@ class DocumentedAvalancheImpactContract(_StrictContract):
 
 
 class CanonicalAvalancheEventContract(_StrictContract):
-    """Canonical 10-field historical avalanche event schema for Turkiye research.
+    """Canonical historical avalanche event schema for Turkiye research (AV-0R hardened).
 
     Mandatory scientific invariants:
     - Missing dates and coordinates are NEVER fabricated.
-    - Unverified events CANNOT be used as ML training labels.
+    - EXACT_MINUTE / EXACT_HOUR / EXACT_DAY require real UTC-normalized event_time_utc.
+    - MONTH_ONLY / YEAR_ONLY / SEASON_ONLY / UNKNOWN forbid fabricated event_time_utc.
+    - Polygon geometry types require verified polygon geometry support (never point-only).
+    - POINT_RELEASE != POINT_IMPACT; settlements/provinces/roads are NEVER release zones.
+    - Model validator and evaluate_event_training_eligibility() enforce identical rules.
     - Absence of a record in a province/cell is NEVER a negative sample.
     """
 
     event_id: str = Field(min_length=3, max_length=128)
     source_record_id: str = Field(min_length=1, max_length=128)
     source_revision: str = Field(min_length=1, max_length=128)
+    source_license_cleared_for_training: bool = False
     event_time_utc: datetime | None = None
     event_time_precision: EventTimePrecision
+    event_year: int | None = Field(default=None, ge=1800, le=2100)
+    event_month: int | None = Field(default=None, ge=1, le=12)
+    event_season_label: str | None = None
     geometry_type: AvalancheGeometryType
     latitude_deg: float | None = Field(default=None, ge=35.5, le=42.5)
     longitude_deg: float | None = Field(default=None, ge=25.5, le=45.5)
+    has_verified_polygon_geometry: bool = False
+    geometry_wkt_or_uri: str | None = None
+    geometry_sha256: str | None = None
     location_uncertainty: LocationUncertaintyContract
     avalanche_type: AvalancheType = "UNKNOWN"
     trigger_type: AvalancheTriggerType = "UNKNOWN"
     documented_impacts: DocumentedAvalancheImpactContract
     evidence_status: EventEvidenceStatus
     province_code: str | None = None
+    training_target_problem: TrainingTargetProblem = "DYNAMIC_HAZARD_TIMING"
     training_label_eligible: bool = False
     absence_of_record_is_negative_sample: Literal[False] = False
     is_synthetic: bool = False
 
     @field_validator("event_time_utc")
     @classmethod
-    def _check_utc_aware(cls, value: datetime | None) -> datetime | None:
-        if value is not None and value.tzinfo is None:
-            raise ValueError("event_time_utc must be timezone-aware UTC datetime")
-        return value
+    def _check_and_normalize_utc(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError(
+                "event_time_utc must be timezone-aware with a valid UTC offset"
+            )
+        return value.astimezone(timezone.utc)
 
     @field_validator("latitude_deg", "longitude_deg")
     @classmethod
@@ -193,34 +259,130 @@ class CanonicalAvalancheEventContract(_StrictContract):
             raise ValueError("Coordinates must be finite floats")
         return value
 
+    @field_validator("geometry_sha256")
+    @classmethod
+    def _check_sha256(cls, value: str | None) -> str | None:
+        if value is not None and not _SHA256_RE.match(value):
+            raise ValueError("geometry_sha256 must be a 64-char lowercase hex digest")
+        return value
+
+    @field_validator("event_season_label")
+    @classmethod
+    def _check_season_label(cls, value: str | None) -> str | None:
+        if value is not None and not _SEASON_LABEL_RE.match(value):
+            raise ValueError(
+                "event_season_label must match YYYY-YYYY_(WINTER|SPRING|AUTUMN|SNOW_SEASON)"
+            )
+        return value
+
     @model_validator(mode="after")
     def _enforce_scientific_event_invariants(self) -> CanonicalAvalancheEventContract:
-        # Both lat and lon must be present together or both None (never partial fabrication)
+        # 1. Coordinate pair completeness
         if (self.latitude_deg is None) != (self.longitude_deg is None):
             raise ValueError(
                 "latitude_deg and longitude_deg must both be present or both be None"
             )
-        # If event_time_precision is UNKNOWN, do not attach a fabricated exact timestamp
-        if self.event_time_precision == "UNKNOWN" and self.event_time_utc is not None:
-            raise ValueError(
-                "event_time_utc must be None when event_time_precision is UNKNOWN"
+
+        # 2. Temporal precision vs timestamp & coarse date fields
+        if self.event_time_precision in EXACT_TIME_PRECISIONS:
+            if self.event_time_utc is None:
+                raise ValueError(
+                    f"event_time_utc is required when event_time_precision is {self.event_time_precision}"
+                )
+        elif self.event_time_precision == "MONTH_ONLY":
+            if self.event_time_utc is not None:
+                raise ValueError(
+                    "Fabricated event_time_utc is prohibited for MONTH_ONLY precision"
+                )
+            if self.event_year is None or self.event_month is None:
+                raise ValueError(
+                    "event_year and event_month are required for MONTH_ONLY precision"
+                )
+            if self.event_season_label is not None:
+                raise ValueError(
+                    "event_season_label must be None for MONTH_ONLY precision"
+                )
+        elif self.event_time_precision == "YEAR_ONLY":
+            if self.event_time_utc is not None:
+                raise ValueError(
+                    "Fabricated event_time_utc is prohibited for YEAR_ONLY precision"
+                )
+            if self.event_year is None or self.event_month is not None:
+                raise ValueError(
+                    "event_year is required and event_month must be None for YEAR_ONLY precision"
+                )
+            if self.event_season_label is not None:
+                raise ValueError(
+                    "event_season_label must be None for YEAR_ONLY precision"
+                )
+        elif self.event_time_precision == "SEASON_ONLY":
+            if self.event_time_utc is not None:
+                raise ValueError(
+                    "Fabricated event_time_utc is prohibited for SEASON_ONLY precision"
+                )
+            if self.event_season_label is None:
+                raise ValueError(
+                    "event_season_label is required for SEASON_ONLY precision"
+                )
+            if self.event_year is not None or self.event_month is not None:
+                raise ValueError(
+                    "event_year and event_month must be None for SEASON_ONLY precision"
+                )
+        elif self.event_time_precision == "UNKNOWN":
+            if (
+                self.event_time_utc is not None
+                or self.event_year is not None
+                or self.event_month is not None
+                or self.event_season_label is not None
+            ):
+                raise ValueError(
+                    "No timestamp or coarse date fields may be fabricated when event_time_precision is UNKNOWN"
+                )
+
+        # 3. Spatial geometry support & anti-fabrication
+        if self.geometry_type == "UNKNOWN":
+            if self.latitude_deg is not None or self.has_verified_polygon_geometry:
+                raise ValueError(
+                    "Coordinates and polygon geometry must be absent when geometry_type is UNKNOWN"
+                )
+        elif self.geometry_type == "ADMIN_PROVINCE_ONLY":
+            if not self.province_code:
+                raise ValueError(
+                    "province_code is required when geometry_type is ADMIN_PROVINCE_ONLY"
+                )
+            if self.latitude_deg is not None or self.has_verified_polygon_geometry:
+                raise ValueError(
+                    "Point coordinates or polygon claims must be absent for ADMIN_PROVINCE_ONLY"
+                )
+            if self.location_uncertainty.uncertainty_band in FINE_UNCERTAINTY_BANDS:
+                raise ValueError(
+                    "ADMIN_PROVINCE_ONLY cannot claim SUB_50M or M_50_TO_500 uncertainty"
+                )
+        elif self.geometry_type in POINT_LIKE_GEOMETRY_TYPES:
+            if self.latitude_deg is None or self.longitude_deg is None:
+                raise ValueError(
+                    f"latitude_deg and longitude_deg are required for geometry_type={self.geometry_type}"
+                )
+        elif self.geometry_type in POLYGON_GEOMETRY_TYPES:
+            if (
+                not self.has_verified_polygon_geometry
+                or not self.geometry_wkt_or_uri
+                or not self.geometry_sha256
+            ):
+                raise ValueError(
+                    f"geometry_type={self.geometry_type} requires has_verified_polygon_geometry=True, "
+                    "geometry_wkt_or_uri, and geometry_sha256 (point-only coordinates cannot masquerade as polygons)"
+                )
+
+        # 4. Exact parity with evaluate_event_training_eligibility()
+        if self.training_label_eligible:
+            eligible, reason = evaluate_event_training_eligibility(
+                self, target_problem=self.training_target_problem
             )
-        # If geometry_type is UNKNOWN, do not attach fabricated point coordinates
-        if self.geometry_type == "UNKNOWN" and self.latitude_deg is not None:
-            raise ValueError("Coordinates must be None when geometry_type is UNKNOWN")
-        # Unverified events MUST NEVER be marked training_label_eligible
-        if (
-            self.training_label_eligible
-            and self.evidence_status not in VERIFIED_EVENT_STATUSES
-        ):
-            raise ValueError(
-                "Unverified or disputed avalanche events cannot be training_label_eligible"
-            )
-        # Synthetic records cannot masquerade as real training labels without explicit separation
-        if self.training_label_eligible and self.is_synthetic:
-            raise ValueError(
-                "Synthetic fixture records cannot be marked training_label_eligible"
-            )
+            if not eligible:
+                raise ValueError(
+                    f"training_label_eligible=True violates scientific eligibility gate: {reason}"
+                )
         return self
 
 
@@ -355,18 +517,130 @@ class AvalancheLimitationEntry(_StrictContract):
     mitigation_phase: str
 
 
+class EventTrainingEligibilityBreakdown(_StrictContract):
+    """Per-dimension fail-closed training eligibility breakdown for an avalanche event."""
+
+    target_problem: TrainingTargetProblem
+    eligible: bool
+    reason: str
+    non_synthetic_ok: bool
+    source_record_ok: bool
+    license_ok: bool
+    evidence_ok: bool
+    temporal_ok: bool
+    spatial_ok: bool
+    target_variable_ok: bool
+
+
+def evaluate_event_training_eligibility_detailed(
+    event: CanonicalAvalancheEventContract,
+    target_problem: TrainingTargetProblem | None = None,
+) -> EventTrainingEligibilityBreakdown:
+    """Fail-closed, target-specific eligibility audit separating all scientific dimensions."""
+    target = target_problem or event.training_target_problem
+    non_synthetic_ok = not event.is_synthetic
+    source_record_ok = bool(
+        event.source_record_id.strip() and event.source_revision.strip()
+    )
+    license_ok = bool(event.source_license_cleared_for_training)
+    evidence_ok = event.evidence_status in VERIFIED_EVENT_STATUSES
+
+    # Temporal dimension depends on target problem
+    if target == "DYNAMIC_HAZARD_TIMING":
+        temporal_ok = (
+            event.event_time_precision in EXACT_TIME_PRECISIONS
+            and event.event_time_utc is not None
+        )
+    else:
+        # Static release susceptibility or impact/runout requires at least non-UNKNOWN time
+        # and if exact precision is declared, real UTC timestamp must exist.
+        temporal_ok = event.event_time_precision != "UNKNOWN" and (
+            event.event_time_precision not in EXACT_TIME_PRECISIONS
+            or event.event_time_utc is not None
+        )
+
+    # Spatial dimension depends strictly on target problem
+    has_point = event.latitude_deg is not None and event.longitude_deg is not None
+    has_poly = (
+        event.has_verified_polygon_geometry
+        and bool(event.geometry_wkt_or_uri)
+        and bool(event.geometry_sha256)
+    )
+    if target == "RELEASE_ZONE_SUSCEPTIBILITY":
+        spatial_ok = event.geometry_type in RELEASE_ELIGIBLE_GEOMETRY_TYPES and (
+            (event.geometry_type == "RELEASE_POLYGON" and has_poly)
+            or (
+                event.geometry_type == "POINT_RELEASE"
+                and has_point
+                and event.location_uncertainty.uncertainty_band
+                in FINE_UNCERTAINTY_BANDS
+            )
+        )
+    elif target == "IMPACT_EXPOSURE_RUNOUT":
+        spatial_ok = event.geometry_type in IMPACT_ELIGIBLE_GEOMETRY_TYPES and (
+            (event.geometry_type in POLYGON_GEOMETRY_TYPES and has_poly)
+            or (event.geometry_type in POINT_LIKE_GEOMETRY_TYPES and has_point)
+        )
+    else:  # DYNAMIC_HAZARD_TIMING
+        spatial_ok = event.geometry_type in DYNAMIC_ELIGIBLE_GEOMETRY_TYPES and (
+            (event.geometry_type in POLYGON_GEOMETRY_TYPES and has_poly)
+            or (event.geometry_type in POINT_LIKE_GEOMETRY_TYPES and has_point)
+        )
+
+    # Target variable sufficiency
+    if target == "IMPACT_EXPOSURE_RUNOUT":
+        target_variable_ok = bool(
+            event.documented_impacts.impact_verified
+            or event.geometry_type in ("PATH_POLYGON", "DEPOSIT_POLYGON")
+        )
+    else:
+        target_variable_ok = True
+
+    reason = f"ELIGIBLE_VERIFIED_POSITIVE_CANDIDATE:{target}"
+    if not non_synthetic_ok:
+        reason = "BLOCKED_SYNTHETIC_RECORD"
+    elif not source_record_ok:
+        reason = "BLOCKED_INCOMPLETE_SOURCE_RECORD"
+    elif not license_ok:
+        reason = "BLOCKED_SOURCE_LICENSE_NOT_CLEARED_FOR_TRAINING"
+    elif not evidence_ok:
+        reason = f"BLOCKED_UNVERIFIED_EVIDENCE:{event.evidence_status}"
+    elif not temporal_ok:
+        reason = f"BLOCKED_INSUFFICIENT_TEMPORAL_SUPPORT:{event.event_time_precision}"
+    elif not spatial_ok:
+        reason = f"BLOCKED_INSUFFICIENT_SPATIAL_SUPPORT:{target}:{event.geometry_type}"
+    elif not target_variable_ok:
+        reason = f"BLOCKED_INSUFFICIENT_TARGET_VARIABLE:{target}"
+
+    eligible = (
+        non_synthetic_ok
+        and source_record_ok
+        and license_ok
+        and evidence_ok
+        and temporal_ok
+        and spatial_ok
+        and target_variable_ok
+    )
+    return EventTrainingEligibilityBreakdown(
+        target_problem=target,
+        eligible=eligible,
+        reason=reason,
+        non_synthetic_ok=non_synthetic_ok,
+        source_record_ok=source_record_ok,
+        license_ok=license_ok,
+        evidence_ok=evidence_ok,
+        temporal_ok=temporal_ok,
+        spatial_ok=spatial_ok,
+        target_variable_ok=target_variable_ok,
+    )
+
+
 def evaluate_event_training_eligibility(
     event: CanonicalAvalancheEventContract,
+    target_problem: TrainingTargetProblem | None = None,
 ) -> tuple[bool, str]:
     """Fail-closed check determining whether a historical event can be a training positive."""
-    if event.is_synthetic:
-        return False, "BLOCKED_SYNTHETIC_RECORD"
-    if event.evidence_status not in VERIFIED_EVENT_STATUSES:
-        return False, f"BLOCKED_UNVERIFIED_EVIDENCE:{event.evidence_status}"
-    if event.event_time_precision in ("YEAR_ONLY", "SEASON_ONLY", "UNKNOWN"):
-        return False, f"BLOCKED_COARSE_TIME_PRECISION:{event.event_time_precision}"
-    if event.geometry_type in ("ADMIN_PROVINCE_ONLY", "UNKNOWN"):
-        return False, f"BLOCKED_COARSE_GEOMETRY:{event.geometry_type}"
-    if event.latitude_deg is None or event.longitude_deg is None:
-        return False, "BLOCKED_MISSING_COORDINATES"
-    return True, "ELIGIBLE_VERIFIED_POSITIVE_CANDIDATE"
+    breakdown = evaluate_event_training_eligibility_detailed(
+        event, target_problem=target_problem
+    )
+    return breakdown.eligible, breakdown.reason

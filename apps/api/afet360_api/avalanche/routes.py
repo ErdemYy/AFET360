@@ -45,7 +45,27 @@ async def _set_query_timeout(connection: AsyncConnection) -> None:
     await connection.execute(text("SET LOCAL statement_timeout = '5000ms'"))
 
 
+_ALLOWED_AVALANCHE_TABLES: frozenset[str] = frozenset(
+    {
+        "avalanche_source_registry",
+        "avalanche_dataset_revisions",
+        "avalanche_variable_registry",
+        "avalanche_method_registry",
+        "avalanche_spatial_domains",
+        "avalanche_historical_events",
+        "avalanche_research_runs",
+        "avalanche_data_quality",
+        "avalanche_acquisition_manifests",
+        "avalanche_observation_asset_metadata",
+        "avalanche_readiness_assessments",
+        "avalanche_cross_hazard_handoffs",
+    }
+)
+
+
 async def _count_avalanche_table(connection: AsyncConnection, table_name: str) -> int:
+    if table_name not in _ALLOWED_AVALANCHE_TABLES:
+        raise ValueError(f"Unallowlisted avalanche table: {table_name!r}")
     try:
         await _set_query_timeout(connection)
         return int(

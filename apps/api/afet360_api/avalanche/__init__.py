@@ -8,8 +8,8 @@ training, and zero frontend modifications.
 
 from __future__ import annotations
 
-AVALANCHE_MODULE_VERSION: str = "av0.foundation.v1"
-AVALANCHE_PHASE: str = "AVALANCHE-0"
+AVALANCHE_MODULE_VERSION: str = "av0r.foundation.v2"
+AVALANCHE_PHASE: str = "AVALANCHE-0R"
 AVALANCHE_SCHEMA_REVISION: str = "av_0001_foundation"
 AVALANCHE_DOWN_REVISION: str = "dr_0010_forecast_verification"
 
@@ -24,6 +24,8 @@ IMMUTABLE_AVALANCHE_STATUS: dict[str, object] = {
     "official_avalanche_warning": False,
     "operational_avalanche_forecast": False,
     "forecast_active": False,
+    "is_calibrated_probability": False,
+    "background_downloader_active": False,
     "auto_acquisition_enabled": False,
 }
 
