@@ -78,3 +78,6 @@
 - **DR9-L2 (Kalibrasyon):** `NOT_CALIBRATED`; ham üye aşım oranı kalibre olasılık yerine kullanılmaz (`calibrated_probability = NULL`).
 - **DR9-L3 (SPEI/SSMI/SRI/Flash):** `SPEI_FORECAST_INSUFFICIENT_INPUTS`, `SSMI_FORECAST_NOT_AVAILABLE`, `SRI_FORECAST_NOT_AVAILABLE`, `FLASH_DROUGHT_FORECAST_NOT_VALIDATED`.
 - **DR9-L4 (Mekânsal Çözünürlük):** `1,0°` kaba tahmin grid'inin 81 ile eşlenmesi downscaling değildir (`is_downscaling_model=false`).
+
+## DROUGHT-10 Nihai Sınırlılık ve Frontend Açıklama Özeti
+- Tüm açık bilimsel sınırlamalar `docs/reports/DROUGHT_10_LIMITATIONS_AND_FUTURE_WORK_REPORT.md` ve `docs/drought/DROUGHT_FRONTEND_SCIENTIFIC_DISCLOSURE_GUIDE.md` içinde Codex devrine bağlanmıştır. `MODEL_NOT_TRAINED`, `NOT_CALIBRATED`, `forecast_active=false`, `official_drought_declaration=false`, `global_system_baseline_frozen=false`, Graphify `NOT_RUN`.
