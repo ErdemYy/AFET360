@@ -42,6 +42,16 @@ from .evapotranspiration_spei import (
     SPEI_METHOD_LOGLOGISTIC_PWM,
     SPEI_WINDOWS_MONTHS,
 )
+from .forecast_verification import (
+    CALIBRATION_READINESS_CATALOG,
+    DROUGHT9_METHOD_VERSION,
+    DROUGHT9_SCHEMA_REVISION,
+    IMMUTABLE_DR9_STATUS,
+    PROSPECTIVE_CAPTURE_PROTOCOL,
+    READINESS_CONTRACTS_DR9,
+    SEASONAL_FORECAST_SOURCE_REGISTRY,
+    compute_dr9_method_fingerprint,
+)
 from .historical_drought_impacts import (
     DROUGHT8_METHOD_VERSION,
     DROUGHT8_SCHEMA_REVISION,
@@ -4959,4 +4969,488 @@ async def get_drought_impact_model_readiness(
         "drought_9_status": "PLANNED_NOT_STARTED",
         "schema_revision": DROUGHT8_SCHEMA_REVISION,
         **IMMUTABLE_DR8_STATUS,
+    }
+
+
+# ============================================================================
+# DROUGHT-9: Seasonal Drought Forecast Verification & Calibration (24 GET)
+# ============================================================================
+
+
+@router.get("/forecasts/sources")
+async def get_drought_forecast_sources(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.seasonal_forecast_sources {where}",
+        f"SELECT source_id, provider, dataset_id, model, system_version, forecast_edition, "
+        f"hindcast_period, ensemble_roster, native_resolution_deg, data_license, acquisition_status "
+        f"FROM drought.seasonal_forecast_sources {where} ORDER BY source_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {
+        "source_catalog": list(SEASONAL_FORECAST_SOURCE_REGISTRY),
+        **IMMUTABLE_DR9_STATUS,
+        **page,
+    }
+
+
+@router.get("/forecasts/systems")
+async def get_drought_forecast_systems(connection: Database) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "seasonal_forecast_sources")
+    return {
+        "database_status": _db_status(cnt),
+        "seas5_and_seas51_merge_prohibited": True,
+        "systems": list(SEASONAL_FORECAST_SOURCE_REGISTRY),
+        **IMMUTABLE_DR9_STATUS,
+    }
+
+
+@router.get("/forecasts/runs")
+async def get_drought_forecast_runs(
+    connection: Database,
+    data_class: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if data_class is not None:
+        clauses.append("data_class = :dc")
+        params["dc"] = data_class
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.seasonal_forecast_runs {where}",
+        f"SELECT run_id, source_id, data_class, forecast_reference_time, publication_time, "
+        f"model_system_version, lead_month, valid_period_start, valid_period_end, forecast_revision "
+        f"FROM drought.seasonal_forecast_runs {where} ORDER BY forecast_reference_time DESC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {**IMMUTABLE_DR9_STATUS, **page}
+
+
+@router.get("/forecasts/runs/{run_id}")
+async def get_drought_forecast_run_detail(
+    run_id: str,
+    connection: Database,
+    include_synthetic: bool = Query(False),
+) -> dict[str, object]:
+    clauses = ["run_id = :rid"]
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.seasonal_forecast_runs {where}",
+        f"SELECT run_id, source_id, data_class, forecast_reference_time, publication_time, "
+        f"model_system_version, lead_month, valid_period_start, valid_period_end, raw_file_sha256 "
+        f"FROM drought.seasonal_forecast_runs {where} LIMIT :limit OFFSET :offset",
+        {"rid": run_id},
+        1,
+        0,
+    )
+    return {"run_id": run_id, **IMMUTABLE_DR9_STATUS, **page}
+
+
+@router.get("/forecasts/ensemble")
+async def get_drought_forecast_ensemble(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_forecast_ensemble_statistics {where}",
+        f"SELECT stat_id, run_id, entity_id, variable_id, expected_member_count, "
+        f"qc_valid_member_count, roster_scope, ensemble_mean, ensemble_median, ensemble_std, "
+        f"raw_exceedance_fraction, calibrated_probability "
+        f"FROM drought.drought_forecast_ensemble_statistics {where} ORDER BY stat_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {
+        "raw_exceedance_not_calibrated_probability": True,
+        **IMMUTABLE_DR9_STATUS,
+        **page,
+    }
+
+
+@router.get("/forecasts/coverage")
+async def get_drought_forecast_coverage(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    page = await _fetch_paginated_rows(
+        connection,
+        "SELECT COUNT(*) FROM drought.seasonal_forecast_coverage",
+        "SELECT coverage_id, source_id, data_class, init_months_count, lead_months_json, "
+        "expected_member_count, completeness_fraction, roster_scope "
+        "FROM drought.seasonal_forecast_coverage ORDER BY coverage_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {**IMMUTABLE_DR9_STATUS, **page}
+
+
+@router.get("/forecasts/grid")
+async def get_drought_forecast_grid(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    page = await _fetch_paginated_rows(
+        connection,
+        "SELECT COUNT(*) FROM drought.seasonal_forecast_grid_crosswalk",
+        "SELECT crosswalk_id, source_id, forecast_cell_id, target_entity_type, "
+        "target_entity_id, intersection_area_km2, weight_fraction, is_downscaling_model "
+        "FROM drought.seasonal_forecast_grid_crosswalk ORDER BY crosswalk_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {"is_downscaling_model": False, "native_resolution_preserved": True, **page}
+
+
+@router.get("/forecasts/climatologies")
+async def get_drought_forecast_climatologies(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.seasonal_model_climatologies {where}",
+        f"SELECT clim_id, source_id, system_version, init_month, lead_month, valid_month, "
+        f"entity_id, variable_id, held_out_year, training_year_count, clim_mean, clim_std "
+        f"FROM drought.seasonal_model_climatologies {where} ORDER BY clim_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {"held_out_year_excluded": True, **page}
+
+
+@router.get("/forecasts/indicators")
+async def get_drought_forecast_indicators(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_forecast_indicators {where}",
+        f"SELECT indicator_record_id, data_class, indicator_id, window_months, entity_id, "
+        f"target_ym, observed_data_cutoff, observation_month_count, forecast_month_count, "
+        f"ensemble_mean_value, raw_exceedance_prob_m1, calibrated_probability, calibration_status "
+        f"FROM drought.drought_forecast_indicators {where} ORDER BY indicator_record_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {**IMMUTABLE_DR9_STATUS, **page}
+
+
+@router.get("/forecasts/spi")
+async def get_drought_forecast_spi(
+    connection: Database,
+    window_months: int | None = Query(None, ge=1, le=12),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    clauses = ["indicator_id = 'SPI'"]
+    params: dict[str, object] = {}
+    if window_months is not None:
+        clauses.append("window_months = :wm")
+        params["wm"] = window_months
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    where = f"WHERE {' AND '.join(clauses)}"
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_forecast_indicators {where}",
+        f"SELECT indicator_record_id, window_months, entity_id, target_ym, observed_data_cutoff, "
+        f"observation_month_count, forecast_month_count, fitted_baseline_id, ensemble_mean_value, "
+        f"raw_exceedance_prob_m1, calibrated_probability "
+        f"FROM drought.drought_forecast_indicators {where} ORDER BY target_ym DESC LIMIT :limit OFFSET :offset",
+        params,
+        limit,
+        offset,
+    )
+    return {
+        "future_observations_after_cutoff_prohibited": True,
+        **IMMUTABLE_DR9_STATUS,
+        **page,
+    }
+
+
+@router.get("/forecasts/spei-readiness")
+async def get_drought_forecast_spei_readiness(
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_forecast_indicators")
+    return {
+        "database_status": _db_status(cnt),
+        "readiness_contracts": dict(READINESS_CONTRACTS_DR9),
+        **IMMUTABLE_DR9_STATUS,
+    }
+
+
+@router.get("/forecasts/onset-recovery")
+async def get_drought_forecast_onset_recovery(
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_verification_pairs")
+    return {
+        "database_status": _db_status(cnt),
+        "exact_daily_onset_from_monthly_prohibited": True,
+        "left_and_right_censoring_tracked": True,
+        **IMMUTABLE_DR9_STATUS,
+    }
+
+
+@router.get("/forecasts/verification/pairs")
+async def get_drought_verification_pairs(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_verification_pairs {where}",
+        f"SELECT pair_id, data_class, baseline_or_model_id, indicator_id, window_months, "
+        f"lead_month, entity_id, init_ym, valid_ym, split_role, forecast_value, observed_value "
+        f"FROM drought.drought_verification_pairs {where} ORDER BY pair_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {**IMMUTABLE_DR9_STATUS, **page}
+
+
+@router.get("/forecasts/verification/deterministic")
+async def get_drought_verification_deterministic(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_deterministic_metrics {where}",
+        f"SELECT metric_id, baseline_or_model_id, data_class, indicator_id, window_months, "
+        f"lead_month, split_role, entity_id, sample_count, unique_init_years, mae, rmse, "
+        f"bias, medae, pearson_r, spearman_rho, msess, mae_ci95_low, mae_ci95_high "
+        f"FROM drought.drought_deterministic_metrics {where} ORDER BY metric_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {**IMMUTABLE_DR9_STATUS, **page}
+
+
+@router.get("/forecasts/verification/categorical")
+async def get_drought_verification_categorical(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_categorical_metrics {where}",
+        f"SELECT metric_id, baseline_or_model_id, indicator_id, window_months, lead_month, "
+        f"split_role, threshold, hits, misses, false_alarms, correct_negatives, pod, far, csi, ets "
+        f"FROM drought.drought_categorical_metrics {where} ORDER BY metric_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {"physical_indicator_label_not_economic_impact": True, **page}
+
+
+@router.get("/forecasts/verification/probabilistic")
+async def get_drought_verification_probabilistic(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_probabilistic_metrics {where}",
+        f"SELECT metric_id, baseline_or_model_id, indicator_id, window_months, lead_month, "
+        f"split_role, threshold, member_count, sample_count, empirical_crps, fair_crps, "
+        f"brier_score, brier_skill_score, spread_skill_ratio, calibrated_probability "
+        f"FROM drought.drought_probabilistic_metrics {where} ORDER BY metric_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {**IMMUTABLE_DR9_STATUS, **page}
+
+
+@router.get("/forecasts/verification/baselines")
+async def get_drought_verification_baselines(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    page = await _fetch_paginated_rows(
+        connection,
+        "SELECT COUNT(*) FROM drought.drought_reference_baselines",
+        "SELECT baseline_procedure_id, description, verification_label, cutoff_enforced, "
+        "is_trained_ml_model FROM drought.drought_reference_baselines ORDER BY baseline_procedure_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {"verification_label": "RETROSPECTIVE_BASELINE_VERIFICATION", **page}
+
+
+@router.get("/forecasts/verification/reliability")
+async def get_drought_verification_reliability(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_probabilistic_metrics {where}",
+        f"SELECT metric_id, baseline_or_model_id, window_months, lead_month, reliability_bins_json, "
+        f"rank_histogram_json FROM drought.drought_probabilistic_metrics {where} ORDER BY metric_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {**IMMUTABLE_DR9_STATUS, **page}
+
+
+@router.get("/forecasts/verification/spread-skill")
+async def get_drought_verification_spread_skill(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_probabilistic_metrics {where}",
+        f"SELECT metric_id, baseline_or_model_id, window_months, lead_month, member_count, "
+        f"spread_skill_ratio FROM drought.drought_probabilistic_metrics {where} ORDER BY metric_id LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {**IMMUTABLE_DR9_STATUS, **page}
+
+
+@router.get("/forecasts/calibration-readiness")
+async def get_drought_calibration_readiness(connection: Database) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_calibration_readiness")
+    return {
+        "database_status": _db_status(cnt),
+        "methods": list(CALIBRATION_READINESS_CATALOG),
+        **IMMUTABLE_DR9_STATUS,
+    }
+
+
+@router.get("/forecasts/strict-as-of")
+async def get_drought_forecasts_strict_as_of(connection: Database) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "drought_prospective_capture")
+    return {
+        "database_status": _db_status(cnt),
+        "hindcast_is_not_operational_strict_as_of": True,
+        "retrospective_baseline_label": "RETROSPECTIVE_BASELINE_VERIFICATION",
+        **IMMUTABLE_DR9_STATUS,
+    }
+
+
+@router.get("/forecasts/data-quality")
+async def get_drought_forecasts_data_quality(connection: Database) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "seasonal_forecast_runs")
+    return {
+        "database_status": _db_status(cnt),
+        "schema_revision": DROUGHT9_SCHEMA_REVISION,
+        "method_version": DROUGHT9_METHOD_VERSION,
+        "fingerprint": compute_dr9_method_fingerprint(),
+        **IMMUTABLE_DR9_STATUS,
+    }
+
+
+@router.get("/forecasts/map/layers")
+async def get_drought_forecasts_map_layers(connection: Database) -> dict[str, object]:
+    cnt = await _count_drought_table(connection, "seasonal_forecast_grid_crosswalk")
+    return {
+        "database_status": _db_status(cnt),
+        "layers": [
+            {
+                "layer_id": "seasonal_forecast_grid_crosswalk",
+                "endpoint": "/api/v1/drought/forecasts/grid",
+            },
+            {
+                "layer_id": "seasonal_spi_research_indicators",
+                "endpoint": "/api/v1/drought/forecasts/spi",
+            },
+            {
+                "layer_id": "seasonal_verification_deterministic",
+                "endpoint": "/api/v1/drought/forecasts/verification/deterministic",
+            },
+        ],
+        **IMMUTABLE_DR9_STATUS,
+    }
+
+
+@router.get("/forecasts/prospective-capture")
+async def get_drought_forecasts_prospective_capture(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    where = "WHERE is_synthetic = FALSE" if not include_synthetic else ""
+    page = await _fetch_paginated_rows(
+        connection,
+        f"SELECT COUNT(*) FROM drought.drought_prospective_capture {where}",
+        f"SELECT snapshot_id, provider, model_system_version, issue_time_utc, publication_time_utc, "
+        f"ingestion_time_utc, raw_file_sha256, provider_revision, forecast_cutoff_utc, data_vintage_id "
+        f"FROM drought.drought_prospective_capture {where} ORDER BY issue_time_utc DESC LIMIT :limit OFFSET :offset",
+        {},
+        limit,
+        offset,
+    )
+    return {
+        "protocol": dict(PROSPECTIVE_CAPTURE_PROTOCOL),
+        **IMMUTABLE_DR9_STATUS,
+        **page,
     }

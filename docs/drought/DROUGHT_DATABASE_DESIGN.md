@@ -111,3 +111,7 @@
 ## DROUGHT-8 Additive Migration (`dr_0009_historical_impacts`)
 - **Zincir:** `dr_0008_compound_drought -> dr_0009_historical_impacts` (`14` yeni tablo, `0 BYTEA`, `afet360_app` `SELECT`-only).
 - **Tablolar:** `drought_source_documents`, `drought_historical_source_records`, `drought_canonical_events`, `drought_event_reconciliations`, `drought_impact_observations`, `drought_crop_registry`, `drought_crop_calendars`, `drought_agricultural_statistics`, `drought_yield_anomaly_records`, `drought_water_resource_impacts`, `drought_economic_impact_records`, `drought_impact_indicator_links`, `drought_impact_coverage`, `drought_label_readiness`.
+
+## DROUGHT-9 Additive Migration (`dr_0010_forecast_verification`)
+- **Zincir:** `dr_0009_historical_impacts -> dr_0010_forecast_verification` (`15` yeni tablo, `0 BYTEA`, `afet360_app` `SELECT`-only).
+- **Tablolar:** `seasonal_forecast_sources`, `seasonal_forecast_runs`, `seasonal_forecast_members`, `seasonal_forecast_coverage`, `seasonal_forecast_grid_crosswalk`, `seasonal_model_climatologies`, `drought_forecast_indicators`, `drought_forecast_ensemble_statistics`, `drought_verification_pairs`, `drought_reference_baselines`, `drought_deterministic_metrics`, `drought_categorical_metrics`, `drought_probabilistic_metrics`, `drought_calibration_readiness`, `drought_prospective_capture`.

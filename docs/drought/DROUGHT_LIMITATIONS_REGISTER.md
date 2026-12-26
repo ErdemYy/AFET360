@@ -72,3 +72,9 @@
 - **DR8-L2 (Ekonomik Kayıp):** Açık doğrulanmış yıllık parasal kuraklık zararı envanteri olmadığından yıllık zarar `NULL` tutulmuştur; sigorta ödemesi veya üretim×fiyat ikame edilmez.
 - **DR8-L3 (Su Kaynakları):** DSİ nicel baraj/yeraltı suyu serileri `NOT_ACQUIRED`; ERA5-Land runoff ikame edilmez.
 - **DR8-L4 (Nedensellik ve Sulama):** Kuraklık–verim korelasyonları keşifseldir (`MIXED` sulama); nedensellik veya yağmura bağlı duyarlılık iddiası yapılmaz.
+
+## DROUGHT-9 Sınırlılık Kayıtları
+- **DR9-L1 (SEAS5.1 Hindcast Edinimi):** C3S `seasonal-monthly-single-levels` paketi `PENDING_CDS_SEASONAL_QUEUE_NOT_ACQUIRED`; sahte ensemble üretilmemiş, 5 gerçek ERA5-Land istatistiksel referans baseline'ı doğrulanmıştır.
+- **DR9-L2 (Kalibrasyon):** `NOT_CALIBRATED`; ham üye aşım oranı kalibre olasılık yerine kullanılmaz (`calibrated_probability = NULL`).
+- **DR9-L3 (SPEI/SSMI/SRI/Flash):** `SPEI_FORECAST_INSUFFICIENT_INPUTS`, `SSMI_FORECAST_NOT_AVAILABLE`, `SRI_FORECAST_NOT_AVAILABLE`, `FLASH_DROUGHT_FORECAST_NOT_VALIDATED`.
+- **DR9-L4 (Mekânsal Çözünürlük):** `1,0°` kaba tahmin grid'inin 81 ile eşlenmesi downscaling değildir (`is_downscaling_model=false`).
