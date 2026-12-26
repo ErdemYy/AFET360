@@ -30,3 +30,10 @@
 
 - **AV-0R Allowlist Sertleştirmesi:** Tüm 14 kaynak artık `data_license`, `license_status`, `acquisition_permission`, `redistribution_permission`, `authentication_status`, `terms_acceptance_status` ve `production_ingestion_eligible` boyutlarıyla fail-closed denetlenir. `modis_snow_cover_mod10a1` yerel hesap/koşul doğrulaması olmadığı için `BLOCKED_AUTH_NOT_VERIFIED:ACCOUNT_REQUIRED_NOT_CONFIGURED` statüsüne çekilmiştir.
 - **AV-1 Gerçek Edinim:** `copernicus_dem_glo30` (`11` yeni pafta, `401,47 MiB`) + `esa_worldcover_10m` (`3` yeni pafta, `212,42 MiB`) + smoke (`2,00 MiB`) = `615,888 MiB <= 700 MiB`, `0 B` retry; mevcut 8 DEM + 5 WorldCover + geoBoundaries (`0 B` yeni transfer) salt okunur yeniden kullanılmıştır.
+
+
+## AVALANCHE-2 DOI ve Lisans Doğrulama Güncellemesi (26 Aralık 2026)
+
+- **Doğrulanan ve Tam Metin Edinilen (`CC-BY-3.0`):** `aydin_2014_nhess` (`10.5194/nhess-14-1145-2014`, NHESS 2014, PDF `9,92 MiB`, SHA-256 doğrulamalı).
+- **Crossref Bibliyografik Doğrulaması Yapılan (Lisans Beyansız -> Tam Metin Çekilmedi):** `10.46810/tdfd.1720942`, `10.17798/bitlisfen.1195607`, `10.5152/forestist.2021.20060`, `10.34753/HS.2022.4.4.310`, `10.5505/ejm.2021.86244`, `10.5080/u27191` (`PMC11375746`, `IS_OA: N`).
+- **Engellenen Kaynaklar:** `afad_tabb_avalanche_inventory` (`BLOCKED_PERMISSION_REQUIRED`, `0 B`), `mgm_avalanche_bulletins_and_stations` (`BLOCKED_PERMISSION_REQUIRED`, `0 B`), `reliefweb_ocha_bahcesaray_2020` (`ACCESS_BLOCKED_HTTP_410`, `143 B`).

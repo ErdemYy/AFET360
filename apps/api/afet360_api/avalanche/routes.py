@@ -66,6 +66,16 @@ _ALLOWED_AVALANCHE_TABLES: frozenset[str] = frozenset(
         "avalanche_artifact_provenance",
         "avalanche_coverage_assessments",
         "avalanche_terrain_qa_runs",
+        "avalanche_event_source_records",
+        "avalanche_event_evidence",
+        "avalanche_event_reconciliation",
+        "avalanche_event_revisions",
+        "avalanche_event_uncertainty",
+        "avalanche_event_terrain_matches",
+        "avalanche_event_impacts",
+        "avalanche_event_aggregate_statistics",
+        "avalanche_event_coverage_summaries",
+        "avalanche_event_label_readiness",
     }
 )
 
@@ -953,4 +963,617 @@ async def get_avalanche_map_layers(connection: Database) -> dict[str, object]:
         "fake_raster_urls_emitted": False,
         "official_avalanche_warning": False,
         "layers": layers,
+    }
+
+
+# ============================================================================
+# AV-2 Historical Avalanche Inventory Endpoints (14 GET routes — 39 total)
+# Static /events/* paths MUST be registered BEFORE /events/{event_id}
+# ============================================================================
+
+
+@router.get("/events")
+async def get_avalanche_events(
+    connection: Database,
+    date_precision: str | None = Query(None),
+    bbox: str | None = Query(None),
+    source_revision: str | None = Query(None),
+    evidence_status: str | None = Query(None),
+    province_code: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    parsed_bbox = _parse_bbox(bbox)
+    persisted_cnt = await _count_avalanche_table(
+        connection, "avalanche_historical_events"
+    )
+    if persisted_cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "synthetic_excluded": not include_synthetic,
+            "official_avalanche_warning": False,
+            **_paginate([], limit, offset),
+        }
+    clauses: list[str] = []
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    if date_precision:
+        clauses.append("event_time_precision = :dp")
+        params["dp"] = date_precision
+    if source_revision:
+        clauses.append("source_revision = :rev")
+        params["rev"] = source_revision
+    if evidence_status:
+        clauses.append("evidence_status = :es")
+        params["es"] = evidence_status
+    if province_code:
+        clauses.append("province_code = :pc")
+        params["pc"] = province_code
+    if parsed_bbox is not None:
+        min_lon, min_lat, max_lon, max_lat = parsed_bbox
+        clauses.append(
+            "longitude_deg IS NOT NULL AND latitude_deg IS NOT NULL "
+            "AND longitude_deg BETWEEN :min_lon AND :max_lon "
+            "AND latitude_deg BETWEEN :min_lat AND :max_lat"
+        )
+        params.update(
+            {
+                "min_lon": min_lon,
+                "min_lat": min_lat,
+                "max_lon": max_lon,
+                "max_lat": max_lat,
+            }
+        )
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT event_id, source_id, source_record_id, source_revision, event_time_utc, "
+        f"event_time_precision, event_year, event_month, event_season_label, geometry_type, "
+        f"latitude_deg, longitude_deg, location_uncertainty_m, location_uncertainty_band, "
+        f"avalanche_type, trigger_type, evidence_status, province_code, "
+        f"training_label_eligible, is_synthetic "
+        f"FROM avalanche.avalanche_historical_events {where_sql} "
+        f"ORDER BY event_year DESC NULLS LAST, event_id LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": persisted_cnt,
+        "synthetic_excluded": not include_synthetic,
+        "official_avalanche_warning": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < persisted_cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/events/sources")
+async def get_avalanche_event_sources(
+    connection: Database,
+    province_code: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    persisted_cnt = await _count_avalanche_table(
+        connection, "avalanche_event_source_records"
+    )
+    if persisted_cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "synthetic_excluded": not include_synthetic,
+            **_paginate([], limit, offset),
+        }
+    clauses: list[str] = []
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    if province_code:
+        clauses.append("province_code = :pc")
+        params["pc"] = province_code
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT source_record_id, source_id, source_key, source_revision, doi_or_url, "
+        f"source_sha256, citation_chain, province_code, province_name, locality_name, "
+        f"reported_date_text, event_time_precision, event_series_class, geometry_type, "
+        f"evidence_status, full_text_verified, is_synthetic "
+        f"FROM avalanche.avalanche_event_source_records {where_sql} "
+        f"ORDER BY source_record_id LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": persisted_cnt,
+        "synthetic_excluded": not include_synthetic,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < persisted_cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/events/statistics")
+async def get_avalanche_event_statistics(connection: Database) -> dict[str, object]:
+    persisted_events = await _count_avalanche_table(
+        connection, "avalanche_historical_events"
+    )
+    persisted_aggs = await _count_avalanche_table(
+        connection, "avalanche_event_aggregate_statistics"
+    )
+    if persisted_events == 0 and persisted_aggs == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_event_count": 0,
+            "persisted_aggregate_count": 0,
+            "inventory_is_complete_national_frequency": False,
+            "reporting_density_change_is_climate_trend": False,
+            "official_avalanche_warning": False,
+            "event_statistics": None,
+            "aggregate_archive_statistics": [],
+        }
+    by_evidence = await _fetch_rows(
+        connection,
+        "SELECT evidence_status, COUNT(*)::int AS count "
+        "FROM avalanche.avalanche_historical_events WHERE is_synthetic = FALSE "
+        "GROUP BY evidence_status ORDER BY count DESC",
+    )
+    by_type = await _fetch_rows(
+        connection,
+        "SELECT avalanche_type, COUNT(*)::int AS count "
+        "FROM avalanche.avalanche_historical_events WHERE is_synthetic = FALSE "
+        "GROUP BY avalanche_type ORDER BY count DESC",
+    )
+    by_geom = await _fetch_rows(
+        connection,
+        "SELECT geometry_type, COUNT(*)::int AS count "
+        "FROM avalanche.avalanche_historical_events WHERE is_synthetic = FALSE "
+        "GROUP BY geometry_type ORDER BY count DESC",
+    )
+    aggs = await _fetch_rows(
+        connection,
+        "SELECT aggregate_id, source_id, scope_label, period_start_year, period_end_year, "
+        "recorded_event_count, total_fatalities, total_injuries, completeness_warning "
+        "FROM avalanche.avalanche_event_aggregate_statistics ORDER BY period_start_year",
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_event_count": persisted_events,
+        "persisted_aggregate_count": persisted_aggs,
+        "inventory_is_complete_national_frequency": False,
+        "reporting_density_change_is_climate_trend": False,
+        "official_avalanche_warning": False,
+        "event_statistics": {
+            "by_evidence_status": by_evidence,
+            "by_avalanche_type": by_type,
+            "by_geometry_type": by_geom,
+        },
+        "aggregate_archive_statistics": aggs,
+    }
+
+
+@router.get("/events/coverage")
+async def get_avalanche_event_coverage(connection: Database) -> dict[str, object]:
+    persisted_cnt = await _count_avalanche_table(
+        connection, "avalanche_event_coverage_summaries"
+    )
+    if persisted_cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "inventory_is_complete_national_frequency": False,
+            "items": [],
+        }
+    rows = await _fetch_rows(
+        connection,
+        "SELECT coverage_id, scope_level, scope_id, source_record_count, "
+        "canonical_event_count, provinces_with_events_count, earliest_year, latest_year, "
+        "dem_matched_event_count, outside_dem_coverage_count, "
+        "inventory_is_complete_frequency, reporting_density_is_climate_trend, limitations_note "
+        "FROM avalanche.avalanche_event_coverage_summaries ORDER BY coverage_id",
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": persisted_cnt,
+        "inventory_is_complete_national_frequency": False,
+        "items": rows,
+    }
+
+
+@router.get("/events/temporal-distribution")
+async def get_avalanche_event_temporal_distribution(
+    connection: Database,
+) -> dict[str, object]:
+    persisted_cnt = await _count_avalanche_table(
+        connection, "avalanche_historical_events"
+    )
+    if persisted_cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "reporting_density_change_is_climate_trend": False,
+            "by_precision": [],
+            "by_year": [],
+            "by_month": [],
+        }
+    by_prec = await _fetch_rows(
+        connection,
+        "SELECT event_time_precision, COUNT(*)::int AS count "
+        "FROM avalanche.avalanche_historical_events WHERE is_synthetic = FALSE "
+        "GROUP BY event_time_precision ORDER BY count DESC",
+    )
+    by_year = await _fetch_rows(
+        connection,
+        "SELECT event_year, COUNT(*)::int AS count "
+        "FROM avalanche.avalanche_historical_events "
+        "WHERE is_synthetic = FALSE AND event_year IS NOT NULL "
+        "GROUP BY event_year ORDER BY event_year",
+    )
+    by_month = await _fetch_rows(
+        connection,
+        "SELECT event_month, COUNT(*)::int AS count "
+        "FROM avalanche.avalanche_historical_events "
+        "WHERE is_synthetic = FALSE AND event_month IS NOT NULL "
+        "GROUP BY event_month ORDER BY event_month",
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": persisted_cnt,
+        "reporting_density_change_is_climate_trend": False,
+        "by_precision": by_prec,
+        "by_year": by_year,
+        "by_month": by_month,
+    }
+
+
+@router.get("/events/province-summaries")
+async def get_avalanche_event_province_summaries(
+    connection: Database,
+    limit: int = Query(81, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    persisted_cnt = await _count_avalanche_table(
+        connection, "avalanche_historical_events"
+    )
+    if persisted_cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "absence_of_record_is_negative_sample": False,
+            **_paginate([], limit, offset),
+        }
+    rows = await _fetch_rows(
+        connection,
+        "SELECT province_code, COUNT(*)::int AS canonical_event_count, "
+        "MIN(event_year) AS earliest_year, MAX(event_year) AS latest_year "
+        "FROM avalanche.avalanche_historical_events "
+        "WHERE is_synthetic = FALSE GROUP BY province_code "
+        "ORDER BY canonical_event_count DESC, province_code LIMIT :limit OFFSET :offset",
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": persisted_cnt,
+        "absence_of_record_is_negative_sample": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": None,
+        "items": rows,
+    }
+
+
+@router.get("/events/terrain-matches")
+async def get_avalanche_event_terrain_matches(
+    connection: Database,
+    coverage_status: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    persisted_cnt = await _count_avalanche_table(
+        connection, "avalanche_event_terrain_matches"
+    )
+    if persisted_cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            **_paginate([], limit, offset),
+        }
+    clauses: list[str] = []
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if coverage_status:
+        clauses.append("coverage_status = :cs")
+        params["cs"] = coverage_status
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT match_id, event_id, coverage_status, dem_tile_id, "
+        f"release_terrain_eligible, site_elevation_m, release_slope_deg, "
+        f"release_aspect_deg, site_local_slope_deg, site_local_tri_m, "
+        f"land_cover_class_code, land_cover_class_name, spatial_support_note, method_version "
+        f"FROM avalanche.avalanche_event_terrain_matches {where_sql} "
+        f"ORDER BY event_id LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": persisted_cnt,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < persisted_cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/events/impacts")
+async def get_avalanche_event_impacts(
+    connection: Database,
+    impact_scope: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    persisted_cnt = await _count_avalanche_table(connection, "avalanche_event_impacts")
+    if persisted_cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "unreported_impact_equals_zero": False,
+            **_paginate([], limit, offset),
+        }
+    clauses = ["is_synthetic = FALSE"]
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if impact_scope:
+        clauses.append("impact_scope = :sc")
+        params["sc"] = impact_scope
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT impact_id, event_id, impact_scope, fatalities_count, injuries_count, "
+        f"buried_count, rescued_count, damaged_buildings_count, destroyed_buildings_count, "
+        f"road_closure_hours, affected_infrastructure_json, economic_loss_documented_currency, "
+        f"economic_loss_documented_amount, impact_verified, impact_notes "
+        f"FROM avalanche.avalanche_event_impacts WHERE {' AND '.join(clauses)} "
+        f"ORDER BY impact_id LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": persisted_cnt,
+        "unreported_impact_equals_zero": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < persisted_cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/events/reconciliation")
+async def get_avalanche_event_reconciliation(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    persisted_cnt = await _count_avalanche_table(
+        connection, "avalanche_event_reconciliation"
+    )
+    if persisted_cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "ambiguous_candidates_auto_merged": False,
+            **_paginate([], limit, offset),
+        }
+    rows = await _fetch_rows(
+        connection,
+        "SELECT reconciliation_id, source_record_id_a, source_record_id_b, decision, "
+        "auto_merged, canonical_event_id_resulting, reconciliation_evidence, reviewer_required "
+        "FROM avalanche.avalanche_event_reconciliation ORDER BY reconciliation_id "
+        "LIMIT :limit OFFSET :offset",
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": persisted_cnt,
+        "ambiguous_candidates_auto_merged": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < persisted_cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/events/label-readiness")
+async def get_avalanche_event_label_readiness(
+    connection: Database,
+) -> dict[str, object]:
+    persisted_cnt = await _count_avalanche_table(
+        connection, "avalanche_event_label_readiness"
+    )
+    if persisted_cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "negative_label_count": 0,
+            "absence_of_record_is_negative_sample": False,
+            "model_status": "MODEL_NOT_TRAINED",
+            "readiness_status": "NOT_MODEL_READY",
+            "items": [],
+        }
+    rows = await _fetch_rows(
+        connection,
+        "SELECT readiness_id, target_problem, total_canonical_events, "
+        "eligible_positive_candidate_count, excluded_event_count, negative_label_count, "
+        "absence_of_record_is_negative, model_training_started, exclusion_reasons_summary_json "
+        "FROM avalanche.avalanche_event_label_readiness ORDER BY target_problem",
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": persisted_cnt,
+        "negative_label_count": 0,
+        "absence_of_record_is_negative_sample": False,
+        "model_status": "MODEL_NOT_TRAINED",
+        "readiness_status": "NOT_MODEL_READY",
+        "items": rows,
+    }
+
+
+@router.get("/events/data-quality")
+async def get_avalanche_event_data_quality(
+    connection: Database,
+) -> dict[str, object]:
+    persisted_events = await _count_avalanche_table(
+        connection, "avalanche_historical_events"
+    )
+    persisted_src = await _count_avalanche_table(
+        connection, "avalanche_event_source_records"
+    )
+    persisted_recon = await _count_avalanche_table(
+        connection, "avalanche_event_reconciliation"
+    )
+    persisted_tm = await _count_avalanche_table(
+        connection, "avalanche_event_terrain_matches"
+    )
+    if persisted_events == 0 and persisted_src == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_counts": {
+                "source_records": 0,
+                "canonical_events": 0,
+                "reconciliation_candidates": 0,
+                "terrain_matches": 0,
+            },
+            "data_status": "NOT_AVAILABLE",
+            "official_avalanche_warning": False,
+        }
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_counts": {
+            "source_records": persisted_src,
+            "canonical_events": persisted_events,
+            "reconciliation_candidates": persisted_recon,
+            "terrain_matches": persisted_tm,
+        },
+        "inventory_is_complete_national_frequency": False,
+        "reporting_density_change_is_climate_trend": False,
+        "negative_label_count": 0,
+        "official_avalanche_warning": False,
+    }
+
+
+@router.get("/events/{event_id}")
+async def get_avalanche_event_detail(
+    event_id: str,
+    connection: Database,
+) -> dict[str, object]:
+    persisted_cnt = await _count_avalanche_table(
+        connection, "avalanche_historical_events"
+    )
+    if persisted_cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "event": None,
+        }
+    rows = await _fetch_rows(
+        connection,
+        "SELECT event_id, source_id, source_record_id, source_revision, event_time_utc, "
+        "event_time_precision, event_year, event_month, event_season_label, geometry_type, "
+        "latitude_deg, longitude_deg, location_uncertainty_m, location_uncertainty_band, "
+        "location_uncertainty_basis, avalanche_type, trigger_type, documented_impacts_json, "
+        "evidence_status, province_code, training_label_eligible, is_synthetic "
+        "FROM avalanche.avalanche_historical_events WHERE event_id = :eid AND is_synthetic = FALSE",
+        {"eid": event_id},
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"Event not found: {event_id}")
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": persisted_cnt,
+        "event": rows[0],
+    }
+
+
+@router.get("/events/{event_id}/evidence")
+async def get_avalanche_event_evidence(
+    event_id: str,
+    connection: Database,
+) -> dict[str, object]:
+    persisted_cnt = await _count_avalanche_table(connection, "avalanche_event_evidence")
+    if persisted_cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "event_id": event_id,
+            "items": [],
+        }
+    rows = await _fetch_rows(
+        connection,
+        "SELECT e.evidence_id, e.event_id, e.source_record_id, e.evidence_role, "
+        "e.license_status, e.source_sha256, e.extraction_notes, "
+        "s.doi_or_url, s.citation_chain, s.full_text_verified "
+        "FROM avalanche.avalanche_event_evidence e "
+        "JOIN avalanche.avalanche_event_source_records s ON s.source_record_id = e.source_record_id "
+        "WHERE e.event_id = :eid AND e.is_synthetic = FALSE ORDER BY e.evidence_id",
+        {"eid": event_id},
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": persisted_cnt,
+        "event_id": event_id,
+        "items": rows,
+    }
+
+
+@router.get("/events/{event_id}/geometry")
+async def get_avalanche_event_geometry(
+    event_id: str,
+    connection: Database,
+) -> dict[str, object]:
+    persisted_cnt = await _count_avalanche_table(
+        connection, "avalanche_historical_events"
+    )
+    if persisted_cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "event_id": event_id,
+            "geometry": None,
+        }
+    rows = await _fetch_rows(
+        connection,
+        "SELECT event_id, geometry_type, latitude_deg, longitude_deg, "
+        "has_verified_polygon_geometry, geometry_sha256, location_uncertainty_m, "
+        "location_uncertainty_band, location_uncertainty_basis "
+        "FROM avalanche.avalanche_historical_events WHERE event_id = :eid AND is_synthetic = FALSE",
+        {"eid": event_id},
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"Event not found: {event_id}")
+    r = rows[0]
+    geom: dict[str, object] | None = None
+    if r["latitude_deg"] is not None and r["longitude_deg"] is not None:
+        geom = {
+            "type": "Point",
+            "coordinates": [r["longitude_deg"], r["latitude_deg"]],
+        }
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": persisted_cnt,
+        "event_id": event_id,
+        "geometry_type": r["geometry_type"],
+        "has_verified_polygon_geometry": r["has_verified_polygon_geometry"],
+        "geometry_sha256": r["geometry_sha256"],
+        "location_uncertainty_m": r["location_uncertainty_m"],
+        "location_uncertainty_band": r["location_uncertainty_band"],
+        "location_uncertainty_basis": r["location_uncertainty_basis"],
+        "geometry": geom,
     }
