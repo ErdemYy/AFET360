@@ -466,3 +466,10 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
   - **Motor & QA:** `8258` geçerli kara hücresi, `ro ≈ sro + ssro` `PASS`, SRI-1/3/6/12/24 (Aralık 2025 SRI-12 `-1.8094`), Doğu Anadolu kar kuraklığı, sabit gecikmeli yayılım, float64 round-trip `PASS`, Peak OS RSS `892.82 MiB <= 2 GiB`.
   - **Altyapı:** `dr_0007_hydrological_drought` (14 tablo), `126` salt okunur GET API (`+22`), `apps/web/` = `0`, 24 yeni DROUGHT-6 raporu/sözleşmesi.
 - **Sonraki Faz (Onay Bekler):** DROUGHT-7 (`NOT_STARTED`).
+
+## DROUGHT-6R + DROUGHT-7 Oturum Kapanış Özeti
+
+- **DROUGHT-6R (PR #38):** `e4eb40d5d356ca346c586f3a2354abc22690f48d` · Full CI `51930691660` **PASS**.
+- **DROUGHT-7 (PR #39 Draft, base: DROUGHT-6R):** `antigravity/drought-dr7-compound-flash-drought` · Migration `dr_0008_compound_drought` · `146` salt okunur GET endpoint · Ulusal bileşik kuraklık (SPI V2 + SPEI V2 + SSMI V2 + SRI V2 + T2m anomalisi) + duyarlılık analizi + 4 çapraz tehlike handoff sözleşmesi + Ford & Labosier (2017) pentad flash drought motoru (günlük CDS pilotu `PENDING_PROVIDER_QUEUE`, uydurma olay yok).
+- **Korunan Hatlar:** `main`, PR #7, #10–13, #14–18, #25, #19–30, #31–38, `apps/web/` (`0` değişiklik).
+- **Sonraki Adım:** Kullanıcı incelemesi sonrası onaylanırsa DROUGHT-8; onay olmadan yeni faza geçilmeyecek.

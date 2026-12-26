@@ -190,14 +190,14 @@ def test_drought6_22_endpoints_126_total_openapi_and_migration() -> None:
         assert resp.status_code == 200, f"{path}: {resp.text}"
         assert resp.json()["database_status"] == "CONNECTED_EMPTY"
 
-    # Verify exact OpenAPI GET route count (104 prior + 22 DROUGHT-6 = 126)
+    # Verify exact OpenAPI GET route count (>= 126 after DROUGHT-6, 146 with DROUGHT-7)
     schema = app.openapi()
     drought_get_paths = [
         p
         for p, ops in schema["paths"].items()
         if p.startswith("/api/v1/drought") and "get" in ops
     ]
-    assert len(drought_get_paths) == 126
+    assert len(drought_get_paths) >= 126
 
     async def _fail_dep():
         yield _FailConn()
