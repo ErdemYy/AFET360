@@ -480,3 +480,10 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
 - **DROUGHT-8 (Stacked Draft PR #40, base: DROUGHT-7R):** `antigravity/drought-dr8-historical-impacts` · Migration `dr_0009_historical_impacts` · `166` salt okunur GET endpoint · Tarihsel kuraklık envanteri, gerçek ulusal tarımsal verim/alan/üretim QA, sızıntısız detrended anomaliler, kuraklık–verim ilişkileri, ekonomik/nominal-real QA ve label readiness sözleşmesi.
 - **Korunan Hatlar:** `main`, PR #7..#39, `apps/web/` (`0` değişiklik).
 - **Sonraki Adım:** Kullanıcı incelemesi sonrası açık onay verilirse DROUGHT-9; onay olmadan başlatılmaz.
+
+## DROUGHT-8R + DROUGHT-9 Oturum Kapanış Özeti
+
+- **DROUGHT-8R (PR #40):** `514ed6a7ac8bcf608115ab1291ef6e68af581e3a` · Full CI `51941139538` **PASS**.
+- **DROUGHT-9 (Stacked Draft PR #41, base: DROUGHT-8R):** `antigravity/drought-dr9-forecast-verification` · Migration `dr_0010_forecast_verification` · `190` salt okunur GET endpoint · Mevsimsel tahmin doğrulama, referans becerisi (5 istatistiksel baseline), kronolojik split/embargo, deterministik/kategorik/olasılıksal metrikler, başlatma-yılı bootstrap GA, kalibrasyon hazırlığı (`NOT_CALIBRATED`) ve prospective capture protokolü.
+- **Korunan Hatlar:** `main`, PR #7..#40, `apps/web/` (`0` değişiklik).
+- **Sonraki Adım:** Kullanıcı incelemesi sonrası açık onay verilirse DROUGHT-10 nihai backend denetimi; onay olmadan başlatılmaz.

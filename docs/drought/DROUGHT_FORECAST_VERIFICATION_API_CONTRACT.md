@@ -1,0 +1,4 @@
+# AFET360 — DROUGHT-9 Forecast Verification Read-Only API Sözleşmesi
+
+24 yeni salt okunur GET endpoint (`/api/v1/drought/forecasts/*`), toplam **190** Kuraklık GET endpoint'i:
+`/forecasts/sources`, `/forecasts/systems`, `/forecasts/runs`, `/forecasts/runs/{run_id}`, `/forecasts/ensemble`, `/forecasts/coverage`, `/forecasts/grid`, `/forecasts/climatologies`, `/forecasts/indicators`, `/forecasts/spi`, `/forecasts/spei-readiness`, `/forecasts/onset-recovery`, `/forecasts/verification/pairs`, `/forecasts/verification/deterministic`, `/forecasts/verification/categorical`, `/forecasts/verification/probabilistic`, `/forecasts/verification/baselines`, `/forecasts/verification/reliability`, `/forecasts/verification/spread-skill`, `/forecasts/calibration-readiness`, `/forecasts/strict-as-of`, `/forecasts/data-quality`, `/forecasts/map/layers`, `/forecasts/prospective-capture`.

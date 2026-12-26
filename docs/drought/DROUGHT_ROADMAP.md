@@ -84,3 +84,8 @@
 - **DROUGHT-7R:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (PR #39 `70bb4697`, CI `51936344969` PASS).
 - **DROUGHT-8:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (Stacked Draft PR #40, `dr_0009_historical_impacts`, `166` GET endpoint, ulusal tarihsel etki/tarımsal verim/ekonomik QA tamamlandı).
 - **DROUGHT-9:** `PLANNED_NOT_STARTED` (taslak plan: `docs/drought/DROUGHT_9_FORECAST_VERIFICATION_RESEARCH_PLAN.md`).
+
+### DROUGHT-8R & DROUGHT-9 Tamamlanma Notu
+- **DROUGHT-8R:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (PR #40 `514ed6a7`, CI `51941139538` PASS).
+- **DROUGHT-9:** `REVIEW_REQUIRED_WITH_LIMITATIONS` (Stacked Draft PR #41, `dr_0010_forecast_verification`, `190` GET endpoint, kronolojik split/embargo doğrulama ve kalibrasyon hazırlığı tamamlandı).
+- **DROUGHT-10:** `PLANNED_NOT_STARTED` (`docs/drought/DROUGHT_10_FINAL_BACKEND_REVIEW_PLAN.md`).
