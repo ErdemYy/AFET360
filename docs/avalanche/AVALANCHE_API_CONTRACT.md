@@ -1,0 +1,28 @@
+# AFET360 — Çığ Araştırma Modülü Salt Okunur API Sözleşmesi (`AVALANCHE_API_CONTRACT`)
+
+**Ön Ek:** `/api/v1/avalanche` · **Sürüm:** `av0.foundation.v1` · **HTTP Yöntemleri:** Yalnız `GET` (11 endpoint)
+
+## 1. Ortak Güvenlik ve Dürüstlük Kuralları
+
+- **Salt Okunur:** `POST`, `PUT`, `PATCH`, `DELETE` kapalıdır; arka planda otomatik veri indirme yapılmaz.
+- **Sorgu Zaman Aşımı:** Her veritabanı sorgusunda `SET LOCAL statement_timeout = '5000ms'` uygulanır.
+- **Sınırlı Sayfalama:** Koleksiyon endpoint'lerinde `limit` (`1..200`, varsayılan `50`) ve `offset` (`>= 0`, varsayılan `0`) zorunludur; sınır dışı istekler HTTP `422` döner.
+- **Boş Veritabanı Dürüstlüğü:** Kalıcı kayıt sayısı `0` olduğunda `database_status: "CONNECTED_EMPTY"` döner; statik bilimsel sicil metadata'sı kalıcı DB satırlarından ayrı alanlarda raporlanır.
+- **Veritabanı Erişilemezliği:** SQLAlchemy bağlantı hatasında HTTP `503` (`Database unavailable`) döner.
+- **Değişmez Sınır Bayrakları:** `review_status="REVIEW_REQUIRED_WITH_LIMITATIONS"`, `model_status="MODEL_NOT_TRAINED"`, `readiness_status="NOT_MODEL_READY"`, `calibration_status="NOT_CALIBRATED"`, `official_avalanche_warning=false`, `operational_avalanche_forecast=false`, `forecast_active=false`.
+
+## 2. Endpoint Kataloğu (11 GET Endpoint)
+
+| # | Rota | Parametreler | Amaç |
+| --- | --- | --- | --- |
+| 1 | `GET /api/v1/avalanche/overview` | — | Modül özeti, kapsam dışı sınırlar, 5 ürün ayrımı ve sicil sayımları |
+| 2 | `GET /api/v1/avalanche/capabilities` | — | Etkin/kapalı yetenekler, kalıcı kayıt sayımları ve değişmez sınır bayrakları |
+| 3 | `GET /api/v1/avalanche/sources` | `category?`, `limit`, `offset` | 14 kaynaklı fail-closed veri kaynağı sicili, lisans ve yeniden dağıtım izinleri |
+| 4 | `GET /api/v1/avalanche/methods` | `limit`, `offset` | 7 bilimsel yöntem/standart kaydı ve yabancı eşik yasağı (`foreign_threshold_validated_for_turkiye=false`) |
+| 5 | `GET /api/v1/avalanche/variables` | `category?`, `limit`, `offset` | 24 fiziksel değişken, birimler ve eşdeğer olmama kuralları (`monthly_swe_valid_as_daily_stability=false`) |
+| 6 | `GET /api/v1/avalanche/geography` | — | 81 il salt okunur çerçevesi, 4 öncelikli dağlık araştırma alanı ve düşük risk vs veri yokluğu ayrımı |
+| 7 | `GET /api/v1/avalanche/events/readiness` | — | Kanonik 10 alanlı tarihsel olay sözleşmesi, 0 kayıt dürüstlüğü ve negatif etiket yasağı |
+| 8 | `GET /api/v1/avalanche/model-readiness` | — | `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED` durumu ve 6 temel engel |
+| 9 | `GET /api/v1/avalanche/data-quality` | `limit`, `offset` | Yeniden kullanılan AFET360 varlıkları ve edinilmemiş kaynakların dürüst kalite sicili |
+| 10 | `GET /api/v1/avalanche/limitations` | `limit`, `offset` | 7 maddelik yapılandırılmış bilimsel ve kurumsal sınırlama sicili |
+| 11 | `GET /api/v1/avalanche/cross-hazard-handoffs` | `limit`, `offset` | MET-7, DROUGHT-6R, Heyelan/Terrain, MET-1, Deprem ve Taşkın çapraz tehlike sözleşmeleri (`other_modules_runtime_changes=0`) |

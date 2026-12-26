@@ -1,0 +1,30 @@
+# AFET360 — Türkiye Ulusal Çığ Araştırma Modülü Yol Haritası (`AVALANCHE_ROADMAP`)
+
+**Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS` · **Aktif Faz:** `AVALANCHE-0` · **Sonraki Onay Bekleyen Faz:** `AV-1 (NOT_STARTED)`  
+**Korunan Statüler:** `MODEL_NOT_TRAINED` · `NOT_MODEL_READY` · `NOT_CALIBRATED` · `official_avalanche_warning=false` · `operational_avalanche_forecast=false` · `forecast_active=false`
+
+## 1. Yönetici Özeti
+
+Bu yol haritası, AFET360 Türkiye Ulusal Çoklu Afet Araştırma Platformu altında bağımsız **Çığ Araştırma Modülünün** aşamalı, bilimsel olarak doğrulanabilir ve kaynak bütçesine uygun geliştirme sırasını tanımlar. Hiçbir faz kullanıcı açık başlangıç onayı olmadan başlatılmaz.
+
+## 2. Faz Yapısı ve Bilimsel Kapılar
+
+| Faz | Başlık | Temel Kapsam ve Çıktılar | Ön Koşul / Kapı | Durum |
+| --- | --- | --- | --- | --- |
+| **AV-0** | Bilimsel Temel ve Mimari Foundation | 17 kavram taksonomisi, fail-closed kaynak sicili, değişken/yöntem sicili, 81 il + dağlık alan coğrafi tasarımı, kanonik 10 alanlı tarihsel olay sözleşmesi, `av_0001_foundation` migration, 11 salt okunur GET API, literatür/fizibilite/kabul belgeleri (`0 B` yeni dış transfer). | DROUGHT-10 PR #42 tabanı (`dr_0010_forecast_verification`) | `REVIEW_REQUIRED_WITH_LIMITATIONS` |
+| **AV-1** | Ulusal Coğrafi ve Arazi Altyapısı | 81 il ulusal çerçevesi korunarak Doğu Anadolu, Doğu Karadeniz/Kaçkarlar, Toroslar ve diğer dağlık kütleler için Copernicus DEM GLO-30 (30 m) edinimi (Muğla + Rize mevcut paftaları tekrar indirilmeden salt okunur yeniden kullanılır), eğim/bakı/eğrilik/pürüzlülük türetimi, yükselti kuşakları ve `LOW_PHYSICAL_SUSCEPTIBILITY` vs `DATA_INSUFFICIENT_UNASSESSED` ayrımı. | AV-0 kabulü + açık AV-1 başlangıç onayı + bütçe onayı | `PLANNED_NOT_STARTED` |
+| **AV-2** | Türkiye Tarihsel Çığ Olay Envanteri | Kanonik 10 alanlı şemaya uygun olarak lisans/izin denetimi tamamlanmış akademik Türkiye çığ kayıtlarının ve (izin alınırsa) AFAD TABB kayıtlarının normalize edilmesi, tekrar kayıt/belirsizlik muhasebesi, kanıt statüsü ayrımı; doğrulanmamış olayların eğitim etiketi dışı bırakılması. | AV-1 kabulü + kaynak izin denetimi | `PLANNED_NOT_STARTED` |
+| **AV-3** | Kar Örtüsü ve Kar Depolama Araştırması | MODIS (`MOD10A1`/`MYD10A1` 500 m) günlük kar örtüsü, Sentinel-2 (10–20 m) yüksek çözünürlüklü doğrulama ve Sentinel-1 C-bant SAR ıslak kar izleme pilotları; DROUGHT-6R aylık ERA5-Land `sd`/`sde`/`rsn` verisinin yalnızca makro-klimatolojik bağlam olarak entegrasyonu. | AV-1/AV-2 + açık bütçe onayı | `PLANNED_NOT_STARTED` |
+| **AV-4** | Çığ Başlangıç Alanı (PRA) ve Statik Duyarlılık | Bühler et al. (2018) / Sykes et al. (2022) tabanlı otomatik PRA (28°–55° eğim, eğrilik, pürüzlülük, ESA WorldCover 10 m orman maskesi) ve statik duyarlılık haritalaması. Aktif çığ olasılığı ve olay tespitinden kesin olarak ayrıdır. | AV-1 + AV-3 | `PLANNED_NOT_STARTED` |
+| **AV-5** | Dinamik Meteorolojik Tetikleyiciler | MET-7 (`AvalancheMeteorologicalFeatureHandoff`) + hedefli saatlik ERA5-Land + (izin alınırsa) MGM yüksek irtifa istasyonları ile HN24/48/72 kar yüklemesi, rüzgârla kar taşınımı ortamı, ani ısınma (lodos), donma-erime ve yağmur-kar (RoS) analizi. | AV-3 + AV-4 | `PLANNED_NOT_STARTED` |
+| **AV-6** | Çığ Hareketi ve Yayılım Araştırması | Açık kaynak **AvaFrame (`com1DFA`)** / Voellmy-Salm senaryo akış modellemesi ve Sentinel-1 SAR enkaz tespiti pilotları; belgelenmiş Türk vakaları (Üzengili, Yaylaönü, Bahçesaray) üzerinde geriye dönük (back-calculation) duyarlılık analizi. | AV-2 + AV-4 | `PLANNED_NOT_STARTED` |
+| **AV-7** | Maruziyet ve Belgelenmiş Etkiler | OpenStreetMap (ODbL 1.0 uyumlu) kırsal yerleşim, bina, dağ karayolu/geçit (örn. Karabet Geçidi) ve enerji hattı katmanlarının PRA/yayılım zonlarıyla çakıştırılması; mekânsal maruziyetin can kaybı tahmini olmadığının korunması. | AV-4 + AV-6 | `PLANNED_NOT_STARTED` |
+| **AV-8** | Tahmin ve Doğrulama Hazırlığı | Yalnızca yeterli doğrulanmış envanter, yüksek irtifa meteoroloji ve sızıntısız kronolojik/mekânsal holdout kapısı sağlandığında istatistiksel referans baseline, kalibrasyon ve belirsizlik doğrulama protokolü. Resmî uyarı üretmez. | AV-2 + AV-5 + AV-7 + bağımsız veri yeterlilik denetimi | `PLANNED_NOT_STARTED` |
+| **AV-9** | Nihai Backend Denetimi | Tam OpenAPI parity, izole DB migration/recovery doğrulaması, bilimsel bütünlük denetimi ve Codex frontend devir paketi. | AV-8 kabulü | `PLANNED_NOT_STARTED` |
+| **AV-FE-01** | Codex Frontend Geliştirmesi | Yalnızca Codex tarafından yürütülecek profesyonel UI/UX ve harita araştırma çalışma alanı geliştirmesi. | AV-9 kabulü + kullanıcı onayı | `PLANNED_NOT_STARTED` |
+
+## 3. Fizibiliteye Dayalı Sıralama Gerekçesi
+
+1. **AV-1 (DEM ve Arazi) ilk fiziki edinim fazıdır** çünkü Copernicus DEM GLO-30 açık lisanslıdır (`OPEN_VERIFIED`), Muğla ve Rize paftaları yerel olarak hazırdır ve Türkiye'nin gerçek çığ araştırma zonlarını (Doğu Anadolu, Doğu Karadeniz, Toroslar) tanımlamadan kar/tetikleyici/yayılım çalışması yapılamaz.
+2. **AFAD TABB ve MGM yüksek irtifa istasyonları** `BLOCKED_PERMISSION_REQUIRED` statüsündedir; bu nedenle AV-2 ve AV-5 planları kurumsal izin alınamadığı durumda açık/hakemli ikincil yollar ile dürüst sınırlama raporlaması üzerine kuruludur.
+3. **AV-0 aşamasında AV-1 başlatılmaz.**

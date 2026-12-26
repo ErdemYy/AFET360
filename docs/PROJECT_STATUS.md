@@ -341,3 +341,11 @@ Onaylanan kapsam MuÄŸla pilotu ve orman yangÄ±nÄ± tehlikesi, Next.js/TypeS
 - **DROUGHT-8R (PR #40):** Exact HEAD `514ed6a7ac8bcf608115ab1291ef6e68af581e3a` · Full CI `51941139538` **PASS** (`0 B` transfer, belgesel SHA-256 kanıt QA, tie-aware Spearman `scipy` parity `0.0`, ekonomik bütünlük ve 9-alanlı strict-as-of envelope).
 - **DROUGHT-9 (Stacked Draft PR #41):** Branch `antigravity/drought-dr9-forecast-verification` · Migration `dr_0010_forecast_verification` (`15` yeni tablo, `afet360_app` `SELECT`-only, `0 BYTEA`) · **`190`** salt okunur Kuraklık GET endpoint'i (`166 + 24`) · C3S SEAS5.1 erişim denetimi (`PENDING_CDS_SEASONAL_QUEUE_NOT_ACQUIRED`, `0` sahte üye) + gerçek `1991–2025` ERA5-Land SPI-1/3/6/12 kronolojik split/embargo 5 referans baseline doğrulaması + 23 zorunlu rapor/sözleşme · `apps/web/` değişikliği `0`.
 - **Nihai Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS` · `MODEL_NOT_TRAINED` · `NOT_MODEL_READY` · `NOT_CALIBRATED` · `forecast_active=false` · Graphify `NOT_RUN` · DROUGHT-10 `PLANNED_NOT_STARTED`.
+
+
+## AVALANCHE-0 (Türkiye Ulusal Çığ Araştırma Modülü Bilimsel Temeli — 26 Aralık 2026)
+
+- **Taban Checkpoint:** DROUGHT-10 PR #42 (`6c1da32158be8e572ec5b27b49e1dfc577dc53ec`, Full CI `51944762041` SUCCESS, migration `dr_0010_forecast_verification`).
+- **Branch / Worktree:** `antigravity/avalanche-av0-foundation` (`AFET360-Avalanche-Foundation`, PR #42 tabanlı stacked Draft PR).
+- **Teslimatlar:** `apps/api/afet360_api/avalanche/` (17 ayrı bilimsel kavram, 5 ürün ayrımı, 14 fail-closed kaynak, 24 fiziksel değişken, 7 yöntem/EAWS yabancı eşik yasağı, kanonik 10 alanlı tarihsel olay sözleşmesi, 81 il + 4 dağlık araştırma alanı coğrafyası, 11 salt okunur GET `/api/v1/avalanche/*` endpoint'i), additive `av_0001_foundation` migration (`12` tablo, `0 BYTEA`, `afet360_app` yalnız `SELECT`), `tests/avalanche/test_av0_foundation.py` ve 12 zorunlu `AVALANCHE_*` belgesi/raporu.
+- **Korunan Sınırlar:** Yeni dış transfer `0 B` (`<= 20 MiB`), `apps/web/` değişikliği `0`, diğer modüllerde runtime değişikliği `0`, kalıcı kullanıcı DB'sine migration uygulanmadı, Graphify `NOT_RUN`, `REVIEW_REQUIRED_WITH_LIMITATIONS`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `official_avalanche_warning=false`, `operational_avalanche_forecast=false`, `forecast_active=false`, `AV-1 PLANNED_NOT_STARTED`.

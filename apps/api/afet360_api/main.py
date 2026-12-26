@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 
+from .avalanche.routes import router as avalanche_router
 from .config import Settings, get_settings
 from .database import create_engine
 from .drought.routes import router as drought_router
@@ -64,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(terrain_router)
     app.include_router(meteorology_router)
     app.include_router(drought_router)
+    app.include_router(avalanche_router)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(
