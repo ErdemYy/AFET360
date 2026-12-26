@@ -4,7 +4,7 @@
 
 Taban PR #42, `6c1da32158be8e572ec5b27b49e1dfc577dc53ec`, Full CI 51944762041 başarılı. İzole PostGIS 17 üzerinde dr_0010_forecast_verification doğrulandı. Backend değişikliği 0, migration değişikliği 0. Kalıcı kullanıcı veritabanı kullanılmadı. Artifact aktarımı yapılmadı.
 
-Uygulama commit’i `20a986a4bbb261112700a5cea551bdef2e9d8af8`. Raporları içeren teslim commit’i ve ona ait Full CI sonucu [PR kontrollerinde](https://github.com/ErdemYy/AFET360/pull/44/checks) izlenir. Rapor commit’i kendi hash’ini içeremez. Kesin SHA ve çalışma bağlantısı PR açıklamasına kaydedilir.
+Kullanıcı [PR #44](https://github.com/ErdemYy/AFET360/pull/44) kapsamındaki 12 ekranı görsel olarak inceledi ve kabul etti. Görsel durum **`USER_VISUAL_ACCEPTED`**, bilimsel ve teknik durum **`REVIEW_REQUIRED_WITH_LIMITATIONS`**. Görsel kabul sürümü `bc3edd54e2915ad757201b6be1c660c1644a6cc1` · [Full CI 51949309713](https://github.com/ErdemYy/AFET360/actions/runs/51949309713) `SUCCESS`. Belgelerin güncellendiği son commit ve Full CI sonucu [PR kontrollerinde](https://github.com/ErdemYy/AFET360/pull/44/checks) izlenir.
 
 ## Uygulama ve kontroller
 
@@ -17,6 +17,6 @@ Uygulama commit’i `20a986a4bbb261112700a5cea551bdef2e9d8af8`. Raporları içer
 
 Bilimsel doğrulama NOT_RUN. Gerçek veritabanı testinde yalnız boş depolama ve statik metadata görüldü. Dolu seri yalnız izole test fixture’ıdır. Altı varsayılan sorgu 503 veriyor. İl geometrisi ve raster yok. Havza geometrisi ile grid noktalarının dolu gerçek veride doğrulaması bekliyor. Resmî veya operasyonel ilan, eğitilmiş model, kalibrasyon, canlı tahmin ve zarar tahmini sunulmaz.
 
-Kullanıcı görsel incelemesi ve sınırlamaların kabulü bekleniyor. Main’e birleştirme ve sonraki faza geçiş yapılmadı.
+Görsel kabul kaydı yalnızca belgelere işlendi. Frontend, backend ve migration kaynakları değişmedi. PR taslak olarak korundu. Main’e birleştirme ve sonraki faza geçiş yapılmadı.
 
 Ek kontrolde temiz kurulumun uygulama rolünde 10 uydu ve bitki tablosu için SELECT eksikliği saptandı. Yalnız geçici önizleme DB’sine okuma izni verilince yedi bitki paneli yanıt verdi. Ayrıntılar [API matrisinde](DR_FE_01_API_PARITY_MATRIX.md).

@@ -210,3 +210,7 @@
 İlk HTTP tablosu izole kurulumun veritabanı sahibi ile alınmıştır. İkinci temiz PostGIS üzerinde aynı migration sonrası uygulama rolüyle 320 px genişlikte 94 panel seçimi denendi. Bitki stresi için products, vi-observations, vci, tci, vhi, coverage ve indices 503 verdi. PostgreSQL yetki denetiminde 10 uydu ve bitki tablosunda SELECT eksikti. Bu durum veri yokluğu olarak yorumlanmamalıdır.
 
 Yalnız geçici önizleme veritabanında bu on tablo için okuma izni verildi. 94 panel seçiminin tekrarında 93 yanıt başarılı oldu, assets sorgusu 503 kaldı. Bu ikinci kontrol katman ve kayıt detay isteklerini içermez. Yukarıdaki altı varsayılan sorgu sorunu sürüyor. Kalıcı kullanıcı DB’si, rol tanımları içeren proje dosyaları, backend ve migration değiştirilmedi. Standart kurulumdaki yetkiler backend incelemesi gerektiriyor.
+
+## Görsel kabulün kapsamı
+
+Kullanıcı [PR #44](https://github.com/ErdemYy/AFET360/pull/44) kapsamındaki 12 ekranı görsel olarak inceledi ve kabul etti. Görsel durum **`USER_VISUAL_ACCEPTED`**, bilimsel ve teknik durum **`REVIEW_REQUIRED_WITH_LIMITATIONS`**. Görsel kabul sürümü `bc3edd54e2915ad757201b6be1c660c1644a6cc1` · [Full CI 51949309713](https://github.com/ErdemYy/AFET360/actions/runs/51949309713) `SUCCESS`. Görsel kabul, yukarıdaki API ve tablo izin sorunlarını kapatmaz. Dolu gerçek PostGIS doğrulaması ve Graphify `NOT_RUN`.

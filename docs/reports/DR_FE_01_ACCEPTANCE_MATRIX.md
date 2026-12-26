@@ -1,6 +1,6 @@
 # DR-FE-01 · Kabul matrisi
 
-**REVIEW_REQUIRED_WITH_LIMITATIONS** · Her rota Chromium üzerinde açıldı. Ekran açılışı ve yerleşim kontrolü bilimsel doğrulama veya kullanıcı görsel kabulü sağlamaz.
+Kullanıcı [PR #44](https://github.com/ErdemYy/AFET360/pull/44) kapsamındaki 12 ekranı görsel olarak inceledi ve kabul etti. Görsel durum **`USER_VISUAL_ACCEPTED`**, bilimsel ve teknik durum **`REVIEW_REQUIRED_WITH_LIMITATIONS`**. Görsel kabul sürümü `bc3edd54e2915ad757201b6be1c660c1644a6cc1` · [Full CI 51949309713](https://github.com/ErdemYy/AFET360/actions/runs/51949309713) `SUCCESS`.
 
 | Rota | Sunulan kapsam | Sınır |
 |---|---|---|
@@ -19,4 +19,4 @@
 
 Gerçek boş DB, statik katalog, erişim kesintisi ve yeniden deneme test edildi. Dolu SPI ve sağlayıcı kuyruğu yalnız Playwright fixture ile sınandı. PARTIAL, AUTH_REQUIRED, REQUEST_NOT_SUBMITTED, STALE_DATA ve SUPERSEDED_REVISION durumlarının ayrı uçtan uca senaryoları NOT_RUN. Gerçek dolu havza, grid, tahmin ve tarım serileriyle bilimsel karşılaştırma NOT_RUN.
 
-Kullanıcıdan her rota için gezinme, terminoloji, veri yoğunluğu, grafik okunabilirliği ve uyarıların görsel kabulü bekleniyor. Başka faz başlatılmadı.
+Görsel kabul tablodaki 12 rotanın tamamını kapsar. Teknik sınırlamalar açık kalır. Başka faz başlatılmadı. Graphify `NOT_RUN`.
