@@ -178,10 +178,10 @@ def verified_false_positive_finding(
             "2bd7255c409b97148e75f6c0157627b643909c8fde2b8d42c25aad34b1260443",
         }
     if mode == "git" and relative == "scripts/quality_security.py":
-        return (
-            sha256(stripped.encode("utf-8")).hexdigest()
-            == "b6ec87c55e0678824006d5bb88c4532c4e24e51a0dc0486a0f9ac1f578404580"
-        )
+        return sha256(stripped.encode("utf-8")).hexdigest() in {
+            "b6ec87c55e0678824006d5bb88c4532c4e24e51a0dc0486a0f9ac1f578404580",
+            "c125be95cf0fa907044dd02ce97e2b8d81f2df3faaa8765d6a7bf3873514d469",
+        }
     if mode == "git" and relative == "tests/wildfire/test_wf_4a_cloud_real_pilot.py":
         return (
             sha256(stripped.encode("utf-8")).hexdigest()
@@ -197,7 +197,10 @@ def verified_false_positive_finding(
     if relative == "scripts/avalanche_av2_acquire_sources.py":
         return bool(re.fullmatch(r'"source_key":\s*"[a-z0-9_]+",?', stripped))
     if relative == "scripts/avalanche_av2_pipeline.py":
-        return bool(re.fullmatch(r'source_key="aydin_2014_nhess",?', stripped))
+        return (
+            sha256(stripped.encode("utf-8")).hexdigest()
+            == "bb5263c34175421f8bee1fa6a2ad329ed03c21da951300b199f21477ed99863f"
+        )
     if (
         mode == "git"
         and relative
