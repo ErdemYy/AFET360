@@ -341,3 +341,11 @@ Onaylanan kapsam MuÄŸla pilotu ve orman yangÄ±nÄ± tehlikesi, Next.js/TypeS
 - **DROUGHT-8R (PR #40):** Exact HEAD `514ed6a7ac8bcf608115ab1291ef6e68af581e3a` · Full CI `51941139538` **PASS** (`0 B` transfer, belgesel SHA-256 kanıt QA, tie-aware Spearman `scipy` parity `0.0`, ekonomik bütünlük ve 9-alanlı strict-as-of envelope).
 - **DROUGHT-9 (Stacked Draft PR #41):** Branch `antigravity/drought-dr9-forecast-verification` · Migration `dr_0010_forecast_verification` (`15` yeni tablo, `afet360_app` `SELECT`-only, `0 BYTEA`) · **`190`** salt okunur Kuraklık GET endpoint'i (`166 + 24`) · C3S SEAS5.1 erişim denetimi (`PENDING_CDS_SEASONAL_QUEUE_NOT_ACQUIRED`, `0` sahte üye) + gerçek `1991–2025` ERA5-Land SPI-1/3/6/12 kronolojik split/embargo 5 referans baseline doğrulaması + 23 zorunlu rapor/sözleşme · `apps/web/` değişikliği `0`.
 - **Nihai Durum:** `REVIEW_REQUIRED_WITH_LIMITATIONS` · `MODEL_NOT_TRAINED` · `NOT_MODEL_READY` · `NOT_CALIBRATED` · `forecast_active=false` · Graphify `NOT_RUN` · DROUGHT-10 `PLANNED_NOT_STARTED`.
+
+## DR-FE-01 · Kuraklık araştırma arayüzü
+
+Kullanıcı [PR #44](https://github.com/ErdemYy/AFET360/pull/44) kapsamındaki 12 ekranı görsel olarak inceledi ve kabul etti. Görsel durum **`USER_VISUAL_ACCEPTED`**, bilimsel ve teknik durum **`REVIEW_REQUIRED_WITH_LIMITATIONS`**. Görsel kabul sürümü `bc3edd54e2915ad757201b6be1c660c1644a6cc1` · [Full CI 51949309713](https://github.com/ErdemYy/AFET360/actions/runs/51949309713) `SUCCESS`.
+
+Taban [DROUGHT-10 PR #42](https://github.com/ErdemYy/AFET360/pull/42). Altı varsayılan API sorgusu 503 döndürüyor. İl geometrisi ve raster sunulmuyor. Temiz kurulumda uygulama rolünün 10 uydu ve bitki tablosunda SELECT izni eksik. İzin yalnızca geçici önizleme veritabanında verildi. Dolu gerçek PostGIS verisiyle doğrulama, bilimsel doğrulama ve Graphify `NOT_RUN`.
+
+[Ortak tasarım referansları](FRONTEND_DESIGN_SYSTEM.md) ve [teslim raporu](reports/DR_FE_01_FRONTEND_REPORT.md) güncellendi. PR taslaktır. Faz kapanışı ve sonraki faza geçiş yapılmadı.

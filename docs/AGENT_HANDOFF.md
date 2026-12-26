@@ -487,3 +487,10 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
 - **DROUGHT-9 (Stacked Draft PR #41, base: DROUGHT-8R):** `antigravity/drought-dr9-forecast-verification` · Migration `dr_0010_forecast_verification` · `190` salt okunur GET endpoint · Mevsimsel tahmin doğrulama, referans becerisi (5 istatistiksel baseline), kronolojik split/embargo, deterministik/kategorik/olasılıksal metrikler, başlatma-yılı bootstrap GA, kalibrasyon hazırlığı (`NOT_CALIBRATED`) ve prospective capture protokolü.
 - **Korunan Hatlar:** `main`, PR #7..#40, `apps/web/` (`0` değişiklik).
 - **Sonraki Adım:** Kullanıcı incelemesi sonrası açık onay verilirse DROUGHT-10 nihai backend denetimi; onay olmadan başlatılmaz.
+
+## DR-FE-01 · Codex · 26 Aralık 2026
+
+[Draft PR #44](https://github.com/ErdemYy/AFET360/pull/44), PR #42 tabanlı. REVIEW_REQUIRED_WITH_LIMITATIONS. [Teslim raporu](reports/DR_FE_01_FRONTEND_REPORT.md) ve [API matrisi](reports/DR_FE_01_API_PARITY_MATRIX.md) hazır. 12 rota, 190 GET, Vitest 15/15, Playwright 4/4. Gerçek boş PostGIS üzerinde altı varsayılan sorguda 503, il geometrisi ve raster eksik. Bilimsel doğrulama ve Graphify NOT_RUN. Backend ve migration değişmedi. Kullanıcı 12 ekranı görsel olarak kabul etti (`USER_VISUAL_ACCEPTED`). Sonraki faz ve merge için onay yok.
+Ek bulgu — Temiz kurulumda uygulama rolünün 10 uydu ve bitki tablosu için okuma izinleri incelenmeli. Geçici önizlemede yerel SELECT verildi, kalıcı düzeltme yapılmadı.
+
+Görsel kabul sürümü `bc3edd54e2915ad757201b6be1c660c1644a6cc1` · [Full CI 51949309713](https://github.com/ErdemYy/AFET360/actions/runs/51949309713) `SUCCESS`. Bu kabul kaydında yalnız belgeler değişti. Dolu gerçek PostGIS doğrulaması açık. Sonraki afet arayüzlerinde Deprem, Sel, Heyelan, Meteoroloji ve Kuraklık [bağlayıcı ortak referanslardır](FRONTEND_DESIGN_SYSTEM.md). PR #44 taslak olarak korunur.
