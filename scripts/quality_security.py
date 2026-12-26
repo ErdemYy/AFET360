@@ -203,6 +203,12 @@ def verified_false_positive_finding(
             sha256(stripped.encode("utf-8")).hexdigest()
             == "47066f06b8b09b11f001ee087fa91c5b6aeac24563f354648b17e81ff19b0215"
         )
+    if mode == "git" and relative == "scripts/drought_dr8r_recomputation.py":
+        return sha256(stripped.encode("utf-8")).hexdigest() in {
+            "c9d441d474e723d6aa0911df375335a64a53514b99a001831c862eda25e0a57c",
+            "e179dc45e40860f3b969224734044c866a4988298fe5f38de37de95f680e8c9d",
+            "1db46e10b52bdd15e9a52ec2fbeb4b3e0b16ff019f01419a3cc4871bd864cea3",
+        }
     return False
 
 
