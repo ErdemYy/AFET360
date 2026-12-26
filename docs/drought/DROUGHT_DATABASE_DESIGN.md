@@ -115,3 +115,6 @@
 ## DROUGHT-9 Additive Migration (`dr_0010_forecast_verification`)
 - **Zincir:** `dr_0009_historical_impacts -> dr_0010_forecast_verification` (`15` yeni tablo, `0 BYTEA`, `afet360_app` `SELECT`-only).
 - **Tablolar:** `seasonal_forecast_sources`, `seasonal_forecast_runs`, `seasonal_forecast_members`, `seasonal_forecast_coverage`, `seasonal_forecast_grid_crosswalk`, `seasonal_model_climatologies`, `drought_forecast_indicators`, `drought_forecast_ensemble_statistics`, `drought_verification_pairs`, `drought_reference_baselines`, `drought_deterministic_metrics`, `drought_categorical_metrics`, `drought_probabilistic_metrics`, `drought_calibration_readiness`, `drought_prospective_capture`.
+
+## DROUGHT-10 Nihai Şema Denetimi
+- `dr_0001_foundation` .. `dr_0010_forecast_verification` (`10/10` revizyon) bütüncül olarak doğrulandı; DROUGHT-10'da gereksiz yeni migration eklenmedi. Tüm tablolar `afet360_app` için `SELECT`-only ve `0 BYTEA`.
