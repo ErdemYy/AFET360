@@ -46,3 +46,13 @@
 - **Sentinel-2 L2A (Microsoft Planetary Computer STAC `sentinel-2-l2a`):** Açık anonim SAS, `12` gerçek pilot sahnesi (`31,62 MiB`). Doğrudan CDSE: `AUTH_REQUIRED`.
 - **Sentinel-1 IW GRD (Microsoft Planetary Computer STAC `sentinel-1-grd`):** `6` eşli kış/yaz referans çifti STAC metadata doğrulandı (`WET_SNOW_PROCESSING_NOT_READY`, `0` sahte ıslak kar haritası).
 - **MGM Yüksek İrtifa Kar İstasyonları:** `BLOCKED_PERMISSION_REQUIRED` (`0 B`).
+
+
+## AVALANCHE-5 Dinamik Meteoroloji Kaynak Güncellemesi (27 Aralık 2026)
+
+| Kaynak Kimliği | Ürün / DOI | AV-5 Durumu | Transfer | Bilimsel Sınır |
+| --- | --- | --- | ---: | --- |
+| `ecmwf_era5_land_hourly_cds` | `reanalysis-era5-land` (`10.24381/cds.e2161bac`, `0,1°`, 12 saatlik değişken) | `VERIFIED_COMPLETE` (`4/4` istek, 6 pilot × 3 kış epizodu) | `48,2615 MiB` (`0 B` retry) | `RETROSPECTIVE_REANALYSIS`, `strict_as_of_eligible=false`, `is_downscaling_model=false` |
+| `noaa_ghcn_daily_met7_reuse` | MET-1/MET-3 yerel `59` Türkiye istasyonu | `REUSED_LOCAL_ARCHIVE` | `0 B` | `0/59` istasyon `>= 2.000 m`; vadi/havalimanı ≠ yüksek irtifa kar paketi |
+| `noaa_isd_hourly_met7_reuse` | MET-1 yerel `14` istasyon-yıl arşivi (`7` istasyon) | `REUSED_LOCAL_ARCHIVE` | `0 B` | Havalimanı/vadi sinoptik rüzgârı ≠ dağ yamacı rüzgârı |
+| `mgm_high_elevation_stations` | MGM yüksek irtifa kar/rüzgâr | `BLOCKED_PERMISSION_REQUIRED` | `0 B` | Kurumsal izin alınmadan edinilmez |

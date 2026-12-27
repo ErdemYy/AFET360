@@ -69,3 +69,10 @@
 - **Migration:** `av_0005_release_susceptibility` (`down_revision = av_0004_snow_observations`), `+12` additive tablo (**`56`** toplam `avalanche` tablosu): `avalanche_pra_method_registry`, `avalanche_pra_parameter_sets`, `avalanche_pra_terrain_features`, `avalanche_pra_scenarios`, `avalanche_pra_input_coverage`, `avalanche_pra_release_candidates`, `avalanche_pra_susceptibility_summaries`, `avalanche_pra_province_summaries`, `avalanche_pra_sensitivity_analysis`, `avalanche_pra_scientific_validation`, `avalanche_pra_artifacts`, `avalanche_pra_limitations`.
 - **Güvenlik & Bütünlük:** `0 BYTEA`, `afet360_app` yalnız `USAGE` + `SELECT`, izole test DB downgrade koruması, `chk_av4_method_not_validated`, `chk_av4_param_not_prob`, `chk_av4_feat_no_wind_loading`, `chk_av4_cand_guards`, `chk_av4_sum_guards`, `chk_av4_val_no_settlement_labels`.
 - **Kalıcı Kullanıcı DB:** Dokunulmadı; migration/recovery/read-only doğrulaması izole test veritabanında yürütülür.
+
+
+## AVALANCHE-5 Eklemeli Migration: `av_0006_dynamic_triggers` (`56 -> 68` Avalanche Tablosu)
+
+- **Revision:** `av_0006_dynamic_triggers` · **down_revision:** `av_0005_release_susceptibility` · **0 `BYTEA`** · **`afet360_app` yalnız `USAGE` ve `SELECT`**.
+- **12 Yeni Tablo:** `avalanche_trigger_source_revisions`, `avalanche_trigger_hourly_observations`, `avalanche_trigger_snowfall_windows`, `avalanche_trigger_temperature_transitions`, `avalanche_trigger_wind_observations`, `avalanche_trigger_wind_snow_indicators`, `avalanche_trigger_rain_on_snow_episodes`, `avalanche_trigger_dynamic_indicators`, `avalanche_trigger_pra_weather_crosswalk`, `avalanche_trigger_historical_matches`, `avalanche_trigger_temporal_provenance`, `avalanche_trigger_data_quality`.
+- Kalıcı kullanıcı DB'sine uygulanmamıştır; downgrade yalnızca izole `afet360_test_*` DB'de izin verilir.
