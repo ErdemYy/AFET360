@@ -84,3 +84,10 @@ Bu yol haritası, AFET360 Türkiye Ulusal Çoklu Afet Araştırma Platformu alt�
 - **AV-7R (PR #51, HEAD `041cf57c1f356c7f3545aafe969bd05fa4ce4f8d`, Exact-Head CI `52125958201` SUCCESS):** Ulusal birleşim WorldPop & 28°–24° kök neden (`%96,83` Palandöken 4 hücre), 4 raster destek statüsü, 5 OSM tamlık statüsü, 10-eksenli ID (`4.280`, `0` çakışma), `17` multipolygon iç halkası, 81 il × 4 senaryo × 2 grup, 5 tarihsel belirsizlik statüsü, V2 tam artifact (`54c6ce1b...`, `0 B` transfer) ve 7 QA raporu tamamlandı.
 - **AV-8 (`antigravity/avalanche-av8-model-verification`, `REVIEW_REQUIRED_WITH_LIMITATIONS`):** `verification_engine.py` (`av8.model_verification.v1`), `av_0009_model_verification` (`104` tablo, `0 BYTEA`, SELECT-only), **`138`** salt okunur GET API (`+16`), `0 B` dış transfer, determinizm `PASS` (`61f33f36...`) ve 17 AV-8 raporu/sözleşmesi/AV-9 planı teslim edildi.
 - **Sonraki Onay Bekleyen Faz:** `AV-9` (`PLANNED_NOT_STARTED` — `docs/reports/AVALANCHE_9_FINAL_BACKEND_REVIEW_PLAN.md`; kullanıcı açık onayı olmadan başlatılmaz).
+
+
+## AVALANCHE-8R ve AVALANCHE-9 Nihai Backend Denetimi Güncellemesi (27 Aralık 2026)
+
+- **AV-8R (PR #52, HEAD `69512f507656a2a5fd9bf4de5ccb738fa5c4043d`, Exact-Head Full CI `52130568224` SUCCESS):** `av8r.model_verification.v2` sertleştirmesi (R01–R16), gerçek artifact'lardan dinamik türetilen AV-8R V2 özeti + dış manifest (`eef8a0df...` / `ac9289d9...`), `0 B` transfer ve 7 AV-8R QA raporu tamamlandı.
+- **AV-9 (`antigravity/avalanche-av9-final-backend-review`, `REVIEW_REQUIRED_WITH_LIMITATIONS`):** Nihai modül envanteri (`AV-0`–`AV-8R`), `8/8` aktif artifact SHA-256 doğrulaması, `av_0001`→`av_0009` (`104` tablo) izole PostGIS upgrade/downgrade/re-upgrade & idempotent gerçek import, `138/138` OpenAPI GET paritesi, 11 AV-9 final raporu ve 8 Codex `AV-FE-01` frontend devir belgesi (`READY_FOR_FRONTEND_IMPLEMENTATION_WITH_LIMITATIONS`) teslim edildi.
+- **Sonraki Onay Bekleyen Faz:** `AV-FE-01` (Codex Frontend Geliştirmesi — kullanıcı açık onayı olmadan başlatılmaz).
