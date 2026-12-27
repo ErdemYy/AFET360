@@ -42,6 +42,16 @@ from .readiness import (
     build_avalanche_model_readiness,
     build_avalanche_overview,
 )
+from .runout_engine import (
+    AV6_LITERATURE_REGISTRY,
+    AV6_METHOD_REGISTRY,
+    AV6_METHOD_VERSION,
+    AV6_SCENARIO_REGISTRY,
+    IMMUTABLE_AV6_STATUS,
+    LEGACY_SCENARIO_ID_MAP,
+    build_dynamic_solver_feasibility_assessment,
+    resolve_scenario_id,
+)
 from .source_registry import (
     AVALANCHE_SOURCE_REGISTRY,
     is_avalanche_source_eligible_for_acquisition,
@@ -124,6 +134,18 @@ _ALLOWED_AVALANCHE_TABLES: frozenset[str] = frozenset(
         "avalanche_trigger_historical_matches",
         "avalanche_trigger_temporal_provenance",
         "avalanche_trigger_data_quality",
+        "avalanche_runout_methods",
+        "avalanche_runout_scenarios",
+        "avalanche_runout_tracks",
+        "avalanche_runout_envelopes",
+        "avalanche_runout_terrain_profiles",
+        "avalanche_runout_pilot_summaries",
+        "avalanche_runout_provincial_summaries",
+        "avalanche_runout_boundary_censoring",
+        "avalanche_runout_dynamic_solver_readiness",
+        "avalanche_runout_validation_readiness",
+        "avalanche_runout_data_quality",
+        "avalanche_runout_artifacts",
     }
 )
 
@@ -3584,6 +3606,444 @@ async def get_avalanche_triggers_artifacts(
         "temporal_end_utc, retrieved_at_utc, scientific_limitations",
         "source_revision_id",
         include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+# ---------------------------------------------------------------------------
+# AVALANCHE-6: Read-Only Avalanche Runout Modeling Endpoints (14 GET -> 107 total)
+# ---------------------------------------------------------------------------
+
+
+def _parse_bounded_bbox(bbox: str | None) -> tuple[float, float, float, float] | None:
+    if not bbox:
+        return None
+    parts = [p.strip() for p in bbox.split(",")]
+    if len(parts) != 4:
+        raise HTTPException(
+            status_code=422,
+            detail="bbox must have 4 comma-separated values: min_lon,min_lat,max_lon,max_lat",
+        )
+    try:
+        min_lon, min_lat, max_lon, max_lat = (float(x) for x in parts)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="bbox values must be finite numbers") from exc
+    if not (
+        -180.0 <= min_lon < max_lon <= 180.0
+        and -90.0 <= min_lat < max_lat <= 90.0
+        and (max_lon - min_lon) <= 20.0
+        and (max_lat - min_lat) <= 15.0
+    ):
+        raise HTTPException(status_code=422, detail="bbox out of allowed bounds (max span 20x15 deg)")
+    return min_lon, min_lat, max_lon, max_lat
+
+
+async def _query_av6_table(
+    connection: Database,
+    table_name: str,
+    columns_sql: str,
+    order_col: str,
+    *,
+    include_synthetic: bool = False,
+    include_superseded: bool = False,
+    limit: int = 50,
+    offset: int = 0,
+    extra_clauses: list[str] | None = None,
+    extra_params: dict[str, object] | None = None,
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, table_name)
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "synthetic_excluded": not include_synthetic,
+            "superseded_excluded": not include_superseded,
+            "method_version": AV6_METHOD_VERSION,
+            "immutable_statuses": IMMUTABLE_AV6_STATUS,
+            **_paginate([], limit, offset),
+        }
+    clauses: list[str] = []
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    if not include_superseded:
+        clauses.append("is_superseded = FALSE")
+    if extra_clauses:
+        clauses.extend(extra_clauses)
+    if extra_params:
+        params.update(extra_params)
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT {columns_sql} FROM avalanche.{table_name} {where_sql} "
+        f"ORDER BY {order_col} LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "synthetic_excluded": not include_synthetic,
+        "superseded_excluded": not include_superseded,
+        "method_version": AV6_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV6_STATUS,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/runout/overview")
+async def get_avalanche_runout_overview(connection: Database) -> dict[str, object]:
+    track_cnt = await _count_avalanche_table(connection, "avalanche_runout_tracks")
+    env_cnt = await _count_avalanche_table(connection, "avalanche_runout_envelopes")
+    pilot_cnt = await _count_avalanche_table(connection, "avalanche_runout_pilot_summaries")
+    return {
+        "database_status": "CONNECTED_POPULATED" if track_cnt > 0 else "CONNECTED_EMPTY",
+        "phase": "AVALANCHE-6",
+        "method_version": AV6_METHOD_VERSION,
+        "persisted_track_count": track_cnt,
+        "persisted_envelope_count": env_cnt,
+        "persisted_pilot_summary_count": pilot_cnt,
+        "method_count": len(AV6_METHOD_REGISTRY),
+        "scenario_count": len(AV6_SCENARIO_REGISTRY),
+        "literature_reference_count": len(AV6_LITERATURE_REGISTRY),
+        "immutable_statuses": IMMUTABLE_AV6_STATUS,
+    }
+
+
+@router.get("/runout/methods")
+async def get_avalanche_runout_methods(connection: Database) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_runout_methods")
+    return {
+        "database_status": "CONNECTED_POPULATED" if cnt > 0 else "CONNECTED_EMPTY",
+        "method_version": AV6_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV6_STATUS,
+        "methods": [m.model_dump(mode="json") for m in AV6_METHOD_REGISTRY],
+        "literature_references": [r.model_dump(mode="json") for r in AV6_LITERATURE_REGISTRY],
+    }
+
+
+@router.get("/runout/scenarios")
+async def get_avalanche_runout_scenarios(connection: Database) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_runout_scenarios")
+    return {
+        "database_status": "CONNECTED_POPULATED" if cnt > 0 else "CONNECTED_EMPTY",
+        "method_version": AV6_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV6_STATUS,
+        "legacy_scenario_id_map": LEGACY_SCENARIO_ID_MAP,
+        "scenarios": [s.model_dump(mode="json") for s in AV6_SCENARIO_REGISTRY],
+    }
+
+
+@router.get("/runout/tracks")
+async def get_avalanche_runout_tracks(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    starting_zone_group: str | None = Query(None),
+    bbox: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec: list[str] = []
+    ep: dict[str, object] = {}
+    if pilot_id:
+        ec.append("pilot_id = :pilot_id")
+        ep["pilot_id"] = pilot_id
+    if starting_zone_group:
+        ec.append("starting_zone_group = :szg")
+        ep["szg"] = starting_zone_group
+    parsed_bbox = _parse_bounded_bbox(bbox)
+    if parsed_bbox is not None:
+        ec.append("ST_Intersects(geometry_wgs84, ST_MakeEnvelope(:b0, :b1, :b2, :b3, 4326))")
+        ep.update({"b0": parsed_bbox[0], "b1": parsed_bbox[1], "b2": parsed_bbox[2], "b3": parsed_bbox[3]})
+    return await _query_av6_table(
+        connection,
+        "avalanche_runout_tracks",
+        "track_id, pra_candidate_id, pilot_id, province_code, tile_id, starting_zone_group, "
+        "routing_algorithm, termination_status, boundary_censored, start_elevation_m, "
+        "end_elevation_m, track_length_m, vertical_drop_m, final_travel_angle_deg, "
+        "beta_point_found, beta_angle_deg, norway_reference_alpha_deg, method_version",
+        "track_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec or None,
+        extra_params=ep or None,
+    )
+
+
+@router.get("/runout/envelopes")
+async def get_avalanche_runout_envelopes(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    scenario_id: str | None = Query(None),
+    bbox: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec: list[str] = []
+    ep: dict[str, object] = {}
+    if pilot_id:
+        ec.append("pilot_id = :pilot_id")
+        ep["pilot_id"] = pilot_id
+    if scenario_id:
+        canonical_sid = resolve_scenario_id(scenario_id)
+        ec.append("(scenario_id = :scenario_id OR scenario_code = :scenario_id OR scenario_id = :canonical_sid OR scenario_code = :canonical_sid)")
+        ep["scenario_id"] = scenario_id
+        ep["canonical_sid"] = canonical_sid
+    parsed_bbox = _parse_bounded_bbox(bbox)
+    if parsed_bbox is not None:
+        ec.append("ST_Intersects(geometry_wgs84, ST_MakeEnvelope(:b0, :b1, :b2, :b3, 4326))")
+        ep.update({"b0": parsed_bbox[0], "b1": parsed_bbox[1], "b2": parsed_bbox[2], "b3": parsed_bbox[3]})
+    return await _query_av6_table(
+        connection,
+        "avalanche_runout_envelopes",
+        "envelope_id, track_id, pra_candidate_id, pilot_id, province_code, starting_zone_group, "
+        "scenario_id, scenario_code, alpha_angle_deg, status, boundary_censored, runout_length_m, "
+        "vertical_drop_m, achieved_travel_angle_deg, envelope_area_m2, deposition_scenario_length_m, "
+        "calibration_status, method_version",
+        "envelope_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec or None,
+        extra_params=ep or None,
+    )
+
+
+@router.get("/runout/terrain-profiles")
+async def get_avalanche_runout_terrain_profiles(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    track_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(25, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec: list[str] = []
+    ep: dict[str, object] = {}
+    if pilot_id:
+        ec.append("pilot_id = :pilot_id")
+        ep["pilot_id"] = pilot_id
+    if track_id:
+        ec.append("track_id = :track_id")
+        ep["track_id"] = track_id
+    return await _query_av6_table(
+        connection,
+        "avalanche_runout_terrain_profiles",
+        "profile_id, track_id, pilot_id, sample_count, beta_step, profile_samples_json, method_version",
+        "profile_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec or None,
+        extra_params=ep or None,
+    )
+
+
+@router.get("/runout/pilot-summaries")
+async def get_avalanche_runout_pilot_summaries(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["pilot_id = :pilot_id"] if pilot_id else None
+    ep: dict[str, object] | None = {"pilot_id": pilot_id} if pilot_id else None
+    return await _query_av6_table(
+        connection,
+        "avalanche_runout_pilot_summaries",
+        "pilot_summary_id, pilot_id, province_code, tile_id, total_pra_count, "
+        "complete_interior_pra_count, boundary_censored_pra_count, track_count, "
+        "track_boundary_censored_count, beta_point_found_count, median_track_length_m, "
+        "max_track_length_m, median_vertical_drop_m, scenario_aggregations_json, "
+        "double_counting_prevented, method_version",
+        "pilot_summary_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/runout/provincial-summaries")
+async def get_avalanche_runout_provincial_summaries(
+    connection: Database,
+    province_code: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["province_code = :pcode"] if province_code else None
+    ep: dict[str, object] | None = {"pcode": province_code} if province_code else None
+    return await _query_av6_table(
+        connection,
+        "avalanche_runout_provincial_summaries",
+        "provincial_summary_id, province_id, province_code, province_name, target_area_km2, "
+        "av4r_full_physical_support_km2, unassessed_area_km2, runout_assessment_status, "
+        "pilot_id, routed_track_count, s2_alpha24_interior_union_km2, s2_alpha24_all_union_km2, "
+        "double_counting_prevented, method_version",
+        "province_code",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/runout/boundary-censoring")
+async def get_avalanche_runout_boundary_censoring(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["pilot_id = :pilot_id"] if pilot_id else None
+    ep: dict[str, object] | None = {"pilot_id": pilot_id} if pilot_id else None
+    return await _query_av6_table(
+        connection,
+        "avalanche_runout_boundary_censoring",
+        "censoring_id, pra_candidate_id, pilot_id, tile_id, touches_pilot_aoi_boundary, "
+        "touches_dem_tile_boundary, track_boundary_censored, starting_zone_eligibility, method_version",
+        "censoring_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/runout/dynamic-solver-readiness")
+async def get_avalanche_runout_dynamic_solver_readiness(connection: Database) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_runout_dynamic_solver_readiness")
+    return {
+        "database_status": "CONNECTED_POPULATED" if cnt > 0 else "CONNECTED_EMPTY",
+        "method_version": AV6_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV6_STATUS,
+        "feasibility": build_dynamic_solver_feasibility_assessment(),
+    }
+
+
+@router.get("/runout/validation-readiness")
+async def get_avalanche_runout_validation_readiness(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await _query_av6_table(
+        connection,
+        "avalanche_runout_validation_readiness",
+        "validation_id, validation_status, canonical_historical_event_count, "
+        "observed_avalanche_footprint_count, iou_computed, success_rate_pct_computed, "
+        "model_calibrated, historical_hindcast_claimed, sar_optical_feasibility_json, scientific_rationale",
+        "validation_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/runout/data-quality")
+async def get_avalanche_runout_data_quality(
+    connection: Database,
+    scope_level: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["scope_level = :scope_level"] if scope_level else None
+    ep: dict[str, object] | None = {"scope_level": scope_level} if scope_level else None
+    return await _query_av6_table(
+        connection,
+        "avalanche_runout_data_quality",
+        "quality_id, scope_level, scope_id, assessed_terrain_support_pct, unassessed_area_pct, "
+        "geometry_validity_pass, double_counting_prevented, official_avalanche_hazard_zone, "
+        "validated_runout_prediction, qa_details_json, method_version",
+        "quality_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/runout/map-layers")
+async def get_avalanche_runout_map_layers(connection: Database) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_runout_artifacts")
+    return {
+        "database_status": "CONNECTED_POPULATED" if cnt > 0 else "CONNECTED_EMPTY",
+        "method_version": AV6_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV6_STATUS,
+        "layers": [
+            {
+                "layer_id": "av6_potential_avalanche_tracks",
+                "product_type": "POTENTIAL_AVALANCHE_TRACK",
+                "geometry_type": "LineString",
+                "crs": "EPSG:4326",
+                "endpoint": "/api/v1/avalanche/runout/tracks",
+                "is_official_hazard_zone": False,
+            },
+            {
+                "layer_id": "av6_potential_runout_envelopes",
+                "product_type": "POTENTIAL_RUNOUT_ENVELOPE",
+                "geometry_type": "MultiPolygon",
+                "crs": "EPSG:4326",
+                "endpoint": "/api/v1/avalanche/runout/envelopes",
+                "is_official_hazard_zone": False,
+            },
+        ],
+    }
+
+
+@router.get("/runout/artifacts")
+async def get_avalanche_runout_artifacts(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["pilot_id = :pilot_id"] if pilot_id else None
+    ep: dict[str, object] | None = {"pilot_id": pilot_id} if pilot_id else None
+    return await _query_av6_table(
+        connection,
+        "avalanche_runout_artifacts",
+        "artifact_id, pilot_id, artifact_type, artifact_sha256, artifact_bytes, "
+        "feature_count, parent_dem_sha256, parent_av4r_sha256, method_version",
+        "artifact_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
         limit=limit,
         offset=offset,
         extra_clauses=ec,

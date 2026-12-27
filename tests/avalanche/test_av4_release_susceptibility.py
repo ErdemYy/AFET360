@@ -309,7 +309,7 @@ def test_av4_73_read_only_api_endpoints_and_migration_av0005_parity() -> None:
     sql_text = mig_sql.read_text(encoding="utf-8")
     assert 'revision = "av_0005_release_susceptibility"' in py_text
     assert 'down_revision = "av_0004_snow_observations"' in py_text
-    assert AVALANCHE_PHASE in {"AVALANCHE-4", "AVALANCHE-5"}
+    assert AVALANCHE_PHASE in {"AVALANCHE-4", "AVALANCHE-5", "AVALANCHE-6"}
     assert len(AVALANCHE_SCHEMA_REVISION) <= 32
     sql_non_comment = "\n".join(
         line for line in sql_text.splitlines() if not line.strip().startswith("--")
