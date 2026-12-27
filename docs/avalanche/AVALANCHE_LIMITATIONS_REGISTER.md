@@ -19,3 +19,11 @@
 - **AV1-LIM-002 (Harici `gdaldem` Kıyas):** Ortamda `gdaldem` CLI kurulu olmadığı için harici kıyas `NOT_RUN` raporlanmıştır; 8 sentetik analitik test `8/8 PASS` vermiştir.
 - **AV1-LIM-003 (Arazi Adayı Sınırı):** `28°–55°` filtresi (`22.390,88 km²`) yalnız `TERRAIN_RESEARCH_CANDIDATE_ONLY` olup gerçek çığ başlangıç alanı (PRA), aktif çığ tehlikesi veya resmî uyarı değildir.
 - **AV1-LIM-004 (WorldCover 2021):** Statik 2021 haritası canlı orman durumu değildir ve ağaç örtüsü tek başına çığ koruyucu orman işlevini kanıtlamaz.
+
+
+## AVALANCHE-1R & AVALANCHE-2 Açık Bilimsel Sınırlamalar (26 Aralık 2026)
+
+1. **Kısmi Ulusal DEM Kapsamı:** 118 paftanın 19'u (`%17,79` geçerli DEM) işlenmiştir; 99 pafta `DATA_INSUFFICIENT_UNASSESSED` durumundadır (1,8 GiB genişletilmiş DEM bu fazda başlatılmadı).
+2. **Harici `gdaldem` CLI ve Yerel Docker:** Ortamda `gdaldem` CLI ve çalışan yerel Docker daemon bulunmadığından bu yerel kontroller `NOT_RUN` olarak korunur; PostGIS migration/recovery/security doğrulaması GitHub Actions Full CI'da çalışır.
+3. **AFAD TABB ve MGM Erişim Engeli:** Kurumsal izin bulunmadığından (`BLOCKED_PERMISSION_REQUIRED`) ulusal tarihsel olay kapsamı yalnızca `CC-BY-3.0` tam metin literatürdeki `11` kanonik olayla (`4` il) sınırlıdır; tam ulusal frekans değildir.
+4. **Başlangıç Zonu Geometrisi Yokluğu:** Mevcut `11` kanonik olayın `7`'si `SETTLEMENT_CENTROID`, `4`'ü `ADMIN_PROVINCE_ONLY` olduğundan tüm 3 eğitim hedefi için `eligible_positive_candidate_count = 0` ve `negative_label_count = 0` durumundadır (`MODEL_NOT_TRAINED`, `NOT_MODEL_READY`).

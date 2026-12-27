@@ -1,22 +1,20 @@
-"""AFET360 AVALANCHE-0: Turkiye National Avalanche Research Module Foundation.
+"""AFET360 Turkiye National Avalanche Research Module (AVALANCHE-2).
 
-Scientific foundation, strict contracts, fail-closed source registry, variable & method
-registries, geographic domain taxonomy, canonical historical event contract, and
-read-only API endpoints. Zero live forecasting, zero operational warning, zero ML
-training, and zero frontend modifications.
+Strict scientific separation:
+- Static avalanche susceptibility != dynamic hazard != active probability != observed event != official warning.
+- Immutable statuses: MODEL_NOT_TRAINED, NOT_MODEL_READY, NOT_CALIBRATED,
+  official_avalanche_warning=False, operational_avalanche_forecast=False, forecast_active=False.
+- Zero writes, zero background downloaders, zero ML training in AV-2.
 """
 
 from __future__ import annotations
 
-AVALANCHE_MODULE_VERSION: str = "av1.national_terrain.v1"
-AVALANCHE_PHASE: str = "AVALANCHE-1"
-AVALANCHE_SCHEMA_REVISION: str = "av_0002_national_terrain"
-AVALANCHE_DOWN_REVISION: str = "av_0001_foundation"
+AVALANCHE_PHASE: str = "AVALANCHE-2"
+AVALANCHE_SCHEMA_REVISION: str = "av_0003_historical_inventory"
+AVALANCHE_DOWN_REVISION: str = "av_0002_national_terrain"
 
 IMMUTABLE_AVALANCHE_STATUS: dict[str, object] = {
     "phase": AVALANCHE_PHASE,
-    "module_version": AVALANCHE_MODULE_VERSION,
-    "schema_revision": AVALANCHE_SCHEMA_REVISION,
     "review_status": "REVIEW_REQUIRED_WITH_LIMITATIONS",
     "model_status": "MODEL_NOT_TRAINED",
     "readiness_status": "NOT_MODEL_READY",
@@ -26,12 +24,10 @@ IMMUTABLE_AVALANCHE_STATUS: dict[str, object] = {
     "forecast_active": False,
     "is_calibrated_probability": False,
     "background_downloader_active": False,
-    "auto_acquisition_enabled": False,
 }
 
 __all__ = [
     "AVALANCHE_DOWN_REVISION",
-    "AVALANCHE_MODULE_VERSION",
     "AVALANCHE_PHASE",
     "AVALANCHE_SCHEMA_REVISION",
     "IMMUTABLE_AVALANCHE_STATUS",

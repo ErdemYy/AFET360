@@ -26,3 +26,13 @@
 | 9 | `GET /api/v1/avalanche/data-quality` | `limit`, `offset` | Yeniden kullanılan AFET360 varlıkları ve edinilmemiş kaynakların dürüst kalite sicili |
 | 10 | `GET /api/v1/avalanche/limitations` | `limit`, `offset` | 7 maddelik yapılandırılmış bilimsel ve kurumsal sınırlama sicili |
 | 11 | `GET /api/v1/avalanche/cross-hazard-handoffs` | `limit`, `offset` | MET-7, DROUGHT-6R, Heyelan/Terrain, MET-1, Deprem ve Taşkın çapraz tehlike sözleşmeleri (`other_modules_runtime_changes=0`) |
+
+
+## AVALANCHE-2 Salt Okunur Tarihsel Olay API Güncellemesi (26 Aralık 2026)
+
+- **Toplam OpenAPI GET Endpoint Sayısı:** **`39`** (`11` AV-0 + `14` AV-1 + `14` AV-2; tümü salt okunur `GET`, sıfır yazma).
+- **14 Yeni AV-2 Endpoint'i:**
+  - `/api/v1/avalanche/events` (pagination, `date_precision`, `bbox`, `source_revision`, `evidence_status`, `province_code`, `include_synthetic=false`)
+  - `/api/v1/avalanche/events/{event_id}`, `/events/{event_id}/evidence`, `/events/{event_id}/geometry`
+  - `/api/v1/avalanche/events/sources`, `/events/statistics`, `/events/coverage`, `/events/temporal-distribution`, `/events/province-summaries`, `/events/terrain-matches`, `/events/impacts`, `/events/reconciliation`, `/events/label-readiness`, `/events/data-quality`
+- **Dürüstlük Garantileri:** Boş veritabanında `CONNECTED_EMPTY` (uydurma istatistik yok), DB kapalıyken `HTTP 503`, `negative_label_count = 0`, `official_avalanche_warning = false`.

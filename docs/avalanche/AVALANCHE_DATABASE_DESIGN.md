@@ -48,3 +48,10 @@
 - **Bölüm A (AV-0R Parity):** Mevcut `av_0001` tablolarına additive `authentication_status`/`terms_acceptance_status` kolonları, `avalanche_historical_events` için `avalanche_dataset_revisions` FK + kaba zaman/poligon/lisans/eğitim uygunluğu CHECK parity, SHA-256 regex, sonlu değer ve negatif boyut kısıtları eklenmiştir.
 - **Bölüm B (10 Yeni Tablo — Toplam 22 `avalanche.*` Tablosu):** `avalanche_provinces`, `avalanche_mountain_domains`, `avalanche_terrain_tiles`, `avalanche_province_tile_crosswalk`, `avalanche_terrain_derivatives`, `avalanche_land_cover_summaries`, `avalanche_province_terrain_summaries`, `avalanche_artifact_provenance`, `avalanche_coverage_assessments`, `avalanche_terrain_qa_runs`.
 - **Güvenlik:** `0 BYTEA`, `afet360_app` yalnız `USAGE` ve `SELECT` (22/22 tablo); kalıcı kullanıcı DB'sine uygulanmamıştır.
+
+
+## AVALANCHE-2 Veritabanı Şema Güncellemesi (`av_0003_historical_inventory`)
+
+- **Revision:** `av_0003_historical_inventory` (`down_revision = av_0002_national_terrain`).
+- **Eklenen 10 Additive Tablo (toplam `32` avalanche tablosu):** `avalanche_event_source_records`, `avalanche_event_evidence`, `avalanche_event_reconciliation`, `avalanche_event_revisions`, `avalanche_event_uncertainty`, `avalanche_event_terrain_matches`, `avalanche_event_impacts`, `avalanche_event_aggregate_statistics`, `avalanche_event_coverage_summaries`, `avalanche_event_label_readiness`.
+- **Korunan Sözleşmeler:** Mevcut `avalanche_historical_events` çoğaltılmadan korundu; `0 BYTEA`; `afet360_app` yalnız `SELECT`; SQL `CHECK` kısıtları belirsiz auto-merge, uydurma koordinat, sahte negatif etiket ve yerleşim merkezinden başlangıç eğimi üretimini engeller.
