@@ -22,6 +22,12 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from ..operational.routes import operational_connection
 from . import IMMUTABLE_AVALANCHE_STATUS
 from .method_registry import AVALANCHE_METHOD_REGISTRY
+from .pra_engine import (
+    PRA_LITERATURE_REGISTRY,
+    PRA_METHOD_VERSION,
+    PRA_SCENARIO_REGISTRY,
+    SLOPE_PARAMETER_SETS,
+)
 from .readiness import (
     build_avalanche_data_quality,
     build_avalanche_events_readiness,
@@ -88,6 +94,18 @@ _ALLOWED_AVALANCHE_TABLES: frozenset[str] = frozenset(
         "avalanche_snow_source_comparisons",
         "avalanche_snow_data_quality",
         "avalanche_snow_historical_matches",
+        "avalanche_pra_method_registry",
+        "avalanche_pra_parameter_sets",
+        "avalanche_pra_terrain_features",
+        "avalanche_pra_scenarios",
+        "avalanche_pra_input_coverage",
+        "avalanche_pra_release_candidates",
+        "avalanche_pra_susceptibility_summaries",
+        "avalanche_pra_province_summaries",
+        "avalanche_pra_sensitivity_analysis",
+        "avalanche_pra_scientific_validation",
+        "avalanche_pra_artifacts",
+        "avalanche_pra_limitations",
     }
 )
 
@@ -972,6 +990,26 @@ async def get_avalanche_map_layers(connection: Database) -> dict[str, object]:
             "tile_url": None,
             "data_status": "METADATA_ONLY_RASTER_TILER_NOT_BUILT",
             "observed_snow_cover_is_avalanche_probability": False,
+            "official_avalanche_warning": False,
+        },
+        {
+            "layer_id": "avalanche_pra_release_candidates_vector",
+            "layer_kind": "VECTOR_CANDIDATE_POLYGONS_GEOJSON",
+            "renderable_now": False,
+            "endpoint": "/api/v1/avalanche/susceptibility/release-candidates/{candidate_id}/geometry",
+            "product_category": "POTENTIAL_RELEASE_AREA_CANDIDATE",
+            "is_calibrated_probability": False,
+            "official_avalanche_warning": False,
+        },
+        {
+            "layer_id": "avalanche_static_susceptibility_geotiff",
+            "layer_kind": "RASTER_METADATA_ONLY_NO_TILE_SERVER",
+            "renderable_now": False,
+            "tile_url": None,
+            "data_status": "METADATA_ONLY_RASTER_TILER_NOT_BUILT",
+            "product_category": "STATIC_AVALANCHE_SUSCEPTIBILITY",
+            "is_eaws_danger_scale": False,
+            "is_calibrated_probability": False,
             "official_avalanche_warning": False,
         },
     ]
@@ -2333,6 +2371,623 @@ async def get_avalanche_snow_data_quality(
         "persisted_record_count": cnt,
         "snowpack_stability_validated": False,
         "weak_layer_observed": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+# ============================================================================
+# AV-4 Physically Informed PRA & Static Susceptibility Endpoints
+# (+15 GET routes -> 73 total Avalanche GET routes)
+# ============================================================================
+
+
+@router.get("/susceptibility/overview")
+async def get_avalanche_susceptibility_overview(
+    connection: Database,
+) -> dict[str, object]:
+    scen_cnt = await _count_avalanche_table(connection, "avalanche_pra_scenarios")
+    cand_cnt = await _count_avalanche_table(
+        connection, "avalanche_pra_release_candidates"
+    )
+    prov_cnt = await _count_avalanche_table(
+        connection, "avalanche_pra_province_summaries"
+    )
+    art_cnt = await _count_avalanche_table(connection, "avalanche_pra_artifacts")
+    return {
+        "database_status": _db_status(scen_cnt + cand_cnt + prov_cnt + art_cnt),
+        "method_version": PRA_METHOD_VERSION,
+        "product_categories": [
+            "TERRAIN_ONLY_RELEASE_CANDIDATE",
+            "POTENTIAL_RELEASE_AREA_CANDIDATE",
+            "STATIC_AVALANCHE_SUSCEPTIBILITY",
+            "INSUFFICIENT_DATA_UNASSESSED",
+        ],
+        "persisted_counts": {
+            "scenarios": scen_cnt,
+            "release_candidates": cand_cnt,
+            "province_summaries": prov_cnt,
+            "artifacts": art_cnt,
+        },
+        "pra_is_research_candidate_only": True,
+        "static_susceptibility_is_not_event_probability": True,
+        "is_eaws_danger_scale": False,
+        "is_calibrated_probability": False,
+        "official_avalanche_warning": False,
+        "operational_avalanche_forecast": False,
+        "forecast_active": False,
+        "model_status": "MODEL_NOT_TRAINED",
+        "readiness_status": "NOT_MODEL_READY",
+        "calibration_status": "NOT_CALIBRATED",
+        "review_status": "REVIEW_REQUIRED_WITH_LIMITATIONS",
+    }
+
+
+@router.get("/susceptibility/methods")
+async def get_avalanche_susceptibility_methods(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_pra_method_registry")
+    items = [r.model_dump(mode="json") for r in PRA_LITERATURE_REGISTRY]
+    page = _paginate(items, limit, offset)
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_record_count": cnt,
+        "metadata_source": "STATIC_VERIFIED_PRA_LITERATURE_REGISTRY",
+        "foreign_threshold_validated_for_turkiye": False,
+        **page,
+    }
+
+
+@router.get("/susceptibility/parameters")
+async def get_avalanche_susceptibility_parameters(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_pra_parameter_sets")
+    items = [p.model_dump(mode="json") for p in SLOPE_PARAMETER_SETS.values()]
+    page = _paginate(items, limit, offset)
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_record_count": cnt,
+        "calibration_status": "RESEARCH_PARAMETER_SET_NOT_CALIBRATED",
+        "is_calibrated_probability": False,
+        **page,
+    }
+
+
+@router.get("/susceptibility/scenarios")
+async def get_avalanche_susceptibility_scenarios(
+    connection: Database,
+    scenario_code: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_pra_scenarios")
+    items = [
+        s.model_dump(mode="json")
+        for s in PRA_SCENARIO_REGISTRY
+        if scenario_code is None or s.scenario_code.upper() == scenario_code.upper()
+    ]
+    page = _paginate(items, limit, offset)
+    return {
+        "database_status": _db_status(cnt),
+        "persisted_record_count": cnt,
+        "missingness_policy": "STRICT_NO_SILENT_WEIGHT_REDISTRIBUTION",
+        "calibration_status": "RESEARCH_PARAMETER_SET_NOT_CALIBRATED",
+        **page,
+    }
+
+
+@router.get("/susceptibility/coverage")
+async def get_avalanche_susceptibility_coverage(
+    connection: Database,
+    tile_id: str | None = Query(None),
+    method_version: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_pra_input_coverage")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            **_paginate([], limit, offset),
+        }
+    clauses: list[str] = []
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    if tile_id:
+        clauses.append("tile_id = :tid")
+        params["tid"] = tile_id
+    if method_version:
+        clauses.append("method_version = :mv")
+        params["mv"] = method_version
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT coverage_id, tile_id, av1r_persistence_class, dem_valid_area_km2, "
+        f"worldcover_supported_area_km2, snow_context_supported_area_km2, "
+        f"full_input_supported_area_km2, unassessed_area_km2, av4_rasters_persisted, method_version "
+        f"FROM avalanche.avalanche_pra_input_coverage {where_sql} "
+        f"ORDER BY tile_id LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/susceptibility/provinces")
+async def get_avalanche_susceptibility_provinces(
+    connection: Database,
+    province_code: str | None = Query(None),
+    method_version: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(81, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_pra_province_summaries")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "administrative_group_label": "ADMINISTRATIVE_MOUNTAIN_RESEARCH_GROUP",
+            **_paginate([], limit, offset),
+        }
+    clauses = ["scope_level = 'PROVINCE'"]
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    if province_code:
+        clauses.append("province_code = :pc")
+        params["pc"] = province_code
+    if method_version:
+        clauses.append("method_version = :mv")
+        params["mv"] = method_version
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT province_summary_id, province_id, province_code, province_name, "
+        f"administrative_group_label, target_area_km2, dem_covered_area_km2, "
+        f"valid_derivative_area_km2, terrain_candidate_area_km2, "
+        f"worldcover_supported_area_km2, snow_context_supported_area_km2, "
+        f"full_input_supported_area_km2, pra_candidate_area_km2, unassessed_area_km2, "
+        f"pra_pct_of_province_total, pra_pct_of_valid_dem, pra_pct_of_full_support, method_version "
+        f"FROM avalanche.avalanche_pra_province_summaries WHERE {' AND '.join(clauses)} "
+        f"ORDER BY province_name LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "administrative_group_label": "ADMINISTRATIVE_MOUNTAIN_RESEARCH_GROUP",
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/susceptibility/domains")
+async def get_avalanche_susceptibility_domains(
+    connection: Database,
+    scenario_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(
+        connection, "avalanche_pra_susceptibility_summaries"
+    )
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "is_eaws_danger_scale": False,
+            **_paginate([], limit, offset),
+        }
+    clauses: list[str] = []
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    if scenario_id:
+        clauses.append("scenario_id = :sid")
+        params["sid"] = scenario_id
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT summary_id, scope_level, scope_id, scenario_id, method_version, "
+        f"evaluated_area_km2, pra_candidate_area_km2, very_low_area_km2, low_area_km2, "
+        f"moderate_area_km2, high_area_km2, very_high_area_km2, unassessed_area_km2, "
+        f"mean_research_score, is_eaws_danger_scale, is_calibrated_probability "
+        f"FROM avalanche.avalanche_pra_susceptibility_summaries {where_sql} "
+        f"ORDER BY scope_level, scope_id, scenario_id LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "is_eaws_danger_scale": False,
+        "is_calibrated_probability": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/susceptibility/terrain-features")
+async def get_avalanche_susceptibility_terrain_features(
+    connection: Database,
+    tile_id: str | None = Query(None),
+    feature_name: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_pra_terrain_features")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            **_paginate([], limit, offset),
+        }
+    clauses: list[str] = []
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    if tile_id:
+        clauses.append("tile_id = :tid")
+        params["tid"] = tile_id
+    if feature_name:
+        clauses.append("feature_name = :fn")
+        params["fn"] = feature_name
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT feature_assessment_id, tile_id, feature_name, method_version, units, "
+        f"native_resolution_m, neighborhood_support, valid_pixel_count, mean_value, "
+        f"p50_value, p95_value, max_value, processing_status, is_current_wind_loading "
+        f"FROM avalanche.avalanche_pra_terrain_features {where_sql} "
+        f"ORDER BY tile_id, feature_name LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/susceptibility/release-candidates")
+async def get_avalanche_susceptibility_release_candidates(
+    connection: Database,
+    scenario_id: str | None = Query(None),
+    tile_id: str | None = Query(None),
+    bbox: str | None = Query(None),
+    method_version: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    parsed_bbox = _parse_bbox(bbox)
+    cnt = await _count_avalanche_table(connection, "avalanche_pra_release_candidates")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "record_type": "POTENTIAL_RELEASE_AREA_CANDIDATE",
+            "is_calibrated_probability": False,
+            **_paginate([], limit, offset),
+        }
+    clauses: list[str] = []
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    if scenario_id:
+        clauses.append("scenario_id = :sid")
+        params["sid"] = scenario_id
+    if tile_id:
+        clauses.append("tile_id = :tid")
+        params["tid"] = tile_id
+    if method_version:
+        clauses.append("method_version = :mv")
+        params["mv"] = method_version
+    if parsed_bbox:
+        min_lon, min_lat, max_lon, max_lat = parsed_bbox
+        clauses.append(
+            "centroid_lon BETWEEN :min_lon AND :max_lon AND centroid_lat BETWEEN :min_lat AND :max_lat"
+        )
+        params.update(
+            {
+                "min_lon": min_lon,
+                "max_lon": max_lon,
+                "min_lat": min_lat,
+                "max_lat": max_lat,
+            }
+        )
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT candidate_id, record_type, tile_id, province_code, mountain_domain, "
+        f"scenario_id, method_version, source_raster_revision, connectivity, min_patch_area_m2, "
+        f"pixel_count, planimetric_area_m2, surface_area_m2, mean_susceptibility_score, "
+        f"max_susceptibility_score, mean_slope_deg, mean_elevation_m, max_elevation_m, "
+        f"centroid_lon, centroid_lat, touches_tile_boundary, geometry_valid, geometry_sha256, "
+        f"is_historical_release_polygon, is_calibrated_probability "
+        f"FROM avalanche.avalanche_pra_release_candidates {where_sql} "
+        f"ORDER BY planimetric_area_m2 DESC, candidate_id LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "record_type": "POTENTIAL_RELEASE_AREA_CANDIDATE",
+        "is_calibrated_probability": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/susceptibility/release-candidates/{candidate_id}")
+async def get_avalanche_susceptibility_release_candidate_detail(
+    candidate_id: str,
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_pra_release_candidates")
+    if cnt == 0:
+        raise HTTPException(
+            status_code=404,
+            detail="Release candidate not found (avalanche_pra_release_candidates is empty).",
+        )
+    rows = await _fetch_rows(
+        connection,
+        "SELECT candidate_id, record_type, tile_id, province_code, mountain_domain, "
+        "scenario_id, method_version, source_raster_revision, connectivity, min_patch_area_m2, "
+        "pixel_count, planimetric_area_m2, surface_area_m2, mean_susceptibility_score, "
+        "max_susceptibility_score, mean_slope_deg, mean_elevation_m, max_elevation_m, "
+        "centroid_lon, centroid_lat, touches_tile_boundary, geometry_valid, geometry_sha256, "
+        "is_historical_release_polygon, is_calibrated_probability "
+        "FROM avalanche.avalanche_pra_release_candidates "
+        "WHERE candidate_id = :cid AND is_synthetic = FALSE LIMIT 1",
+        {"cid": candidate_id},
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"Release candidate {candidate_id!r} not found.")
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "pra_is_research_candidate_only": True,
+        "item": rows[0],
+    }
+
+
+@router.get("/susceptibility/release-candidates/{candidate_id}/geometry")
+async def get_avalanche_susceptibility_release_candidate_geometry(
+    candidate_id: str,
+    connection: Database,
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_pra_release_candidates")
+    if cnt == 0:
+        raise HTTPException(
+            status_code=404,
+            detail="Release candidate geometry not found (table is empty).",
+        )
+    rows = await _fetch_rows(
+        connection,
+        "SELECT candidate_id, record_type, tile_id, scenario_id, geometry_sha256, geometry_geojson "
+        "FROM avalanche.avalanche_pra_release_candidates "
+        "WHERE candidate_id = :cid AND is_synthetic = FALSE LIMIT 1",
+        {"cid": candidate_id},
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"Release candidate {candidate_id!r} not found.")
+    geom = rows[0]["geometry_geojson"]
+    payload_bytes = len(json.dumps(geom).encode("utf-8"))
+    if payload_bytes > MAX_GEOMETRY_RESPONSE_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Geometry payload ({payload_bytes} B) exceeds 2 MiB safety cap.",
+        )
+    return {
+        "type": "Feature",
+        "id": rows[0]["candidate_id"],
+        "properties": {
+            "record_type": rows[0]["record_type"],
+            "tile_id": rows[0]["tile_id"],
+            "scenario_id": rows[0]["scenario_id"],
+            "geometry_sha256": rows[0]["geometry_sha256"],
+            "pra_is_research_candidate_only": True,
+            "is_calibrated_probability": False,
+        },
+        "geometry": geom,
+    }
+
+
+@router.get("/susceptibility/sensitivity")
+async def get_avalanche_susceptibility_sensitivity(
+    connection: Database,
+    dimension: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_pra_sensitivity_analysis")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            **_paginate([], limit, offset),
+        }
+    clauses: list[str] = []
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    if dimension:
+        clauses.append("dimension = :dim")
+        params["dim"] = dimension
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT sensitivity_id, dimension, variant_label, baseline_label, scope_id, "
+        f"variant_candidate_area_km2, baseline_candidate_area_km2, area_delta_km2, "
+        f"area_delta_pct, spatial_agreement_iou, method_version "
+        f"FROM avalanche.avalanche_pra_sensitivity_analysis {where_sql} "
+        f"ORDER BY dimension, sensitivity_id LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/susceptibility/validation")
+async def get_avalanche_susceptibility_validation(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(
+        connection, "avalanche_pra_scientific_validation"
+    )
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "empirical_validation_status": "RELEASE_AREA_EMPIRICAL_VALIDATION_NOT_AVAILABLE",
+            "settlement_coords_used_as_release": False,
+            **_paginate([], limit, offset),
+        }
+    clauses = ["is_synthetic = FALSE"] if not include_synthetic else ["1=1"]
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT validation_id, validation_type, validation_status, "
+        f"verified_release_polygon_count, total_events_evaluated, roc_auc, accuracy, f1_score, "
+        f"settlement_coords_used_as_release, details_json, reason, method_version "
+        f"FROM avalanche.avalanche_pra_scientific_validation WHERE {' AND '.join(clauses)} "
+        f"ORDER BY validation_id LIMIT :limit OFFSET :offset",
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "settlement_coords_used_as_release": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/susceptibility/artifacts")
+async def get_avalanche_susceptibility_artifacts(
+    connection: Database,
+    tile_id: str | None = Query(None),
+    artifact_type: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_pra_artifacts")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "fake_raster_urls_emitted": False,
+            **_paginate([], limit, offset),
+        }
+    clauses: list[str] = []
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    if tile_id:
+        clauses.append("tile_id = :tid")
+        params["tid"] = tile_id
+    if artifact_type:
+        clauses.append("artifact_type = :at")
+        params["at"] = artifact_type
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT artifact_id, tile_id, artifact_type, scenario_id, source_revision, "
+        f"method_version, grid_fingerprint, parent_hashes_json, output_sha256, "
+        f"output_bytes, native_support, valid_coverage_fraction, scientific_limitations "
+        f"FROM avalanche.avalanche_pra_artifacts {where_sql} "
+        f"ORDER BY artifact_id LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "fake_raster_urls_emitted": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/susceptibility/data-quality")
+async def get_avalanche_susceptibility_data_quality(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_pra_limitations")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "calibration_status": "NOT_CALIBRATED",
+            "pra_is_research_candidate_only": True,
+            **_paginate([], limit, offset),
+        }
+    clauses = ["is_synthetic = FALSE"] if not include_synthetic else ["1=1"]
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT limitation_id, category, severity, title, description, method_version "
+        f"FROM avalanche.avalanche_pra_limitations WHERE {' AND '.join(clauses)} "
+        f"ORDER BY limitation_id LIMIT :limit OFFSET :offset",
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "calibration_status": "NOT_CALIBRATED",
+        "pra_is_research_candidate_only": True,
+        "static_susceptibility_is_not_event_probability": True,
         "total_count": len(rows),
         "limit": limit,
         "offset": offset,

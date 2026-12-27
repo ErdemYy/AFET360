@@ -62,3 +62,10 @@
 - **Migration:** `av_0004_snow_observations` (`down_revision = av_0003_historical_inventory`), `+12` additive tablo (**`44`** toplam `avalanche` tablosu): `avalanche_snow_source_products`, `avalanche_snow_satellite_scenes`, `avalanche_snow_observation_assets`, `avalanche_snow_cover_summaries`, `avalanche_snow_climatology`, `avalanche_snow_swe_summaries`, `avalanche_snow_elevation_bands`, `avalanche_snowline_estimates`, `avalanche_wet_snow_feasibility`, `avalanche_snow_source_comparisons`, `avalanche_snow_data_quality`, `avalanche_snow_historical_matches`.
 - **Güvenlik & Bütünlük:** `0 BYTEA`, `afet360_app` yalnız `USAGE` + `SELECT`, izole test DB downgrade koruması, `chk_av3_cov_null_when_zero_valid`, `chk_av3_swe_guards`, `chk_av3_sl_no_lowest_pixel_claim`, `chk_av3_s1_no_fake_debris`, `chk_av3_cmp_not_ground_truth`, `chk_av3_hm_settlement_not_release`.
 - **Doğrulama:** İzole `postgis/postgis:17-3.6` üzerinde `upgrade -> downgrade -> upgrade` parity, SHA-256 doğrulamalı transactional import, idempotent 2. import ve `afet360_app` write-block **PASS**.
+
+
+## AVALANCHE-4 Veritabanı Şema Genişlemesi (`av_0005_release_susceptibility`, 27 Aralık 2026)
+
+- **Migration:** `av_0005_release_susceptibility` (`down_revision = av_0004_snow_observations`), `+12` additive tablo (**`56`** toplam `avalanche` tablosu): `avalanche_pra_method_registry`, `avalanche_pra_parameter_sets`, `avalanche_pra_terrain_features`, `avalanche_pra_scenarios`, `avalanche_pra_input_coverage`, `avalanche_pra_release_candidates`, `avalanche_pra_susceptibility_summaries`, `avalanche_pra_province_summaries`, `avalanche_pra_sensitivity_analysis`, `avalanche_pra_scientific_validation`, `avalanche_pra_artifacts`, `avalanche_pra_limitations`.
+- **Güvenlik & Bütünlük:** `0 BYTEA`, `afet360_app` yalnız `USAGE` + `SELECT`, izole test DB downgrade koruması, `chk_av4_method_not_validated`, `chk_av4_param_not_prob`, `chk_av4_feat_no_wind_loading`, `chk_av4_cand_guards`, `chk_av4_sum_guards`, `chk_av4_val_no_settlement_labels`.
+- **Kalıcı Kullanıcı DB:** Dokunulmadı; migration/recovery/read-only doğrulaması izole test veritabanında yürütülür.
