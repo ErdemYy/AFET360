@@ -217,7 +217,7 @@ def test_av2_migration_av0003_chain_and_sql_guardrails() -> None:
     py_text = mig_py.read_text(encoding="utf-8")
     assert 'revision = "av_0003_historical_inventory"' in py_text
     assert 'down_revision = "av_0002_national_terrain"' in py_text
-    assert AVALANCHE_PHASE in {"AVALANCHE-2", "AVALANCHE-3", "AVALANCHE-4", "AVALANCHE-5"}
+    assert AVALANCHE_PHASE in {"AVALANCHE-2", "AVALANCHE-3", "AVALANCHE-4", "AVALANCHE-5", "AVALANCHE-6"}
     assert len(AVALANCHE_SCHEMA_REVISION) <= 32
 
     sql_text = mig_sql.read_text(encoding="utf-8")

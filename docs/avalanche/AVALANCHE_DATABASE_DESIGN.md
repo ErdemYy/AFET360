@@ -76,3 +76,20 @@
 - **Revision:** `av_0006_dynamic_triggers` · **down_revision:** `av_0005_release_susceptibility` · **0 `BYTEA`** · **`afet360_app` yalnız `USAGE` ve `SELECT`**.
 - **12 Yeni Tablo:** `avalanche_trigger_source_revisions`, `avalanche_trigger_hourly_observations`, `avalanche_trigger_snowfall_windows`, `avalanche_trigger_temperature_transitions`, `avalanche_trigger_wind_observations`, `avalanche_trigger_wind_snow_indicators`, `avalanche_trigger_rain_on_snow_episodes`, `avalanche_trigger_dynamic_indicators`, `avalanche_trigger_pra_weather_crosswalk`, `avalanche_trigger_historical_matches`, `avalanche_trigger_temporal_provenance`, `avalanche_trigger_data_quality`.
 - Kalıcı kullanıcı DB'sine uygulanmamıştır; downgrade yalnızca izole `afet360_test_*` DB'de izin verilir.
+
+
+## AVALANCHE-6 Eklemeli Şema (`av_0007_runout_modeling` — 12 Yeni Tablo, Toplam 80 Tablo)
+
+`av_0006_dynamic_triggers` üzerine eklemeli olarak `avalanche` şemasında `12` yeni tablo (`0 BYTEA`, `afet360_app` yalnız `USAGE` + `SELECT`, `is_synthetic` ve `is_superseded` ayrımı, PostGIS `GIST` indeksli) tanımlanmıştır:
+1. `avalanche_runout_methods`
+2. `avalanche_runout_scenarios`
+3. `avalanche_runout_tracks` (`GEOMETRY(LineString, 4326)`)
+4. `avalanche_runout_envelopes` (`GEOMETRY(Geometry, 4326)`, FK → `tracks`, `scenarios`)
+5. `avalanche_runout_terrain_profiles` (FK → `tracks`)
+6. `avalanche_runout_pilot_summaries`
+7. `avalanche_runout_provincial_summaries`
+8. `avalanche_runout_boundary_censoring`
+9. `avalanche_runout_dynamic_solver_readiness`
+10. `avalanche_runout_validation_readiness`
+11. `avalanche_runout_data_quality`
+12. `avalanche_runout_artifacts`

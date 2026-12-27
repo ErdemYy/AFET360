@@ -51,3 +51,12 @@
 
 - **AV-4R:** Türkiye'nin `%85,52`'si (`667.089,48 km²`) DEM/WorldCover eksikliği nedeniyle hâlâ `UNASSESSED` durumundadır; `108` pilot PRA poligonu pilot AOI pencere sınırında kesilmiştir (`TRUNCATED_AT_PILOT_AOI_BOUNDARY_RECONCILIATION_PENDING`); doğrulanmış tarihsel `RELEASE_POLYGON` sayısı `0`'dır (`ROC-AUC = NULL`).
 - **AV-5:** `0,1°` (~9 km) ERA5-Land saatlik verisi 6 dağlık pilotun 3 kış epizodunu (`4.320` saat) kapsar ve Türkiye ulusal operasyonel verisi değildir (`75/81` il `NO_HOURLY_REANALYSIS_ACQUIRED_UNASSESSED`). Doğrudan yüksek irtifa (`>= 2.000 m`) meteoroloji istasyonu, `HN24/48/72` ölçümü, kar paketi stratigrafisi, zayıf tabaka gözlemi ve doğrulanmış rüzgâr yüklemesi bulunmamaktadır (`strict_as_of_eligible = false`, `actual_wind_loading_validated = false`, `negative_label_count = 0`).
+
+
+## AVALANCHE-5R ve AVALANCHE-6 Sınırlamaları (27 Aralık 2026)
+
+- **AV-6 Dinamik Çözücü (`DYNAMIC_SOLVER_NOT_RUN`):** AvaFrame `2.2.1` (`com1DFA`) PyPI bağımlılıklarında `numpy<2.0` çakışması, Windows `cython>=3.0.10` derleme gereksinimi, `> 30 MiB` bağımlılık hacmi ve GPL-3.0 lisans incelemesi nedeniyle çalıştırılmadı; sahte hız/derinlik/basınç üretilmedi.
+- **AV-6 Ampirik Doğrulama (`NOT_VALIDATED_NO_OBSERVED_FOOTPRINTS`):** AV-2R'deki `11/11` tarihsel olayda gerçek yayılım poligonu (`OBSERVED_AVALANCHE_FOOTPRINT`) bulunmadığından IoU, başarı yüzdesi veya Türkiye α–β kalibrasyonu yapılmadı.
+- **AV-6 Ulusal Kapsam Sınırı:** Yalnızca `%14,48` AV-4R tam fiziksel arazi desteği içindeki 6 pilot pencerede senaryo yönlendirmesi yapılmıştır; kalan `%85,52` ve 75 il `DATA_INSUFFICIENT_UNASSESSED` durumundadır.
+- **AV-6 Sınır Sansürü:** `108/643` AOI sınırına temas eden PRA poligonu ve `1` kenara ulaşan güzergâh `BOUNDARY_CENSORED` olarak ayrılmıştır.
+- **AV-5R / AV-6 Yerel İzole PostGIS:** Yerel Docker Desktop daemon kapalı olduğundan yerel izole import `NOT_RUN` olarak kaydedilmiştir (CI PostGIS upgrade/downgrade/recovery kapıları ayrı doğrulanır).
