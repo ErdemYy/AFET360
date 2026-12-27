@@ -71,7 +71,7 @@ def test_av8_immutable_statuses_literature_baselines_calibration_and_readiness_m
     assert AVALANCHE_PHASE == "AVALANCHE-8"
     assert AVALANCHE_SCHEMA_REVISION == "av_0009_model_verification"
     assert AVALANCHE_DOWN_REVISION == "av_0008_exposure_research"
-    assert AV8_METHOD_VERSION == "av8.model_verification.v1"
+    assert AV8_METHOD_VERSION == "av8r.model_verification.v2"
 
     for key in (
         "forecast_active",
@@ -145,12 +145,15 @@ def test_av8_historical_labels_negative_guard_and_strict_as_of() -> None:
         AvalancheStrictAsOfEnvelope(
             record_id="r2",
             source_id="ecmwf_ifs",
+            source_type="NWP_FORECAST",
             is_retrospective_reanalysis=False,
             forecast_initialization_time_utc=datetime(2025, 1, 10, 0, tzinfo=timezone.utc),
             valid_time_utc=datetime(2025, 1, 11, 0, tzinfo=timezone.utc),
             publication_time_utc=datetime(2025, 1, 10, 5, tzinfo=timezone.utc),
+            revision_available_time_utc=datetime(2025, 1, 10, 5, 30, tzinfo=timezone.utc),
             information_cutoff_time_utc=datetime(2025, 1, 10, 6, tzinfo=timezone.utc),
             data_vintage_id="ifs_20250110_00z",
+            is_synthetic_example=True,
         )
     )
     assert nwp_res["strict_as_of_eligible"] is True
@@ -160,10 +163,10 @@ def test_av8_historical_labels_negative_guard_and_strict_as_of() -> None:
 def test_av8_spatiotemporal_leakage_splits_and_rolling_window_overlap() -> None:
     """A06/A07: Chronological winter-season split, event-group leakage check, rolling-window overlap, spatial CV."""
     recs = [
-        {"record_id": "1", "winter_season": "2020-2021", "event_group_id": "g1", "mountain_massif_id": "kackar"},
-        {"record_id": "2", "winter_season": "2021-2022", "event_group_id": "g2", "mountain_massif_id": "palandoken"},
-        {"record_id": "3", "winter_season": "2022-2023", "event_group_id": "g3", "mountain_massif_id": "cilo"},
-        {"record_id": "4", "winter_season": "2023-2024", "event_group_id": "g4", "mountain_massif_id": "aladaglar"},
+        {"record_id": "1", "winter_season": "2020-2021", "event_group_id": "g1", "mountain_massif_id": "kackar", "timestamp_utc": datetime(2021, 1, 15, tzinfo=timezone.utc)},
+        {"record_id": "2", "winter_season": "2021-2022", "event_group_id": "g2", "mountain_massif_id": "palandoken", "timestamp_utc": datetime(2022, 1, 15, tzinfo=timezone.utc)},
+        {"record_id": "3", "winter_season": "2022-2023", "event_group_id": "g3", "mountain_massif_id": "cilo", "timestamp_utc": datetime(2023, 1, 15, tzinfo=timezone.utc)},
+        {"record_id": "4", "winter_season": "2023-2024", "event_group_id": "g4", "mountain_massif_id": "aladaglar", "timestamp_utc": datetime(2024, 1, 15, tzinfo=timezone.utc)},
     ]
     tsplit = build_winter_season_chronological_splits(recs, embargo_days=14)
     assert tsplit["status"] == "VALID_CHRONOLOGICAL_SPLIT"
@@ -171,7 +174,7 @@ def test_av8_spatiotemporal_leakage_splits_and_rolling_window_overlap() -> None:
     assert tsplit["leakage_checks"]["event_group_split_across_folds"] is False
 
     # Event group straddling train and test MUST be flagged
-    leaked_recs = list(recs) + [{"record_id": "5", "winter_season": "2023-2024", "event_group_id": "g1", "mountain_massif_id": "kackar"}]
+    leaked_recs = list(recs) + [{"record_id": "5", "winter_season": "2023-2024", "event_group_id": "g1", "mountain_massif_id": "kackar", "timestamp_utc": datetime(2024, 2, 1, tzinfo=timezone.utc)}]
     tsplit_bad = build_winter_season_chronological_splits(leaked_recs)
     assert tsplit_bad["status"] == "LEAKAGE_DETECTED_EVENT_GROUP_STRADDLES_FOLDS"
 
@@ -243,7 +246,14 @@ def test_av8_pra_runout_deterministic_categorical_probabilistic_and_bootstrap_me
     assert prob_na["status"] == "PROBABILISTIC_VERIFICATION_NOT_AVAILABLE"
     assert prob_na["brier_score"] is None
 
-    prob_syn = compute_probabilistic_metrics([1, 1, 0, 0], [0.9, 0.8, 0.2, 0.1])
+    prob_syn = compute_probabilistic_metrics(
+        [1, 1, 0, 0],
+        [0.9, 0.8, 0.2, 0.1],
+        reference_prob=0.5,
+        reference_artifact_id="syn_train_ref_v1",
+        reference_baseline_version="baseline.v1",
+        reference_from_training_period=True,
+    )
     assert prob_syn["status"] == "COMPUTED"
     assert prob_syn["roc_auc"] == 1.0
     assert prob_syn["pr_auc"] == 1.0
