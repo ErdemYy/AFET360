@@ -37,6 +37,8 @@ interface Props {
   onCamera: (point: [number, number], zoom: number, bearing: number, extent: Bounds) => void;
   onStatus: (status: "loading" | "ready" | "fallback" | "unavailable") => void; retry: number;
   terrain?: MapTerrainProps;
+  onMap?: (instance: MapInstance | null) => void;
+  fitKey?: string;
 }
 
 const rasterTerrainLayers = ["elevation", "slope", "aspect", "hillshade"] as const;
@@ -52,6 +54,7 @@ const background = (dark: boolean): StyleSpecification => ({
 });
 const firmsLayers = new Set<Layer>(["firms-historical", "firms-live"]);
 const tileOrigin = "https://tiles.openfreemap.org";
+const earthquakeTiles = /^\/api\/earthquake\/(?:atlas\/tiles\/\d{1,2}\/\d{1,5}\/\d{1,5}\.mvt|labs\/integration\/hazard-tile\/[0-9a-f-]{36}\/\d{1,2}\/\d{1,5}\/\d{1,5}\.png)$/i;
 const palette = (style: StyleSpecification, dark: boolean): StyleSpecification => ({
   ...style,
   layers: style.layers.map((layer) => {
@@ -95,7 +98,10 @@ export function MapView(props: Props) {
           try {
             const parsed = new URL(url, window.location.origin);
             if (parsed.origin === tileOrigin) return { url };
-            if (parsed.origin === window.location.origin && parsed.pathname.startsWith("/api/research/terrain/")) return { url: parsed.toString() };
+            if (parsed.origin === window.location.origin &&
+                (parsed.pathname.startsWith("/api/research/terrain/") || earthquakeTiles.test(parsed.pathname))) {
+              return { url: parsed.toString() };
+            }
           } catch { /* Block malformed URLs */ }
           return { url: "data:application/json,{}" };
         },
@@ -188,10 +194,10 @@ export function MapView(props: Props) {
         live.current.onStatus(live.current.vector && instance.getStyle().sources.openmaptiles ? "ready" : "fallback");
         instance.resize();
       });
-      instance.once("load", () => { fit(0); updateCamera(); setInitialized(true); });
+      instance.once("load", () => { fit(0); updateCamera(); setInitialized(true); live.current.onMap?.(instance); });
     }).catch(() => { if (!disposed) live.current.onStatus("unavailable"); });
     return () => {
-      disposed = true; observer?.disconnect(); map?.remove(); mapRef.current = null; live.current.actions.current = null;
+      disposed = true; observer?.disconnect(); live.current.onMap?.(null); map?.remove(); mapRef.current = null; live.current.actions.current = null;
     };
   }, []);
 
@@ -223,16 +229,17 @@ export function MapView(props: Props) {
     return cleanup;
   }, [initialized, dark, vector, retry]);
 
-  const { overlays, selected, bounds, terrain } = props;
+  const { overlays, selected, bounds, terrain, fitKey } = props;
   const mode3d = terrain?.mode3d ?? false;
-  const firstBounds = useRef(false);
+  const fittedKey = useRef<string | undefined>(undefined);
   const prevMode3d = useRef(false);
   useEffect(() => {
-    if (initialized && bounds && !firstBounds.current) {
-      firstBounds.current = true;
+    const request = fitKey ?? "";
+    if (initialized && bounds && fittedKey.current !== request) {
+      fittedKey.current = request;
       live.current.actions.current?.fit();
     }
-  }, [initialized, bounds]);
+  }, [initialized, bounds, fitKey]);
 
   useEffect(() => {
     const map = mapRef.current;
