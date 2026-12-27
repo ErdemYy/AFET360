@@ -45,3 +45,17 @@
 - MODIS `NDSI_Snow_Cover` (`0..100` + QA kodları `200/201/211/237/239/250/254/255`, native `463,31 m`): Doğrudan FSC veya SWE değildir.
 - Sentinel-2 L2A `NDSI = (B03 - B11) / (B03 + B11)` (`20 m` SWIR hizalı, `scale=1e-4`, `offset=-0.1000`, `PB 05.10`, `SCL` maskeli): Literatür eşik duyarlılığı `0.20/0.30/0.40/0.50`.
 - `SNOWPACK_STRATIGRAPHY`, `SNOWPACK_STABILITY`, `WEAK_LAYER_OBSERVATION`, `AVALANCHE_DEBRIS_DETECTION_CANDIDATE`: `NOT_AVAILABLE` (`snowpack_stability_validated=false`, `weak_layer_observed=false`).
+
+
+## AVALANCHE-5 Dinamik Meteorolojik Tetikleyici Değişkenleri (`av5.dynamic_triggers.v1`)
+
+| Değişken / Gösterge | Birim | Kaynak / Yöntem | Bilimsel Sınır |
+| --- | --- | --- | --- |
+| `sf_we_hourly_mm`, `SF_WE_6H..72H` | `mm_water_equivalent` | ERA5-Land `sf` (MET-0R deaccumulation + strict completeness) | `HN24/48/72 cm` değildir; sabit `10:1` SLR kullanılmaz |
+| `tp_hourly_mm`, `smlt_hourly_mm` | `mm_water_equivalent` | ERA5-Land `tp`, `smlt` (MET-0R deaccumulation) | Kümülatif seri doğrudan toplanmaz |
+| `swe_mm`, `snow_depth_cm`, `snow_density_kg_m3`, `snow_cover_pct` | `mm`, `cm`, `kg/m³`, `%` | ERA5-Land `sd`, `sde`, `rsn`, `snowc` (state) | `ΔSWE` saf kar yağışı, `Δsde` saf erime değildir |
+| `t2m_c`, `d2m_c`, `ΔT6/12/24`, `PDH`, `NDH` | `°C`, `°C·h` | ERA5-Land `t2m`, `d2m` | `2 m` hava sıcaklığı ≠ kar yüzeyi sıcaklığı |
+| `wind_speed_ms`, `wind_dir_from_deg` | `m/s`, `deg (from)` | ERA5-Land `u10`, `v10` | Sakin saatte yön `NULL`; grid rüzgârı ≠ yerel yamaç rüzgârı |
+| `WIND_SNOW_TRANSPORT_ENVIRONMENT_RESEARCH_INDICATOR` | `0..1` (kalibre değil) | Saatlik rüzgâr + kar + AV-4R 4-azimut `Sx` | `ACTUAL_WIND_LOADING_NOT_VALIDATED`; kütlesel taşınım değil |
+| `RAIN_ON_SNOW_CONTEXT` (`rain_proxy_mm`) | `mm`, `bool` | Fail-closed `tp - sf` (`SWE > 5 mm`) | Negatif proxy fail-closed; çığ tetiklenme kanıtı değil |
+| `COMPOUND_DYNAMIC_TRIGGER_RESEARCH_SCORE` | `0..1` veya `NULL` | 6 bileşen, sıfır sessiz ağırlık dağıtımı | `dynamic_trigger_indicator_is_event_probability = false` |

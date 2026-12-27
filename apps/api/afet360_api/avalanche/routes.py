@@ -21,6 +21,12 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from ..operational.routes import operational_connection
 from . import IMMUTABLE_AVALANCHE_STATUS
+from .dynamic_triggers_engine import (
+    AV5_LITERATURE_REGISTRY,
+    AV5_METHOD_SPECS,
+    AV5_METHOD_VERSION,
+    IMMUTABLE_AV5_STATUS,
+)
 from .method_registry import AVALANCHE_METHOD_REGISTRY
 from .pra_engine import (
     PRA_LITERATURE_REGISTRY,
@@ -106,6 +112,18 @@ _ALLOWED_AVALANCHE_TABLES: frozenset[str] = frozenset(
         "avalanche_pra_scientific_validation",
         "avalanche_pra_artifacts",
         "avalanche_pra_limitations",
+        "avalanche_trigger_source_revisions",
+        "avalanche_trigger_hourly_observations",
+        "avalanche_trigger_snowfall_windows",
+        "avalanche_trigger_temperature_transitions",
+        "avalanche_trigger_wind_observations",
+        "avalanche_trigger_wind_snow_indicators",
+        "avalanche_trigger_rain_on_snow_episodes",
+        "avalanche_trigger_dynamic_indicators",
+        "avalanche_trigger_pra_weather_crosswalk",
+        "avalanche_trigger_historical_matches",
+        "avalanche_trigger_temporal_provenance",
+        "avalanche_trigger_data_quality",
     }
 )
 
@@ -2994,3 +3012,580 @@ async def get_avalanche_susceptibility_data_quality(
         "next_offset": (offset + limit) if (offset + limit) < cnt else None,
         "items": rows,
     }
+
+
+# ============================================================================
+# AV-5 Dynamic Meteorological Triggers Research Endpoints (+20 GET -> 93 total)
+# ============================================================================
+
+
+async def _query_av5_table(
+    connection: Database,
+    table_name: str,
+    select_cols: str,
+    order_by: str,
+    *,
+    pilot_id: str | None = None,
+    episode_id: str | None = None,
+    source_revision_id: str | None = None,
+    include_synthetic: bool = False,
+    limit: int = 50,
+    offset: int = 0,
+    extra_clauses: list[str] | None = None,
+    extra_params: dict[str, object] | None = None,
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, table_name)
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "synthetic_excluded": not include_synthetic,
+            "method_version": AV5_METHOD_VERSION,
+            **_paginate([], limit, offset),
+        }
+    clauses: list[str] = [] if include_synthetic else ["is_synthetic = FALSE"]
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if pilot_id is not None:
+        clauses.append("pilot_id = :pilot_id")
+        params["pilot_id"] = pilot_id
+    if episode_id is not None:
+        clauses.append("episode_id = :episode_id")
+        params["episode_id"] = episode_id
+    if source_revision_id is not None:
+        clauses.append("source_revision_id = :source_revision_id")
+        params["source_revision_id"] = source_revision_id
+    if extra_clauses:
+        clauses.extend(extra_clauses)
+    if extra_params:
+        params.update(extra_params)
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT {select_cols} FROM avalanche.{table_name} {where_sql} "
+        f"ORDER BY {order_by} LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "synthetic_excluded": not include_synthetic,
+        "method_version": AV5_METHOD_VERSION,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/triggers/overview")
+async def get_avalanche_triggers_overview(connection: Database) -> dict[str, object]:
+    src_cnt = await _count_avalanche_table(connection, "avalanche_trigger_source_revisions")
+    obs_cnt = await _count_avalanche_table(connection, "avalanche_trigger_hourly_observations")
+    ind_cnt = await _count_avalanche_table(connection, "avalanche_trigger_dynamic_indicators")
+    cw_cnt = await _count_avalanche_table(connection, "avalanche_trigger_pra_weather_crosswalk")
+    return {
+        "module": "avalanche",
+        "phase": "AVALANCHE-5",
+        "method_version": AV5_METHOD_VERSION,
+        **IMMUTABLE_AV5_STATUS,
+        "database_status": _db_status(src_cnt + obs_cnt + ind_cnt + cw_cnt),
+        "persisted_record_counts": {
+            "source_revisions": src_cnt,
+            "hourly_observations": obs_cnt,
+            "dynamic_indicators": ind_cnt,
+            "pra_weather_crosswalk": cw_cnt,
+        },
+        "read_only": True,
+    }
+
+
+@router.get("/triggers/sources")
+async def get_avalanche_triggers_sources(
+    connection: Database,
+    source_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    extra_c = ["source_id = :source_id"] if source_id else None
+    extra_p: dict[str, object] | None = {"source_id": source_id} if source_id else None
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_source_revisions",
+        "source_revision_id, source_id, source_class, dataset_name, doi, provider_request_id, "
+        "acquisition_status, downloaded_bytes, artifact_sha256, grid_fingerprint, "
+        "temporal_start_utc, temporal_end_utc, retrieved_at_utc, method_version, scientific_limitations",
+        "source_revision_id",
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+        extra_clauses=extra_c,
+        extra_params=extra_p,
+    )
+
+
+@router.get("/triggers/methods")
+async def get_avalanche_triggers_methods(connection: Database) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_trigger_source_revisions")
+    return {
+        "database_status": _db_status(cnt),
+        "method_version": AV5_METHOD_VERSION,
+        "calibration_status": "NOT_CALIBRATED",
+        "dynamic_trigger_indicator_is_event_probability": False,
+        "literature_references": [r.model_dump(mode="json") for r in AV5_LITERATURE_REGISTRY],
+        "method_specs": [m.model_dump(mode="json") for m in AV5_METHOD_SPECS],
+    }
+
+
+@router.get("/triggers/coverage")
+async def get_avalanche_triggers_coverage(
+    connection: Database,
+    province_code: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(81, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    extra_c = ["province_code = :province_code"] if province_code else None
+    extra_p: dict[str, object] | None = {"province_code": province_code} if province_code else None
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_data_quality",
+        "quality_id, scope_level, scope_id, province_code, province_name, dem_coverage_pct, "
+        "pra_coverage_pct, monthly_snow_context_available, hourly_t2m_available, "
+        "hourly_sf_we_available, hourly_wind_available, rain_on_snow_support_available, "
+        "direct_high_elevation_obs_available, snowpack_stratigraphy_available, dynamic_trigger_eligibility",
+        "quality_id",
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+        extra_clauses=extra_c,
+        extra_params=extra_p,
+    )
+
+
+@router.get("/triggers/observations")
+async def get_avalanche_triggers_observations(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    episode_id: str | None = Query(None),
+    source_revision_id: str | None = Query(None),
+    time_start_utc: str | None = Query(None),
+    time_end_utc: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec: list[str] = []
+    ep: dict[str, object] = {}
+    if time_start_utc:
+        ec.append("valid_time_utc >= CAST(:t0 AS timestamptz)")
+        ep["t0"] = time_start_utc
+    if time_end_utc:
+        ec.append("valid_time_utc <= CAST(:t1 AS timestamptz)")
+        ep["t1"] = time_end_utc
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_hourly_observations",
+        "observation_id, pilot_id, episode_id, source_revision_id, valid_time_utc, grid_cell_id, "
+        "t2m_c, d2m_c, u10_ms, v10_ms, tp_hourly_mm, sf_we_hourly_mm, swe_mm, snow_depth_cm, "
+        "snow_density_kg_m3, smlt_hourly_mm, snow_cover_pct, surface_pressure_pa, "
+        "deaccumulation_status, is_downscaling_model, native_resolution_preserved",
+        "valid_time_utc, observation_id",
+        pilot_id=pilot_id,
+        episode_id=episode_id,
+        source_revision_id=source_revision_id,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec or None,
+        extra_params=ep or None,
+    )
+
+
+@router.get("/triggers/snowfall")
+async def get_avalanche_triggers_snowfall(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    episode_id: str | None = Query(None),
+    source_revision_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_snowfall_windows",
+        "window_record_id, pilot_id, episode_id, source_revision_id, window_end_utc, "
+        "sf_we_6h_mm, sf_we_12h_mm, sf_we_24h_mm, sf_we_48h_mm, sf_we_72h_mm, "
+        "hn_24h_cm, hn_readiness_status, fixed_slr_used, completeness_status, method_version",
+        "window_end_utc, window_record_id",
+        pilot_id=pilot_id,
+        episode_id=episode_id,
+        source_revision_id=source_revision_id,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/triggers/snow-storage")
+async def get_avalanche_triggers_snow_storage(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    episode_id: str | None = Query(None),
+    source_revision_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_hourly_observations",
+        "observation_id, pilot_id, episode_id, source_revision_id, valid_time_utc, "
+        "swe_mm, snow_depth_cm, snow_density_kg_m3, sf_we_hourly_mm, smlt_hourly_mm, snow_cover_pct",
+        "valid_time_utc, observation_id",
+        pilot_id=pilot_id,
+        episode_id=episode_id,
+        source_revision_id=source_revision_id,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/triggers/wind")
+async def get_avalanche_triggers_wind(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    episode_id: str | None = Query(None),
+    source_revision_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_wind_observations",
+        "wind_summary_id, pilot_id, episode_id, source_revision_id, valid_hour_count, "
+        "calm_hour_count, mean_wind_speed_ms, max_hourly_wind_speed_ms, "
+        "hours_ge_high_wind_threshold, max_sustained_high_wind_hours, "
+        "circular_mean_wind_from_deg, circular_direction_variability, grid_wind_is_not_local_slope_wind",
+        "wind_summary_id",
+        pilot_id=pilot_id,
+        episode_id=episode_id,
+        source_revision_id=source_revision_id,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/triggers/wind-snow-transport")
+async def get_avalanche_triggers_wind_snow_transport(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    episode_id: str | None = Query(None),
+    source_revision_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_wind_snow_indicators",
+        "wind_snow_id, pilot_id, episode_id, source_revision_id, indicator_status, "
+        "indicator_score_0_1, matched_sx_azimuth_key, azimuth_mismatch_deg, sx_mean_deg, "
+        "actual_wind_loading_status, actual_wind_loading_validated",
+        "wind_snow_id",
+        pilot_id=pilot_id,
+        episode_id=episode_id,
+        source_revision_id=source_revision_id,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/triggers/warming")
+async def get_avalanche_triggers_warming(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    episode_id: str | None = Query(None),
+    source_revision_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_temperature_transitions",
+        "transition_id, pilot_id, episode_id, source_revision_id, t2m_min_c, t2m_max_c, "
+        "max_dt_6h_c, max_dt_12h_c, max_dt_24h_c, rapid_warming_24h_hours, "
+        "max_warm_spell_hours, t2m_is_not_snow_surface_temp",
+        "transition_id",
+        pilot_id=pilot_id,
+        episode_id=episode_id,
+        source_revision_id=source_revision_id,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/triggers/freeze-thaw")
+async def get_avalanche_triggers_freeze_thaw(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    episode_id: str | None = Query(None),
+    source_revision_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_temperature_transitions",
+        "transition_id, pilot_id, episode_id, source_revision_id, zero_c_crossing_count, "
+        "freeze_thaw_transition_count, positive_degree_hours_c_h, negative_degree_hours_c_h, "
+        "max_warm_spell_hours, max_sustained_subzero_hours, t2m_is_not_snow_surface_temp",
+        "transition_id",
+        pilot_id=pilot_id,
+        episode_id=episode_id,
+        source_revision_id=source_revision_id,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/triggers/rain-on-snow")
+async def get_avalanche_triggers_rain_on_snow(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    episode_id: str | None = Query(None),
+    source_revision_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_rain_on_snow_episodes",
+        "ros_id, pilot_id, episode_id, source_revision_id, ros_status, ros_episode_hours, "
+        "max_hourly_rain_proxy_mm, total_rain_proxy_mm, pre_interval_swe_mm, "
+        "physical_inconsistency_count, ros_is_not_avalanche_proof",
+        "ros_id",
+        pilot_id=pilot_id,
+        episode_id=episode_id,
+        source_revision_id=source_revision_id,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/triggers/snowmelt")
+async def get_avalanche_triggers_snowmelt(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    episode_id: str | None = Query(None),
+    source_revision_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_hourly_observations",
+        "observation_id, pilot_id, episode_id, source_revision_id, valid_time_utc, "
+        "smlt_hourly_mm, swe_mm, t2m_c, deaccumulation_status",
+        "valid_time_utc, observation_id",
+        pilot_id=pilot_id,
+        episode_id=episode_id,
+        source_revision_id=source_revision_id,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/triggers/compound")
+async def get_avalanche_triggers_compound(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    episode_id: str | None = Query(None),
+    source_revision_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_dynamic_indicators",
+        "indicator_id, pilot_id, episode_id, source_revision_id, new_snow_loading_score, "
+        "wind_snow_transport_score, rapid_warming_score, freeze_thaw_score, rain_on_snow_score, "
+        "snowmelt_score, compound_status, compound_research_score_0_1, missing_components_json, "
+        "silent_weight_redistribution, calibration_status, is_event_probability",
+        "indicator_id",
+        pilot_id=pilot_id,
+        episode_id=episode_id,
+        source_revision_id=source_revision_id,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/triggers/episodes")
+async def get_avalanche_triggers_episodes(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    episode_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_dynamic_indicators",
+        "indicator_id, pilot_id, episode_id, source_revision_id, compound_status, "
+        "compound_research_score_0_1, calibration_status, is_event_probability, method_version",
+        "episode_id, pilot_id",
+        pilot_id=pilot_id,
+        episode_id=episode_id,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/triggers/pra-matches")
+async def get_avalanche_triggers_pra_matches(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    pra_candidate_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["pra_candidate_id = :pcid"] if pra_candidate_id else None
+    ep: dict[str, object] | None = {"pcid": pra_candidate_id} if pra_candidate_id else None
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_pra_weather_crosswalk",
+        "crosswalk_id, pra_candidate_id, pilot_id, meteo_grid_id, intersecting_area_m2, "
+        "native_meteo_resolution_deg, source_timestamp_utc, static_pra_revision, "
+        "dynamic_trigger_revision, is_downscaling_model, native_resolution_preserved",
+        "crosswalk_id",
+        pilot_id=pilot_id,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/triggers/historical-matches")
+async def get_avalanche_triggers_historical_matches(
+    connection: Database,
+    province_code: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["province_code = :pcode"] if province_code else None
+    ep: dict[str, object] | None = {"pcode": province_code} if province_code else None
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_historical_matches",
+        "match_id, canonical_event_id, event_name, province_code, geometry_type, "
+        "temporal_precision, event_time_start_utc, matched_episode_id, pre_event_only_enforced, "
+        "post_event_leakage_used, validation_support_status, strict_as_of_eligible, "
+        "negative_label_count, reason",
+        "match_id",
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/triggers/temporal-readiness")
+async def get_avalanche_triggers_temporal_readiness(
+    connection: Database,
+    source_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["source_id = :source_id"] if source_id else None
+    ep: dict[str, object] | None = {"source_id": source_id} if source_id else None
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_temporal_provenance",
+        "provenance_id, source_id, source_class, observation_time_utc, valid_start_utc, "
+        "valid_end_utc, publication_time_utc, revision_available_time_utc, retrieval_time_utc, "
+        "information_cutoff_utc, data_vintage_id, temporal_leakage_detected, "
+        "strict_as_of_eligible, eligibility_reason",
+        "provenance_id",
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/triggers/data-quality")
+async def get_avalanche_triggers_data_quality(
+    connection: Database,
+    scope_level: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["scope_level = :scope_level"] if scope_level else None
+    ep: dict[str, object] | None = {"scope_level": scope_level} if scope_level else None
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_data_quality",
+        "quality_id, scope_level, scope_id, province_code, province_name, dem_coverage_pct, "
+        "pra_coverage_pct, monthly_snow_context_available, hourly_t2m_available, "
+        "hourly_sf_we_available, hourly_wind_available, rain_on_snow_support_available, "
+        "direct_high_elevation_obs_available, snowpack_stratigraphy_available, "
+        "dynamic_trigger_eligibility, qa_details_json, method_version",
+        "quality_id",
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/triggers/artifacts")
+async def get_avalanche_triggers_artifacts(
+    connection: Database,
+    source_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["source_id = :source_id"] if source_id else None
+    ep: dict[str, object] | None = {"source_id": source_id} if source_id else None
+    return await _query_av5_table(
+        connection,
+        "avalanche_trigger_source_revisions",
+        "source_revision_id, source_id, dataset_name, provider_request_id, acquisition_status, "
+        "downloaded_bytes, artifact_sha256, grid_fingerprint, temporal_start_utc, "
+        "temporal_end_utc, retrieved_at_utc, scientific_limitations",
+        "source_revision_id",
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )

@@ -45,3 +45,9 @@
 - `AV4-LIM-03`: Ulusal DEM kapsamı `%17,79` (`19` pafta, `32` il), tam fiziksel girdi desteği (DEM + WorldCover 10m + ERA5-Land) `%15,05` (`25` il) ile sınırlıdır; Türkiye'nin `%84,95`'i (`662.635,86 km²`) `INSUFFICIENT_DATA_UNASSESSED` durumundadır (`N37E035` ve `N38E041` paftalarında yerel 10 m WorldCover eksiktir).
 - `AV4-LIM-04`: `WEIGHTED_LINEAR_SUM` senaryolarında `>= 0,50` eşiği düz fakat karlı ve ormansız arazileri aday alanına dahil edebildiğinden yüksek duyarlılık (`>= 0,80`) veya `FUZZY_AND_MIN` / eğim kapısı duyarlılık analizinde ayrı raporlanmıştır.
 - `AV4-LIM-05`: Winstral `Sx` 4 yönlü statik topografik korunaklılık senaryosudur (`is_current_wind_loading=false`); güncel rüzgârla kar taşınımı, dinamik tetikleyici, yayılım/runout simülasyonu veya resmî uyarı üretilmez.
+
+
+## AVALANCHE-4R ve AVALANCHE-5 Bilimsel Sınırlamalar Güncellemesi (27 Aralık 2026)
+
+- **AV-4R:** Türkiye'nin `%85,52`'si (`667.089,48 km²`) DEM/WorldCover eksikliği nedeniyle hâlâ `UNASSESSED` durumundadır; `108` pilot PRA poligonu pilot AOI pencere sınırında kesilmiştir (`TRUNCATED_AT_PILOT_AOI_BOUNDARY_RECONCILIATION_PENDING`); doğrulanmış tarihsel `RELEASE_POLYGON` sayısı `0`'dır (`ROC-AUC = NULL`).
+- **AV-5:** `0,1°` (~9 km) ERA5-Land saatlik verisi 6 dağlık pilotun 3 kış epizodunu (`4.320` saat) kapsar ve Türkiye ulusal operasyonel verisi değildir (`75/81` il `NO_HOURLY_REANALYSIS_ACQUIRED_UNASSESSED`). Doğrudan yüksek irtifa (`>= 2.000 m`) meteoroloji istasyonu, `HN24/48/72` ölçümü, kar paketi stratigrafisi, zayıf tabaka gözlemi ve doğrulanmış rüzgâr yüklemesi bulunmamaktadır (`strict_as_of_eligible = false`, `actual_wind_loading_validated = false`, `negative_label_count = 0`).

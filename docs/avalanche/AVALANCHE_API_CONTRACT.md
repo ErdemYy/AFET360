@@ -54,3 +54,11 @@ Mevcut `58` GET uç noktası korunmuş, `+15` yeni `/api/v1/avalanche/susceptibi
 
 - `/map/layers` sözleşmesi `avalanche_pra_release_candidates_vector` ve `avalanche_static_susceptibility_geotiff` (`renderable_now=false`, `tile_url=null`, `fake_raster_urls_emitted=false`) ile additive genişletilmiştir.
 - `CONNECTED_EMPTY`, `CONNECTED_POPULATED`, HTTP `503`, `include_synthetic=false`, `bbox`, `method_version`, `scenario_id`, 2 MiB geometri limiti ve `5000ms` timeout tüm uçlarda korunur.
+
+
+## AVALANCHE-5 Salt Okunur Dinamik Tetikleyici Endpoint'leri (`+20 GET -> 93` Toplam)
+
+Mevcut `73` salt okunur GET endpoint'i korunarak `/api/v1/avalanche/triggers/*` altında `20` yeni salt okunur GET endpoint'i eklenmiştir (`0` yazma endpoint'i):
+`/triggers/overview`, `/triggers/sources`, `/triggers/methods`, `/triggers/coverage`, `/triggers/observations`, `/triggers/snowfall`, `/triggers/snow-storage`, `/triggers/wind`, `/triggers/wind-snow-transport`, `/triggers/warming`, `/triggers/freeze-thaw`, `/triggers/rain-on-snow`, `/triggers/snowmelt`, `/triggers/compound`, `/triggers/episodes`, `/triggers/pra-matches`, `/triggers/historical-matches`, `/triggers/temporal-readiness`, `/triggers/data-quality`, `/triggers/artifacts`.
+
+Tüm endpoint'ler `include_synthetic` (varsayılan `false`), revizyon/pilot/epizot/zaman penceresi ve sayfalama filtrelerini destekler; DB kapalı (`HTTP 503`), bağlı boş (`CONNECTED_EMPTY`) ve bağlı dolu (`CONNECTED_POPULATED`) durumlarını ayırır.
