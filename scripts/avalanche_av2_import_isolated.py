@@ -7,6 +7,7 @@ Supports idempotent second import and verifies FK integrity across all AV-2 tabl
 
 from __future__ import annotations
 
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -22,10 +23,19 @@ from afet360_api.avalanche.source_registry import AVALANCHE_SOURCE_REGISTRY  # n
 
 
 def import_av2_into_isolated_db(
-    admin_db_url: str, summary_path: Path
-) -> dict[str, int]:
-    """Import verified AV-2 historical inventory into an isolated disposable PostGIS test DB."""
-    summary: dict[str, Any] = json.loads(summary_path.read_text(encoding="utf-8"))
+    admin_db_url: str,
+    summary_path: Path,
+    *,
+    expected_sha256: str | None = None,
+) -> dict[str, Any]:
+    """Import verified AV-2/AV-2R historical inventory into an isolated disposable PostGIS test DB."""
+    raw_bytes = summary_path.read_bytes()
+    actual_sha256 = sha256(raw_bytes).hexdigest()
+    if expected_sha256 is not None and actual_sha256 != expected_sha256.lower():
+        raise ValueError(
+            f"Summary SHA-256 mismatch: expected {expected_sha256}, got {actual_sha256}"
+        )
+    summary: dict[str, Any] = json.loads(raw_bytes.decode("utf-8"))
     engine = create_engine(admin_db_url)
     with engine.begin() as conn:
         db_name = str(conn.scalar(text("SELECT current_database()")))
@@ -53,6 +63,28 @@ def import_av2_into_isolated_db(
                 ),
                 s.model_dump(mode="json"),
             )
+
+        # 1b. Ensure dataset revisions exist for FK fk_av_event_dataset_revision
+        seen_revs: set[tuple[str, str]] = set()
+        for sr in summary["source_records"]:
+            rev_key = (str(sr["source_id"]), str(sr["source_revision"]))
+            if rev_key not in seen_revs:
+                seen_revs.add(rev_key)
+                conn.execute(
+                    text(
+                        "INSERT INTO avalanche.avalanche_dataset_revisions "
+                        "(revision_id, source_id, source_revision, sha256_manifest, is_synthetic, notes) "
+                        "VALUES (:rid, :sid, :srev, :sha, FALSE, :notes) "
+                        "ON CONFLICT (source_id, source_revision) DO NOTHING"
+                    ),
+                    {
+                        "rid": f"av2_rev_{sr['source_revision']}",
+                        "sid": sr["source_id"],
+                        "srev": sr["source_revision"],
+                        "sha": sr["source_sha256"],
+                        "notes": f"Verified CC-BY-3.0 source document ({sr['doi_or_url']})",
+                    },
+                )
 
         # 2. Source records
         for sr in summary["source_records"]:
@@ -90,14 +122,18 @@ def import_av2_into_isolated_db(
                 text(
                     "INSERT INTO avalanche.avalanche_historical_events "
                     "(event_id, source_id, source_record_id, source_revision, event_time_utc, "
-                    "event_time_precision, event_year, event_month, event_season_label, "
+                    "event_date_local, event_time_precision, time_interval_start, time_interval_end, "
+                    "timezone_evidence, relative_event_order, source_reported_time_text, "
+                    "event_year, event_month, event_season_label, "
                     "geometry_type, latitude_deg, longitude_deg, has_verified_polygon_geometry, "
                     "geometry_wkt_or_uri, geometry_sha256, location_uncertainty_m, "
                     "location_uncertainty_band, location_uncertainty_basis, avalanche_type, "
                     "trigger_type, documented_impacts_json, evidence_status, province_code, "
                     "training_label_eligible, is_synthetic) "
                     "VALUES (:event_id, 'academic_turkiye_avalanche_inventories', :source_record_id, "
-                    ":source_revision, :event_time_utc, :event_time_precision, :event_year, "
+                    ":source_revision, :event_time_utc, :event_date_local, :event_time_precision, "
+                    ":time_interval_start, :time_interval_end, :timezone_evidence, :relative_event_order, "
+                    ":source_reported_time_text, :event_year, "
                     ":event_month, :event_season_label, :geometry_type, :latitude_deg, :longitude_deg, "
                     ":has_verified_polygon_geometry, :geometry_wkt_or_uri, :geometry_sha256, "
                     ":unc_m, :unc_band, :unc_basis, :avalanche_type, :trigger_type, "
@@ -140,6 +176,43 @@ def import_av2_into_isolated_db(
                     "ON CONFLICT (reconciliation_id) DO NOTHING"
                 ),
                 rec,
+            )
+
+        # 5b. Temporal & spatial uncertainty records (AV-2R)
+        for unc in summary.get("uncertainty_records", []):
+            conn.execute(
+                text(
+                    "INSERT INTO avalanche.avalanche_event_uncertainty "
+                    "(uncertainty_id, event_id, event_time_precision, event_time_local_note, "
+                    "timezone_verified, event_interval_start_utc, event_interval_end_utc, "
+                    "geometry_type, location_uncertainty_m, location_uncertainty_band, "
+                    "geocoding_provenance, coordinates_fabricated) "
+                    "VALUES (:uncertainty_id, :event_id, :event_time_precision, :event_time_local_note, "
+                    ":timezone_verified, :event_interval_start_utc, :event_interval_end_utc, "
+                    ":geometry_type, :location_uncertainty_m, :location_uncertainty_band, "
+                    ":geocoding_provenance, :coordinates_fabricated) "
+                    "ON CONFLICT (uncertainty_id) DO NOTHING"
+                ),
+                unc,
+            )
+
+        # 5c. Canonical event revisions (AV-2R)
+        for rev in summary.get("event_revisions", []):
+            conn.execute(
+                text(
+                    "INSERT INTO avalanche.avalanche_event_revisions "
+                    "(revision_id, event_id, revision_number, event_series_class, district_name, "
+                    "locality_name, observed_measurements_json, model_derived_estimates_json, "
+                    "revision_summary) "
+                    "VALUES (:revision_id, :event_id, :revision_number, :event_series_class, :district_name, "
+                    ":locality_name, CAST(:obs_j AS jsonb), CAST(:mod_j AS jsonb), :revision_summary) "
+                    "ON CONFLICT (revision_id) DO NOTHING"
+                ),
+                {
+                    **rev,
+                    "obs_j": json.dumps(rev["observed_measurements_json"]),
+                    "mod_j": json.dumps(rev["model_derived_estimates_json"]),
+                },
             )
 
         # 6. Terrain matches
@@ -237,11 +310,14 @@ def import_av2_into_isolated_db(
                 },
             )
 
-        counts = {
+        counts: dict[str, Any] = {
+            "summary_sha256": actual_sha256,
             "source_records": len(summary["source_records"]),
             "canonical_events": len(summary["canonical_events"]),
             "evidence_links": len(summary["evidence_links"]),
             "reconciliation": len(summary["reconciliation_candidates"]),
+            "uncertainty_records": len(summary.get("uncertainty_records", [])),
+            "event_revisions": len(summary.get("event_revisions", [])),
             "terrain_matches": len(summary["terrain_matches"]),
             "impacts": len(summary["documented_impacts"]),
             "aggregates": len(summary["aggregate_statistics"]),

@@ -33,7 +33,41 @@ from .contracts import (
     evaluate_event_training_eligibility,
 )
 
-AV2_INVENTORY_CONTRACT_VERSION: str = "av2.historical_inventory.v1"
+AV2_INVENTORY_CONTRACT_VERSION: str = "av2r.historical_inventory.v2"
+
+
+def validate_corroborated_multi_source(
+    evidence_status: EventEvidenceStatus,
+    acquired_document_sha256s: list[str] | tuple[str, ...],
+) -> None:
+    """Enforce that CORROBORATED_MULTI_SOURCE requires >=2 independently acquired documents.
+
+    Different citations quoted inside the same single PDF share the same document SHA-256
+    and MUST NOT be promoted to CORROBORATED_MULTI_SOURCE.
+    """
+    distinct_docs = {h.strip().lower() for h in acquired_document_sha256s if h and h.strip()}
+    if evidence_status == "CORROBORATED_MULTI_SOURCE" and len(distinct_docs) < 2:
+        raise ValueError(
+            "CORROBORATED_MULTI_SOURCE requires >=2 independently acquired source documents "
+            f"(distinct source_sha256 count = {len(distinct_docs)}); multiple citations within "
+            "a single PDF are NOT independent multi-source corroboration."
+        )
+
+
+class SourceIndependenceSummaryContract(BaseModel):
+    """Explicit AV-2R accounting separating acquired documents from upstream citations."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    independently_acquired_document_count: int = Field(ge=0)
+    cited_upstream_source_count: int = Field(ge=0)
+    source_record_count: int = Field(ge=0)
+    evidence_link_count: int = Field(ge=0)
+    canonical_event_count: int = Field(ge=0)
+    verified_independent_event_count: int = Field(ge=0)
+    verified_single_document_event_count: int = Field(ge=0)
+    unverified_event_count: int = Field(ge=0)
+    unresolved_candidate_count: int = Field(ge=0)
 
 EventSeriesClass = Literal[
     "SINGLE_AVALANCHE",
@@ -227,6 +261,12 @@ def build_canonical_event_from_fields(
     source_license_cleared_for_training: bool,
     event_time_utc: datetime | None,
     event_time_precision: EventTimePrecision,
+    event_date_local: str | None = None,
+    time_interval_start: datetime | None = None,
+    time_interval_end: datetime | None = None,
+    timezone_evidence: str | None = None,
+    relative_event_order: int | None = None,
+    source_reported_time_text: str | None = None,
     event_year: int | None,
     event_month: int | None,
     event_season_label: str | None,
@@ -256,7 +296,13 @@ def build_canonical_event_from_fields(
         source_revision=source_revision,
         source_license_cleared_for_training=source_license_cleared_for_training,
         event_time_utc=event_time_utc,
+        event_date_local=event_date_local,
         event_time_precision=event_time_precision,
+        time_interval_start=time_interval_start,
+        time_interval_end=time_interval_end,
+        timezone_evidence=timezone_evidence,
+        relative_event_order=relative_event_order,
+        source_reported_time_text=source_reported_time_text,
         event_year=event_year,
         event_month=event_month,
         event_season_label=event_season_label,

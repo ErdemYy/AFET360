@@ -5,6 +5,39 @@
 -- Preserves existing avalanche.avalanche_historical_events without duplication;
 -- Zero BYTEA columns; afet360_app strictly SELECT-only.
 
+-- 0. AV-2R temporal precision & interval hardening on avalanche_historical_events
+ALTER TABLE avalanche.avalanche_historical_events
+    ADD COLUMN IF NOT EXISTS event_date_local VARCHAR(10),
+    ADD COLUMN IF NOT EXISTS time_interval_start TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS time_interval_end TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS timezone_evidence TEXT,
+    ADD COLUMN IF NOT EXISTS relative_event_order INTEGER CHECK (relative_event_order IS NULL OR relative_event_order >= 1),
+    ADD COLUMN IF NOT EXISTS source_reported_time_text TEXT;
+
+ALTER TABLE avalanche.avalanche_historical_events
+    DROP CONSTRAINT IF EXISTS chk_av_event_temporal_precision_parity;
+ALTER TABLE avalanche.avalanche_historical_events
+    ADD CONSTRAINT chk_av_event_temporal_precision_parity CHECK (
+        (
+            (time_interval_start IS NULL AND time_interval_end IS NULL)
+            OR (time_interval_start IS NOT NULL AND time_interval_end IS NOT NULL AND time_interval_start <= time_interval_end)
+        )
+        AND (
+            (event_time_precision = 'EXACT_MINUTE' AND event_time_utc IS NOT NULL)
+            OR (
+                event_time_precision IN ('EXACT_HOUR', 'EXACT_DAY')
+                AND (
+                    event_time_utc IS NOT NULL
+                    OR (time_interval_start IS NOT NULL AND time_interval_end IS NOT NULL)
+                )
+            )
+            OR (event_time_precision = 'MONTH_ONLY' AND event_time_utc IS NULL AND event_year IS NOT NULL AND event_month BETWEEN 1 AND 12)
+            OR (event_time_precision = 'YEAR_ONLY' AND event_time_utc IS NULL AND event_year IS NOT NULL AND event_month IS NULL)
+            OR (event_time_precision = 'SEASON_ONLY' AND event_time_utc IS NULL AND event_season_label IS NOT NULL)
+            OR (event_time_precision = 'UNKNOWN' AND event_time_utc IS NULL AND event_year IS NULL AND event_month IS NULL AND event_season_label IS NULL)
+        )
+    );
+
 -- 1. Raw attributed source records (Level 1: SOURCE_RECORD)
 CREATE TABLE IF NOT EXISTS avalanche.avalanche_event_source_records (
     source_record_id VARCHAR(128) PRIMARY KEY,

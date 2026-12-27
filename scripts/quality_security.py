@@ -195,7 +195,18 @@ def verified_false_positive_finding(
     if mode == "git" and relative == "apps/api/afet360_api/flood/routes.py":
         return bool(re.fullmatch(r'"layer_key":\s*"hydrobasins_l[68]",?', stripped))
     if relative == "scripts/avalanche_av2_acquire_sources.py":
-        return bool(re.fullmatch(r'"source_key":\s*"[a-z0-9_]+",?', stripped))
+        return sha256(stripped.encode("utf-8")).hexdigest() in {
+            "76ac15d2d505559d0ad743110a8a7406ee4c2ff206a502a6b998e98fba4ba9c2",
+            "a78d710c9971dd644961ae778aad608b1f227a3b381ca3ecb9e6a2ebd4e1370a",
+            "adc504d6dbf88617e00dfc54ea5794de6ed0ab0068e52c5bc71d0bf5b9ac6bb4",
+            "8da099cc6bc3af5f0452dde55c61d0b41005d8ab8fcaa3e3742c34a37196c7f2",
+            "484fcba1a4af8b7ac9270ebec0ca1dbdaffbc754696d1adc27a1ea1696b5740c",
+            "f746262bd74d4f048674ca4ab7f890409af1814e00c464fa2519bc7236e252ad",
+            "e986658537ece99377ed27266a09e0430e2a26580ac98827dcbbb4921fd79e8e",
+            "edb2b0862d3471207f78a9b7989539550094dc7555ed4687f886e86576dd3276",
+            "e5d30d9e900a7ffd15d266abd4af1acd84db8beeeb7a6298bd54422157655d35",
+            "5604b400b1c2f04ca57ae24ba48fb12ec83e49cba39510168c0495d1be6aec2a",
+        }
     if relative == "scripts/avalanche_av2_pipeline.py":
         return (
             sha256(stripped.encode("utf-8")).hexdigest()

@@ -13,14 +13,54 @@ Enforces:
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import math
 import re
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-AVALANCHE_CONTRACT_VERSION: str = "av0r.contracts.v2"
+AVALANCHE_CONTRACT_VERSION: str = "av2r.contracts.v3"
+TURKIYE_IANA_TIMEZONE: str = "Europe/Istanbul"
+_LOCAL_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def resolve_turkiye_local_day_interval_utc(
+    local_date_iso: str,
+) -> tuple[datetime, datetime, str]:
+    """Convert a verified Turkiye local date (YYYY-MM-DD) into a UTC day interval.
+
+    Uses IANA ``Europe/Istanbul`` historical transition rules (e.g. EET UTC+02:00
+    in winters before Sept 2016; permanent TRT UTC+03:00 from Sept 2016 onward).
+    Never fabricates a 00:00 UTC midnight point timestamp as a real event hour.
+    """
+    if not _LOCAL_DATE_RE.match(local_date_iso):
+        raise ValueError(f"local_date_iso must match YYYY-MM-DD: {local_date_iso!r}")
+    year, month, day = (int(p) for p in local_date_iso.split("-"))
+    tz = ZoneInfo(TURKIYE_IANA_TIMEZONE)
+    local_start = datetime(year, month, day, 0, 0, 0, tzinfo=tz)
+    local_next_day = datetime(year, month, day, 0, 0, 0, tzinfo=tz) + timedelta(days=1)
+    # Re-localize next day to handle DST transition days accurately
+    local_end = datetime(
+        local_next_day.year,
+        local_next_day.month,
+        local_next_day.day,
+        0,
+        0,
+        0,
+        tzinfo=tz,
+    ) - timedelta(seconds=1)
+    start_utc = local_start.astimezone(timezone.utc)
+    end_utc = local_end.astimezone(timezone.utc)
+    offset_start = local_start.utcoffset()
+    offset_h = int(offset_start.total_seconds() // 3600) if offset_start else 0
+    tz_abbr = local_start.tzname() or f"UTC{offset_h:+d}"
+    evidence = (
+        f"IANA {TURKIYE_IANA_TIMEZONE}: {local_date_iso} resolved as {tz_abbr} "
+        f"(UTC{offset_h:+03d}:00) -> [{start_utc.isoformat()}, {end_utc.isoformat()}]"
+    )
+    return start_utc, end_utc, evidence
 
 EXACT_TIME_PRECISIONS: frozenset[str] = frozenset(
     {"EXACT_MINUTE", "EXACT_HOUR", "EXACT_DAY"}
@@ -220,10 +260,21 @@ class CanonicalAvalancheEventContract(_StrictContract):
     source_revision: str = Field(min_length=1, max_length=128)
     source_license_cleared_for_training: bool = False
     event_time_utc: datetime | None = None
+    event_date_local: str | None = None
     event_time_precision: EventTimePrecision
+    time_interval_start: datetime | None = None
+    time_interval_end: datetime | None = None
+    timezone_evidence: str | None = None
+    relative_event_order: int | None = Field(default=None, ge=1)
+    source_reported_time_text: str | None = None
     event_year: int | None = Field(default=None, ge=1800, le=2100)
     event_month: int | None = Field(default=None, ge=1, le=12)
     event_season_label: str | None = None
+
+    @property
+    def time_precision(self) -> EventTimePrecision:
+        """Alias exposing event_time_precision under the AV-2R temporal field name."""
+        return self.event_time_precision
     geometry_type: AvalancheGeometryType
     latitude_deg: float | None = Field(default=None, ge=35.5, le=42.5)
     longitude_deg: float | None = Field(default=None, ge=25.5, le=45.5)
@@ -241,16 +292,23 @@ class CanonicalAvalancheEventContract(_StrictContract):
     absence_of_record_is_negative_sample: Literal[False] = False
     is_synthetic: bool = False
 
-    @field_validator("event_time_utc")
+    @field_validator("event_time_utc", "time_interval_start", "time_interval_end")
     @classmethod
     def _check_and_normalize_utc(cls, value: datetime | None) -> datetime | None:
         if value is None:
             return None
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError(
-                "event_time_utc must be timezone-aware with a valid UTC offset"
+                "event_time_utc and time intervals must be timezone-aware with a valid UTC offset"
             )
         return value.astimezone(timezone.utc)
+
+    @field_validator("event_date_local")
+    @classmethod
+    def _check_event_date_local(cls, value: str | None) -> str | None:
+        if value is not None and not _LOCAL_DATE_RE.match(value):
+            raise ValueError("event_date_local must match YYYY-MM-DD")
+        return value
 
     @field_validator("latitude_deg", "longitude_deg")
     @classmethod
@@ -283,11 +341,54 @@ class CanonicalAvalancheEventContract(_StrictContract):
                 "latitude_deg and longitude_deg must both be present or both be None"
             )
 
-        # 2. Temporal precision vs timestamp & coarse date fields
-        if self.event_time_precision in EXACT_TIME_PRECISIONS:
+        # 2. Temporal precision vs timestamp, interval & coarse date fields
+        if (self.time_interval_start is None) != (self.time_interval_end is None):
+            raise ValueError(
+                "time_interval_start and time_interval_end must both be present or both be None"
+            )
+        if (
+            self.time_interval_start is not None
+            and self.time_interval_end is not None
+            and self.time_interval_start > self.time_interval_end
+        ):
+            raise ValueError(
+                "time_interval_start must be less than or equal to time_interval_end"
+            )
+
+        has_interval = (
+            self.time_interval_start is not None
+            and self.time_interval_end is not None
+        )
+
+        if self.event_time_precision == "EXACT_MINUTE":
             if self.event_time_utc is None:
                 raise ValueError(
-                    f"event_time_utc is required when event_time_precision is {self.event_time_precision}"
+                    "event_time_utc is required when event_time_precision is EXACT_MINUTE"
+                )
+        elif self.event_time_precision == "EXACT_HOUR":
+            if self.event_time_utc is None and not has_interval:
+                raise ValueError(
+                    "event_time_utc is required (or explicit hourly time_interval_start/end) "
+                    "when event_time_precision is EXACT_HOUR"
+                )
+            if self.event_time_utc is not None and (
+                self.event_time_utc.minute != 0 or self.event_time_utc.second != 0
+            ):
+                raise ValueError(
+                    "EXACT_HOUR precision forbids fabricated non-zero minute/second in event_time_utc "
+                    "(hourly support is NOT exact minute support; use time_interval_start/end)"
+                )
+        elif self.event_time_precision == "EXACT_DAY":
+            if has_interval and self.event_date_local is not None:
+                if self.event_time_utc is not None:
+                    raise ValueError(
+                        "EXACT_DAY records represented as a day interval must keep event_time_utc=None "
+                        "(do not fabricate 00:00 midnight as a real event hour)"
+                    )
+            elif self.event_time_utc is None:
+                raise ValueError(
+                    "event_time_utc is required (or event_date_local with day time_interval_start/end) "
+                    "when event_time_precision is EXACT_DAY"
                 )
         elif self.event_time_precision == "MONTH_ONLY":
             if self.event_time_utc is not None:
@@ -546,17 +647,24 @@ def evaluate_event_training_eligibility_detailed(
     evidence_ok = event.evidence_status in VERIFIED_EVENT_STATUSES
 
     # Temporal dimension depends on target problem
+    has_exact_interval = (
+        event.time_interval_start is not None and event.time_interval_end is not None
+    )
     if target == "DYNAMIC_HAZARD_TIMING":
-        temporal_ok = (
-            event.event_time_precision in EXACT_TIME_PRECISIONS
-            and event.event_time_utc is not None
+        temporal_ok = event.event_time_precision in EXACT_TIME_PRECISIONS and (
+            event.event_time_utc is not None
+            or (
+                event.event_time_precision in ("EXACT_HOUR", "EXACT_DAY")
+                and has_exact_interval
+            )
         )
     else:
         # Static release susceptibility or impact/runout requires at least non-UNKNOWN time
-        # and if exact precision is declared, real UTC timestamp must exist.
+        # and if exact precision is declared, real UTC timestamp or verified interval must exist.
         temporal_ok = event.event_time_precision != "UNKNOWN" and (
             event.event_time_precision not in EXACT_TIME_PRECISIONS
             or event.event_time_utc is not None
+            or has_exact_interval
         )
 
     # Spatial dimension depends strictly on target problem

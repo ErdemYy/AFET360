@@ -32,16 +32,19 @@ sys.path.insert(0, str(REPO_ROOT / "apps" / "api"))
 
 from afet360_api.avalanche.contracts import (  # noqa: E402
     DocumentedAvalancheImpactContract,
+    resolve_turkiye_local_day_interval_utc,
 )
 from afet360_api.avalanche.historical_inventory import (  # noqa: E402
     ALL_TRAINING_TARGETS,
     AV2_INVENTORY_CONTRACT_VERSION,
     EventTerrainMatchContract,
     ReconciliationCandidateContract,
+    SourceIndependenceSummaryContract,
     SourceRecordContract,
     build_canonical_event_from_fields,
     deterministic_av2_id,
     evaluate_all_training_targets,
+    validate_corroborated_multi_source,
 )
 from afet360_api.avalanche.terrain_engine import (  # noqa: E402
     ESA_WORLDCOVER_CLASSES,
@@ -328,7 +331,7 @@ def main() -> None:
             "destroyed_buildings_count": 72,
             "damaged_mosque": True,
         },
-        "CORROBORATED_MULTI_SOURCE",
+        "VERIFIED_PEER_REVIEWED",
     )
     sr_uz_1993_first = _sr(
         "uzengili_1993_first_channel_fill",
@@ -338,8 +341,8 @@ def main() -> None:
         "Merkez",
         "Üzengili channel (Soğanlı Mountains)",
         "1993-01-18",
-        "EXACT_MINUTE",
-        "07:30 LT (minutes before second destructive slide)",
+        "EXACT_HOUR",
+        "a few minutes before 07:30 LT (no exact minute documented)",
         True,
         "SEQUENTIAL_AVALANCHE_PAIR",
         "SETTLEMENT_CENTROID",
@@ -603,10 +606,15 @@ def main() -> None:
     ]
 
     # =========================================================================
-    # LEVEL 3: CANONICAL_AVALANCHE_EVENT (10 independent canonical events)
+    # LEVEL 3: CANONICAL_AVALANCHE_EVENT (11 canonical events — AV-2R hardened)
     # =========================================================================
     def _ce_id(slug: str) -> str:
         return deterministic_av2_id("av2ev", slug)
+
+    zigana_start, zigana_end, zigana_tz = resolve_turkiye_local_day_interval_utc("2009-01-25")
+    demirkazik_start, demirkazik_end, demirkazik_tz = resolve_turkiye_local_day_interval_utc("2006-02-11")
+    kast25_start, kast25_end, kast25_tz = resolve_turkiye_local_day_interval_utc("1992-12-25")
+    kast30_start, kast30_end, kast30_tz = resolve_turkiye_local_day_interval_utc("1992-12-30")
 
     canonical_specs: list[dict[str, Any]] = [
         {
@@ -616,7 +624,13 @@ def main() -> None:
             "district": "Merkez",
             "locality": "Üzengili village (2nd destructive slide of sequential pair)",
             "event_time_utc": datetime(1993, 1, 18, 5, 30, tzinfo=timezone.utc),
+            "event_date_local": "1993-01-18",
             "event_time_precision": "EXACT_MINUTE",
+            "time_interval_start": datetime(1993, 1, 18, 5, 30, 0, tzinfo=timezone.utc),
+            "time_interval_end": datetime(1993, 1, 18, 5, 30, 59, tzinfo=timezone.utc),
+            "timezone_evidence": "IANA Europe/Istanbul: 1993-01-18 winter EET (UTC+02:00); 07:30 LT -> 05:30 UTC",
+            "relative_event_order": 2,
+            "source_reported_time_text": "18 January 1993, 07:30 LT (Aydin et al. 2014 Sec 4.1)",
             "event_year": 1993,
             "event_month": 1,
             "event_season_label": None,
@@ -634,11 +648,11 @@ def main() -> None:
                 damaged_buildings_count=85,
                 affected_infrastructure=("residential_houses_85_buried_72_destroyed", "village_mosque"),
                 impact_verified=True,
-                impact_notes="Corroborated by Gurer & Naaim (1993) and GDDA sketch in Aydin et al. (2014) NHESS.",
+                impact_notes="Cited from Gurer & Naaim (1993) and GDDA sketch inside single acquired PDF Aydin et al. (2014) NHESS (NOT independent multi-document corroboration).",
             ),
             "impact_scope": "SINGLE_EVENT_DOCUMENTED",
             "destroyed_buildings": 72,
-            "evidence_status": "CORROBORATED_MULTI_SOURCE",
+            "evidence_status": "VERIFIED_PEER_REVIEWED",
             "province_code": "TR-69",
             "province_name": "Bayburt",
             "observed_measurements": sr_uz_1993_gurer.observed_measurements_json,
@@ -650,8 +664,14 @@ def main() -> None:
             "event_series_class": "SEQUENTIAL_AVALANCHE_PAIR",
             "district": "Merkez",
             "locality": "Üzengili channel (1st sequential slide filling track)",
-            "event_time_utc": datetime(1993, 1, 18, 5, 25, tzinfo=timezone.utc),
+            "event_time_utc": None,
+            "event_date_local": "1993-01-18",
             "event_time_precision": "EXACT_HOUR",
+            "time_interval_start": datetime(1993, 1, 18, 5, 0, 0, tzinfo=timezone.utc),
+            "time_interval_end": datetime(1993, 1, 18, 5, 30, 0, tzinfo=timezone.utc),
+            "timezone_evidence": "IANA Europe/Istanbul: 1993-01-18 winter EET (UTC+02:00); a few minutes before 07:30 LT -> [05:00 UTC, 05:30 UTC] interval (exact minute undocumented)",
+            "relative_event_order": 1,
+            "source_reported_time_text": "a few minutes before the second avalanche at 07:30 LT (Aydin et al. 2014 Sec 4.1 & 7.1)",
             "event_year": 1993,
             "event_month": 1,
             "event_season_label": None,
@@ -665,7 +685,7 @@ def main() -> None:
             "trigger": "NATURAL",
             "impacts": DocumentedAvalancheImpactContract(
                 impact_verified=False,
-                impact_notes="Filled valley channel minutes before 2nd destructive slide; separate casualties unreported (NULL).",
+                impact_notes="Filled valley channel a few minutes before 2nd destructive slide; separate casualties unreported (NULL).",
             ),
             "impact_scope": "UNREPORTED_NULL",
             "destroyed_buildings": None,
@@ -841,8 +861,14 @@ def main() -> None:
             "event_series_class": "SINGLE_AVALANCHE",
             "district": None,
             "locality": "Zigana Pass",
-            "event_time_utc": datetime(2009, 1, 25, 0, 0, tzinfo=timezone.utc),
+            "event_time_utc": None,
+            "event_date_local": "2009-01-25",
             "event_time_precision": "EXACT_DAY",
+            "time_interval_start": zigana_start,
+            "time_interval_end": zigana_end,
+            "timezone_evidence": zigana_tz,
+            "relative_event_order": None,
+            "source_reported_time_text": "25 January 2009 (date only; no hour reported in Aydin et al. 2014 Sec 3)",
             "event_year": 2009,
             "event_month": 1,
             "event_season_label": None,
@@ -858,7 +884,7 @@ def main() -> None:
                 fatalities_count=10,
                 buried_count=17,
                 impact_verified=True,
-                impact_notes="Aydin et al. (2014) Sec 3: 17 mountaineers buried, 10 fatalities on 25 Jan 2009 (EXACT_DAY; 00:00 UTC is date anchor only, NOT event hour).",
+                impact_notes="Aydin et al. (2014) Sec 3: 17 mountaineers buried, 10 fatalities on 25 Jan 2009 (EXACT_DAY stored as UTC day interval; event_time_utc=NULL).",
             ),
             "impact_scope": "SINGLE_EVENT_DOCUMENTED",
             "destroyed_buildings": None,
@@ -874,8 +900,14 @@ def main() -> None:
             "event_series_class": "SINGLE_AVALANCHE",
             "district": "Çamardı",
             "locality": "Demirkazık Summit (Aladağlar Mountains)",
-            "event_time_utc": datetime(2006, 2, 11, 0, 0, tzinfo=timezone.utc),
+            "event_time_utc": None,
+            "event_date_local": "2006-02-11",
             "event_time_precision": "EXACT_DAY",
+            "time_interval_start": demirkazik_start,
+            "time_interval_end": demirkazik_end,
+            "timezone_evidence": demirkazik_tz,
+            "relative_event_order": None,
+            "source_reported_time_text": "11 February 2006 (date only; no hour reported in Aydin et al. 2014 Sec 3)",
             "event_year": 2006,
             "event_month": 2,
             "event_season_label": None,
@@ -891,7 +923,7 @@ def main() -> None:
                 fatalities_count=4,
                 buried_count=14,
                 impact_verified=True,
-                impact_notes="Aydin et al. (2014) Sec 3: 14 mountaineers buried, 4 fatalities on 11 Feb 2006 (EXACT_DAY).",
+                impact_notes="Aydin et al. (2014) Sec 3: 14 mountaineers buried, 4 fatalities on 11 Feb 2006 (EXACT_DAY stored as UTC day interval; event_time_utc=NULL).",
             ),
             "impact_scope": "SINGLE_EVENT_DOCUMENTED",
             "destroyed_buildings": None,
@@ -907,8 +939,14 @@ def main() -> None:
             "event_series_class": "MULTI_AVALANCHE_CYCLE",
             "district": None,
             "locality": "Kastamonu province (25 Dec 1992 event)",
-            "event_time_utc": datetime(1992, 12, 25, 0, 0, tzinfo=timezone.utc),
+            "event_time_utc": None,
+            "event_date_local": "1992-12-25",
             "event_time_precision": "EXACT_DAY",
+            "time_interval_start": kast25_start,
+            "time_interval_end": kast25_end,
+            "timezone_evidence": kast25_tz,
+            "relative_event_order": 1,
+            "source_reported_time_text": "25 December 1992 (date only; Gurer et al. 1995 in Aydin et al. 2014 Sec 3)",
             "event_year": 1992,
             "event_month": 12,
             "event_season_label": None,
@@ -938,8 +976,14 @@ def main() -> None:
             "event_series_class": "MULTI_AVALANCHE_CYCLE",
             "district": None,
             "locality": "Kastamonu province (30 Dec 1992 event)",
-            "event_time_utc": datetime(1992, 12, 30, 0, 0, tzinfo=timezone.utc),
+            "event_time_utc": None,
+            "event_date_local": "1992-12-30",
             "event_time_precision": "EXACT_DAY",
+            "time_interval_start": kast30_start,
+            "time_interval_end": kast30_end,
+            "timezone_evidence": kast30_tz,
+            "relative_event_order": 2,
+            "source_reported_time_text": "30 December 1992 (date only; Gurer et al. 1995 in Aydin et al. 2014 Sec 3)",
             "event_year": 1992,
             "event_month": 12,
             "event_season_label": None,
@@ -1027,9 +1071,11 @@ def main() -> None:
         ),
     ]
 
-    # Validate canonical events, build evidence/revisions/terrain matches/impacts/label readiness
+    # Validate canonical events, build evidence/revisions/uncertainty/terrain matches/impacts/label readiness
     canonical_events_out: list[dict[str, Any]] = []
     evidence_links_out: list[dict[str, Any]] = []
+    uncertainty_records_out: list[dict[str, Any]] = []
+    event_revisions_out: list[dict[str, Any]] = []
     terrain_matches_out: list[dict[str, Any]] = []
     impacts_out: list[dict[str, Any]] = []
     target_eligibility_acc: dict[str, dict[str, Any]] = {
@@ -1048,13 +1094,25 @@ def main() -> None:
 
     for spec in canonical_specs:
         primary_sr: SourceRecordContract = spec["source_records"][0]
+        validate_corroborated_multi_source(
+            spec["evidence_status"],
+            [s.source_sha256 for s in spec["source_records"]],
+        )
         contract = build_canonical_event_from_fields(
             event_id=spec["event_id"],
             source_record_id=primary_sr.source_record_id,
             source_revision=nhess_rev,
             source_license_cleared_for_training=True,  # CC-BY-3.0 verified
             event_time_utc=spec["event_time_utc"],
+            event_date_local=spec.get("event_date_local"),
             event_time_precision=spec["event_time_precision"],
+            time_interval_start=spec.get("time_interval_start"),
+            time_interval_end=spec.get("time_interval_end"),
+            timezone_evidence=spec.get("timezone_evidence"),
+            relative_event_order=spec.get("relative_event_order"),
+            source_reported_time_text=spec.get(
+                "source_reported_time_text", primary_sr.reported_date_text
+            ),
             event_year=spec["event_year"],
             event_month=spec["event_month"],
             event_season_label=spec["event_season_label"],
@@ -1089,7 +1147,15 @@ def main() -> None:
         )
         terrain_matches_out.append(tm.model_dump(mode="json"))
 
+        seen_doc_shas: set[str] = set()
         for idx, sr in enumerate(spec["source_records"]):
+            if idx == 0:
+                ev_role = "PRIMARY_SUPPORT"
+            elif sr.source_sha256 in seen_doc_shas:
+                ev_role = "SECONDARY_CITATION_SAME_DOCUMENT"
+            else:
+                ev_role = "INDEPENDENT_CORROBORATING_DOCUMENT"
+            seen_doc_shas.add(sr.source_sha256)
             evidence_links_out.append(
                 {
                     "evidence_id": deterministic_av2_id(
@@ -1097,15 +1163,58 @@ def main() -> None:
                     ),
                     "event_id": spec["event_id"],
                     "source_record_id": sr.source_record_id,
-                    "evidence_role": "PRIMARY_SUPPORT"
-                    if idx == 0
-                    else "CORROBORATING_SUPPORT",
+                    "evidence_role": ev_role,
                     "license_status": "OPEN_VERIFIED_CC_BY_3_0",
                     "source_sha256": sr.source_sha256,
                     "extraction_notes": sr.citation_chain,
                     "is_synthetic": False,
                 }
             )
+
+        uncertainty_records_out.append(
+            {
+                "uncertainty_id": deterministic_av2_id("av2unc", spec["event_id"]),
+                "event_id": spec["event_id"],
+                "event_time_precision": spec["event_time_precision"],
+                "event_time_local_note": (
+                    spec.get("source_reported_time_text")
+                    or primary_sr.reported_date_text
+                )[:128],
+                "timezone_verified": bool(spec.get("timezone_evidence")),
+                "event_interval_start_utc": (
+                    contract.time_interval_start.isoformat()
+                    if contract.time_interval_start is not None
+                    else None
+                ),
+                "event_interval_end_utc": (
+                    contract.time_interval_end.isoformat()
+                    if contract.time_interval_end is not None
+                    else None
+                ),
+                "geometry_type": spec["geometry_type"],
+                "location_uncertainty_m": spec["unc_m"],
+                "location_uncertainty_band": spec["unc_band"],
+                "geocoding_provenance": spec["coord_basis"],
+                "coordinates_fabricated": False,
+            }
+        )
+
+        event_revisions_out.append(
+            {
+                "revision_id": deterministic_av2_id("av2rev", spec["event_id"], "v2r"),
+                "event_id": spec["event_id"],
+                "revision_number": 2,
+                "event_series_class": spec["event_series_class"],
+                "district_name": spec["district"],
+                "locality_name": spec["locality"],
+                "observed_measurements_json": spec["observed_measurements"],
+                "model_derived_estimates_json": spec["model_derived_estimates"],
+                "revision_summary": (
+                    "AV-2R hardened temporal interval/precision, source independence, "
+                    "and impact/measurement separation."
+                ),
+            }
+        )
 
         impacts_out.append(
             {
@@ -1215,8 +1324,47 @@ def main() -> None:
     peak_rss_mib = get_peak_os_rss_mib()
     disk_bytes = sum(f.stat().st_size for f in AV2_DIR.rglob("*") if f.is_file())
 
+    distinct_acquired_docs = {sr.source_sha256 for sr in source_records}
+    # Distinct upstream sources cited inside Aydin et al. (2014):
+    # Gurer & Naaim (1993), GDDA archive sketch, Gurer et al. (1995), Kose et al. (2010)
+    cited_upstream_sources = [
+        "Gurer & Naaim (1993)",
+        "GDDA archive sketch / national summary",
+        "Gurer et al. (1995)",
+        "Kose et al. (2010)",
+    ]
+    verified_independent_cnt = sum(
+        1
+        for e in canonical_events_out
+        if e["evidence_status"] == "CORROBORATED_MULTI_SOURCE"
+    )
+    verified_single_doc_cnt = sum(
+        1
+        for e in canonical_events_out
+        if e["evidence_status"] in ("VERIFIED_PEER_REVIEWED", "VERIFIED_PRIMARY_OFFICIAL")
+    )
+    unverified_cnt = sum(
+        1 for e in canonical_events_out if e["evidence_status"] == "UNVERIFIED_REPORT"
+    )
+    unresolved_cand_cnt = sum(
+        1
+        for r in reconciliation_candidates
+        if r.decision == "AMBIGUOUS_MANUAL_REVIEW_REQUIRED"
+    )
+    source_independence = SourceIndependenceSummaryContract(
+        independently_acquired_document_count=len(distinct_acquired_docs),
+        cited_upstream_source_count=len(cited_upstream_sources),
+        source_record_count=len(source_records),
+        evidence_link_count=len(evidence_links_out),
+        canonical_event_count=len(canonical_events_out),
+        verified_independent_event_count=verified_independent_cnt,
+        verified_single_document_event_count=verified_single_doc_cnt,
+        unverified_event_count=unverified_cnt,
+        unresolved_candidate_count=unresolved_cand_cnt,
+    )
+
     summary = {
-        "phase": "AVALANCHE-2",
+        "phase": "AVALANCHE-2R",
         "contract_version": AV2_INVENTORY_CONTRACT_VERSION,
         "terrain_method_version": TERRAIN_METHOD_VERSION,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -1226,11 +1374,15 @@ def main() -> None:
         "new_local_disk_mib": round(disk_bytes / (1024 * 1024), 2),
         "acquisition_totals": ledger["totals"],
         "smoke_gate": ledger["smoke_gate"],
+        "source_independence": source_independence.model_dump(mode="json"),
+        "cited_upstream_sources": cited_upstream_sources,
         "counts": {
             "sources_reviewed": len(ledger["sources"]),
             "sources_full_text_acquired_cc_by": sum(
                 1 for s in ledger["sources"] if s.get("full_text_acquired")
             ),
+            "independently_acquired_document_count": len(distinct_acquired_docs),
+            "cited_upstream_source_count": len(cited_upstream_sources),
             "sources_bibliographic_only": sum(
                 1
                 for s in ledger["sources"]
@@ -1244,7 +1396,13 @@ def main() -> None:
             "source_records": len(source_records),
             "reconciliation_candidates": len(reconciliation_candidates),
             "canonical_events": len(canonical_events_out),
+            "verified_independent_event_count": verified_independent_cnt,
+            "verified_single_document_event_count": verified_single_doc_cnt,
+            "unverified_event_count": unverified_cnt,
+            "unresolved_candidate_count": unresolved_cand_cnt,
             "evidence_links": len(evidence_links_out),
+            "uncertainty_records": len(uncertainty_records_out),
+            "event_revisions": len(event_revisions_out),
             "dem_matched_site_context_only": dem_matched_cnt,
             "dem_matched_release_verified": release_matched_cnt,
             "outside_or_unlocated_terrain": outside_dem_cnt,
@@ -1288,6 +1446,8 @@ def main() -> None:
         ],
         "canonical_events": canonical_events_out,
         "evidence_links": evidence_links_out,
+        "uncertainty_records": uncertainty_records_out,
+        "event_revisions": event_revisions_out,
         "terrain_matches": terrain_matches_out,
         "documented_impacts": impacts_out,
         "aggregate_statistics": aggregate_statistics,

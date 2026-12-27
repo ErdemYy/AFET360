@@ -51,3 +51,24 @@ def downgrade() -> None:
     )
     for tbl in tables:
         op.execute(f"DROP TABLE IF EXISTS avalanche.{tbl} CASCADE;")
+    op.execute(
+        """
+        ALTER TABLE avalanche.avalanche_historical_events
+            DROP CONSTRAINT IF EXISTS chk_av_event_temporal_precision_parity;
+        ALTER TABLE avalanche.avalanche_historical_events
+            DROP COLUMN IF EXISTS event_date_local,
+            DROP COLUMN IF EXISTS time_interval_start,
+            DROP COLUMN IF EXISTS time_interval_end,
+            DROP COLUMN IF EXISTS timezone_evidence,
+            DROP COLUMN IF EXISTS relative_event_order,
+            DROP COLUMN IF EXISTS source_reported_time_text;
+        ALTER TABLE avalanche.avalanche_historical_events
+            ADD CONSTRAINT chk_av_event_temporal_precision_parity CHECK (
+                (event_time_precision IN ('EXACT_MINUTE', 'EXACT_HOUR', 'EXACT_DAY') AND event_time_utc IS NOT NULL)
+                OR (event_time_precision = 'MONTH_ONLY' AND event_time_utc IS NULL AND event_year IS NOT NULL AND event_month BETWEEN 1 AND 12)
+                OR (event_time_precision = 'YEAR_ONLY' AND event_time_utc IS NULL AND event_year IS NOT NULL AND event_month IS NULL)
+                OR (event_time_precision = 'SEASON_ONLY' AND event_time_utc IS NULL AND event_season_label IS NOT NULL)
+                OR (event_time_precision = 'UNKNOWN' AND event_time_utc IS NULL AND event_year IS NULL AND event_month IS NULL AND event_season_label IS NULL)
+            );
+        """
+    )
