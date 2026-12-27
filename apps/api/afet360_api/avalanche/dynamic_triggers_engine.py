@@ -37,6 +37,23 @@ from pydantic import BaseModel, ConfigDict
 from afet360_api.meteorology.contracts import deaccumulate_era5_land_hourly
 
 AV5_METHOD_VERSION: str = "av5.dynamic_triggers.v1"
+AV5R_METHOD_VERSION: str = "av5r.dynamic_triggers.v2"
+
+PHYSICAL_RANGE_LIMITS: dict[str, tuple[float, float]] = {
+    "t2m_c": (-90.0, 65.0),
+    "d2m_c": (-100.0, 50.0),
+    "u10_ms": (-150.0, 150.0),
+    "v10_ms": (-150.0, 150.0),
+    "wind_speed_ms": (0.0, 150.0),
+    "swe_mm": (0.0, 20000.0),
+    "snow_depth_cm": (0.0, 3000.0),
+    "snow_density_kg_m3": (30.0, 1000.0),
+    "snow_cover_pct": (0.0, 100.0),
+    "surface_pressure_pa": (30000.0, 110000.0),
+    "tp_hourly_mm": (0.0, 500.0),
+    "sf_we_hourly_mm": (0.0, 300.0),
+    "smlt_hourly_mm": (0.0, 300.0),
+}
 
 DynamicTriggerComponentName = Literal[
     "NEW_SNOW_LOADING_CONTEXT",
@@ -561,24 +578,76 @@ def compute_wind_snow_transport_context(
     *,
     max_azimuth_mismatch_deg: float = 22.5,
     wind_transport_threshold_ms: float = 7.0,
+    calm_threshold_ms: float = 0.5,
 ) -> dict[str, Any]:
-    """Evaluate WIND_SNOW_TRANSPORT_ENVIRONMENT_RESEARCH_INDICATOR by matching wind-from to AV-4R Sx.
+    """Evaluate WIND_SNOW_TRANSPORT_ENVIRONMENT_RESEARCH_INDICATOR by matching co-temporal wind-from to AV-4R Sx.
 
-    - Fail-closed if wind is calm/missing, snow support is missing, or wind azimuth is > 22.5 deg
-      away from all 4 available AV-4R static Sx azimuths (N_000, SW_225, W_270, NW_315).
-    - NEVER presents wind x Sx as actual snow mass transport or wind slab thickness.
+    AV-5R hardened contract:
+    - Fail-closed if wind speed, swe_mm, OR sf_we_24h_mm is missing or non-finite (ZERO fallback snow_factor=0.5!).
+    - Calm wind (speed < calm_threshold_ms) returns CALM_WIND_NO_TRANSPORT with wind_dir_from_deg=None
+      (never fabricates a wind direction).
+    - Fail-closed if wind azimuth is > max_azimuth_mismatch_deg away from all 4 available AV-4R static Sx azimuths.
+    - Explicitly separates gust (unavailable in ERA5-Land 10m u/v), sustained wind, snow availability,
+      and transport indicator; NEVER presents wind x Sx as actual snow mass transport or slab thickness.
     - Always preserves ACTUAL_WIND_LOADING_NOT_VALIDATED.
     """
-    if wind_speed_ms is None or wind_dir_from_deg is None or swe_mm is None:
+    if wind_speed_ms is None or not math.isfinite(float(wind_speed_ms)) or float(wind_speed_ms) < 0.0:
         return {
             "indicator_type": "WIND_SNOW_TRANSPORT_ENVIRONMENT_RESEARCH_INDICATOR",
             "status": "INSUFFICIENT_INPUTS",
             "indicator_score_0_1": None,
             "matched_sx_azimuth_key": None,
             "azimuth_mismatch_deg": None,
+            "sustained_wind_ms": None,
+            "wind_gust_status": "NOT_AVAILABLE_IN_ERA5_LAND_HOURLY_10M_UV",
+            "snow_availability_verified": False,
             "actual_wind_loading_status": "ACTUAL_WIND_LOADING_NOT_VALIDATED",
             "actual_wind_loading_validated": False,
+            "is_snow_mass_transport_or_slab_thickness": False,
         }
+
+    wspd = float(wind_speed_ms)
+    if wspd < calm_threshold_ms:
+        return {
+            "indicator_type": "WIND_SNOW_TRANSPORT_ENVIRONMENT_RESEARCH_INDICATOR",
+            "status": "CALM_WIND_NO_TRANSPORT",
+            "indicator_score_0_1": 0.0,
+            "matched_sx_azimuth_key": None,
+            "azimuth_mismatch_deg": None,
+            "wind_dir_from_deg": None,
+            "sustained_wind_ms": round(wspd, 4),
+            "wind_gust_status": "NOT_AVAILABLE_IN_ERA5_LAND_HOURLY_10M_UV",
+            "snow_availability_verified": bool(swe_mm is not None and math.isfinite(float(swe_mm)) and float(swe_mm) >= 5.0),
+            "actual_wind_loading_status": "ACTUAL_WIND_LOADING_NOT_VALIDATED",
+            "actual_wind_loading_validated": False,
+            "is_snow_mass_transport_or_slab_thickness": False,
+        }
+
+    if (
+        wind_dir_from_deg is None
+        or swe_mm is None
+        or sf_we_24h_mm is None
+        or not all(math.isfinite(float(x)) for x in (wind_dir_from_deg, swe_mm, sf_we_24h_mm))
+        or float(swe_mm) < 0.0
+        or float(sf_we_24h_mm) < 0.0
+    ):
+        return {
+            "indicator_type": "WIND_SNOW_TRANSPORT_ENVIRONMENT_RESEARCH_INDICATOR",
+            "status": "INSUFFICIENT_INPUTS",
+            "indicator_score_0_1": None,
+            "matched_sx_azimuth_key": None,
+            "azimuth_mismatch_deg": None,
+            "sustained_wind_ms": round(wspd, 4),
+            "wind_gust_status": "NOT_AVAILABLE_IN_ERA5_LAND_HOURLY_10M_UV",
+            "snow_availability_verified": False,
+            "actual_wind_loading_status": "ACTUAL_WIND_LOADING_NOT_VALIDATED",
+            "actual_wind_loading_validated": False,
+            "is_snow_mass_transport_or_slab_thickness": False,
+        }
+
+    wdir = float(wind_dir_from_deg) % 360.0
+    swe_f = float(swe_mm)
+    sf24_f = float(sf_we_24h_mm)
 
     # Find nearest available AV-4R static Sx azimuth
     best_key: str | None = None
@@ -586,7 +655,7 @@ def compute_wind_snow_transport_context(
     best_sx_val: float | None = None
     for az_key, info in sx_by_azimuth.items():
         az_deg = float(info["azimuth_deg"])
-        diff = _angular_diff_deg(wind_dir_from_deg, az_deg)
+        diff = _angular_diff_deg(wdir, az_deg)
         if diff < best_diff:
             best_diff = diff
             best_key = az_key
@@ -599,12 +668,16 @@ def compute_wind_snow_transport_context(
             "indicator_score_0_1": None,
             "matched_sx_azimuth_key": best_key,
             "azimuth_mismatch_deg": round(best_diff, 2) if best_diff < 999.0 else None,
+            "sustained_wind_ms": round(wspd, 4),
+            "wind_gust_status": "NOT_AVAILABLE_IN_ERA5_LAND_HOURLY_10M_UV",
+            "snow_availability_verified": (swe_f >= 5.0) or (sf24_f >= 2.0),
             "sx_azimuth_coverage_note": "ONLY_4_STATIC_AZIMUTHS_AVAILABLE_NOT_FULL_360_COVERAGE",
             "actual_wind_loading_status": "ACTUAL_WIND_LOADING_NOT_VALIDATED",
             "actual_wind_loading_validated": False,
+            "is_snow_mass_transport_or_slab_thickness": False,
         }
 
-    has_snow = (swe_mm >= 5.0) or (sf_we_24h_mm is not None and sf_we_24h_mm >= 2.0)
+    has_snow = (swe_f >= 5.0) or (sf24_f >= 2.0)
     if not has_snow:
         return {
             "indicator_type": "WIND_SNOW_TRANSPORT_ENVIRONMENT_RESEARCH_INDICATOR",
@@ -613,12 +686,16 @@ def compute_wind_snow_transport_context(
             "matched_sx_azimuth_key": best_key,
             "azimuth_mismatch_deg": round(best_diff, 2),
             "sx_mean_deg": best_sx_val,
+            "sustained_wind_ms": round(wspd, 4),
+            "wind_gust_status": "NOT_AVAILABLE_IN_ERA5_LAND_HOURLY_10M_UV",
+            "snow_availability_verified": False,
             "actual_wind_loading_status": "ACTUAL_WIND_LOADING_NOT_VALIDATED",
             "actual_wind_loading_validated": False,
+            "is_snow_mass_transport_or_slab_thickness": False,
         }
 
-    wind_factor = min(1.0, max(0.0, (wind_speed_ms - 3.0) / max(wind_transport_threshold_ms, 1.0)))
-    snow_factor = min(1.0, max(0.0, (sf_we_24h_mm or 0.0) / 15.0)) if sf_we_24h_mm is not None else 0.5
+    wind_factor = min(1.0, max(0.0, (wspd - 3.0) / max(wind_transport_threshold_ms, 1.0)))
+    snow_factor = min(1.0, max(0.0, sf24_f / 15.0))
     shelter_factor = min(1.0, max(0.0, (float(best_sx_val) + 5.0) / 15.0))
     score = round(min(1.0, max(0.0, 0.50 * wind_factor + 0.30 * snow_factor + 0.20 * shelter_factor)), 4)
 
@@ -629,6 +706,9 @@ def compute_wind_snow_transport_context(
         "matched_sx_azimuth_key": best_key,
         "azimuth_mismatch_deg": round(best_diff, 2),
         "sx_mean_deg": best_sx_val,
+        "sustained_wind_ms": round(wspd, 4),
+        "wind_gust_status": "NOT_AVAILABLE_IN_ERA5_LAND_HOURLY_10M_UV",
+        "snow_availability_verified": True,
         "sx_azimuth_coverage_note": "ONLY_4_STATIC_AZIMUTHS_AVAILABLE_NOT_FULL_360_COVERAGE",
         "actual_wind_loading_status": "ACTUAL_WIND_LOADING_NOT_VALIDATED",
         "actual_wind_loading_validated": False,
@@ -668,8 +748,10 @@ def compute_warming_and_freeze_thaw_metrics(
     thaw_to_freeze = 0
     max_warm_spell_h = 0
     cur_warm_h = 0
+    warm_spell_episodes = 0
     max_subzero_spell_h = 0
     cur_subzero_h = 0
+    subzero_spell_episodes = 0
 
     for i, t in enumerate(ts_list):
         cur = t_map[t]
@@ -680,14 +762,24 @@ def compute_warming_and_freeze_thaw_metrics(
             else:
                 target.append(None)
 
+        is_contiguous = i > 0 and (ts_list[i] - ts_list[i - 1]) == timedelta(hours=1)
+        if i > 0 and not is_contiguous:
+            # AV-5R fix: reset spell counters BEFORE processing cur so missing timesteps NEVER bridge two spells!
+            cur_warm_h = 0
+            cur_subzero_h = 0
+
         if cur is not None:
             if cur > 0.0:
                 pdh += cur
+                if cur_warm_h == 0:
+                    warm_spell_episodes += 1
                 cur_warm_h += 1
                 cur_subzero_h = 0
                 max_warm_spell_h = max(max_warm_spell_h, cur_warm_h)
             elif cur < 0.0:
                 ndh += abs(cur)
+                if cur_subzero_h == 0:
+                    subzero_spell_episodes += 1
                 cur_subzero_h += 1
                 cur_warm_h = 0
                 max_subzero_spell_h = max(max_subzero_spell_h, cur_subzero_h)
@@ -699,7 +791,7 @@ def compute_warming_and_freeze_thaw_metrics(
             cur_subzero_h = 0
 
         # Check contiguous 1-hour step ONLY for 0 C crossing / freeze-thaw transition
-        if i > 0 and (ts_list[i] - ts_list[i - 1]) == timedelta(hours=1):
+        if is_contiguous:
             prev_1h = t_map[ts_list[i - 1]]
             if cur is not None and prev_1h is not None:
                 if prev_1h < 0.0 <= cur:
@@ -708,28 +800,59 @@ def compute_warming_and_freeze_thaw_metrics(
                 elif prev_1h > 0.0 >= cur:
                     zero_crossings += 1
                     thaw_to_freeze += 1
-        elif i > 0:
-            # Non-contiguous gap resets spell trackers so gaps don't bridge spells
-            cur_warm_h = 1 if (cur is not None and cur > 0.0) else 0
-            cur_subzero_h = 1 if (cur is not None and cur < 0.0) else 0
 
     valid_dt6 = [v for v in dt6 if v is not None]
     valid_dt12 = [v for v in dt12 if v is not None]
     valid_dt24 = [v for v in dt24 if v is not None]
     valid_t: list[float] = [v for t in ts_list if (v := t_map[t]) is not None]
 
+    # AV-5R fail-closed: all-missing series NEVER produces fabricated 0 counts or 0 degree-hours!
+    if not valid_t:
+        return {
+            "status": "INSUFFICIENT_INPUTS",
+            "dt_6h_c": dt6,
+            "dt_12h_c": dt12,
+            "dt_24h_c": dt24,
+            "summary": {
+                "status": "INSUFFICIENT_INPUTS",
+                "valid_hour_count": 0,
+                "t2m_min_c": None,
+                "t2m_max_c": None,
+                "max_dt_6h_c": None,
+                "max_dt_12h_c": None,
+                "max_dt_24h_c": None,
+                "rapid_warming_24h_hours": None,
+                "zero_c_crossing_count": None,
+                "freeze_to_thaw_count": None,
+                "thaw_to_freeze_count": None,
+                "freeze_thaw_transition_count": None,
+                "positive_degree_hours_c_h": None,
+                "negative_degree_hours_c_h": None,
+                "max_warm_spell_hours": None,
+                "warm_spell_episode_count": None,
+                "max_sustained_subzero_hours": None,
+                "subzero_spell_episode_count": None,
+            },
+            "t2m_is_not_snow_surface_temperature": True,
+            "observed_wet_avalanche_label_generated": False,
+        }
+
     return {
+        "status": "COMPUTED",
         "dt_6h_c": dt6,
         "dt_12h_c": dt12,
         "dt_24h_c": dt24,
         "summary": {
+            "status": "COMPUTED",
             "valid_hour_count": len(valid_t),
-            "t2m_min_c": round(min(valid_t), 2) if valid_t else None,
-            "t2m_max_c": round(max(valid_t), 2) if valid_t else None,
+            "t2m_min_c": round(min(valid_t), 2),
+            "t2m_max_c": round(max(valid_t), 2),
             "max_dt_6h_c": round(max(valid_dt6), 2) if valid_dt6 else None,
             "max_dt_12h_c": round(max(valid_dt12), 2) if valid_dt12 else None,
             "max_dt_24h_c": round(max(valid_dt24), 2) if valid_dt24 else None,
-            "rapid_warming_24h_hours": sum(1 for v in valid_dt24 if v >= rapid_warming_24h_threshold_c),
+            "rapid_warming_24h_hours": (
+                sum(1 for v in valid_dt24 if v >= rapid_warming_24h_threshold_c) if valid_dt24 else None
+            ),
             "zero_c_crossing_count": zero_crossings,
             "freeze_to_thaw_count": freeze_to_thaw,
             "thaw_to_freeze_count": thaw_to_freeze,
@@ -737,7 +860,9 @@ def compute_warming_and_freeze_thaw_metrics(
             "positive_degree_hours_c_h": round(pdh, 2),
             "negative_degree_hours_c_h": round(ndh, 2),
             "max_warm_spell_hours": max_warm_spell_h,
+            "warm_spell_episode_count": warm_spell_episodes,
             "max_sustained_subzero_hours": max_subzero_spell_h,
+            "subzero_spell_episode_count": subzero_spell_episodes,
         },
         "t2m_is_not_snow_surface_temperature": True,
         "observed_wet_avalanche_label_generated": False,
@@ -1019,4 +1144,484 @@ def match_historical_events_strict(
         "verified_positive_release_matches": 0,
         "negative_label_count": 0,
         "matches": matches,
+    }
+
+
+def validate_physical_series(
+    values: Sequence[float | None],
+    *,
+    variable_name: str,
+) -> dict[str, Any]:
+    """Reject non-finite values and out-of-physical-range values (fail-closed to None)."""
+    bounds = PHYSICAL_RANGE_LIMITS.get(variable_name)
+    cleaned: list[float | None] = []
+    nonfinite_count = 0
+    range_rejected_count = 0
+    for v in values:
+        if v is None:
+            cleaned.append(None)
+            continue
+        vf = float(v)
+        if not math.isfinite(vf):
+            nonfinite_count += 1
+            cleaned.append(None)
+            continue
+        if bounds is not None and not (bounds[0] <= vf <= bounds[1]):
+            range_rejected_count += 1
+            cleaned.append(None)
+            continue
+        cleaned.append(vf)
+    return {
+        "variable_name": variable_name,
+        "values": cleaned,
+        "valid_count": sum(1 for x in cleaned if x is not None),
+        "nonfinite_rejected_count": nonfinite_count,
+        "physical_range_rejected_count": range_rejected_count,
+    }
+
+
+def build_deterministic_meteo_observation_id(
+    *,
+    dataset_id: str,
+    dataset_revision: str,
+    provider_request_id: str,
+    native_grid_cell_id: str,
+    variable_id: str,
+    valid_time_utc: datetime | str,
+    aggregation_interval: str = "PT1H",
+) -> str:
+    """Deterministic source meteorological observation ID (independent of pilot linking)."""
+    t_str = (
+        valid_time_utc.astimezone(UTC).isoformat()
+        if isinstance(valid_time_utc, datetime)
+        else str(valid_time_utc)
+    )
+    payload = "|".join(
+        [
+            dataset_id.strip(),
+            dataset_revision.strip(),
+            provider_request_id.strip(),
+            native_grid_cell_id.strip(),
+            variable_id.strip(),
+            t_str.strip(),
+            aggregation_interval.strip(),
+        ]
+    )
+    return f"av5r_obs_{sha256(payload.encode('utf-8')).hexdigest()[:20]}"
+
+
+def build_deterministic_pilot_analysis_id(
+    *,
+    record_type: str,
+    dataset_id: str,
+    dataset_revision: str,
+    provider_request_id: str,
+    native_grid_cell_id: str,
+    pilot_id: str,
+    analysis_id: str,
+    valid_time_utc: datetime | str = "EPISODE",
+    aggregation_interval: str = "PT1H",
+) -> str:
+    """Deterministic pilot-scoped analysis / linking ID (prevents multi-pilot collisions)."""
+    t_str = (
+        valid_time_utc.astimezone(UTC).isoformat()
+        if isinstance(valid_time_utc, datetime)
+        else str(valid_time_utc)
+    )
+    payload = "|".join(
+        [
+            record_type.strip(),
+            dataset_id.strip(),
+            dataset_revision.strip(),
+            provider_request_id.strip(),
+            native_grid_cell_id.strip(),
+            pilot_id.strip(),
+            analysis_id.strip(),
+            t_str.strip(),
+            aggregation_interval.strip(),
+        ]
+    )
+    return f"av5r_{record_type}_{sha256(payload.encode('utf-8')).hexdigest()[:20]}"
+
+
+def compute_hourly_wind_snow_transport_series(
+    timestamps_utc: Sequence[datetime],
+    wind_speed_ms: Sequence[float | None],
+    wind_dir_from_deg: Sequence[float | None],
+    swe_mm: Sequence[float | None],
+    sf_we_24h_mm: Sequence[float | None],
+    sx_by_azimuth: dict[str, dict[str, Any]],
+    *,
+    max_azimuth_mismatch_deg: float = 22.5,
+    wind_transport_threshold_ms: float = 7.0,
+    calm_threshold_ms: float = 0.5,
+) -> dict[str, Any]:
+    """Evaluate co-temporal hourly wind-snow transport indicator at every timestamp t.
+
+    Strictly pairs wind_speed[t], wind_dir[t], swe[t], and sf_we_24h[t] at the SAME timestamp t.
+    NEVER pairs episode max wind with episode mean direction or 240h mean SWE.
+    """
+    n = len(timestamps_utc)
+    if not (len(wind_speed_ms) == len(wind_dir_from_deg) == len(swe_mm) == len(sf_we_24h_mm) == n):
+        raise ValueError("All hourly wind-snow series must have equal length")
+
+    hourly_results: list[dict[str, Any]] = []
+    status_counts: dict[str, int] = {}
+    peak_score: float | None = None
+    peak_time_utc: str | None = None
+    peak_az: str | None = None
+    peak_diff: float | None = None
+    peak_sx: float | None = None
+    active_sin: list[float] = []
+    active_cos: list[float] = []
+
+    for i in range(n):
+        ts_iso = timestamps_utc[i].astimezone(UTC).isoformat()
+        res = compute_wind_snow_transport_context(
+            wind_speed_ms[i],
+            wind_dir_from_deg[i],
+            swe_mm[i],
+            sf_we_24h_mm[i],
+            sx_by_azimuth,
+            max_azimuth_mismatch_deg=max_azimuth_mismatch_deg,
+            wind_transport_threshold_ms=wind_transport_threshold_ms,
+            calm_threshold_ms=calm_threshold_ms,
+        )
+        res_row = {"valid_time_utc": ts_iso, **res}
+        hourly_results.append(res_row)
+        st = str(res["status"])
+        status_counts[st] = status_counts.get(st, 0) + 1
+        sc = res["indicator_score_0_1"]
+        if st == "COMPUTED_RESEARCH_INDICATOR_ONLY" and sc is not None:
+            wdir_i = wind_dir_from_deg[i]
+            if wdir_i is not None and math.isfinite(float(wdir_i)):
+                rad = math.radians(float(wdir_i))
+                active_sin.append(math.sin(rad))
+                active_cos.append(math.cos(rad))
+            if peak_score is None or float(sc) > peak_score:
+                peak_score = float(sc)
+                peak_time_utc = ts_iso
+                peak_az = res.get("matched_sx_azimuth_key")
+                peak_diff = res.get("azimuth_mismatch_deg")
+                peak_sx = res.get("sx_mean_deg")
+
+    if active_sin:
+        ms = sum(active_sin) / len(active_sin)
+        mc = sum(active_cos) / len(active_cos)
+        active_circ_mean = round((math.degrees(math.atan2(ms, mc))) % 360.0, 2)
+        active_circ_var = round(max(0.0, min(1.0, 1.0 - math.hypot(ms, mc))), 4)
+    else:
+        active_circ_mean = None
+        active_circ_var = None
+
+    computed_h = status_counts.get("COMPUTED_RESEARCH_INDICATOR_ONLY", 0)
+    if computed_h > 0:
+        overall_status = "CO_TEMPORAL_RESEARCH_INDICATOR_COMPUTED"
+    elif status_counts.get("SX_AZIMUTH_UNSUPPORTED_FOR_WIND_DIRECTION", 0) > 0:
+        overall_status = "SX_AZIMUTH_UNSUPPORTED_FOR_WIND_DIRECTION"
+    elif status_counts.get("NO_AVAILABLE_SNOW_FOR_TRANSPORT", 0) > 0:
+        overall_status = "NO_AVAILABLE_SNOW_FOR_TRANSPORT"
+    elif status_counts.get("CALM_WIND_NO_TRANSPORT", 0) > 0:
+        overall_status = "CALM_WIND_NO_TRANSPORT"
+    else:
+        overall_status = "INSUFFICIENT_INPUTS"
+
+    return {
+        "indicator_type": "WIND_SNOW_TRANSPORT_ENVIRONMENT_RESEARCH_INDICATOR",
+        "evaluation_mode": "CO_TEMPORAL_HOURLY",
+        "status": overall_status,
+        "indicator_score_0_1": peak_score,
+        "peak_co_temporal_valid_time_utc": peak_time_utc,
+        "matched_sx_azimuth_key": peak_az,
+        "azimuth_mismatch_deg": peak_diff,
+        "sx_mean_deg": peak_sx,
+        "active_transport_circular_mean_dir_deg": active_circ_mean,
+        "active_transport_circular_variability": active_circ_var,
+        "hourly_status_counts": status_counts,
+        "computed_co_temporal_hours": computed_h,
+        "total_hours": n,
+        "wind_gust_status": "NOT_AVAILABLE_IN_ERA5_LAND_HOURLY_10M_UV",
+        "actual_wind_loading_status": "ACTUAL_WIND_LOADING_NOT_VALIDATED",
+        "actual_wind_loading_validated": False,
+        "is_snow_mass_transport_or_slab_thickness": False,
+        "hourly_series": hourly_results,
+    }
+
+
+def compute_rain_on_snow_series(
+    timestamps_utc: Sequence[datetime],
+    tp_hourly_mm: Sequence[float | None],
+    sf_we_hourly_mm: Sequence[float | None],
+    swe_mm: Sequence[float | None],
+    t2m_c: Sequence[float | None],
+    *,
+    source_revision: str = "era5_land_hourly_cds",
+    time_parity_verified: bool = True,
+    unit_parity_verified: bool = True,
+    negative_tolerance_mm: float = 0.05,
+    min_swe_mm: float = 5.0,
+    min_rain_mm: float = 1.0,
+) -> dict[str, Any]:
+    """Evaluate hourly Rain-on-Snow series with strict t-1h pre-interval SWE and episode grouping.
+
+    AV-5R hardened contract:
+    - NEVER substitutes current swe_mm[i] when t-1h pre-interval SWE is missing or non-contiguous.
+    - Separates ros_eligible_hour_count from independent contiguous ros_episode_count.
+    - Returns INSUFFICIENT_INPUTS with None counts (NEVER 0 events) if zero hours had valid inputs.
+    """
+    n = len(timestamps_utc)
+    if not (len(tp_hourly_mm) == len(sf_we_hourly_mm) == len(swe_mm) == len(t2m_c) == n):
+        raise ValueError("All hourly RoS input series must have equal length")
+
+    ts_list = [t.astimezone(UTC) for t in timestamps_utc]
+    swe_by_ts: dict[datetime, float | None] = {}
+    for t, s in zip(ts_list, swe_mm, strict=True):
+        if t in swe_by_ts:
+            raise ValueError(f"Duplicate timestamp in RoS series: {t.isoformat()}")
+        swe_by_ts[t] = float(s) if (s is not None and math.isfinite(float(s))) else None
+
+    hourly_results: list[dict[str, Any]] = []
+    episodes: list[dict[str, Any]] = []
+    cur_ep: dict[str, Any] | None = None
+    prev_ros_ts: datetime | None = None
+    evaluated_hours = 0
+    insufficient_hours = 0
+    inconsistency_hours = 0
+    ros_hours = 0
+    rain_proxies: list[float] = []
+
+    for i, t in enumerate(ts_list):
+        # Strictly require contiguous t - 1h SWE; NEVER substitute current swe_mm[i]!
+        pre_swe = swe_by_ts.get(t - timedelta(hours=1))
+        r_res = compute_rain_on_snow_context(
+            tp_hourly_mm[i],
+            sf_we_hourly_mm[i],
+            pre_swe,
+            t2m_c[i],
+            source_revision=source_revision,
+            time_parity_verified=time_parity_verified,
+            unit_parity_verified=unit_parity_verified,
+            negative_tolerance_mm=negative_tolerance_mm,
+            min_swe_mm=min_swe_mm,
+            min_rain_mm=min_rain_mm,
+        )
+        hourly_results.append({"valid_time_utc": t.isoformat(), **r_res})
+        st = str(r_res["status"])
+        if st == "INSUFFICIENT_INPUTS":
+            insufficient_hours += 1
+        elif "INCONSISTENCY" in st:
+            inconsistency_hours += 1
+        else:
+            evaluated_hours += 1
+
+        if r_res["rain_proxy_mm"] is not None:
+            rain_proxies.append(float(r_res["rain_proxy_mm"]))
+
+        if r_res["ros_research_flag"]:
+            ros_hours += 1
+            rp = float(r_res["rain_proxy_mm"])
+            if cur_ep is not None and prev_ros_ts is not None and (t - prev_ros_ts) == timedelta(hours=1):
+                cur_ep["end_utc"] = t.isoformat()
+                cur_ep["duration_hours"] += 1
+                cur_ep["total_rain_proxy_mm"] = round(cur_ep["total_rain_proxy_mm"] + rp, 4)
+                cur_ep["max_hourly_rain_proxy_mm"] = round(max(cur_ep["max_hourly_rain_proxy_mm"], rp), 4)
+            else:
+                if cur_ep is not None:
+                    episodes.append(cur_ep)
+                cur_ep = {
+                    "start_utc": t.isoformat(),
+                    "end_utc": t.isoformat(),
+                    "duration_hours": 1,
+                    "total_rain_proxy_mm": round(rp, 4),
+                    "max_hourly_rain_proxy_mm": round(rp, 4),
+                }
+            prev_ros_ts = t
+        else:
+            if cur_ep is not None:
+                episodes.append(cur_ep)
+                cur_ep = None
+            prev_ros_ts = None
+
+    if cur_ep is not None:
+        episodes.append(cur_ep)
+
+    if evaluated_hours == 0:
+        return {
+            "ros_status": "INSUFFICIENT_INPUTS",
+            "evaluated_hour_count": 0,
+            "insufficient_input_hour_count": insufficient_hours,
+            "physical_inconsistency_count": inconsistency_hours,
+            "ros_eligible_hour_count": None,
+            "ros_episode_hours": None,
+            "ros_episode_count": None,
+            "ros_episodes": [],
+            "max_hourly_rain_proxy_mm": None,
+            "total_rain_proxy_mm": None,
+            "time_parity_verified": time_parity_verified,
+            "unit_parity_verified": unit_parity_verified,
+            "pre_interval_swe_substitution_used": False,
+            "ros_is_not_avalanche_proof": True,
+            "hourly_series": hourly_results,
+        }
+
+    return {
+        "ros_status": "RAIN_ON_SNOW_EPISODE_DETECTED" if ros_hours > 0 else "NO_RAIN_ON_SNOW_EPISODE",
+        "evaluated_hour_count": evaluated_hours,
+        "insufficient_input_hour_count": insufficient_hours,
+        "physical_inconsistency_count": inconsistency_hours,
+        "ros_eligible_hour_count": ros_hours,
+        "ros_episode_hours": ros_hours,
+        "ros_episode_count": len(episodes),
+        "ros_episodes": episodes,
+        "max_hourly_rain_proxy_mm": round(max(rain_proxies), 3) if rain_proxies else None,
+        "total_rain_proxy_mm": round(sum(rain_proxies), 3) if rain_proxies else None,
+        "time_parity_verified": time_parity_verified,
+        "unit_parity_verified": unit_parity_verified,
+        "pre_interval_swe_substitution_used": False,
+        "ros_is_not_avalanche_proof": True,
+        "hourly_series": hourly_results,
+    }
+
+
+def compute_co_temporal_trigger_context(
+    timestamps_utc: Sequence[datetime],
+    sf_we_24h_mm: Sequence[float | None],
+    wind_snow_hourly: Sequence[dict[str, Any]],
+    dt_24h_c: Sequence[float | None],
+    t2m_c: Sequence[float | None],
+    ros_hourly: Sequence[dict[str, Any]],
+    smlt_24h_mm: Sequence[float | None],
+) -> dict[str, Any]:
+    """Compute strictly CO_TEMPORAL_TRIGGER_CONTEXT at each hourly valid_time_utc.
+
+    Every component score at index i is evaluated strictly on data ending at / valid at timestamps_utc[i]:
+    - NEW_SNOW_LOADING_CONTEXT: SF_WE_24H ending at t[i]
+    - WIND_SNOW_TRANSPORT_ENVIRONMENT: co-temporal wind[t[i]] x swe[t[i]] x sf_we_24h[t[i]] x Sx
+    - RAPID_WARMING_CONTEXT: ΔT_24H ending at t[i]
+    - FREEZE_THAW_CONTEXT: contiguous 0 C crossings in the 24h window ending at t[i]
+    - RAIN_ON_SNOW_CONTEXT: cumulative eligible RoS hours in the 24h window ending at t[i] (fail-closed if any hour missing)
+    - SNOWMELT_CONTEXT: 24h snowmelt ending at t[i]
+
+    NEVER combines maxima from different timestamps as a single compound event!
+    """
+    n = len(timestamps_utc)
+    ts_list = [t.astimezone(UTC) for t in timestamps_utc]
+    idx_by_ts = {t: i for i, t in enumerate(ts_list)}
+
+    computed_hours = 0
+    unassessed_hours = 0
+    missing_reason_counts: dict[str, int] = {}
+    peak_score: float | None = None
+    peak_time_utc: str | None = None
+    peak_components: dict[str, float | None] | None = None
+    hourly_compound: list[dict[str, Any]] = []
+
+    for i, t in enumerate(ts_list):
+        sf24 = sf_we_24h_mm[i]
+        dt24 = dt_24h_c[i]
+        sm24 = smlt_24h_mm[i]
+        ws_score = wind_snow_hourly[i].get("indicator_score_0_1")
+
+        # 24h rolling freeze-thaw crossings ending at t (requires contiguous 24h t2m support)
+        ft_ok = True
+        ft_24h = 0
+        for lag in range(24):
+            cur_idx = idx_by_ts.get(t - timedelta(hours=lag))
+            prev_idx = idx_by_ts.get(t - timedelta(hours=lag + 1))
+            if cur_idx is None or prev_idx is None:
+                ft_ok = False
+                break
+            tc = t2m_c[cur_idx]
+            tp_val = t2m_c[prev_idx]
+            if tc is None or tp_val is None or not (math.isfinite(float(tc)) and math.isfinite(float(tp_val))):
+                ft_ok = False
+                break
+            if (float(tp_val) < 0.0 <= float(tc)) or (float(tp_val) > 0.0 >= float(tc)):
+                ft_24h += 1
+
+        # 24h rolling RoS eligible hours ending at t (requires valid evaluated RoS status across window)
+        ros_ok = True
+        ros_24h = 0
+        for lag in range(24):
+            r_idx = idx_by_ts.get(t - timedelta(hours=lag))
+            if r_idx is None:
+                ros_ok = False
+                break
+            r_st = str(ros_hourly[r_idx].get("status", "INSUFFICIENT_INPUTS"))
+            if r_st == "INSUFFICIENT_INPUTS" or "INCONSISTENCY" in r_st:
+                ros_ok = False
+                break
+            if ros_hourly[r_idx].get("ros_research_flag"):
+                ros_24h += 1
+
+        comp_scores: dict[str, float | None] = {
+            "NEW_SNOW_LOADING_CONTEXT": round(min(1.0, max(0.0, float(sf24)) / 30.0), 4)
+            if (sf24 is not None and math.isfinite(float(sf24)))
+            else None,
+            "WIND_SNOW_TRANSPORT_ENVIRONMENT": float(ws_score)
+            if (ws_score is not None and math.isfinite(float(ws_score)))
+            else None,
+            "RAPID_WARMING_CONTEXT": round(min(1.0, max(0.0, float(dt24)) / 10.0), 4)
+            if (dt24 is not None and math.isfinite(float(dt24)))
+            else None,
+            "FREEZE_THAW_CONTEXT": round(min(1.0, ft_24h / 6.0), 4) if ft_ok else None,
+            "RAIN_ON_SNOW_CONTEXT": round(min(1.0, ros_24h / 6.0), 4) if ros_ok else None,
+            "SNOWMELT_CONTEXT": round(min(1.0, max(0.0, float(sm24)) / 15.0), 4)
+            if (sm24 is not None and math.isfinite(float(sm24)))
+            else None,
+        }
+        cmp = evaluate_compound_dynamic_triggers(comp_scores)
+        if cmp["compound_status"] == "COMPOUND_RESEARCH_INDICATOR_COMPUTED":
+            computed_hours += 1
+            sc = float(cmp["compound_research_score_0_1"])
+            if peak_score is None or sc > peak_score:
+                peak_score = sc
+                peak_time_utc = t.isoformat()
+                peak_components = dict(cmp["components"])
+        else:
+            unassessed_hours += 1
+            for mc in cmp["missing_components"]:
+                missing_reason_counts[mc] = missing_reason_counts.get(mc, 0) + 1
+        hourly_compound.append(
+            {
+                "valid_time_utc": t.isoformat(),
+                "compound_status": cmp["compound_status"],
+                "compound_research_score_0_1": cmp["compound_research_score_0_1"],
+                "missing_components": cmp["missing_components"],
+            }
+        )
+
+    return {
+        "product_type": "CO_TEMPORAL_TRIGGER_CONTEXT",
+        "method_version": AV5R_METHOD_VERSION,
+        "total_hours": n,
+        "compound_computed_hours": computed_hours,
+        "compound_unassessed_hours": unassessed_hours,
+        "compound_status": (
+            "COMPOUND_RESEARCH_INDICATOR_COMPUTED"
+            if computed_hours > 0
+            else "COMPOUND_UNASSESSED_MISSING_COMPONENTS"
+        ),
+        "compound_research_score_0_1": peak_score,
+        "peak_co_temporal_valid_time_utc": peak_time_utc,
+        "components": peak_components
+        or {
+            "NEW_SNOW_LOADING_CONTEXT": None,
+            "WIND_SNOW_TRANSPORT_ENVIRONMENT": None,
+            "RAPID_WARMING_CONTEXT": None,
+            "FREEZE_THAW_CONTEXT": None,
+            "RAIN_ON_SNOW_CONTEXT": None,
+            "SNOWMELT_CONTEXT": None,
+        },
+        "missing_components": (
+            []
+            if computed_hours > 0
+            else sorted(missing_reason_counts.keys())
+        ),
+        "missing_component_hour_counts": missing_reason_counts,
+        "silent_weight_redistribution_used": False,
+        "never_combines_non_simultaneous_maxima": True,
+        "calibration_status": "RESEARCH_PARAMETER_SET_NOT_CALIBRATED",
+        "dynamic_trigger_indicator_is_event_probability": False,
+        "hourly_trace_count": len(hourly_compound),
     }

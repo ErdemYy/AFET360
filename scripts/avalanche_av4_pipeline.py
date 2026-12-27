@@ -24,6 +24,7 @@ AV-4R Scientific & Geometric Hardening:
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import gc
 from hashlib import sha256
 import json
 import math
@@ -233,6 +234,8 @@ def _load_era5_jfm_1991_2020_grid_strict() -> dict[str, Any]:
         snow_freq = np.where(jfm_sufficient, snow_pos / np.maximum(jfm_valid_months, 1), np.nan)
 
     valid_land_mask = jfm_sufficient & np.isfinite(jfm_mean)
+    del sd, swe_mm, jfm_cube, djf_cube
+    gc.collect()
     return {
         "lats": lats,
         "lons": lons,
@@ -350,7 +353,7 @@ def _evaluate_all_19_dem_tiles_strict(
     total_non_turkiye_dem_km2 = 0.0
     total_era5_ood_pixels = 0
     total_era5_oob_pixels = 0
-    strip_h = 600
+    strip_h = 256
 
     for tid in tile_ids:
         dem_path = _find_dem_tile(tid)
@@ -643,11 +646,27 @@ def _evaluate_all_19_dem_tiles_strict(
                             pa[f"scen_{scode}_pra_km2"] += float(np.dot((pm & cand_s).sum(axis=1), row_area_km2))
                             if scode == "E":
                                 pa["scen_E_suppressed_km2"] += float(np.dot((pm & supp_s).sum(axis=1), row_area_km2))
+                    del (
+                        dem_pad,
+                        sl_pad,
+                        asp_pad,
+                        pc_pad,
+                        prc_pad,
+                        rel_pad,
+                        vrm_pad,
+                        open_pad,
+                        wc,
+                        era5_samp,
+                        layers,
+                        scen_masks,
+                        prov_strip,
+                    )
             finally:
                 if wc_src is not None:
                     wc_src.close()
                 for src_h in v1r_srcs.values():
                     src_h.close()
+                gc.collect()
 
             total_non_turkiye_dem_km2 += non_tr_dem_km2
             total_era5_ood_pixels += era5_ood_px
@@ -1289,8 +1308,11 @@ def main() -> None:
     mem_params_sha = _membership_parameters_sha256()
     provinces_ctx = _load_turkiye_provinces()
     era5_grid = _load_era5_jfm_1991_2020_grid_strict()
-    tile_eval = _evaluate_all_19_dem_tiles_strict(av1r_summary, era5_grid, provinces_ctx)
-    pilot_out = _run_6_pilot_persisted_rasters_polygons_and_sensitivity_strict(era5_grid, mem_params_sha)
+    with rasterio.Env(GDAL_CACHEMAX=64):
+        tile_eval = _evaluate_all_19_dem_tiles_strict(av1r_summary, era5_grid, provinces_ctx)
+        gc.collect()
+        pilot_out = _run_6_pilot_persisted_rasters_polygons_and_sensitivity_strict(era5_grid, mem_params_sha)
+        gc.collect()
     prov_rows, nat_summary, conservation = _build_81_province_exact_accounting(
         provinces_ctx,
         tile_eval["province_pixel_accumulators"],
@@ -1369,9 +1391,11 @@ def main() -> None:
 
     summary = {
         "phase": "AVALANCHE-4R",
-        "revision": "av4r.v2r",
-        "supersedes_revision": "av4.v1",
+        "revision": "av4r.v2r_memopt",
+        "supersedes_revision": "av4r.v2r",
         "prior_av4_artifacts_preserved": True,
+        "gdal_cachemax_mib": 64,
+        "strip_height_px": 256,
         "method_version": PRA_METHOD_VERSION,
         "membership_parameters_sha256": mem_params_sha,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),

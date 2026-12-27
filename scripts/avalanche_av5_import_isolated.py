@@ -25,6 +25,8 @@ def import_av5_into_isolated_db(
     av5_summary_path: Path,
     *,
     expected_sha256: str | None = None,
+    crosswalk_artifact_path: Path | None = None,
+    expected_crosswalk_sha256: str | None = None,
 ) -> dict[str, Any]:
     raw = av5_summary_path.read_bytes()
     actual_sha = sha256(raw).hexdigest()
@@ -32,6 +34,16 @@ def import_av5_into_isolated_db(
         raise ValueError(f"AV-5 summary SHA-256 mismatch: expected {expected_sha256}, got {actual_sha}")
     summary: dict[str, Any] = json.loads(raw.decode("utf-8"))
     mv = summary["method_version"]
+
+    full_crosswalk_rows: list[dict[str, Any]] | None = None
+    if crosswalk_artifact_path is not None:
+        cw_raw = crosswalk_artifact_path.read_bytes()
+        cw_sha = sha256(cw_raw).hexdigest()
+        if expected_crosswalk_sha256 is not None and cw_sha != expected_crosswalk_sha256.lower():
+            raise ValueError(
+                f"AV-5R crosswalk SHA-256 mismatch: expected {expected_crosswalk_sha256}, got {cw_sha}"
+            )
+        full_crosswalk_rows = json.loads(cw_raw.decode("utf-8")).get("rows", [])
 
     engine = create_engine(admin_db_url)
     with engine.begin() as conn:
@@ -55,11 +67,12 @@ def import_av5_into_isolated_db(
                 sr,
             )
 
-        # 2..9 Per processed episode
+        # 2..9 Per processed episode (deterministic pilot-scoped IDs; zero multi-pilot collisions!)
         for ep in summary["processed_episodes"]:
             rk = ep["request_key"]
             pid = ep["pilot_id"]
             eid = ep["episode_id"]
+            det_ids = ep.get("deterministic_record_ids") or {}
 
             for obs in ep["sample_hourly_records"]:
                 conn.execute(
@@ -89,7 +102,7 @@ def import_av5_into_isolated_db(
                     "ON CONFLICT (window_record_id) DO NOTHING"
                 ),
                 {
-                    "wid": f"av5_sf_{rk}",
+                    "wid": det_ids.get("window_record_id", f"av5r_sf_{rk}_{pid}"),
                     "pid": pid,
                     "eid": eid,
                     "rk": rk,
@@ -118,7 +131,7 @@ def import_av5_into_isolated_db(
                     ":max_sustained_subzero_hours, TRUE, :mv) "
                     "ON CONFLICT (transition_id) DO NOTHING"
                 ),
-                {**tf, "tid": f"av5_tt_{rk}", "pid": pid, "eid": eid, "rk": rk, "mv": mv},
+                {**tf, "tid": det_ids.get("transition_id", f"av5r_tt_{rk}_{pid}"), "pid": pid, "eid": eid, "rk": rk, "mv": mv},
             )
 
             wd = ep["wind_summary"]
@@ -134,7 +147,7 @@ def import_av5_into_isolated_db(
                     ":circular_mean_wind_from_deg, :circular_direction_variability, TRUE, :mv) "
                     "ON CONFLICT (wind_summary_id) DO NOTHING"
                 ),
-                {**wd, "wid": f"av5_wd_{rk}", "pid": pid, "eid": eid, "rk": rk, "mv": mv},
+                {**wd, "wid": det_ids.get("wind_summary_id", f"av5r_wd_{rk}_{pid}"), "pid": pid, "eid": eid, "rk": rk, "mv": mv},
             )
 
             ws = ep["wind_snow_transport"]
@@ -148,7 +161,7 @@ def import_av5_into_isolated_db(
                     "ON CONFLICT (wind_snow_id) DO NOTHING"
                 ),
                 {
-                    "wsid": f"av5_ws_{rk}",
+                    "wsid": det_ids.get("wind_snow_id", f"av5r_ws_{rk}_{pid}"),
                     "pid": pid,
                     "eid": eid,
                     "rk": rk,
@@ -172,7 +185,7 @@ def import_av5_into_isolated_db(
                     ":total_rain_proxy_mm, :pre_interval_swe_mm, :physical_inconsistency_count, TRUE, :mv) "
                     "ON CONFLICT (ros_id) DO NOTHING"
                 ),
-                {**ros, "rid": f"av5_ros_{rk}", "pid": pid, "eid": eid, "rk": rk, "mv": mv},
+                {**ros, "rid": det_ids.get("ros_id", f"av5r_ros_{rk}_{pid}"), "pid": pid, "eid": eid, "rk": rk, "mv": mv},
             )
 
             cmp = ep["compound_dynamic_indicators"]
@@ -189,7 +202,7 @@ def import_av5_into_isolated_db(
                     "ON CONFLICT (indicator_id) DO NOTHING"
                 ),
                 {
-                    "iid": f"av5_ind_{rk}",
+                    "iid": det_ids.get("indicator_id", f"av5r_ind_{rk}_{pid}"),
                     "pid": pid,
                     "eid": eid,
                     "rk": rk,
@@ -206,21 +219,6 @@ def import_av5_into_isolated_db(
                 },
             )
 
-            for cw in ep["pra_weather_crosswalk_sample"]:
-                conn.execute(
-                    text(
-                        "INSERT INTO avalanche.avalanche_trigger_pra_weather_crosswalk "
-                        "(crosswalk_id, pra_candidate_id, pilot_id, meteo_grid_id, intersecting_area_m2, "
-                        "native_meteo_resolution_deg, source_timestamp_utc, static_pra_revision, "
-                        "dynamic_trigger_revision, is_downscaling_model, native_resolution_preserved) "
-                        "VALUES (:crosswalk_id, :pra_candidate_id, :pilot_id, :meteo_grid_id, :intersecting_area_m2, "
-                        ":native_meteo_resolution_deg, :source_timestamp_utc, :static_pra_revision, "
-                        ":dynamic_trigger_revision, FALSE, TRUE) "
-                        "ON CONFLICT (crosswalk_id) DO NOTHING"
-                    ),
-                    cw,
-                )
-
             asof = ep["strict_as_of_envelope"]
             conn.execute(
                 text(
@@ -235,7 +233,28 @@ def import_av5_into_isolated_db(
                     ":strict_as_of_eligible, :eligibility_reason) "
                     "ON CONFLICT (provenance_id) DO NOTHING"
                 ),
-                {**asof, "prid": f"av5_prov_{rk}"},
+                {**asof, "prid": det_ids.get("provenance_id", f"av5r_prov_{rk}_{pid}")},
+            )
+
+        # Full crosswalk import (from full artifact when provided, else fallback to embedded rows)
+        cw_rows_to_import = (
+            full_crosswalk_rows
+            if full_crosswalk_rows is not None
+            else [cw for ep in summary["processed_episodes"] for cw in ep.get("pra_weather_crosswalk_sample", [])]
+        )
+        for cw in cw_rows_to_import:
+            conn.execute(
+                text(
+                    "INSERT INTO avalanche.avalanche_trigger_pra_weather_crosswalk "
+                    "(crosswalk_id, pra_candidate_id, pilot_id, meteo_grid_id, intersecting_area_m2, "
+                    "native_meteo_resolution_deg, source_timestamp_utc, static_pra_revision, "
+                    "dynamic_trigger_revision, is_downscaling_model, native_resolution_preserved) "
+                    "VALUES (:crosswalk_id, :pra_candidate_id, :pilot_id, :meteo_grid_id, :intersecting_area_m2, "
+                    ":native_meteo_resolution_deg, :source_timestamp_utc, :static_pra_revision, "
+                    ":dynamic_trigger_revision, FALSE, TRUE) "
+                    "ON CONFLICT (crosswalk_id) DO NOTHING"
+                ),
+                cw,
             )
 
         # 10. Historical matches

@@ -25,10 +25,16 @@ from afet360_api.avalanche.dynamic_triggers_engine import (
     AV5_LITERATURE_REGISTRY,
     AV5_METHOD_SPECS,
     AV5_METHOD_VERSION,
+    AV5R_METHOD_VERSION,
     IMMUTABLE_AV5_STATUS,
+    build_deterministic_meteo_observation_id,
+    build_deterministic_pilot_analysis_id,
     build_strict_as_of_envelope,
+    compute_co_temporal_trigger_context,
     compute_hourly_wind_metrics,
+    compute_hourly_wind_snow_transport_series,
     compute_rain_on_snow_context,
+    compute_rain_on_snow_series,
     compute_snow_storage_context,
     compute_snowfall_we_rolling_windows,
     compute_warming_and_freeze_thaw_metrics,
@@ -37,6 +43,7 @@ from afet360_api.avalanche.dynamic_triggers_engine import (
     evaluate_compound_dynamic_triggers,
     match_historical_events_strict,
     validate_hourly_series_qa,
+    validate_physical_series,
 )
 from afet360_api.config import Settings
 from afet360_api.main import create_app
@@ -287,3 +294,151 @@ def test_av5_93_read_only_api_endpoints_and_migration_av0006_parity() -> None:
     assert "BYTEA" not in sql_non_comment.upper()
     assert "GRANT SELECT ON" in sql_txt
     assert "TO afet360_app;" in sql_txt
+
+
+def test_av5r_wind_snow_no_fallback_calm_and_co_temporal_series() -> None:
+    assert AV5R_METHOD_VERSION == "av5r.dynamic_triggers.v2"
+    sx_4 = {
+        "W_270": {"azimuth_deg": 270.0, "mean_sx_deg": 4.2},
+        "NW_315": {"azimuth_deg": 315.0, "mean_sx_deg": 3.1},
+        "N_000": {"azimuth_deg": 0.0, "mean_sx_deg": 2.0},
+        "SW_225": {"azimuth_deg": 225.0, "mean_sx_deg": 5.0},
+    }
+    # Missing sf_we_24h_mm MUST fail closed (ZERO snow_factor=0.5 fallback!)
+    ws_no_sf = compute_wind_snow_transport_context(10.0, 270.0, 80.0, None, sx_4)
+    assert ws_no_sf["status"] == "INSUFFICIENT_INPUTS"
+    assert ws_no_sf["indicator_score_0_1"] is None
+
+    # Calm wind MUST NOT fabricate direction
+    ws_calm = compute_wind_snow_transport_context(0.2, 270.0, 80.0, 20.0, sx_4)
+    assert ws_calm["status"] == "CALM_WIND_NO_TRANSPORT"
+    assert ws_calm["wind_dir_from_deg"] is None
+    assert ws_calm["wind_gust_status"] == "NOT_AVAILABLE_IN_ERA5_LAND_HOURLY_10M_UV"
+
+    # Co-temporal hourly series: hour 0 has strong W wind + snow, hour 1 has E wind (unsupported), hour 2 calm
+    t0 = datetime(2020, 2, 1, 0, 0, tzinfo=UTC)
+    ts = [t0 + timedelta(hours=h) for h in range(3)]
+    series = compute_hourly_wind_snow_transport_series(
+        ts,
+        [10.0, 12.0, 0.2],
+        [270.0, 90.0, None],
+        [80.0, 80.0, 80.0],
+        [20.0, 20.0, 20.0],
+        sx_4,
+    )
+    assert series["evaluation_mode"] == "CO_TEMPORAL_HOURLY"
+    assert series["computed_co_temporal_hours"] == 1
+    assert series["peak_co_temporal_valid_time_utc"] == t0.isoformat()
+    assert series["hourly_status_counts"]["SX_AZIMUTH_UNSUPPORTED_FOR_WIND_DIRECTION"] == 1
+    assert series["hourly_status_counts"]["CALM_WIND_NO_TRANSPORT"] == 1
+
+
+def test_av5r_ros_series_strict_pre_swe_episodes_and_warming_gap_fail_closed() -> None:
+    t0 = datetime(2020, 2, 1, 0, 0, tzinfo=UTC)
+    # 6 hours: hour 0 has no t-1h SWE -> MUST be INSUFFICIENT_INPUTS (never substitutes swe[0]!)
+    # Hours 1-2: RoS episode 1 (2h); Hour 3: dry; Hour 4: RoS episode 2 (1h); Hour 5: dry
+    ts = [t0 + timedelta(hours=h) for h in range(6)]
+    ros = compute_rain_on_snow_series(
+        ts,
+        [5.0, 6.0, 4.0, 0.0, 5.0, 0.0],
+        [0.0, 1.0, 1.0, 0.0, 0.5, 0.0],
+        [50.0, 50.0, 50.0, 50.0, 50.0, 50.0],
+        [2.0, 2.0, 2.0, 2.0, 2.0, 2.0],
+    )
+    assert ros["hourly_series"][0]["status"] == "INSUFFICIENT_INPUTS"
+    assert ros["pre_interval_swe_substitution_used"] is False
+    assert ros["ros_eligible_hour_count"] == 3
+    assert ros["ros_episode_count"] == 2  # Two distinct episodes (2h + 1h), NOT 3!
+
+    # All-missing RoS series -> INSUFFICIENT_INPUTS with None counts (NEVER 0!)
+    ros_miss = compute_rain_on_snow_series(ts, [None] * 6, [None] * 6, [None] * 6, [None] * 6)
+    assert ros_miss["ros_status"] == "INSUFFICIENT_INPUTS"
+    assert ros_miss["ros_eligible_hour_count"] is None
+    assert ros_miss["ros_episode_count"] is None
+
+    # Warming gap MUST NOT bridge two warm spells!
+    ts_gap = [t0, t0 + timedelta(hours=1), t0 + timedelta(hours=4), t0 + timedelta(hours=5)]
+    ft_gap = compute_warming_and_freeze_thaw_metrics(ts_gap, [2.0, 3.0, 2.5, 3.5])
+    assert ft_gap["summary"]["max_warm_spell_hours"] == 2  # NOT 4!
+    assert ft_gap["summary"]["warm_spell_episode_count"] == 2
+
+    # All-missing temperature series -> INSUFFICIENT_INPUTS with None metrics (NEVER 0!)
+    ft_miss = compute_warming_and_freeze_thaw_metrics(ts, [None] * 6)
+    assert ft_miss["status"] == "INSUFFICIENT_INPUTS"
+    assert ft_miss["summary"]["positive_degree_hours_c_h"] is None
+    assert ft_miss["summary"]["zero_c_crossing_count"] is None
+    assert ft_miss["summary"]["max_warm_spell_hours"] is None
+
+
+def test_av5r_physical_validation_deterministic_ids_and_co_temporal_context() -> None:
+    phys = validate_physical_series([5.0, float("nan"), float("inf"), -120.0, 10.0], variable_name="t2m_c")
+    assert phys["valid_count"] == 2
+    assert phys["nonfinite_rejected_count"] == 2
+    assert phys["physical_range_rejected_count"] == 1
+
+    # Deterministic IDs: same inputs -> identical ID; different cell or pilot -> distinct ID
+    t0 = datetime(2020, 2, 1, 0, 0, tzinfo=UTC)
+    id_a1 = build_deterministic_meteo_observation_id(
+        dataset_id="reanalysis-era5-land",
+        dataset_revision="rev1",
+        provider_request_id="req1",
+        native_grid_cell_id="era5l_38.10N_42.80E",
+        variable_id="av5r_bundle_12var",
+        valid_time_utc=t0,
+    )
+    id_a2 = build_deterministic_meteo_observation_id(
+        dataset_id="reanalysis-era5-land",
+        dataset_revision="rev1",
+        provider_request_id="req1",
+        native_grid_cell_id="era5l_38.10N_42.80E",
+        variable_id="av5r_bundle_12var",
+        valid_time_utc=t0,
+    )
+    id_b = build_deterministic_meteo_observation_id(
+        dataset_id="reanalysis-era5-land",
+        dataset_revision="rev1",
+        provider_request_id="req1",
+        native_grid_cell_id="era5l_40.80N_41.10E",
+        variable_id="av5r_bundle_12var",
+        valid_time_utc=t0,
+    )
+    assert id_a1 == id_a2
+    assert id_a1 != id_b
+
+    p_id1 = build_deterministic_pilot_analysis_id(
+        record_type="ind",
+        dataset_id="reanalysis-era5-land",
+        dataset_revision="rev1",
+        provider_request_id="req1",
+        native_grid_cell_id="era5l_38.10N_42.80E",
+        pilot_id="van_bahcesaray",
+        analysis_id="ep_2020_02",
+    )
+    p_id2 = build_deterministic_pilot_analysis_id(
+        record_type="ind",
+        dataset_id="reanalysis-era5-land",
+        dataset_revision="rev1",
+        provider_request_id="req1",
+        native_grid_cell_id="era5l_38.10N_42.80E",
+        pilot_id="hakkari_cilo",
+        analysis_id="ep_2020_02",
+    )
+    assert p_id1 != p_id2
+
+    # Co-temporal context: non-simultaneous maxima must NOT combine into compound score!
+    ts = [t0 + timedelta(hours=h) for h in range(26)]
+    ws_h = [{"indicator_score_0_1": None} for _ in range(26)]
+    ros_h = [{"status": "SNOW_PRESENT_NO_SIGNIFICANT_RAIN", "ros_research_flag": False} for _ in range(26)]
+    co = compute_co_temporal_trigger_context(
+        ts,
+        [20.0] * 26,
+        ws_h,
+        [8.0] * 26,
+        [-2.0] * 26,
+        ros_h,
+        [0.0] * 26,
+    )
+    assert co["product_type"] == "CO_TEMPORAL_TRIGGER_CONTEXT"
+    assert co["never_combines_non_simultaneous_maxima"] is True
+    assert co["compound_status"] == "COMPOUND_UNASSESSED_MISSING_COMPONENTS"
+    assert co["compound_research_score_0_1"] is None
