@@ -48,7 +48,9 @@ from .runout_engine import (
     AV6_METHOD_VERSION,
     AV6_SCENARIO_REGISTRY,
     IMMUTABLE_AV6_STATUS,
+    LEGACY_SCENARIO_ID_MAP,
     build_dynamic_solver_feasibility_assessment,
+    resolve_scenario_id,
 )
 from .source_registry import (
     AVALANCHE_SOURCE_REGISTRY,
@@ -3733,6 +3735,7 @@ async def get_avalanche_runout_scenarios(connection: Database) -> dict[str, obje
         "database_status": "CONNECTED_POPULATED" if cnt > 0 else "CONNECTED_EMPTY",
         "method_version": AV6_METHOD_VERSION,
         "immutable_statuses": IMMUTABLE_AV6_STATUS,
+        "legacy_scenario_id_map": LEGACY_SCENARIO_ID_MAP,
         "scenarios": [s.model_dump(mode="json") for s in AV6_SCENARIO_REGISTRY],
     }
 
@@ -3794,8 +3797,10 @@ async def get_avalanche_runout_envelopes(
         ec.append("pilot_id = :pilot_id")
         ep["pilot_id"] = pilot_id
     if scenario_id:
-        ec.append("scenario_id = :scenario_id")
+        canonical_sid = resolve_scenario_id(scenario_id)
+        ec.append("(scenario_id = :scenario_id OR scenario_code = :scenario_id OR scenario_id = :canonical_sid OR scenario_code = :canonical_sid)")
         ep["scenario_id"] = scenario_id
+        ep["canonical_sid"] = canonical_sid
     parsed_bbox = _parse_bounded_bbox(bbox)
     if parsed_bbox is not None:
         ec.append("ST_Intersects(geometry_wgs84, ST_MakeEnvelope(:b0, :b1, :b2, :b3, 4326))")

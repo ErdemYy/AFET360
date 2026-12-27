@@ -61,7 +61,7 @@ def test_av6_registries_and_immutable_statuses() -> None:
     assert AVALANCHE_PHASE == "AVALANCHE-6"
     assert AVALANCHE_SCHEMA_REVISION == "av_0007_runout_modeling"
     assert AVALANCHE_DOWN_REVISION == "av_0006_dynamic_triggers"
-    assert AV6_METHOD_VERSION == "av6.runout_modeling.v1"
+    assert AV6_METHOD_VERSION == "av6r.runout_modeling.v2"
     assert len(AV6_LITERATURE_REGISTRY) >= 8
     assert len(AV6_METHOD_REGISTRY) == 4
     assert len(AV6_SCENARIO_REGISTRY) == 4
@@ -110,7 +110,7 @@ def test_av6_synthetic_topographic_profile_beta_point_scenarios_and_censoring() 
     tr = from_origin(42.80, 38.20, 0.0002777778, 0.0002777778)
     trk = trace_dem_avalanche_track(dem, 1, 7, transform=tr, dx_m=dx_m, dy_m=dy_m, min_alpha_deg=18.0)
     assert trk["geometry_valid"] is True
-    assert trk["termination_status"] == "TRAVEL_ANGLE_ARREST"
+    assert trk["termination_status"] == "TRAVEL_ANGLE_THRESHOLD_REACHED"
     assert trk["boundary_censored"] is False
     assert trk["track_length_m"] > 300.0
 
