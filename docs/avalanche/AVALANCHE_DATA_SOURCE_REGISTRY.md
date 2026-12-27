@@ -67,3 +67,9 @@
 | `geofabrik_turkiye_pbf` | Geofabrik / OSM | `ODbL-1.0` | `0 B` | `NOT_ACQUIRED_ALTERNATIVE_SELECTED` |
 | `jrc_ghsl_pop_built` | JRC GHSL | `CC-BY-4.0` | `0 B` | `NOT_ACQUIRED_ALTERNATIVE_SELECTED` |
 | `turkiye_nonpublic_critical_infra` | Kısıtlı kamu operatörleri | Kısıtlı | `0 B` | `BLOCKED_PERMISSION_OR_SENSITIVITY` |
+
+
+## AVALANCHE-9 Nihai Veri Kaynağı ve Canlı Veri Devir Özeti (27 Aralık 2026)
+
+- **Aktif Artifact Lisans Allowlist Doğrulaması (`8/8`):** `COPERNICUS_OPEN_DATA`, `CC-BY-3.0`, `ECMWF_CC_BY_4_0`, `ODbL-1.0`, `OPEN_PUBLIC_DOMAIN` (superseded V1 artifact'ları korunur ancak aktif akışa alınmaz).
+- **Canlı Veri Entegrasyonu:** `AVALANCHE_9_LIVE_DATA_INTEGRATION_PLAN.md` kapsamında 9 akış **`CONTRACT_ONLY_NOT_ACTIVE`** statüsünde tanımlanmıştır (`live_downloader_active=false`); `AFAD TABB` ve `MGM` yüksek irtifa istasyonları `BLOCKED_PERMISSION_REQUIRED` statüsünde kalır.

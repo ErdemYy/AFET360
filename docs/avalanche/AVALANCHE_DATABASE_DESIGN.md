@@ -118,3 +118,10 @@
   10. `avalanche.avalanche_calibration_readiness`
   11. `avalanche.avalanche_model_readiness_matrix`
   12. `avalanche.avalanche_prospective_capture_contracts`
+
+
+## AVALANCHE-9 Nihai Veritabanı ve Migration Doğrulaması (27 Aralık 2026)
+
+- **Migration Zinciri:** `dr_0010_forecast_verification` → `av_0001_foundation` → `av_0002_national_terrain` → `av_0003_historical_inventory` → `av_0004_snow_observations` → `av_0005_release_susceptibility` → `av_0006_dynamic_triggers` → `av_0007_runout_modeling` → `av_0008_exposure_research` → **`av_0009_model_verification`** (tek head; AV-9'da yeni migration eklenmedi).
+- **Şema Özeti:** `104` tablo, `0` `BYTEA` sütunu, `7` PostGIS `GiST` mekânsal indeksi, `47` foreign key kısıtı, tüm `9/9` revizyonda `afet360_app` yalnız `SELECT` yetkisi (`INSERT` izole `afet360_test_av9` PostGIS üzerinde `insert_blocked=True` ile doğrulandı).
+- **Güvenli Importer:** `scripts/avalanche_av9_artifact_importer.py` varsayılan `DRY_RUN`, `afet360_test_*` zorunlu izolasyon kilidi, `8/8` aktif artifact SHA-256 doğrulaması, idempotent aktarım ve atomik rollback ile doğrulandı.
