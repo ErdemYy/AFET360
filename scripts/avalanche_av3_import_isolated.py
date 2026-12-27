@@ -224,6 +224,8 @@ def import_av3_into_isolated_db(
             )
 
         # 5. ERA5-Land monthly climatology (12 national months)
+        rev_tag = str(summary.get("revision") or "era5_land_drought6r_00utc_repaired")
+        id_prefix = "av3r" if rev_tag.startswith("av3r") else "av3"
         for mc in era5["monthly_climatology"]:
             conn.execute(
                 text(
@@ -239,31 +241,35 @@ def import_av3_into_isolated_db(
                     ":ref_1991_2020_sde_m_mean, :eval_2021_2025_sde_m_mean, "
                     ":ref_1991_2020_rsn_kg_m3_mean, :ref_1991_2020_snowfall_mm_day_equiv, "
                     ":ref_1991_2020_snowmelt_mm_day_equiv, :ref_1991_2020_monthly_snow_presence_frac, "
-                    ":eval_2021_2025_monthly_snow_presence_frac, 'era5_land_drought6r_00utc_repaired') "
+                    ":eval_2021_2025_monthly_snow_presence_frac, :rev_tag) "
                     "ON CONFLICT (climatology_id) DO NOTHING"
                 ),
-                {**mc, "cid": f"av3_clim_tur_m{mc['month']:02d}"},
+                {**mc, "cid": f"{id_prefix}_clim_tur_m{mc['month']:02d}", "rev_tag": rev_tag},
             )
 
         # 6. SWE summaries (national + 6 pilots)
         seas = era5["seasonal_summary"]
-        phys = era5["physical_consistency_feb2024"]
+        phys = era5.get("physical_consistency_feb2024") or era5["swe_physical_consistency_qa"][
+            "feb_2024_snow_ge_5mm_turkiye_cells"
+        ]
         conn.execute(
             text(
                 "INSERT INTO avalanche.avalanche_snow_swe_summaries "
                 "(swe_summary_id, scope_level, scope_id, ref_1991_2020_jfm_swe_mm, "
                 "eval_2021_2025_jfm_swe_mm, jfm_swe_anomaly_pct, feb_2024_swe_mm, "
                 "feb_2024_sde_m, feb_2024_rsn_kg_m3, source_revision) "
-                "VALUES ('av3_swe_national_tur', 'NATIONAL', 'TUR', :rj, :ej, :ap, :f_swe, :f_sde, :f_rsn, "
-                "'era5_land_drought6r_00utc_repaired') ON CONFLICT (swe_summary_id) DO NOTHING"
+                "VALUES (:sid, 'NATIONAL', 'TUR', :rj, :ej, :ap, :f_swe, :f_sde, :f_rsn, "
+                ":rev_tag) ON CONFLICT (swe_summary_id) DO NOTHING"
             ),
             {
+                "sid": f"{id_prefix}_swe_national_tur",
                 "rj": seas["jfm_ref_1991_2020_swe_mm"],
                 "ej": seas["jfm_eval_2021_2025_swe_mm"],
                 "ap": seas["jfm_anomaly_pct"],
-                "f_swe": phys["swe_mm"],
-                "f_sde": phys["physical_depth_m"],
-                "f_rsn": phys["density_kg_m3"],
+                "f_swe": phys.get("swe_mm", phys.get("mean_swe_mm")),
+                "f_sde": phys.get("physical_depth_m", phys.get("mean_snow_depth_m")),
+                "f_rsn": phys.get("density_kg_m3", phys.get("mean_snow_density_kg_m3")),
+                "rev_tag": rev_tag,
             },
         )
         for pid, pctx in era5["pilot_era5_context"].items():
@@ -275,10 +281,10 @@ def import_av3_into_isolated_db(
                     "feb_2024_sde_m, feb_2024_rsn_kg_m3, source_revision) "
                     "VALUES (:sid, 'PILOT', :pid, :ref_1991_2020_jfm_swe_mm, "
                     ":eval_2021_2025_jfm_swe_mm, :jfm_swe_anomaly_pct, :feb_2024_swe_mm, "
-                    ":feb_2024_sde_m, :feb_2024_rsn_kg_m3, 'era5_land_drought6r_00utc_repaired') "
+                    ":feb_2024_sde_m, :feb_2024_rsn_kg_m3, :rev_tag) "
                     "ON CONFLICT (swe_summary_id) DO NOTHING"
                 ),
-                {**pctx, "sid": f"av3_swe_pilot_{pid}", "pid": pid},
+                {**pctx, "sid": f"{id_prefix}_swe_pilot_{pid}", "pid": pid, "rev_tag": rev_tag},
             )
 
         # 7 & 8. Snowline estimates & elevation bands
@@ -434,5 +440,7 @@ def import_av3_into_isolated_db(
 
 if __name__ == "__main__":
     db_url = os.environ["AFET360_ISOLATED_ADMIN_DATABASE_URL"]
-    summary_file = REPO_ROOT / ".local/research/avalanche/av3/av3_snow_summary.json"
+    summary_file = REPO_ROOT / ".local/research/avalanche/av3/av3r_snow_summary.json"
+    if not summary_file.exists():
+        summary_file = REPO_ROOT / ".local/research/avalanche/av3/av3_snow_summary.json"
     print(json.dumps(import_av3_into_isolated_db(db_url, summary_file), indent=2))

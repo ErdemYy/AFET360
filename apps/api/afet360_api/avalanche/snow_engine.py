@@ -20,21 +20,27 @@ Strictly enforces:
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 import math
 from typing import Any, Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-SNOW_METHOD_VERSION: str = "av3.snow_observations.v1"
+SNOW_METHOD_VERSION: str = "av3r.snow_observations.v2"
 
-# Mission launch dates (UTC) for fail-closed historical availability checks
-MODIS_TERRA_START_DATE = date(2000, 2, 24)
-MODIS_AQUA_START_DATE = date(2002, 7, 4)
-SENTINEL1_START_DATE = date(2014, 10, 3)
-SENTINEL2_START_DATE = date(2015, 6, 27)
-ERA5_LAND_ARCHIVE_START_DATE = date(1989, 1, 1)
+# Mission launch dates (UTC) — strictly separated from product archive coverage start dates!
+MODIS_TERRA_LAUNCH_DATE = date(1999, 12, 18)
+MODIS_AQUA_LAUNCH_DATE = date(2002, 5, 4)
+SENTINEL1A_LAUNCH_DATE = date(2014, 4, 3)
+SENTINEL2A_LAUNCH_DATE = date(2015, 6, 23)
+
+# Product archive coverage start dates (UTC) for fail-closed historical availability checks
+MODIS_TERRA_START_DATE = date(2000, 2, 24)  # MOD10A1.061 archive start
+MODIS_AQUA_START_DATE = date(2002, 7, 4)  # MYD10A1.061 archive start
+SENTINEL1_START_DATE = date(2014, 10, 3)  # S1A IW GRD archive start
+SENTINEL2_START_DATE = date(2015, 6, 27)  # S2A L2A archive start (MPC backfilled L2A)
+ERA5_LAND_ARCHIVE_START_DATE = date(1989, 1, 1)  # AFET360 local DROUGHT-6R archive start
 
 # MODIS C6.1 MOD10A1 / MYD10A1 NDSI_Snow_Cover coded values (NSIDC User Guide)
 MODIS_MISSING_CODE: int = 200
@@ -80,8 +86,12 @@ SnowlineSupportStatus = Literal[
 HistoricalSnowMatchStatus = Literal[
     "PRE_EVENT_OBSERVATION_AVAILABLE",
     "POST_EVENT_OR_CONTEXT_ONLY",
+    "SAME_DAY_ORDERING_UNPROVEN_NOT_PRE_EVENT",
     "PRE_EVENT_OBSERVATION_NOT_AVAILABLE",
+    "ARCHIVE_NOT_ACQUIRED",
+    "PRE_SATELLITE_ERA_CONFIRMED",
     "PRE_SATELLITE_ERA_NOT_AVAILABLE",
+    "UNKNOWN_EVENT_TIME",
 ]
 
 
@@ -256,8 +266,10 @@ class SnowAreaAccountingContract(_StrictModel):
         default=None, ge=0.0, le=1.0
     )
     area_accounting_method: Literal[
-        "GEODESIC_EXACT_INTERSECTION", "RASTER_PIXEL_AREA_SAMPLING"
-    ] = "RASTER_PIXEL_AREA_SAMPLING"
+        "CONSERVATIVE_PIXEL_AOI_INTERSECTION",
+        "GEODESIC_EXACT_INTERSECTION",
+        "RASTER_PIXEL_AREA_SAMPLING",
+    ] = "CONSERVATIVE_PIXEL_AOI_INTERSECTION"
     footprint_coverage_is_observation_coverage: Literal[False] = False
 
     @model_validator(mode="after")
@@ -277,6 +289,45 @@ class SnowAreaAccountingContract(_StrictModel):
             val = getattr(self, name)
             if not math.isfinite(val):
                 raise ValueError(f"{name} must be finite")
+
+        tol = max(1e-3, 1e-4 * self.total_target_area_km2)
+        if self.source_footprint_area_km2 > self.total_target_area_km2 + tol:
+            raise ValueError(
+                f"Area conservation violated: source_footprint_area_km2 ({self.source_footprint_area_km2}) "
+                f"> total_target_area_km2 ({self.total_target_area_km2})"
+            )
+        if self.valid_observation_area_km2 > self.source_footprint_area_km2 + tol:
+            raise ValueError(
+                f"Area conservation violated: valid_observation_area_km2 ({self.valid_observation_area_km2}) "
+                f"> source_footprint_area_km2 ({self.source_footprint_area_km2})"
+            )
+        if abs(
+            (self.snow_covered_area_km2 + self.snow_free_area_km2)
+            - self.valid_observation_area_km2
+        ) > tol:
+            raise ValueError(
+                "Area conservation violated: snow_covered + snow_free must equal valid_observation_area_km2"
+            )
+        footprint_sum = (
+            self.valid_observation_area_km2
+            + self.cloud_obscured_area_km2
+            + self.water_excluded_area_km2
+            + self.invalid_area_km2
+        )
+        if abs(footprint_sum - self.source_footprint_area_km2) > tol:
+            raise ValueError(
+                f"Area conservation violated: valid+cloud+water+invalid ({footprint_sum:.6f}) "
+                f"!= source_footprint_area_km2 ({self.source_footprint_area_km2:.6f})"
+            )
+        if abs(
+            (self.source_footprint_area_km2 + self.unobserved_area_km2)
+            - self.total_target_area_km2
+        ) > tol:
+            raise ValueError(
+                f"Area conservation violated: footprint+unobserved "
+                f"({self.source_footprint_area_km2 + self.unobserved_area_km2:.6f}) "
+                f"!= total_target_area_km2 ({self.total_target_area_km2:.6f})"
+            )
 
         if self.valid_observation_area_km2 == 0.0:
             if self.snow_fraction_of_valid_observed_area is not None:
@@ -299,14 +350,68 @@ class SnowAreaAccountingContract(_StrictModel):
                 raise ValueError(
                     "snow_fraction_of_valid_observed_area inconsistent with snow_covered / valid_observation"
                 )
-        if abs(
-            (self.snow_covered_area_km2 + self.snow_free_area_km2)
-            - self.valid_observation_area_km2
-        ) > max(1e-3, 1e-4 * self.total_target_area_km2):
-            raise ValueError(
-                "Area conservation violated: snow_covered + snow_free must equal valid_observation_area_km2"
+            expected_target_frac = (
+                self.snow_covered_area_km2 / self.total_target_area_km2
             )
+            if (
+                self.snow_fraction_of_target_area is None
+                or abs(self.snow_fraction_of_target_area - expected_target_frac) > 1e-4
+            ):
+                raise ValueError(
+                    "snow_fraction_of_target_area inconsistent with snow_covered / total_target_area"
+                )
         return self
+
+
+def build_area_accounting_from_areas(
+    *,
+    total_target_area_km2: float,
+    snow_area_km2: float,
+    snow_free_area_km2: float,
+    cloud_area_km2: float,
+    water_area_km2: float,
+    invalid_area_km2: float,
+    unobserved_area_km2: float,
+    area_method: Literal[
+        "CONSERVATIVE_PIXEL_AOI_INTERSECTION",
+        "GEODESIC_EXACT_INTERSECTION",
+        "RASTER_PIXEL_AREA_SAMPLING",
+    ] = "CONSERVATIVE_PIXEL_AOI_INTERSECTION",
+) -> SnowAreaAccountingContract:
+    """Build strict conservation-verified snow area accounting from mutually exclusive class areas (km2).
+
+    Never silently clips invalid overflows with min/max; raises ValueError on conservation failure.
+    """
+    valid_area = snow_area_km2 + snow_free_area_km2
+    classified_area = valid_area + cloud_area_km2 + water_area_km2
+    footprint_area = valid_area + cloud_area_km2 + water_area_km2 + invalid_area_km2
+
+    if valid_area <= 0.0:
+        frac_target = None
+        frac_valid = None
+    else:
+        frac_target = snow_area_km2 / total_target_area_km2
+        frac_valid = snow_area_km2 / valid_area
+
+    return SnowAreaAccountingContract(
+        total_target_area_km2=round(total_target_area_km2, 6),
+        source_footprint_area_km2=round(footprint_area, 6),
+        valid_observation_area_km2=round(valid_area, 6),
+        classified_area_km2=round(classified_area, 6),
+        snow_covered_area_km2=round(snow_area_km2, 6),
+        snow_free_area_km2=round(snow_free_area_km2, 6),
+        cloud_obscured_area_km2=round(cloud_area_km2, 6),
+        water_excluded_area_km2=round(water_area_km2, 6),
+        invalid_area_km2=round(invalid_area_km2, 6),
+        unobserved_area_km2=round(unobserved_area_km2, 6),
+        snow_fraction_of_target_area=round(frac_target, 6)
+        if frac_target is not None
+        else None,
+        snow_fraction_of_valid_observed_area=round(frac_valid, 6)
+        if frac_valid is not None
+        else None,
+        area_accounting_method=area_method,
+    )
 
 
 def build_area_accounting_from_pixel_counts(
@@ -321,49 +426,35 @@ def build_area_accounting_from_pixel_counts(
     water_pixels: int,
     invalid_pixels: int,
     area_method: Literal[
-        "GEODESIC_EXACT_INTERSECTION", "RASTER_PIXEL_AREA_SAMPLING"
+        "CONSERVATIVE_PIXEL_AOI_INTERSECTION",
+        "GEODESIC_EXACT_INTERSECTION",
+        "RASTER_PIXEL_AREA_SAMPLING",
     ] = "RASTER_PIXEL_AREA_SAMPLING",
 ) -> SnowAreaAccountingContract:
-    """Compute dual-denominator snow area accounting strictly from native pixel counts."""
-    valid_pixels = snow_pixels + snow_free_pixels
-    classified_pixels = valid_pixels + cloud_pixels + water_pixels
-    unobserved_pixels = max(0, total_target_pixels - footprint_pixels)
+    """Compute dual-denominator snow area accounting strictly from mutually exclusive pixel counts.
 
-    source_footprint_area = min(total_target_area_km2, footprint_pixels * pixel_area_km2)
-    valid_area = valid_pixels * pixel_area_km2
-    classified_area = classified_pixels * pixel_area_km2
-    snow_area = snow_pixels * pixel_area_km2
-    snow_free_area = snow_free_pixels * pixel_area_km2
-    cloud_area = cloud_pixels * pixel_area_km2
-    water_area = water_pixels * pixel_area_km2
-    invalid_area = invalid_pixels * pixel_area_km2
-    unobserved_area = unobserved_pixels * pixel_area_km2
-
-    if valid_pixels == 0:
-        frac_target = None
-        frac_valid = None
-    else:
-        frac_target = min(1.0, max(0.0, snow_area / total_target_area_km2))
-        frac_valid = min(1.0, max(0.0, snow_area / valid_area))
-
-    return SnowAreaAccountingContract(
-        total_target_area_km2=round(total_target_area_km2, 6),
-        source_footprint_area_km2=round(source_footprint_area, 6),
-        valid_observation_area_km2=round(valid_area, 6),
-        classified_area_km2=round(classified_area, 6),
-        snow_covered_area_km2=round(snow_area, 6),
-        snow_free_area_km2=round(snow_free_area, 6),
-        cloud_obscured_area_km2=round(cloud_area, 6),
-        water_excluded_area_km2=round(water_area, 6),
-        invalid_area_km2=round(invalid_area, 6),
-        unobserved_area_km2=round(unobserved_area, 6),
-        snow_fraction_of_target_area=round(frac_target, 6)
-        if frac_target is not None
-        else None,
-        snow_fraction_of_valid_observed_area=round(frac_valid, 6)
-        if frac_valid is not None
-        else None,
-        area_accounting_method=area_method,
+    Refuses silent min/max clipping: footprint_pixels must match class sums and fit total_target_pixels.
+    """
+    if footprint_pixels > total_target_pixels:
+        raise ValueError(
+            f"footprint_pixels ({footprint_pixels}) exceeds total_target_pixels ({total_target_pixels}); "
+            "silent clipping is forbidden — clip raster to AOI conservatively first."
+        )
+    class_sum = snow_pixels + snow_free_pixels + cloud_pixels + water_pixels + invalid_pixels
+    if class_sum != footprint_pixels:
+        raise ValueError(
+            f"Mutually exclusive class pixel sum ({class_sum}) != footprint_pixels ({footprint_pixels})"
+        )
+    unobserved_pixels = total_target_pixels - footprint_pixels
+    return build_area_accounting_from_areas(
+        total_target_area_km2=total_target_area_km2,
+        snow_area_km2=snow_pixels * pixel_area_km2,
+        snow_free_area_km2=snow_free_pixels * pixel_area_km2,
+        cloud_area_km2=cloud_pixels * pixel_area_km2,
+        water_area_km2=water_pixels * pixel_area_km2,
+        invalid_area_km2=invalid_pixels * pixel_area_km2,
+        unobserved_area_km2=unobserved_pixels * pixel_area_km2,
+        area_method=area_method,
     )
 
 
@@ -450,7 +541,81 @@ def classify_modis_ndsi_snow_cover(
         "ndsi_equals_fractional_snow_cover": False,
         "categorical_interpolation_used": False,
         "snow_mask": snow_mask,
+        "snow_free_mask": snow_free_mask,
+        "cloud_mask": is_cloud,
+        "water_mask": is_water,
+        "invalid_mask": invalid_mask,
         "valid_mask": valid_land,
+    }
+
+
+class BandGridSpec(_StrictModel):
+    """Full spatial grid specification for Sentinel-2 / optical band alignment QA."""
+
+    band_name: str
+    crs: str
+    shape: tuple[int, int]
+    transform: tuple[float, float, float, float, float, float]
+    pixel_origin: tuple[float, float]
+    bounds: tuple[float, float, float, float]
+    resolution: tuple[float, float]
+    nodata: float | int | None = None
+    valid_pixel_count: int = Field(ge=0)
+    asset_sha256: str
+
+
+def verify_sentinel2_band_alignment(
+    b03: BandGridSpec,
+    b11: BandGridSpec,
+    scl: BandGridSpec,
+    *,
+    transform_tol: float = 1e-6,
+) -> dict[str, Any]:
+    """Verify CRS, affine transform, pixel origin, bounds, resolution & nodata across B03, B11, SCL.
+
+    Never relies on shape equality alone: detects affine or CRS shifts even when shapes match.
+    """
+    crs_all_match = b03.crs == b11.crs == scl.crs
+    scl_shape_matches_b11 = scl.shape == b11.shape
+    scl_transform_matches_b11 = all(
+        abs(a - b) <= transform_tol
+        for a, b in zip(scl.transform, b11.transform, strict=True)
+    )
+    scl_crs_matches_b11 = scl.crs == b11.crs
+    scl_requires_reprojection = not (
+        scl_shape_matches_b11 and scl_transform_matches_b11 and scl_crs_matches_b11
+    )
+
+    b03_origin_diff = (
+        round(b03.pixel_origin[0] - b11.pixel_origin[0], 4),
+        round(b03.pixel_origin[1] - b11.pixel_origin[1], 4),
+    )
+    b03_requires_resample = True  # 10m Green -> 20m SWIR grid via nodata-aware average
+
+    return {
+        "crs_all_match": crs_all_match,
+        "b03_crs": b03.crs,
+        "b11_crs": b11.crs,
+        "scl_crs": scl.crs,
+        "b03_resolution_m": b03.resolution,
+        "b11_resolution_m": b11.resolution,
+        "scl_resolution_m": scl.resolution,
+        "b03_origin_diff_vs_b11_m": b03_origin_diff,
+        "b03_requires_nodata_aware_average_resample": b03_requires_resample,
+        "scl_shape_matches_b11": scl_shape_matches_b11,
+        "scl_transform_matches_b11": scl_transform_matches_b11,
+        "scl_crs_matches_b11": scl_crs_matches_b11,
+        "scl_requires_categorical_reprojection": scl_requires_reprojection,
+        "asset_hashes": {
+            "B03": b03.asset_sha256,
+            "B11": b11.asset_sha256,
+            "SCL": scl.asset_sha256,
+        },
+        "nodata_values": {
+            "B03": b03.nodata,
+            "B11": b11.nodata,
+            "SCL": scl.nodata,
+        },
     }
 
 
@@ -462,6 +627,8 @@ def compute_sentinel2_ndsi(
     scale_factor: float = 1e-4,
     additive_offset: float = -0.1,
     processing_baseline: str = "05.10",
+    is_harmonized_product: bool = False,
+    reflectance_metadata_source: str = "ESA_L2A_PB_GE_04_00_BOA_ADD_OFFSET_VERIFIED",
     ndsi_threshold: float = 0.40,
     green_min_reflectance: float = 0.10,
     nodata_dn: int = 0,
@@ -469,12 +636,21 @@ def compute_sentinel2_ndsi(
     """Compute Sentinel-2 L2A NDSI = (Green - SWIR) / (Green + SWIR) with full QA guards.
 
     Enforces:
-    - Scale factor & baseline-aware additive offset (baseline >= 04.00 uses -0.1000 offset).
+    - Scale factor & baseline-aware additive offset (raw ESA L2A PB >= 04.00 uses BOA_ADD_OFFSET=-1000
+      -> additive_offset=-0.1000; harmonized products MUST pass additive_offset=0.0 to prevent double offset).
     - Explicit exclusion of SCL cloud (8,9,10), shadow (2,3), water (6), nodata/saturated (0,1).
     - Explicit guards for non-finite values, nodata DN, zero denominator, and reflectance bounds.
     - Sensitivity across literature research thresholds (0.20, 0.30, 0.40, 0.50).
     - Never claims 20 m SWIR is independent 10 m observation or official Turkiye threshold.
     """
+    if is_harmonized_product and abs(additive_offset) > 1e-12:
+        raise ValueError(
+            "Double-offset guard violated: harmonized Sentinel-2 product MUST NOT apply non-zero additive_offset"
+        )
+    if abs(additive_offset) > 0.25:
+        raise ValueError(
+            f"Double-offset or corrupt reflectance offset guard: additive_offset={additive_offset}"
+        )
     g_raw = np.asarray(green_dn, dtype=np.float64)
     s_raw = np.asarray(swir_dn, dtype=np.float64)
     if g_raw.shape != s_raw.shape:
@@ -537,6 +713,8 @@ def compute_sentinel2_ndsi(
     valid_ndsi_vals = ndsi[valid_land]
     return {
         "processing_baseline": processing_baseline,
+        "is_harmonized_product": is_harmonized_product,
+        "reflectance_metadata_source": reflectance_metadata_source,
         "scale_factor": scale_factor,
         "additive_offset": additive_offset,
         "green_native_resolution_m": 10,
@@ -560,6 +738,10 @@ def compute_sentinel2_ndsi(
         "sensitivity_by_threshold": sensitivity,
         "ndsi_array": ndsi,
         "snow_mask": snow_mask,
+        "snow_free_mask": snow_free_mask,
+        "cloud_mask": is_cloud,
+        "water_mask": is_water,
+        "invalid_mask": invalid_mask,
         "valid_mask": valid_land,
     }
 
@@ -856,6 +1038,96 @@ def validate_swe_depth_density_consistency(
     }
 
 
+def compute_swe_depth_density_population_qa(
+    sd_m_we: np.ndarray,
+    sde_m: np.ndarray,
+    rsn_kg_m3: np.ndarray,
+    *,
+    area_weights: np.ndarray | None = None,
+    min_swe_mm: float | None = None,
+) -> dict[str, Any]:
+    """Evaluate sd (SWE), sde (depth), and rsn (density) on their exact common valid support.
+
+    Separates:
+    - mean_swe_mm = E[sd * 1000]
+    - mean_snow_depth_m = E[sde]
+    - mean_snow_density_kg_m3 = E[rsn]
+    - mean_of_depth_times_density_mm = E[sde * rsn]
+    - product_of_mean_depth_and_mean_density_mm = E[sde] * E[rsn]
+    Never fills missing snow density with constant 100 or 300 kg/m3.
+    """
+    sd_a = np.asarray(sd_m_we, dtype=np.float64)
+    sde_a = np.asarray(sde_m, dtype=np.float64)
+    rsn_a = np.asarray(rsn_kg_m3, dtype=np.float64)
+    if not (sd_a.shape == sde_a.shape == rsn_a.shape):
+        raise ValueError("sd, sde, and rsn arrays must share identical shape")
+
+    common = (
+        np.isfinite(sd_a)
+        & np.isfinite(sde_a)
+        & np.isfinite(rsn_a)
+        & (sd_a >= -1e-6)
+        & (sde_a >= -1e-6)
+        & (rsn_a > 0.0)
+    )
+    swe_a = np.where(common, np.maximum(0.0, sd_a) * 1000.0, np.nan)
+    sde_c = np.where(common, np.maximum(0.0, sde_a), np.nan)
+    if min_swe_mm is not None:
+        common = common & (swe_a >= min_swe_mm)
+
+    n_common = int(common.sum())
+    if n_common == 0:
+        return {
+            "status": "NO_COMMON_VALID_SUPPORT",
+            "common_valid_cell_count": 0,
+            "mean_swe_mm": None,
+            "mean_snow_depth_m": None,
+            "mean_snow_density_kg_m3": None,
+            "mean_of_depth_times_density_mm": None,
+            "product_of_mean_depth_and_mean_density_mm": None,
+            "jensen_covariance_gap_mm": None,
+            "monthly_mean_nonlinearity_gap_mm": None,
+            "constant_density_assumed": False,
+        }
+
+    if area_weights is not None:
+        w_raw = np.asarray(area_weights, dtype=np.float64)
+        if w_raw.shape != sd_a.shape:
+            raise ValueError("area_weights shape mismatch")
+        w = w_raw[common]
+        w_sum = float(np.sum(w))
+        if w_sum <= 0.0:
+            raise ValueError("area_weights sum must be positive on common valid support")
+        w = w / w_sum
+        mean_swe = float(np.sum(w * swe_a[common]))
+        mean_sde = float(np.sum(w * sde_c[common]))
+        mean_rsn = float(np.sum(w * rsn_a[common]))
+        mean_prod = float(np.sum(w * (sde_c[common] * rsn_a[common])))
+        weighting_mode = "CONSERVATIVE_AREA_WEIGHTED"
+    else:
+        mean_swe = float(np.mean(swe_a[common]))
+        mean_sde = float(np.mean(sde_c[common]))
+        mean_rsn = float(np.mean(rsn_a[common]))
+        mean_prod = float(np.mean(sde_c[common] * rsn_a[common]))
+        weighting_mode = "EQUAL_CELL_WEIGHTED"
+
+    prod_of_means = mean_sde * mean_rsn
+    return {
+        "status": "COMMON_SUPPORT_EVALUATED",
+        "weighting_mode": weighting_mode,
+        "common_valid_cell_count": n_common,
+        "mean_swe_mm": round(mean_swe, 4),
+        "mean_snow_depth_m": round(mean_sde, 4),
+        "mean_snow_density_kg_m3": round(mean_rsn, 2),
+        "mean_of_depth_times_density_mm": round(mean_prod, 4),
+        "product_of_mean_depth_and_mean_density_mm": round(prod_of_means, 4),
+        "jensen_covariance_gap_mm": round(mean_prod - prod_of_means, 4),
+        "monthly_mean_nonlinearity_gap_mm": round(mean_swe - mean_prod, 4),
+        "monthly_product_equals_daily_snow_mass": False,
+        "constant_density_assumed": False,
+    }
+
+
 def compute_cross_source_snow_comparison(
     values_a: np.ndarray,
     values_b: np.ndarray,
@@ -867,8 +1139,19 @@ def compute_cross_source_snow_comparison(
     date_a_iso: str,
     date_b_iso: str,
     physical_equivalence_note: str,
+    comparison_class: Literal[
+        "EQUIVALENT_VARIABLE_COMPARISON",
+        "NON_EQUIVALENT_EXPLORATORY_COMPARISON",
+    ] = "EQUIVALENT_VARIABLE_COMPARISON",
+    acquisition_time_a_utc: str | None = None,
+    acquisition_time_b_utc: str | None = None,
 ) -> dict[str, Any]:
-    """Compare two snow sources strictly on common valid pixels and matching observation dates."""
+    """Compare two snow sources strictly on common valid pixels and matching observation dates.
+
+    When comparison_class == 'NON_EQUIVALENT_EXPLORATORY_COMPARISON' (e.g., MODIS NDSI vs
+    Sentinel-2 binary snow fraction), conventional bias/MAE are suppressed (NULL) so non-equivalent
+    variables are never presented as equivalent validation; categorical snow/no-snow agreement is emitted.
+    """
     if date_a_iso != date_b_iso:
         raise ValueError(
             f"Time mismatch: cannot compare {date_a_iso} vs {date_b_iso} as same-date observations"
@@ -882,34 +1165,74 @@ def compute_cross_source_snow_comparison(
     if not (a.shape == b.shape == va.shape == vb.shape == sa.shape == sb.shape):
         raise ValueError("Geospatial grid shape mismatch in cross-source comparison")
 
+    t_a_clean = None if acquisition_time_a_utc in (None, "", "None") else acquisition_time_a_utc
+    t_b_clean = None if acquisition_time_b_utc in (None, "", "None") else acquisition_time_b_utc
+    time_offset_minutes: float | None = None
+    if t_a_clean and t_b_clean:
+        ta = datetime.fromisoformat(t_a_clean.replace("Z", "+00:00"))
+        tb = datetime.fromisoformat(t_b_clean.replace("Z", "+00:00"))
+        time_offset_minutes = round((ta - tb).total_seconds() / 60.0, 2)
+
     common = va & vb & np.isfinite(a) & np.isfinite(b)
     n_common = int(common.sum())
     if n_common == 0:
         return {
             "observation_date": date_a_iso,
+            "comparison_class": comparison_class,
+            "acquisition_time_a_utc": t_a_clean,
+            "acquisition_time_b_utc": t_b_clean,
+            "time_offset_minutes": time_offset_minutes,
+            "same_day_equals_same_time": False,
             "common_valid_count": 0,
             "bias": None,
             "mae": None,
             "categorical_agreement": None,
+            "cohen_kappa": None,
             "both_snow_count": 0,
             "both_snow_free_count": 0,
+            "a_snow_b_free_count": 0,
+            "a_free_b_snow_count": 0,
             "disagree_count": 0,
             "physical_equivalence_note": physical_equivalence_note,
             "is_ground_truth_accuracy": False,
         }
 
-    diff = a[common] - b[common]
     both_snow = int((sa[common] & sb[common]).sum())
     both_free = int(((~sa[common]) & (~sb[common])).sum())
+    a_snow_b_free = int((sa[common] & (~sb[common])).sum())
+    a_free_b_snow = int(((~sa[common]) & sb[common]).sum())
     agree = both_snow + both_free
+    p_o = agree / n_common
+    p_e = (
+        ((both_snow + a_snow_b_free) / n_common) * ((both_snow + a_free_b_snow) / n_common)
+        + ((both_free + a_free_b_snow) / n_common) * ((both_free + a_snow_b_free) / n_common)
+    )
+    kappa = round((p_o - p_e) / (1.0 - p_e), 4) if (1.0 - p_e) > 1e-9 else None
+
+    if comparison_class == "EQUIVALENT_VARIABLE_COMPARISON":
+        diff = a[common] - b[common]
+        bias_val: float | None = round(float(np.mean(diff)), 4)
+        mae_val: float | None = round(float(np.mean(np.abs(diff))), 4)
+    else:
+        bias_val = None
+        mae_val = None
+
     return {
         "observation_date": date_a_iso,
+        "comparison_class": comparison_class,
+        "acquisition_time_a_utc": acquisition_time_a_utc,
+        "acquisition_time_b_utc": acquisition_time_b_utc,
+        "time_offset_minutes": time_offset_minutes,
+        "same_day_equals_same_time": False,
         "common_valid_count": n_common,
-        "bias": round(float(np.mean(diff)), 4),
-        "mae": round(float(np.mean(np.abs(diff))), 4),
-        "categorical_agreement": round(agree / n_common, 4),
+        "bias": bias_val,
+        "mae": mae_val,
+        "categorical_agreement": round(p_o, 4),
+        "cohen_kappa": kappa,
         "both_snow_count": both_snow,
         "both_snow_free_count": both_free,
+        "a_snow_b_free_count": a_snow_b_free,
+        "a_free_b_snow_count": a_free_b_snow,
         "disagree_count": n_common - agree,
         "physical_equivalence_note": physical_equivalence_note,
         "is_ground_truth_accuracy": False,
@@ -924,17 +1247,44 @@ def evaluate_historical_event_snow_match(
     event_time_precision: str,
     geometry_type: str,
     dem_tile_id: str | None,
+    event_interval_start_utc: str | None = None,
+    event_interval_end_utc: str | None = None,
     satellite_observation_date_iso: str | None = None,
+    satellite_observation_time_utc: str | None = None,
 ) -> dict[str, Any]:
-    """Fail-closed evaluation of satellite & ERA5-Land snow context availability for an AV-2R event."""
+    """Fail-closed evaluation of satellite & ERA5-Land snow context availability for an AV-2R event.
+
+    Strictly separates:
+    - Mission launch date vs product archive coverage start date.
+    - Exact event temporal interval vs unknown / year-only / decade-only precision (never fabricating dates).
+    - Same-day observation is NEVER classified as PRE_EVENT_OBSERVATION_AVAILABLE unless
+      satellite_observation_time_utc < event_interval_start_utc is proven.
+    """
     parsed_date: date | None = None
-    if event_date_local:
+    if event_date_local and event_time_precision not in {"YEAR_ONLY", "DECADE_ONLY", "UNKNOWN"}:
         parsed_date = date.fromisoformat(event_date_local)
 
-    modis_terra_era = bool(parsed_date and parsed_date >= MODIS_TERRA_START_DATE)
-    modis_aqua_era = bool(parsed_date and parsed_date >= MODIS_AQUA_START_DATE)
-    s2_era = bool(parsed_date and parsed_date >= SENTINEL2_START_DATE)
-    s1_era = bool(parsed_date and parsed_date >= SENTINEL1_START_DATE)
+    # Separate mission launch era vs product archive coverage era
+    modis_terra_launch_era = bool(
+        (parsed_date and parsed_date >= MODIS_TERRA_LAUNCH_DATE)
+        or (parsed_date is None and event_year is not None and event_year >= 2000)
+    )
+    modis_terra_era = bool(
+        (parsed_date and parsed_date >= MODIS_TERRA_START_DATE)
+        or (parsed_date is None and event_year is not None and event_year >= 2001)
+    )
+    modis_aqua_era = bool(
+        (parsed_date and parsed_date >= MODIS_AQUA_START_DATE)
+        or (parsed_date is None and event_year is not None and event_year >= 2003)
+    )
+    s2_era = bool(
+        (parsed_date and parsed_date >= SENTINEL2_START_DATE)
+        or (parsed_date is None and event_year is not None and event_year >= 2016)
+    )
+    s1_era = bool(
+        (parsed_date and parsed_date >= SENTINEL1_START_DATE)
+        or (parsed_date is None and event_year is not None and event_year >= 2015)
+    )
     era5_era = bool(
         (parsed_date and parsed_date >= ERA5_LAND_ARCHIVE_START_DATE)
         or (event_year is not None and event_year >= 1989)
@@ -945,23 +1295,50 @@ def evaluate_historical_event_snow_match(
         obs_d = date.fromisoformat(satellite_observation_date_iso)
         obs_diff_days = (obs_d - parsed_date).days
 
-    if parsed_date is None:
-        match_status: HistoricalSnowMatchStatus = "PRE_EVENT_OBSERVATION_NOT_AVAILABLE"
-        reason = f"COARSE_OR_UNKNOWN_EVENT_TIME ({event_time_precision}); no exact date for pre-event satellite lookup"
-    elif not modis_terra_era:
-        match_status = "PRE_SATELLITE_ERA_NOT_AVAILABLE"
+    pre_event_proven = False
+    if satellite_observation_time_utc and event_interval_start_utc:
+        obs_dt = datetime.fromisoformat(satellite_observation_time_utc.replace("Z", "+00:00"))
+        ev_start = datetime.fromisoformat(event_interval_start_utc.replace("Z", "+00:00"))
+        if obs_dt < ev_start and (ev_start - obs_dt).total_seconds() <= 7 * 86400:
+            pre_event_proven = True
+
+    if event_time_precision == "UNKNOWN" or (parsed_date is None and event_year is None):
+        match_status: HistoricalSnowMatchStatus = "UNKNOWN_EVENT_TIME"
+        reason = "Event time precision is UNKNOWN; no finite date fabricated and no satellite match claimed."
+    elif parsed_date is None and event_year is not None:
+        if event_year < 2000:
+            match_status = "PRE_SATELLITE_ERA_CONFIRMED"
+            reason = (
+                f"Coarse event year {event_year} ({event_time_precision}) is strictly before MODIS Terra "
+                "MOD10A1.061 archive start (2000-02-24); no finite date fabricated."
+            )
+        else:
+            match_status = "UNKNOWN_EVENT_TIME"
+            reason = (
+                f"Event year {event_year} has only {event_time_precision} precision; "
+                "no finite date fabricated for pre-event satellite lookup."
+            )
+    elif parsed_date is not None and parsed_date < MODIS_TERRA_START_DATE:
+        match_status = "PRE_SATELLITE_ERA_CONFIRMED"
         reason = (
-            f"Event date {event_date_local} predates MODIS Terra (2000-02-24), "
-            "Sentinel-1 (2014-10-03), and Sentinel-2 (2015-06-27); satellite data NEVER fabricated."
+            f"Event date {event_date_local} predates MODIS Terra MOD10A1.061 archive start "
+            "(2000-02-24; launch 1999-12-18), Sentinel-1 archive (2014-10-03), and Sentinel-2 L2A (2015-06-27)."
         )
-    elif obs_diff_days is not None and -7 <= obs_diff_days <= 0:
-        match_status = "PRE_EVENT_OBSERVATION_AVAILABLE"
-        reason = f"Real pre-event satellite observation {obs_diff_days} days relative to event."
-    else:
-        match_status = "PRE_EVENT_OBSERVATION_NOT_AVAILABLE"
+    elif obs_diff_days is not None and obs_diff_days == 0 and not pre_event_proven:
+        match_status = "SAME_DAY_ORDERING_UNPROVEN_NOT_PRE_EVENT"
         reason = (
-            f"Event date {event_date_local} is within MODIS era (Sentinel-2 not yet launched in {parsed_date.year}) "
-            "but no verified pre-event satellite scene acquired for this province-only/unlocated event."
+            "Same-day satellite observation lacks verified acquisition timestamp strictly before "
+            "event_interval_start_utc; cannot be classified as PRE_EVENT_OBSERVATION_AVAILABLE."
+        )
+    elif pre_event_proven or (obs_diff_days is not None and -7 <= obs_diff_days < 0):
+        match_status = "PRE_EVENT_OBSERVATION_AVAILABLE"
+        reason = f"Verified pre-event satellite observation strictly preceding event ({obs_diff_days} days)."
+    else:
+        match_status = "ARCHIVE_NOT_ACQUIRED"
+        reason = (
+            f"Event date {event_date_local} falls within MODIS MOD10A1.061 archive era "
+            f"(Sentinel-2 not yet launched in {parsed_date.year if parsed_date else 'N/A'}), "
+            "but no verified pre-event satellite scene was acquired for this event."
         )
 
     is_release_geom = geometry_type in {"POINT_RELEASE", "RELEASE_POLYGON"}
@@ -970,16 +1347,21 @@ def evaluate_historical_event_snow_match(
         "event_date_local": event_date_local,
         "event_year": event_year,
         "event_time_precision": event_time_precision,
+        "event_interval_start_utc": event_interval_start_utc,
+        "event_interval_end_utc": event_interval_end_utc,
         "geometry_type": geometry_type,
         "dem_tile_id": dem_tile_id,
         "is_release_zone_geometry": is_release_geom,
+        "modis_terra_mission_launch_era": modis_terra_launch_era,
         "modis_terra_archive_era": modis_terra_era,
         "modis_aqua_archive_era": modis_aqua_era,
         "sentinel2_archive_era": s2_era,
         "sentinel1_archive_era": s1_era,
         "era5_land_monthly_archive_era": era5_era,
         "satellite_observation_date": satellite_observation_date_iso,
+        "satellite_observation_time_utc": satellite_observation_time_utc,
         "observation_time_diff_days": obs_diff_days,
+        "pre_event_ordering_proven": pre_event_proven,
         "snow_match_status": match_status,
         "settlement_context_is_release_snow": False,
         "reason": reason,

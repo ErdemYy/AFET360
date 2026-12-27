@@ -274,7 +274,7 @@ def test_av3_cross_source_time_mismatch_and_historical_availability() -> None:
     )
     assert hm_1993["modis_terra_archive_era"] is False
     assert hm_1993["sentinel2_archive_era"] is False
-    assert hm_1993["snow_match_status"] == "PRE_SATELLITE_ERA_NOT_AVAILABLE"
+    assert hm_1993["snow_match_status"] == "PRE_SATELLITE_ERA_CONFIRMED"
     assert hm_1993["settlement_context_is_release_snow"] is False
 
     # 2009 event is in MODIS era, pre-Sentinel-2, without acquired pre-event scene
@@ -288,7 +288,7 @@ def test_av3_cross_source_time_mismatch_and_historical_availability() -> None:
     )
     assert hm_2009["modis_terra_archive_era"] is True
     assert hm_2009["sentinel2_archive_era"] is False
-    assert hm_2009["snow_match_status"] == "PRE_EVENT_OBSERVATION_NOT_AVAILABLE"
+    assert hm_2009["snow_match_status"] == "ARCHIVE_NOT_ACQUIRED"
 
 
 def test_av3_58_read_only_api_endpoints_empty_and_503() -> None:

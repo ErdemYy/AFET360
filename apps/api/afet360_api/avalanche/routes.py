@@ -1879,6 +1879,7 @@ async def get_avalanche_snow_climatology(
 @router.get("/snow/depth")
 async def get_avalanche_snow_depth(
     connection: Database,
+    source_revision: str | None = Query(None),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, object]:
@@ -1891,19 +1892,25 @@ async def get_avalanche_snow_depth(
             "constant_density_assumed": False,
             **_paginate([], limit, offset),
         }
+    clauses = ["is_synthetic = FALSE"]
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if source_revision:
+        clauses.append("source_revision = :rev")
+        params["rev"] = source_revision
     rows = await _fetch_rows(
         connection,
-        "SELECT swe_summary_id, scope_level, scope_id, feb_2024_sde_m, "
-        "constant_density_assumed, monthly_context_is_daily_stability, source_revision "
-        "FROM avalanche.avalanche_snow_swe_summaries WHERE is_synthetic = FALSE "
-        "ORDER BY swe_summary_id LIMIT :limit OFFSET :offset",
-        {"limit": limit, "offset": offset},
+        f"SELECT swe_summary_id, scope_level, scope_id, feb_2024_sde_m, "
+        f"constant_density_assumed, monthly_context_is_daily_stability, source_revision "
+        f"FROM avalanche.avalanche_snow_swe_summaries WHERE {' AND '.join(clauses)} "
+        f"ORDER BY swe_summary_id LIMIT :limit OFFSET :offset",
+        params,
     )
     return {
         "database_status": "CONNECTED_POPULATED",
         "persisted_record_count": cnt,
         "physical_quantity": "sde_physical_snow_depth_m_not_swe",
         "constant_density_assumed": False,
+        "silent_revision_fallback": False,
         "total_count": len(rows),
         "limit": limit,
         "offset": offset,
@@ -1915,6 +1922,7 @@ async def get_avalanche_snow_depth(
 @router.get("/snow/swe")
 async def get_avalanche_snow_swe(
     connection: Database,
+    source_revision: str | None = Query(None),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, object]:
@@ -1927,21 +1935,27 @@ async def get_avalanche_snow_swe(
             "monthly_context_is_daily_stability": False,
             **_paginate([], limit, offset),
         }
+    clauses = ["is_synthetic = FALSE"]
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if source_revision:
+        clauses.append("source_revision = :rev")
+        params["rev"] = source_revision
     rows = await _fetch_rows(
         connection,
-        "SELECT swe_summary_id, scope_level, scope_id, ref_1991_2020_jfm_swe_mm, "
-        "eval_2021_2025_jfm_swe_mm, jfm_swe_anomaly_pct, feb_2024_swe_mm, "
-        "feb_2024_sde_m, feb_2024_rsn_kg_m3, constant_density_assumed, "
-        "monthly_context_is_daily_stability, source_revision "
-        "FROM avalanche.avalanche_snow_swe_summaries WHERE is_synthetic = FALSE "
-        "ORDER BY swe_summary_id LIMIT :limit OFFSET :offset",
-        {"limit": limit, "offset": offset},
+        f"SELECT swe_summary_id, scope_level, scope_id, ref_1991_2020_jfm_swe_mm, "
+        f"eval_2021_2025_jfm_swe_mm, jfm_swe_anomaly_pct, feb_2024_swe_mm, "
+        f"feb_2024_sde_m, feb_2024_rsn_kg_m3, constant_density_assumed, "
+        f"monthly_context_is_daily_stability, source_revision "
+        f"FROM avalanche.avalanche_snow_swe_summaries WHERE {' AND '.join(clauses)} "
+        f"ORDER BY swe_summary_id LIMIT :limit OFFSET :offset",
+        params,
     )
     return {
         "database_status": "CONNECTED_POPULATED",
         "persisted_record_count": cnt,
         "physical_quantity": "sd_snow_water_equivalent_mm_not_physical_depth",
         "monthly_context_is_daily_stability": False,
+        "silent_revision_fallback": False,
         "total_count": len(rows),
         "limit": limit,
         "offset": offset,
@@ -1953,6 +1967,7 @@ async def get_avalanche_snow_swe(
 @router.get("/snow/density")
 async def get_avalanche_snow_density(
     connection: Database,
+    source_revision: str | None = Query(None),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, object]:
@@ -1965,19 +1980,25 @@ async def get_avalanche_snow_density(
             "constant_density_assumed": False,
             **_paginate([], limit, offset),
         }
+    clauses = ["is_synthetic = FALSE"]
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if source_revision:
+        clauses.append("source_revision = :rev")
+        params["rev"] = source_revision
     rows = await _fetch_rows(
         connection,
-        "SELECT swe_summary_id, scope_level, scope_id, feb_2024_rsn_kg_m3, "
-        "constant_density_assumed, source_revision "
-        "FROM avalanche.avalanche_snow_swe_summaries WHERE is_synthetic = FALSE "
-        "ORDER BY swe_summary_id LIMIT :limit OFFSET :offset",
-        {"limit": limit, "offset": offset},
+        f"SELECT swe_summary_id, scope_level, scope_id, feb_2024_rsn_kg_m3, "
+        f"constant_density_assumed, source_revision "
+        f"FROM avalanche.avalanche_snow_swe_summaries WHERE {' AND '.join(clauses)} "
+        f"ORDER BY swe_summary_id LIMIT :limit OFFSET :offset",
+        params,
     )
     return {
         "database_status": "CONNECTED_POPULATED",
         "persisted_record_count": cnt,
         "physical_quantity": "rsn_reanalysis_bulk_snow_density_kg_m3",
         "constant_density_assumed": False,
+        "silent_revision_fallback": False,
         "total_count": len(rows),
         "limit": limit,
         "offset": offset,
@@ -1989,6 +2010,7 @@ async def get_avalanche_snow_density(
 @router.get("/snow/anomalies")
 async def get_avalanche_snow_anomalies(
     connection: Database,
+    source_revision: str | None = Query(None),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, object]:
@@ -2001,20 +2023,26 @@ async def get_avalanche_snow_anomalies(
             "evaluation_period": "2021-2025",
             **_paginate([], limit, offset),
         }
+    clauses = ["is_synthetic = FALSE"]
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if source_revision:
+        clauses.append("source_revision = :rev")
+        params["rev"] = source_revision
     rows = await _fetch_rows(
         connection,
-        "SELECT climatology_id, scope_level, scope_id, month_number, "
-        "ref_1991_2020_swe_mm_mean, eval_2021_2025_swe_mm_mean, "
-        "swe_anomaly_2021_2025_mm, swe_anomaly_pct, source_revision "
-        "FROM avalanche.avalanche_snow_climatology WHERE is_synthetic = FALSE "
-        "ORDER BY month_number LIMIT :limit OFFSET :offset",
-        {"limit": limit, "offset": offset},
+        f"SELECT climatology_id, scope_level, scope_id, month_number, "
+        f"ref_1991_2020_swe_mm_mean, eval_2021_2025_swe_mm_mean, "
+        f"swe_anomaly_2021_2025_mm, swe_anomaly_pct, source_revision "
+        f"FROM avalanche.avalanche_snow_climatology WHERE {' AND '.join(clauses)} "
+        f"ORDER BY month_number LIMIT :limit OFFSET :offset",
+        params,
     )
     return {
         "database_status": "CONNECTED_POPULATED",
         "persisted_record_count": cnt,
         "baseline_period": "1991-2020",
         "evaluation_period": "2021-2025",
+        "silent_revision_fallback": False,
         "total_count": len(rows),
         "limit": limit,
         "offset": offset,
