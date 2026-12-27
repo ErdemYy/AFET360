@@ -56,3 +56,14 @@
 | `noaa_ghcn_daily_met7_reuse` | MET-1/MET-3 yerel `59` Türkiye istasyonu | `REUSED_LOCAL_ARCHIVE` | `0 B` | `0/59` istasyon `>= 2.000 m`; vadi/havalimanı ≠ yüksek irtifa kar paketi |
 | `noaa_isd_hourly_met7_reuse` | MET-1 yerel `14` istasyon-yıl arşivi (`7` istasyon) | `REUSED_LOCAL_ARCHIVE` | `0 B` | Havalimanı/vadi sinoptik rüzgârı ≠ dağ yamacı rüzgârı |
 | `mgm_high_elevation_stations` | MGM yüksek irtifa kar/rüzgâr | `BLOCKED_PERMISSION_REQUIRED` | `0 B` | Kurumsal izin alınmadan edinilmez |
+
+
+## AVALANCHE-7 Maruziyet Veri Kaynakları Güncellemesi (27 Aralık 2026)
+
+| Kaynak Kimliği | Sağlayıcı | Lisans | Transfer | Durum |
+| --- | --- | --- | ---: | --- |
+| `osm_overpass_pilot_extracts` (6 pilot) | OpenStreetMap / Overpass API | `ODbL-1.0` (atıf + Share-Alike türetilmiş DB yükümlülüğü) | `7,54 MiB` (`7.903.801 B`) | `ACQUIRED_PILOT_BOUNDED` |
+| `worldpop_tur_2020_constrained_100m` | WorldPop (Univ. Southampton) | `CC-BY-4.0` | `19,56 MiB` (`20.513.098 B`) | `ACQUIRED_PILOT_BOUNDED` |
+| `geofabrik_turkiye_pbf` | Geofabrik / OSM | `ODbL-1.0` | `0 B` | `NOT_ACQUIRED_ALTERNATIVE_SELECTED` |
+| `jrc_ghsl_pop_built` | JRC GHSL | `CC-BY-4.0` | `0 B` | `NOT_ACQUIRED_ALTERNATIVE_SELECTED` |
+| `turkiye_nonpublic_critical_infra` | Kısıtlı kamu operatörleri | Kısıtlı | `0 B` | `BLOCKED_PERMISSION_OR_SENSITIVITY` |

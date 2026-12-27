@@ -66,7 +66,7 @@ class _BrokenDbConn:
 
 
 def test_av5_registries_and_immutable_statuses() -> None:
-    assert AVALANCHE_PHASE in {"AVALANCHE-5", "AVALANCHE-6"}
+    assert AVALANCHE_PHASE in {"AVALANCHE-5", "AVALANCHE-6", "AVALANCHE-7"}
     assert len(AVALANCHE_SCHEMA_REVISION) <= 32
     assert len(AVALANCHE_DOWN_REVISION) <= 32
     assert AV5_METHOD_VERSION == "av5.dynamic_triggers.v1"

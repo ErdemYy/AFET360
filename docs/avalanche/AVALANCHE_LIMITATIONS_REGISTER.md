@@ -60,3 +60,11 @@
 - **AV-6 Ulusal Kapsam Sınırı:** Yalnızca `%14,48` AV-4R tam fiziksel arazi desteği içindeki 6 pilot pencerede senaryo yönlendirmesi yapılmıştır; kalan `%85,52` ve 75 il `DATA_INSUFFICIENT_UNASSESSED` durumundadır.
 - **AV-6 Sınır Sansürü:** `108/643` AOI sınırına temas eden PRA poligonu ve `1` kenara ulaşan güzergâh `BOUNDARY_CENSORED` olarak ayrılmıştır.
 - **AV-5R / AV-6 Yerel İzole PostGIS:** Yerel Docker Desktop daemon kapalı olduğundan yerel izole import `NOT_RUN` olarak kaydedilmiştir (CI PostGIS upgrade/downgrade/recovery kapıları ayrı doğrulanır).
+
+
+## AVALANCHE-6R ve AVALANCHE-7 Sınırlamaları (27 Aralık 2026)
+
+- **AV-6R Tek Tohum ve Koridor Sınırı:** `hakkari_cilo` çoklu tohum testi (medyan kot `0,5574×`, sentroid `0,6721×`) tek bir en yüksek pikselin tüm PRA poligonunu temsil etmediğini kanıtlamıştır; 1 piksellik koridor fiziksel çığ genişliği değildir (`is_physical_avalanche_width=false`).
+- **AV-7 Ürün Kapsamı (`EXPOSURE_RESEARCH_OVERLAY_ONLY`):** Can kaybı, yaralanma, yapısal hasar veya ekonomik zarar tahmini yapılmaz (`casualty_prediction_active=false`, `building_damage_prediction_active=false`, `economic_loss_prediction_active=false`, `official_evacuation_zone=false`).
+- **AV-7 Kısmi Kapsam ve OSM Tamlığı:** Altyapı envanteri 6 pilotla (`1.340,07 km²`, `%0,1718`) sınırlıdır; `72/81` il `INSUFFICIENT_TERRAIN_SUPPORT` durumundadır. Kırsal dağlık alanlarda OSM haritalama eksikliği mevcuttur (`hakkari_cilo = 0` bina).
+- **AV-7 Nüfus ve Tarihsel Kısıt:** WorldPop 2020 100 m tahmini yalnızca yerleşik nüfus bağlamıdır (anlık doluluk/turist sayısı değildir); AV-2R çakıştırmaları `RETROSPECTIVE_PRESENT_DAY_EXPOSURE_OVERLAY` niteliğindedir (`strict_as_of_eligible=false`).
