@@ -64,7 +64,7 @@ class _BrokenDbConn:
 
 
 def test_av4_registries_and_immutable_statuses() -> None:
-    assert PRA_METHOD_VERSION == "av4.pra_susceptibility.v1"
+    assert PRA_METHOD_VERSION == "av4r.pra_susceptibility.v2"
     assert len(PRA_LITERATURE_REGISTRY) >= 7
     assert {s.scenario_code for s in PRA_SCENARIO_REGISTRY} == {"A", "B", "C", "D", "E"}
     assert set(SLOPE_PARAMETER_SETS.keys()) == {"BROAD", "STANDARD", "CORE"}
