@@ -65,6 +65,15 @@ from .source_registry import (
 )
 from .taxonomy import AVALANCHE_CROSS_HAZARD_HANDOFFS, AVALANCHE_TAXONOMY_REGISTRY
 from .variable_registry import AVALANCHE_VARIABLE_REGISTRY
+from .verification_engine import (
+    AV8_BASELINE_REGISTRY,
+    AV8_CALIBRATION_READINESS_REGISTRY,
+    AV8_LITERATURE_REGISTRY,
+    AV8_METHOD_VERSION,
+    AV8_PROSPECTIVE_CAPTURE_PLAN,
+    IMMUTABLE_AV8_STATUS,
+    build_model_readiness_matrix_12_dimensions,
+)
 
 router = APIRouter(prefix="/api/v1/avalanche", tags=["avalanche"])
 Database = Annotated[AsyncConnection, Depends(operational_connection)]
@@ -165,6 +174,18 @@ _ALLOWED_AVALANCHE_TABLES: frozenset[str] = frozenset(
         "avalanche_exposure_historical_overlays",
         "avalanche_exposure_data_quality",
         "avalanche_exposure_artifacts",
+        "avalanche_verification_definitions",
+        "avalanche_validation_datasets",
+        "avalanche_eligible_event_labels",
+        "avalanche_negative_label_evidence",
+        "avalanche_baseline_methods",
+        "avalanche_temporal_splits",
+        "avalanche_spatial_splits",
+        "avalanche_verification_results",
+        "avalanche_verification_uncertainty",
+        "avalanche_calibration_readiness",
+        "avalanche_model_readiness_matrix",
+        "avalanche_prospective_capture_contracts",
     }
 )
 
@@ -4565,5 +4586,423 @@ async def get_avalanche_exposure_map_layers(connection: Database) -> dict[str, o
                 "endpoint": "/api/v1/avalanche/exposure/infrastructure",
                 "is_official_evacuation_zone": False,
             },
+        ],
+    }
+
+
+# ============================================================================
+# AV-8 Model Verification, Data Adequacy, Uncertainty & Calibration Readiness
+# (+16 Read-Only GET Endpoints -> 138 Total Avalanche GET Endpoints)
+# ============================================================================
+
+
+async def _query_av8_table(
+    connection: Database,
+    table_name: str,
+    columns: str,
+    order_col: str,
+    *,
+    include_synthetic: bool = False,
+    include_superseded: bool = False,
+    limit: int = 50,
+    offset: int = 0,
+    extra_clauses: list[str] | None = None,
+    extra_params: dict[str, object] | None = None,
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, table_name)
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "synthetic_excluded": not include_synthetic,
+            "superseded_excluded": not include_superseded,
+            "method_version": AV8_METHOD_VERSION,
+            "immutable_statuses": IMMUTABLE_AV8_STATUS,
+            **_paginate([], limit, offset),
+        }
+    clauses: list[str] = []
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    if not include_superseded:
+        clauses.append("is_superseded = FALSE")
+    if extra_clauses:
+        clauses.extend(extra_clauses)
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if extra_params:
+        params.update(extra_params)
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT {columns} FROM avalanche.{table_name} {where_sql} "
+        f"ORDER BY {order_col} LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "synthetic_excluded": not include_synthetic,
+        "superseded_excluded": not include_superseded,
+        "method_version": AV8_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV8_STATUS,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/verification/overview")
+async def get_avalanche_verification_overview(connection: Database) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_model_readiness_matrix")
+    return {
+        "database_status": "CONNECTED_POPULATED" if cnt > 0 else "CONNECTED_EMPTY",
+        "persisted_record_count": cnt,
+        "method_version": AV8_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV8_STATUS,
+        "literature_reference_count": len(AV8_LITERATURE_REGISTRY),
+        "model_readiness_matrix": build_model_readiness_matrix_12_dimensions(),
+    }
+
+
+@router.get("/verification/protocols")
+async def get_avalanche_verification_protocols(
+    connection: Database,
+    product_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["product_id = :pid"] if product_id else None
+    ep: dict[str, object] | None = {"pid": product_id} if product_id else None
+    return await _query_av8_table(
+        connection,
+        "avalanche_verification_definitions",
+        "protocol_id, product_id, verification_target, required_label_type, "
+        "applicable_metrics_json, software_test_equals_scientific_validation, method_version",
+        "protocol_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/verification/datasets")
+async def get_avalanche_verification_datasets(
+    connection: Database,
+    product_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["product_id = :pid"] if product_id else None
+    ep: dict[str, object] | None = {"pid": product_id} if product_id else None
+    return await _query_av8_table(
+        connection,
+        "avalanche_validation_datasets",
+        "dataset_id, product_id, source_manifest_sha256, strict_as_of_status, "
+        "independent_sample_count, verified_negative_count, adequacy_status, "
+        "metadata_json, analysis_run_id, method_version",
+        "dataset_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/verification/label-readiness")
+async def get_avalanche_verification_label_readiness(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    res = await _query_av8_table(
+        connection,
+        "avalanche_eligible_event_labels",
+        "label_audit_id, canonical_event_id, event_year, province_code, geometry_type, "
+        "event_time_precision, assigned_label_types_json, spatial_validation_eligible, "
+        "temporal_validation_eligible, meteorological_matching_eligible, "
+        "runout_validation_eligible, impact_validation_eligible, analysis_run_id, method_version",
+        "label_audit_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+    )
+    neg_cnt = await _count_avalanche_table(connection, "avalanche_negative_label_evidence")
+    res["verified_negative_label_status"] = (
+        "INSUFFICIENT_VERIFIED_NEGATIVE_LABELS" if neg_cnt < 30 else "VERIFIED_NEGATIVE_LABELS_PRESENT"
+    )
+    res["verified_negative_record_count"] = neg_cnt
+    return res
+
+
+@router.get("/verification/spatial-validation")
+async def get_avalanche_verification_spatial_validation(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await _query_av8_table(
+        connection,
+        "avalanche_spatial_splits",
+        "spatial_split_id, dataset_id, group_key, split_status, group_count, "
+        "folds_json, spatial_leakage_detected, analysis_run_id, method_version",
+        "spatial_split_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/verification/temporal-validation")
+async def get_avalanche_verification_temporal_validation(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await _query_av8_table(
+        connection,
+        "avalanche_temporal_splits",
+        "temporal_split_id, dataset_id, split_status, embargo_days, train_seasons_json, "
+        "val_seasons_json, test_seasons_json, event_group_leakage_detected, "
+        "rolling_window_overlap_detected, analysis_run_id, method_version",
+        "temporal_split_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/verification/baselines")
+async def get_avalanche_verification_baselines(connection: Database) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_baseline_methods")
+    return {
+        "database_status": "CONNECTED_POPULATED" if cnt > 0 else "CONNECTED_EMPTY",
+        "persisted_record_count": cnt,
+        "method_version": AV8_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV8_STATUS,
+        "baselines": list(AV8_BASELINE_REGISTRY),
+    }
+
+
+@router.get("/verification/deterministic-metrics")
+async def get_avalanche_verification_deterministic_metrics(
+    connection: Database,
+    product_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["metric_family = 'DETERMINISTIC'"]
+    ep: dict[str, object] = {}
+    if product_id:
+        ec.append("product_id = :pid")
+        ep["pid"] = product_id
+    return await _query_av8_table(
+        connection,
+        "avalanche_verification_results",
+        "result_id, product_id, metric_family, verification_status, sample_count, "
+        "metrics_json, strict_as_of_eligible, analysis_run_id, method_version",
+        "result_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/verification/categorical-metrics")
+async def get_avalanche_verification_categorical_metrics(
+    connection: Database,
+    product_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["metric_family = 'CATEGORICAL'"]
+    ep: dict[str, object] = {}
+    if product_id:
+        ec.append("product_id = :pid")
+        ep["pid"] = product_id
+    return await _query_av8_table(
+        connection,
+        "avalanche_verification_results",
+        "result_id, product_id, metric_family, verification_status, sample_count, "
+        "metrics_json, strict_as_of_eligible, analysis_run_id, method_version",
+        "result_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/verification/probabilistic-metrics")
+async def get_avalanche_verification_probabilistic_metrics(
+    connection: Database,
+    product_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["metric_family = 'PROBABILISTIC'"]
+    ep: dict[str, object] = {}
+    if product_id:
+        ec.append("product_id = :pid")
+        ep["pid"] = product_id
+    res = await _query_av8_table(
+        connection,
+        "avalanche_verification_results",
+        "result_id, product_id, metric_family, verification_status, sample_count, "
+        "metrics_json, strict_as_of_eligible, analysis_run_id, method_version",
+        "result_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+    if res["persisted_record_count"] == 0:
+        res["verification_status"] = "PROBABILISTIC_VERIFICATION_NOT_AVAILABLE"
+    return res
+
+
+@router.get("/verification/runout-verification")
+async def get_avalanche_verification_runout(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["metric_family = 'RUNOUT'"]
+    res = await _query_av8_table(
+        connection,
+        "avalanche_verification_results",
+        "result_id, product_id, metric_family, verification_status, sample_count, "
+        "metrics_json, strict_as_of_eligible, analysis_run_id, method_version",
+        "result_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+    )
+    res["preserved_runout_limitations"] = [
+        "NOT_VALIDATED_NO_OBSERVED_FOOTPRINTS",
+        "DYNAMIC_SOLVER_NOT_RUN",
+        "FOREIGN_REFERENCE_NOT_CALIBRATED_FOR_TURKIYE",
+    ]
+    return res
+
+
+@router.get("/verification/uncertainty")
+async def get_avalanche_verification_uncertainty(
+    connection: Database,
+    product_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["product_id = :pid"] if product_id else None
+    ep: dict[str, object] | None = {"pid": product_id} if product_id else None
+    return await _query_av8_table(
+        connection,
+        "avalanche_verification_uncertainty",
+        "uncertainty_id, product_id, bootstrap_scheme, adequacy_status, independent_group_count, "
+        "point_estimate, ci_95_lower, ci_95_upper, pixel_count_inflation_prohibited, "
+        "analysis_run_id, method_version",
+        "uncertainty_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/verification/calibration-readiness")
+async def get_avalanche_verification_calibration_readiness(connection: Database) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_calibration_readiness")
+    return {
+        "database_status": "CONNECTED_POPULATED" if cnt > 0 else "CONNECTED_EMPTY",
+        "persisted_record_count": cnt,
+        "overall_calibration_status": "NOT_CALIBRATED",
+        "method_version": AV8_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV8_STATUS,
+        "methods": list(AV8_CALIBRATION_READINESS_REGISTRY),
+    }
+
+
+@router.get("/verification/prospective-capture-readiness")
+async def get_avalanche_verification_prospective_capture(connection: Database) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_prospective_capture_contracts")
+    return {
+        "database_status": "CONNECTED_POPULATED" if cnt > 0 else "CONNECTED_EMPTY",
+        "persisted_record_count": cnt,
+        "live_downloader_active": False,
+        "live_forecast_service_active": False,
+        "method_version": AV8_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV8_STATUS,
+        "streams": list(AV8_PROSPECTIVE_CAPTURE_PLAN),
+    }
+
+
+@router.get("/verification/data-quality")
+async def get_avalanche_verification_data_quality(connection: Database) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_validation_datasets")
+    return {
+        "database_status": "CONNECTED_POPULATED" if cnt > 0 else "CONNECTED_EMPTY",
+        "persisted_record_count": cnt,
+        "method_version": AV8_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV8_STATUS,
+        "software_test_equals_scientific_validation": False,
+        "synthetic_metric_pass_equals_real_validation": False,
+        "verified_negative_label_status": "INSUFFICIENT_VERIFIED_NEGATIVE_LABELS",
+        "strict_as_of_reanalysis_status": "RETROSPECTIVE_RESEARCH_ONLY",
+    }
+
+
+@router.get("/verification/limitations")
+async def get_avalanche_verification_limitations(connection: Database) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_verification_definitions")
+    return {
+        "database_status": "CONNECTED_POPULATED" if cnt > 0 else "CONNECTED_EMPTY",
+        "method_version": AV8_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV8_STATUS,
+        "limitations": [
+            "MODEL_NOT_TRAINED / NOT_MODEL_READY / NOT_CALIBRATED: No ML training or operational avalanche forecasting is active.",
+            "AV-2R contains 11 canonical historical events (0 observed release polygons, 0 observed runout footprints, 0 verified negative labels).",
+            "No report != no event; missing label != negative label; unassessed terrain != safe terrain.",
+            "ERA5 and ERA5-Land retrospective reanalysis are strictly RETROSPECTIVE_RESEARCH_ONLY (strict_as_of_eligible=false).",
+            "AV-5R hourly meteorological support covers 6/26 linked ERA5-Land cells (379/643 PRAs) without high-altitude MGM stations or snowpack stratigraphy.",
+            "European Alpine thresholds and Norwegian Bakkehoi et al. (1983) alpha-beta regression are NOT calibrated for Turkiye.",
         ],
     }

@@ -58,7 +58,7 @@ class _BrokenDbConn:
 
 
 def test_av6_registries_and_immutable_statuses() -> None:
-    assert AVALANCHE_PHASE in {"AVALANCHE-6", "AVALANCHE-7"}
+    assert AVALANCHE_PHASE in {"AVALANCHE-6", "AVALANCHE-7", "AVALANCHE-8"}
     assert len(AVALANCHE_SCHEMA_REVISION) <= 32
     assert len(AVALANCHE_DOWN_REVISION) <= 32
     assert AV6_METHOD_VERSION == "av6r.runout_modeling.v2"

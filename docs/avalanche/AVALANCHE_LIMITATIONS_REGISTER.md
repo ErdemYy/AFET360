@@ -68,3 +68,9 @@
 - **AV-7 Ürün Kapsamı (`EXPOSURE_RESEARCH_OVERLAY_ONLY`):** Can kaybı, yaralanma, yapısal hasar veya ekonomik zarar tahmini yapılmaz (`casualty_prediction_active=false`, `building_damage_prediction_active=false`, `economic_loss_prediction_active=false`, `official_evacuation_zone=false`).
 - **AV-7 Kısmi Kapsam ve OSM Tamlığı:** Altyapı envanteri 6 pilotla (`1.340,07 km²`, `%0,1718`) sınırlıdır; `72/81` il `INSUFFICIENT_TERRAIN_SUPPORT` durumundadır. Kırsal dağlık alanlarda OSM haritalama eksikliği mevcuttur (`hakkari_cilo = 0` bina).
 - **AV-7 Nüfus ve Tarihsel Kısıt:** WorldPop 2020 100 m tahmini yalnızca yerleşik nüfus bağlamıdır (anlık doluluk/turist sayısı değildir); AV-2R çakıştırmaları `RETROSPECTIVE_PRESENT_DAY_EXPOSURE_OVERLAY` niteliğindedir (`strict_as_of_eligible=false`).
+
+
+## AVALANCHE-7R ve AVALANCHE-8 Sınırlamaları (27 Aralık 2026)
+
+- **AV-7R Raster & OSM Sınırlamaları:** WorldPop 2020 constrained BSGM yapısız araziyi `-99999` NoData kodladığından tüm dağlık senaryolar `PARTIAL_RASTER_SUPPORT` (veya `NO_RASTER_SUPPORT=NULL`) statüsündedir; Hakkâri Cilo `0` bina kaydı `QUERY_SUCCESS_NO_MAPPED_ASSETS` olup yapı yokluğunu kanıtlamaz. `71/81` il `INSUFFICIENT_TERRAIN_SUPPORT` durumundadır.
+- **AV-8 Doğrulama & Kalibrasyon Sınırlamaları:** AV-2R'deki `11` kanonik olayda `0` `OBSERVED_RELEASE_POLYGON`, `0` `OBSERVED_RUNOUT_FOOTPRINT` ve `0` doğrulanmış negatif etiket (`INSUFFICIENT_VERIFIED_NEGATIVE_LABELS`) bulunduğundan PRA (`NOT_VALIDATED_NO_OBSERVED_RELEASE_POLYGONS`), runout (`NOT_VALIDATED_NO_OBSERVED_FOOTPRINTS`) ve olasılıksal doğrulama (`PROBABILISTIC_VERIFICATION_NOT_AVAILABLE`) metrikleri gerçek veride `NULL` kalır; ERA5-Land `RETROSPECTIVE_RESEARCH_ONLY` (`strict_as_of_eligible=false`) ve tüm modeller `MODEL_NOT_TRAINED` / `NOT_MODEL_READY` / `NOT_CALIBRATED` statüsündedir.

@@ -100,3 +100,21 @@
 - **Revision:** `av_0008_exposure_research` (`down_revision = av_0007_runout_modeling`)
 - **Yeni Tablolar (`avalanche` şeması):** `avalanche_exposure_source_revisions`, `avalanche_exposure_buildings`, `avalanche_exposure_settlements`, `avalanche_exposure_roads`, `avalanche_exposure_infrastructure`, `avalanche_exposure_population_estimates`, `avalanche_exposure_scenario_comparisons`, `avalanche_exposure_pilot_summaries`, `avalanche_exposure_provincial_summaries`, `avalanche_exposure_historical_overlays`, `avalanche_exposure_data_quality`, `avalanche_exposure_artifacts`.
 - **Güvenlik ve Bütünlük:** `0 BYTEA`, PostGIS `geometry(Geometry, 4326)` + GIST spatial indeksleri, `source_revision_id` FK, `artifact_sha256`, `is_synthetic`, `afet360_app` yalnız `SELECT`.
+
+
+## AVALANCHE-8 Şema Uzantısı (`av_0009_model_verification`, 12 Ek Tablo → 104 Toplam)
+
+- **Revision:** `av_0009_model_verification` (`down_revision = av_0008_exposure_research`).
+- **Eklenen 12 Tablo (`0 BYTEA`, `afet360_app` SELECT-only, `is_synthetic` ve `is_superseded` ayrımı):**
+  1. `avalanche.avalanche_verification_definitions`
+  2. `avalanche.avalanche_validation_datasets`
+  3. `avalanche.avalanche_eligible_event_labels`
+  4. `avalanche.avalanche_negative_label_evidence`
+  5. `avalanche.avalanche_baseline_methods`
+  6. `avalanche.avalanche_temporal_splits`
+  7. `avalanche.avalanche_spatial_splits`
+  8. `avalanche.avalanche_verification_results`
+  9. `avalanche.avalanche_verification_uncertainty`
+  10. `avalanche.avalanche_calibration_readiness`
+  11. `avalanche.avalanche_model_readiness_matrix`
+  12. `avalanche.avalanche_prospective_capture_contracts`
