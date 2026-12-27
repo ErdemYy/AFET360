@@ -37,3 +37,12 @@
 - **Doğrulanan ve Tam Metin Edinilen (`CC-BY-3.0`):** `aydin_2014_nhess` (`10.5194/nhess-14-1145-2014`, NHESS 2014, PDF `9,92 MiB`, SHA-256 doğrulamalı).
 - **Crossref Bibliyografik Doğrulaması Yapılan (Lisans Beyansız -> Tam Metin Çekilmedi):** `10.46810/tdfd.1720942`, `10.17798/bitlisfen.1195607`, `10.5152/forestist.2021.20060`, `10.34753/HS.2022.4.4.310`, `10.5505/ejm.2021.86244`, `10.5080/u27191` (`PMC11375746`, `IS_OA: N`).
 - **Engellenen Kaynaklar:** `afad_tabb_avalanche_inventory` (`BLOCKED_PERMISSION_REQUIRED`, `0 B`), `mgm_avalanche_bulletins_and_stations` (`BLOCKED_PERMISSION_REQUIRED`, `0 B`), `reliefweb_ocha_bahcesaray_2020` (`ACCESS_BLOCKED_HTTP_410`, `143 B`).
+
+
+## AVALANCHE-3 Kaynak Lisans ve Erişim Güncellemesi (27 Aralık 2026)
+
+- **ERA5-Land Aylık (DROUGHT-6R/DR4/DR1 yerel yeniden kullanım):** `0 B` yeni dış transfer, `444` ay (`1989-01..2025-12`), `2022-09..2024-02` `00:00` UTC onarımlı `sf`/`smlt`, SHA-256 doğrulandı.
+- **MODIS `MOD10A1.061` & `MYD10A1.061` (Microsoft Planetary Computer STAC `modis-10A1-061`):** Açık anonim SAS (`/api/sas/v1/sign`, bellekte), `24` gerçek pilot sahnesi (`12` Terra + `12` Aqua, `1,54 MiB`). Doğrudan NASA Earthdata: `AUTH_REQUIRED`.
+- **Sentinel-2 L2A (Microsoft Planetary Computer STAC `sentinel-2-l2a`):** Açık anonim SAS, `12` gerçek pilot sahnesi (`31,62 MiB`). Doğrudan CDSE: `AUTH_REQUIRED`.
+- **Sentinel-1 IW GRD (Microsoft Planetary Computer STAC `sentinel-1-grd`):** `6` eşli kış/yaz referans çifti STAC metadata doğrulandı (`WET_SNOW_PROCESSING_NOT_READY`, `0` sahte ıslak kar haritası).
+- **MGM Yüksek İrtifa Kar İstasyonları:** `BLOCKED_PERMISSION_REQUIRED` (`0 B`).

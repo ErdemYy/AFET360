@@ -27,3 +27,12 @@
 2. **Harici `gdaldem` CLI ve Yerel Docker:** Ortamda `gdaldem` CLI ve çalışan yerel Docker daemon bulunmadığından bu yerel kontroller `NOT_RUN` olarak korunur; PostGIS migration/recovery/security doğrulaması GitHub Actions Full CI'da çalışır.
 3. **AFAD TABB ve MGM Erişim Engeli:** Kurumsal izin bulunmadığından (`BLOCKED_PERMISSION_REQUIRED`) ulusal tarihsel olay kapsamı yalnızca `CC-BY-3.0` tam metin literatürdeki `11` kanonik olayla (`4` il) sınırlıdır; tam ulusal frekans değildir.
 4. **Başlangıç Zonu Geometrisi Yokluğu:** Mevcut `11` kanonik olayın `7`'si `SETTLEMENT_CENTROID`, `4`'ü `ADMIN_PROVINCE_ONLY` olduğundan tüm 3 eğitim hedefi için `eligible_positive_candidate_count = 0` ve `negative_label_count = 0` durumundadır (`MODEL_NOT_TRAINED`, `NOT_MODEL_READY`).
+
+
+## AVALANCHE-3 Açık Bilimsel Sınırlamalar (27 Aralık 2026)
+
+- `AV3-LIM-01`: Uydu pilotları 6 temsil edici dağlık AOI × 2 mevsim (`36` sahne) ile sınırlıdır; 2020–2025 tam zaman serisi veya ulusal wall-to-wall yüksek çözünürlüklü kar haritası değildir.
+- `AV3-LIM-02`: Sentinel-1 ıslak kar işlemesi yerel SNAP/RTC/layover-gölge maskesi yokluğu nedeniyle `WET_SNOW_PROCESSING_NOT_READY` durumundadır.
+- `AV3-LIM-03`: MGM yüksek irtifa kar istasyonları `BLOCKED_PERMISSION_REQUIRED`; yer doğrulama (ground-truth) ölçümü yoktur (`is_ground_truth_accuracy=false`).
+- `AV3-LIM-04`: Kar tabakası stratigrafisi, zayıf katman ve günlük kar paketi stabilitesi `NOT_AVAILABLE` (`snowpack_stability_validated=false`, `weak_layer_observed=false`, `observed_snow_cover_is_avalanche_probability=false`).
+- `AV3-LIM-05`: ERA5-Land `~9 km` aylık kar depolaması yalnızca makro-klimatolojik bağlamdır; 30 m DEM downscaling veya günlük çığ stabilitesi değildir.

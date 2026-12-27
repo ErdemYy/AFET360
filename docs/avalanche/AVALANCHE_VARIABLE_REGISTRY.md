@@ -34,3 +34,14 @@
 
 - `av1.terrain_engine.horn1981_zt1987_riley1999.v1` motoruyla WGS84 jeodezik `dx_m(lat)`/`dy_m(lat)` desteği kullanılarak 8 katman (`elevation_m`, `slope_deg`, `aspect_deg` [düz alanda `NULL`], `profile_curvature_m_inv`, `plan_curvature_m_inv`, `tri_m`, `local_relief_m`, `validity_mask`) 19 GLO-30 paftasında üretilmiştir.
 - ESA WorldCover 2021 v200 kategorik sınıfları (`10..100`) bilinear interpolasyon kullanılmadan korunmuştur.
+
+
+## AVALANCHE-3 Kar Gözlem Değişkenleri ve Birim Doğrulaması (27 Aralık 2026)
+
+- `sd` (ERA5-Land, `GRIB_shortName=sd`, NetCDF `units="m of water equivalent"`): Kar Su Eşdeğeri (SWE, `1 m w.e. = 1000 mm = 1000 kg/m²`), fiziksel kalınlık DEĞİLDİR.
+- `sde` (ERA5-Land, `GRIB_shortName=sde`, NetCDF `units="m"`): Fiziksel kar kalınlığı (m).
+- `rsn` (ERA5-Land, `GRIB_shortName=rsn`, NetCDF `units="kg m**-3"`): Yığın kar yoğunluğu (sabit varsayılmaz).
+- `sf` & `smlt` (ERA5-Land, `units="m of water equivalent"`, 2022-09..2024-02 `00:00` UTC onarımlı): Birikimli kar yağışı ve kar erimesi akıları.
+- MODIS `NDSI_Snow_Cover` (`0..100` + QA kodları `200/201/211/237/239/250/254/255`, native `463,31 m`): Doğrudan FSC veya SWE değildir.
+- Sentinel-2 L2A `NDSI = (B03 - B11) / (B03 + B11)` (`20 m` SWIR hizalı, `scale=1e-4`, `offset=-0.1000`, `PB 05.10`, `SCL` maskeli): Literatür eşik duyarlılığı `0.20/0.30/0.40/0.50`.
+- `SNOWPACK_STRATIGRAPHY`, `SNOWPACK_STABILITY`, `WEAK_LAYER_OBSERVATION`, `AVALANCHE_DEBRIS_DETECTION_CANDIDATE`: `NOT_AVAILABLE` (`snowpack_stability_validated=false`, `weak_layer_observed=false`).

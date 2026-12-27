@@ -76,6 +76,18 @@ _ALLOWED_AVALANCHE_TABLES: frozenset[str] = frozenset(
         "avalanche_event_aggregate_statistics",
         "avalanche_event_coverage_summaries",
         "avalanche_event_label_readiness",
+        "avalanche_snow_source_products",
+        "avalanche_snow_satellite_scenes",
+        "avalanche_snow_observation_assets",
+        "avalanche_snow_cover_summaries",
+        "avalanche_snow_climatology",
+        "avalanche_snow_swe_summaries",
+        "avalanche_snow_elevation_bands",
+        "avalanche_snowline_estimates",
+        "avalanche_wet_snow_feasibility",
+        "avalanche_snow_source_comparisons",
+        "avalanche_snow_data_quality",
+        "avalanche_snow_historical_matches",
     }
 )
 
@@ -953,6 +965,15 @@ async def get_avalanche_map_layers(connection: Database) -> dict[str, object]:
             "candidate_label": "TERRAIN_RESEARCH_CANDIDATE_ONLY",
             "official_avalanche_warning": False,
         },
+        {
+            "layer_id": "avalanche_snow_pilot_ndsi_geotiff",
+            "layer_kind": "RASTER_METADATA_ONLY_NO_TILE_SERVER",
+            "renderable_now": False,
+            "tile_url": None,
+            "data_status": "METADATA_ONLY_RASTER_TILER_NOT_BUILT",
+            "observed_snow_cover_is_avalanche_probability": False,
+            "official_avalanche_warning": False,
+        },
     ]
     return {
         "database_status": _db_status(persisted_tiles + persisted_provs),
@@ -1576,4 +1597,717 @@ async def get_avalanche_event_geometry(
         "location_uncertainty_band": r["location_uncertainty_band"],
         "location_uncertainty_basis": r["location_uncertainty_basis"],
         "geometry": geom,
+    }
+
+
+# ============================================================================
+# AV-3 National Snow Cover, Climatology & Satellite Endpoints (+19 GET -> 58 total)
+# ============================================================================
+
+
+@router.get("/snow/overview")
+async def get_avalanche_snow_overview(connection: Database) -> dict[str, object]:
+    scenes = await _count_avalanche_table(connection, "avalanche_snow_satellite_scenes")
+    clim = await _count_avalanche_table(connection, "avalanche_snow_climatology")
+    assets = await _count_avalanche_table(connection, "avalanche_snow_observation_assets")
+    return {
+        "module": "avalanche",
+        **IMMUTABLE_AVALANCHE_STATUS,
+        "database_status": _db_status(scenes + clim + assets),
+        "persisted_record_counts": {
+            "satellite_scenes": scenes,
+            "snow_climatology_rows": clim,
+            "snow_observation_assets": assets,
+        },
+        "read_only": True,
+    }
+
+
+@router.get("/snow/sources")
+async def get_avalanche_snow_sources(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_snow_source_products")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "synthetic_excluded": not include_synthetic,
+            **_paginate([], limit, offset),
+        }
+    where = "" if include_synthetic else "WHERE is_synthetic = FALSE"
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT product_record_id, source_id, provider, exact_product_id, collection_id, "
+        f"product_version, native_resolution, acquisition_permission, redistribution_permission, "
+        f"authentication_status, license, terms_acceptance, acquisition_status, is_synthetic "
+        f"FROM avalanche.avalanche_snow_source_products {where} "
+        f"ORDER BY product_record_id LIMIT :limit OFFSET :offset",
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "synthetic_excluded": not include_synthetic,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/snow/products")
+async def get_avalanche_snow_products(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await get_avalanche_snow_sources(
+        connection, include_synthetic=include_synthetic, limit=limit, offset=offset
+    )
+
+
+@router.get("/snow/scenes")
+async def get_avalanche_snow_scenes(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    sensor: str | None = Query(None),
+    start_date: str | None = Query(None),
+    end_date: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_snow_satellite_scenes")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "synthetic_excluded": not include_synthetic,
+            **_paginate([], limit, offset),
+        }
+    clauses: list[str] = []
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    if pilot_id:
+        clauses.append("pilot_id = :pid")
+        params["pid"] = pilot_id
+    if sensor:
+        clauses.append("sensor = :sensor")
+        params["sensor"] = sensor
+    if start_date:
+        clauses.append("observation_date >= CAST(:sd AS DATE)")
+        params["sd"] = start_date
+    if end_date:
+        clauses.append("observation_date <= CAST(:ed AS DATE)")
+        params["ed"] = end_date
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT scene_id, pilot_id, season_tag, sensor, platform, collection_id, "
+        f"acquisition_time_utc, observation_date, native_resolution_text, "
+        f"processing_resolution_m, processing_baseline, cloud_cover_metadata_pct, license "
+        f"FROM avalanche.avalanche_snow_satellite_scenes {where_sql} "
+        f"ORDER BY observation_date DESC, scene_id LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "synthetic_excluded": not include_synthetic,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/snow/coverage")
+async def get_avalanche_snow_coverage(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    sensor: str | None = Query(None),
+    valid_only: bool = Query(False),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_snow_cover_summaries")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "synthetic_excluded": not include_synthetic,
+            "observed_snow_cover_is_avalanche_probability": False,
+            **_paginate([], limit, offset),
+        }
+    clauses: list[str] = []
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    if pilot_id:
+        clauses.append("pilot_id = :pid")
+        params["pid"] = pilot_id
+    if sensor:
+        clauses.append("sensor = :sensor")
+        params["sensor"] = sensor
+    if valid_only:
+        clauses.append("valid_observation_area_km2 > 0")
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT summary_id, pilot_id, season_tag, sensor, scene_id, observation_date, "
+        f"total_target_area_km2, source_footprint_area_km2, valid_observation_area_km2, "
+        f"classified_area_km2, snow_covered_area_km2, snow_free_area_km2, "
+        f"cloud_obscured_area_km2, water_excluded_area_km2, invalid_area_km2, "
+        f"unobserved_area_km2, snow_fraction_of_target_area, "
+        f"snow_fraction_of_valid_observed_area, mean_ndsi_valid, area_accounting_method "
+        f"FROM avalanche.avalanche_snow_cover_summaries {where_sql} "
+        f"ORDER BY observation_date DESC, summary_id LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "synthetic_excluded": not include_synthetic,
+        "observed_snow_cover_is_avalanche_probability": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/snow/observations")
+async def get_avalanche_snow_observations(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    sensor: str | None = Query(None),
+    valid_only: bool = Query(False),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await get_avalanche_snow_coverage(
+        connection,
+        pilot_id=pilot_id,
+        sensor=sensor,
+        valid_only=valid_only,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/snow/cover")
+async def get_avalanche_snow_cover(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    sensor: str | None = Query(None),
+    valid_only: bool = Query(False),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await get_avalanche_snow_coverage(
+        connection,
+        pilot_id=pilot_id,
+        sensor=sensor,
+        valid_only=valid_only,
+        include_synthetic=include_synthetic,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/snow/climatology")
+async def get_avalanche_snow_climatology(
+    connection: Database,
+    source_revision: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_snow_climatology")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "monthly_swe_valid_as_daily_stability": False,
+            **_paginate([], limit, offset),
+        }
+    clauses: list[str] = []
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    if source_revision:
+        clauses.append("source_revision = :rev")
+        params["rev"] = source_revision
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT climatology_id, scope_level, scope_id, month_number, "
+        f"ref_1991_2020_swe_mm_mean, eval_2021_2025_swe_mm_mean, swe_anomaly_2021_2025_mm, "
+        f"swe_anomaly_pct, ref_1991_2020_sde_m_mean, eval_2021_2025_sde_m_mean, "
+        f"ref_1991_2020_rsn_kg_m3_mean, ref_1991_2020_snowfall_mm_day, "
+        f"ref_1991_2020_snowmelt_mm_day, ref_1991_2020_snow_presence_frac, "
+        f"eval_2021_2025_snow_presence_frac, source_revision "
+        f"FROM avalanche.avalanche_snow_climatology {where_sql} "
+        f"ORDER BY month_number LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "monthly_swe_valid_as_daily_stability": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/snow/depth")
+async def get_avalanche_snow_depth(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_snow_swe_summaries")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "physical_quantity": "sde_physical_snow_depth_m_not_swe",
+            "constant_density_assumed": False,
+            **_paginate([], limit, offset),
+        }
+    rows = await _fetch_rows(
+        connection,
+        "SELECT swe_summary_id, scope_level, scope_id, feb_2024_sde_m, "
+        "constant_density_assumed, monthly_context_is_daily_stability, source_revision "
+        "FROM avalanche.avalanche_snow_swe_summaries WHERE is_synthetic = FALSE "
+        "ORDER BY swe_summary_id LIMIT :limit OFFSET :offset",
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "physical_quantity": "sde_physical_snow_depth_m_not_swe",
+        "constant_density_assumed": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/snow/swe")
+async def get_avalanche_snow_swe(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_snow_swe_summaries")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "physical_quantity": "sd_snow_water_equivalent_mm_not_physical_depth",
+            "monthly_context_is_daily_stability": False,
+            **_paginate([], limit, offset),
+        }
+    rows = await _fetch_rows(
+        connection,
+        "SELECT swe_summary_id, scope_level, scope_id, ref_1991_2020_jfm_swe_mm, "
+        "eval_2021_2025_jfm_swe_mm, jfm_swe_anomaly_pct, feb_2024_swe_mm, "
+        "feb_2024_sde_m, feb_2024_rsn_kg_m3, constant_density_assumed, "
+        "monthly_context_is_daily_stability, source_revision "
+        "FROM avalanche.avalanche_snow_swe_summaries WHERE is_synthetic = FALSE "
+        "ORDER BY swe_summary_id LIMIT :limit OFFSET :offset",
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "physical_quantity": "sd_snow_water_equivalent_mm_not_physical_depth",
+        "monthly_context_is_daily_stability": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/snow/density")
+async def get_avalanche_snow_density(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_snow_swe_summaries")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "physical_quantity": "rsn_reanalysis_bulk_snow_density_kg_m3",
+            "constant_density_assumed": False,
+            **_paginate([], limit, offset),
+        }
+    rows = await _fetch_rows(
+        connection,
+        "SELECT swe_summary_id, scope_level, scope_id, feb_2024_rsn_kg_m3, "
+        "constant_density_assumed, source_revision "
+        "FROM avalanche.avalanche_snow_swe_summaries WHERE is_synthetic = FALSE "
+        "ORDER BY swe_summary_id LIMIT :limit OFFSET :offset",
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "physical_quantity": "rsn_reanalysis_bulk_snow_density_kg_m3",
+        "constant_density_assumed": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/snow/anomalies")
+async def get_avalanche_snow_anomalies(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_snow_climatology")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "baseline_period": "1991-2020",
+            "evaluation_period": "2021-2025",
+            **_paginate([], limit, offset),
+        }
+    rows = await _fetch_rows(
+        connection,
+        "SELECT climatology_id, scope_level, scope_id, month_number, "
+        "ref_1991_2020_swe_mm_mean, eval_2021_2025_swe_mm_mean, "
+        "swe_anomaly_2021_2025_mm, swe_anomaly_pct, source_revision "
+        "FROM avalanche.avalanche_snow_climatology WHERE is_synthetic = FALSE "
+        "ORDER BY month_number LIMIT :limit OFFSET :offset",
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "baseline_period": "1991-2020",
+        "evaluation_period": "2021-2025",
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/snow/elevation-bands")
+async def get_avalanche_snow_elevation_bands(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_snow_elevation_bands")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            **_paginate([], limit, offset),
+        }
+    clauses = ["is_synthetic = FALSE"]
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if pilot_id:
+        clauses.append("pilot_id = :pid")
+        params["pid"] = pilot_id
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT band_id, snowline_id, pilot_id, observation_date, sensor, "
+        f"elev_min_m, elev_max_m, total_pixels, valid_pixels, snow_pixels, "
+        f"snow_fraction_of_valid, sufficient_support "
+        f"FROM avalanche.avalanche_snow_elevation_bands WHERE {' AND '.join(clauses)} "
+        f"ORDER BY pilot_id, observation_date, elev_min_m LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/snow/snowline")
+async def get_avalanche_snowline(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_snowline_estimates")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "lowest_snow_pixel_is_snowline": False,
+            **_paginate([], limit, offset),
+        }
+    clauses = ["is_synthetic = FALSE"]
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if pilot_id:
+        clauses.append("pilot_id = :pid")
+        params["pid"] = pilot_id
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT snowline_id, pilot_id, season_tag, sensor, scene_id, observation_date, "
+        f"dem_tile_id, support_status, snowline_elevation_m, transition_band_low_m, "
+        f"transition_band_high_m, lowest_snow_pixel_is_snowline, reason "
+        f"FROM avalanche.avalanche_snowline_estimates WHERE {' AND '.join(clauses)} "
+        f"ORDER BY observation_date DESC, snowline_id LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "lowest_snow_pixel_is_snowline": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/snow/wet-snow")
+async def get_avalanche_wet_snow(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_wet_snow_feasibility")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "wet_snow_map_generated": False,
+            "sar_proves_avalanche_debris": False,
+            **_paginate([], limit, offset),
+        }
+    clauses = ["is_synthetic = FALSE"]
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if pilot_id:
+        clauses.append("pilot_id = :pid")
+        params["pid"] = pilot_id
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT feasibility_id, pilot_id, winter_scene_id, reference_scene_id, "
+        f"has_compatible_reference, same_orbit_geometry_verified, "
+        f"polarization_parity_verified, radiometric_calibration_ready, "
+        f"terrain_correction_ready, layover_mask_ready, radar_shadow_mask_ready, "
+        f"feasibility_status, missing_requirements_json, wet_snow_map_generated, "
+        f"sar_proves_avalanche_debris "
+        f"FROM avalanche.avalanche_wet_snow_feasibility WHERE {' AND '.join(clauses)} "
+        f"ORDER BY pilot_id LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "wet_snow_map_generated": False,
+        "sar_proves_avalanche_debris": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/snow/source-comparisons")
+async def get_avalanche_snow_source_comparisons(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_snow_source_comparisons")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "is_ground_truth_accuracy": False,
+            **_paginate([], limit, offset),
+        }
+    clauses = ["is_synthetic = FALSE"]
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if pilot_id:
+        clauses.append("pilot_id = :pid")
+        params["pid"] = pilot_id
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT comparison_id, pilot_id, season_tag, source_a, source_b, "
+        f"observation_date, common_valid_count, bias, mae, categorical_agreement, "
+        f"physical_equivalence_note, is_ground_truth_accuracy "
+        f"FROM avalanche.avalanche_snow_source_comparisons WHERE {' AND '.join(clauses)} "
+        f"ORDER BY observation_date DESC, comparison_id LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "is_ground_truth_accuracy": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/snow/historical-matches")
+async def get_avalanche_snow_historical_matches(
+    connection: Database,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_snow_historical_matches")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "settlement_context_is_release_snow": False,
+            **_paginate([], limit, offset),
+        }
+    rows = await _fetch_rows(
+        connection,
+        "SELECT match_id, event_id, event_date_local, event_year, event_time_precision, "
+        "geometry_type, dem_tile_id, modis_terra_archive_era, modis_aqua_archive_era, "
+        "sentinel2_archive_era, sentinel1_archive_era, era5_land_monthly_archive_era, "
+        "satellite_observation_date, observation_time_diff_days, snow_match_status, "
+        "settlement_context_is_release_snow, reason "
+        "FROM avalanche.avalanche_snow_historical_matches WHERE is_synthetic = FALSE "
+        "ORDER BY event_year DESC NULLS LAST, match_id LIMIT :limit OFFSET :offset",
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "settlement_context_is_release_snow": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/snow/artifacts")
+async def get_avalanche_snow_artifacts(
+    connection: Database,
+    source_id: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_snow_observation_assets")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "fake_raster_urls_emitted": False,
+            **_paginate([], limit, offset),
+        }
+    clauses = ["is_synthetic = FALSE"]
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if source_id:
+        clauses.append("source_id = :sid")
+        params["sid"] = source_id
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT artifact_id, source_id, stac_item_id, product_id, acquisition_time_utc, "
+        f"retrieval_time_utc, native_resolution, processing_resolution, crs, shape_json, "
+        f"processing_method_version, parent_artifact_hashes_json, output_sha256, "
+        f"output_bytes, license, scientific_limitations "
+        f"FROM avalanche.avalanche_snow_observation_assets WHERE {' AND '.join(clauses)} "
+        f"ORDER BY artifact_id LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "fake_raster_urls_emitted": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/snow/data-quality")
+async def get_avalanche_snow_data_quality(
+    connection: Database,
+    province_code: str | None = Query(None),
+    limit: int = Query(81, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_snow_data_quality")
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "snowpack_stability_validated": False,
+            "weak_layer_observed": False,
+            **_paginate([], limit, offset),
+        }
+    clauses = ["is_synthetic = FALSE"]
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if province_code:
+        clauses.append("province_code = :pc")
+        params["pc"] = province_code
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT quality_id, province_id, province_code, province_name, "
+        f"administrative_group_label, era5_land_monthly_status, av1r_dem_footprint_km2, "
+        f"valid_terrain_derivative_status, modis_pilot_status, sentinel2_pilot_status, "
+        f"sentinel1_pilot_status, high_altitude_station_status, snowpack_stratigraphy_status "
+        f"FROM avalanche.avalanche_snow_data_quality WHERE {' AND '.join(clauses)} "
+        f"ORDER BY province_name LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "snowpack_stability_validated": False,
+        "weak_layer_observed": False,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
     }
