@@ -36,3 +36,12 @@
   - `/api/v1/avalanche/events/{event_id}`, `/events/{event_id}/evidence`, `/events/{event_id}/geometry`
   - `/api/v1/avalanche/events/sources`, `/events/statistics`, `/events/coverage`, `/events/temporal-distribution`, `/events/province-summaries`, `/events/terrain-matches`, `/events/impacts`, `/events/reconciliation`, `/events/label-readiness`, `/events/data-quality`
 - **Dürüstlük Garantileri:** Boş veritabanında `CONNECTED_EMPTY` (uydurma istatistik yok), DB kapalıyken `HTTP 503`, `negative_label_count = 0`, `official_avalanche_warning = false`.
+
+
+## AVALANCHE-3 Salt Okunur Kar Gözlem API Sözleşmesi (+19 GET → `58` Toplam, 27 Aralık 2026)
+
+Mevcut `39` GET uç noktası korunmuş, `+19` yeni `/api/v1/avalanche/snow/*` salt okunur GET uç noktası eklenmiştir (`58` toplam OpenAPI GET):
+`/snow/overview`, `/snow/sources`, `/snow/products`, `/snow/scenes`, `/snow/coverage`, `/snow/observations`, `/snow/cover`, `/snow/climatology`, `/snow/depth`, `/snow/swe`, `/snow/density`, `/snow/anomalies`, `/snow/elevation-bands`, `/snow/snowline`, `/snow/wet-snow`, `/snow/source-comparisons`, `/snow/historical-matches`, `/snow/artifacts`, `/snow/data-quality`.
+
+- `/map/layers` sözleşmesi `avalanche_snow_pilot_ndsi_geotiff` (`renderable_now=false`, `tile_url=null`, `fake_raster_urls_emitted=false`) ile additive genişletildi.
+- `CONNECTED_EMPTY`, `CONNECTED_POPULATED`, HTTP `503` (`DB_UNAVAILABLE`), `include_synthetic=false` ve `5000ms` timeout tüm uçlarda korunur.

@@ -55,3 +55,10 @@
 - **Revision:** `av_0003_historical_inventory` (`down_revision = av_0002_national_terrain`).
 - **Eklenen 10 Additive Tablo (toplam `32` avalanche tablosu):** `avalanche_event_source_records`, `avalanche_event_evidence`, `avalanche_event_reconciliation`, `avalanche_event_revisions`, `avalanche_event_uncertainty`, `avalanche_event_terrain_matches`, `avalanche_event_impacts`, `avalanche_event_aggregate_statistics`, `avalanche_event_coverage_summaries`, `avalanche_event_label_readiness`.
 - **Korunan Sözleşmeler:** Mevcut `avalanche_historical_events` çoğaltılmadan korundu; `0 BYTEA`; `afet360_app` yalnız `SELECT`; SQL `CHECK` kısıtları belirsiz auto-merge, uydurma koordinat, sahte negatif etiket ve yerleşim merkezinden başlangıç eğimi üretimini engeller.
+
+
+## AVALANCHE-3 Veritabanı Şema Genişlemesi (`av_0004_snow_observations`, 27 Aralık 2026)
+
+- **Migration:** `av_0004_snow_observations` (`down_revision = av_0003_historical_inventory`), `+12` additive tablo (**`44`** toplam `avalanche` tablosu): `avalanche_snow_source_products`, `avalanche_snow_satellite_scenes`, `avalanche_snow_observation_assets`, `avalanche_snow_cover_summaries`, `avalanche_snow_climatology`, `avalanche_snow_swe_summaries`, `avalanche_snow_elevation_bands`, `avalanche_snowline_estimates`, `avalanche_wet_snow_feasibility`, `avalanche_snow_source_comparisons`, `avalanche_snow_data_quality`, `avalanche_snow_historical_matches`.
+- **Güvenlik & Bütünlük:** `0 BYTEA`, `afet360_app` yalnız `USAGE` + `SELECT`, izole test DB downgrade koruması, `chk_av3_cov_null_when_zero_valid`, `chk_av3_swe_guards`, `chk_av3_sl_no_lowest_pixel_claim`, `chk_av3_s1_no_fake_debris`, `chk_av3_cmp_not_ground_truth`, `chk_av3_hm_settlement_not_release`.
+- **Doğrulama:** İzole `postgis/postgis:17-3.6` üzerinde `upgrade -> downgrade -> upgrade` parity, SHA-256 doğrulamalı transactional import, idempotent 2. import ve `afet360_app` write-block **PASS**.
