@@ -15,3 +15,9 @@ Belge düzeyinde yatay taşma yok. Geniş tablolar kendi içinde kaydırılıyor
 TypeScript, ESLint ve Next.js production build geçti. Vitest 4 dosya, 17 test geçti. Hedefli Playwright Chromium 1/1 geçti. İlk denemelerde test rota geçişini beklemeden yeniledi ve tek kullanımlık hata taklidi tükendi. Son test URL ve başlığı bekliyor, kullanıcı yeniden deneyene kadar kesintiyi koruyor. Test ana menü, klavye, TR/EN, tema, 12 rota, 503, boş yanıt ve NULL fixture denetimlerini içeriyor.
 
 Yerel tam entegrasyon, recovery ve security paketi ayrıca çalıştırılmadı. Bunlar PR CI kapsamındadır. Diğer afetlerin bağımsız tarayıcı paketleri, gerçek cihazlar ve ekran okuyucu denetimi yapılmadı. Bilimsel doğrulama ve kullanıcı görsel kabulü bekliyor.
+
+## PR #54 ek kontrolü
+
+398be50 için 52136645126 Full CI çalışmasında 18/19 kontrol geçti. Çığ Playwright testi geçti. Ana harita testinde eski altı bağlantı beklentisi kaldığı için Playwright kapısı başarısız oldu. Test yedi bağlantının tam listesini, TR/EN çığ bağlantısını ve ek 320 px genişliği denetleyecek şekilde güncellendi. Yerel production önizlemede önceki altı menü geçişi ve çığ Playwright testi geçti. Son commit sonucu aynı PR üzerindeki AFET360 quality kaydındadır.
+
+Next.js üzerinden tüm 138 GET gerçek API ile denendi. 137 HTTP 200 ve terrain/coverage için bir HTTP 503 alındı. Web sunucusunda geri dönüş verisi kullanılmadı.
