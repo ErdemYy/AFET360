@@ -9,9 +9,9 @@ Strict scientific separation:
 
 from __future__ import annotations
 
-AVALANCHE_PHASE: str = "AVALANCHE-7"
-AVALANCHE_SCHEMA_REVISION: str = "av_0008_exposure_research"
-AVALANCHE_DOWN_REVISION: str = "av_0007_runout_modeling"
+AVALANCHE_PHASE: str = "AVALANCHE-8"
+AVALANCHE_SCHEMA_REVISION: str = "av_0009_model_verification"
+AVALANCHE_DOWN_REVISION: str = "av_0008_exposure_research"
 
 IMMUTABLE_AVALANCHE_STATUS: dict[str, object] = {
     "phase": AVALANCHE_PHASE,
