@@ -45,3 +45,12 @@ Mevcut `39` GET uç noktası korunmuş, `+19` yeni `/api/v1/avalanche/snow/*` sa
 
 - `/map/layers` sözleşmesi `avalanche_snow_pilot_ndsi_geotiff` (`renderable_now=false`, `tile_url=null`, `fake_raster_urls_emitted=false`) ile additive genişletildi.
 - `CONNECTED_EMPTY`, `CONNECTED_POPULATED`, HTTP `503` (`DB_UNAVAILABLE`), `include_synthetic=false` ve `5000ms` timeout tüm uçlarda korunur.
+
+
+## AVALANCHE-4 Salt Okunur PRA ve Statik Duyarlılık API Sözleşmesi (+15 GET → `73` Toplam, 27 Aralık 2026)
+
+Mevcut `58` GET uç noktası korunmuş, `+15` yeni `/api/v1/avalanche/susceptibility/*` salt okunur GET uç noktası eklenmiştir (**`73`** toplam OpenAPI GET):
+`/susceptibility/overview`, `/susceptibility/methods`, `/susceptibility/parameters`, `/susceptibility/scenarios`, `/susceptibility/coverage`, `/susceptibility/provinces`, `/susceptibility/domains`, `/susceptibility/terrain-features`, `/susceptibility/release-candidates`, `/susceptibility/release-candidates/{candidate_id}`, `/susceptibility/release-candidates/{candidate_id}/geometry`, `/susceptibility/sensitivity`, `/susceptibility/validation`, `/susceptibility/artifacts`, `/susceptibility/data-quality`.
+
+- `/map/layers` sözleşmesi `avalanche_pra_release_candidates_vector` ve `avalanche_static_susceptibility_geotiff` (`renderable_now=false`, `tile_url=null`, `fake_raster_urls_emitted=false`) ile additive genişletilmiştir.
+- `CONNECTED_EMPTY`, `CONNECTED_POPULATED`, HTTP `503`, `include_synthetic=false`, `bbox`, `method_version`, `scenario_id`, 2 MiB geometri limiti ve `5000ms` timeout tüm uçlarda korunur.

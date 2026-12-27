@@ -36,3 +36,12 @@
 - `AV3-LIM-03`: MGM yüksek irtifa kar istasyonları `BLOCKED_PERMISSION_REQUIRED`; yer doğrulama (ground-truth) ölçümü yoktur (`is_ground_truth_accuracy=false`).
 - `AV3-LIM-04`: Kar tabakası stratigrafisi, zayıf katman ve günlük kar paketi stabilitesi `NOT_AVAILABLE` (`snowpack_stability_validated=false`, `weak_layer_observed=false`, `observed_snow_cover_is_avalanche_probability=false`).
 - `AV3-LIM-05`: ERA5-Land `~9 km` aylık kar depolaması yalnızca makro-klimatolojik bağlamdır; 30 m DEM downscaling veya günlük çığ stabilitesi değildir.
+
+
+## AVALANCHE-4 Açık Bilimsel Sınırlamalar (27 Aralık 2026)
+
+- `AV4-LIM-01`: Tüm bulanık üyelik eşikleri ve senaryo ağırlıkları `RESEARCH_PARAMETER_SET_NOT_CALIBRATED` statüsündedir; Türkiye için kalibre edilmiş resmî eşik değildir.
+- `AV4-LIM-02`: `RELEASE_AREA_EMPIRICAL_VALIDATION_NOT_AVAILABLE` — AV-2R envanterinde `0` doğrulanmış `RELEASE_POLYGON` bulunduğundan ROC-AUC, accuracy ve F1 üretilmemiştir.
+- `AV4-LIM-03`: Ulusal DEM kapsamı `%17,79` (`19` pafta, `32` il), tam fiziksel girdi desteği (DEM + WorldCover 10m + ERA5-Land) `%15,05` (`25` il) ile sınırlıdır; Türkiye'nin `%84,95`'i (`662.635,86 km²`) `INSUFFICIENT_DATA_UNASSESSED` durumundadır (`N37E035` ve `N38E041` paftalarında yerel 10 m WorldCover eksiktir).
+- `AV4-LIM-04`: `WEIGHTED_LINEAR_SUM` senaryolarında `>= 0,50` eşiği düz fakat karlı ve ormansız arazileri aday alanına dahil edebildiğinden yüksek duyarlılık (`>= 0,80`) veya `FUZZY_AND_MIN` / eğim kapısı duyarlılık analizinde ayrı raporlanmıştır.
+- `AV4-LIM-05`: Winstral `Sx` 4 yönlü statik topografik korunaklılık senaryosudur (`is_current_wind_loading=false`); güncel rüzgârla kar taşınımı, dinamik tetikleyici, yayılım/runout simülasyonu veya resmî uyarı üretilmez.
