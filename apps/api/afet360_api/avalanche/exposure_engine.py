@@ -36,7 +36,6 @@ from pyproj import Geod
 from pydantic import BaseModel, ConfigDict
 from shapely.geometry import (  # type: ignore[import-untyped]
     LineString,
-    MultiPolygon,
     Point,
     Polygon,
 )
@@ -45,7 +44,42 @@ from shapely.strtree import STRtree  # type: ignore[import-untyped]
 from .runout_engine import compute_geodesic_area_m2
 
 AV7_METHOD_VERSION: str = "av7.exposure_research.v1"
+AV7R_METHOD_VERSION: str = "av7r.exposure_research.v2"
 GEOD = Geod(ellps="WGS84")
+
+RasterSupportStatus = Literal[
+    "COMPLETE_RASTER_SUPPORT",
+    "PARTIAL_RASTER_SUPPORT",
+    "NO_RASTER_SUPPORT",
+    "VALID_ZERO_POPULATION",
+]
+
+OsmInventoryCoverageStatus = Literal[
+    "QUERY_SUCCESS_INVENTORY_COMPLETENESS_UNKNOWN",
+    "QUERY_SUCCESS_NO_MAPPED_ASSETS",
+    "PARTIAL_SOURCE_COVERAGE",
+    "ACQUISITION_FAILED",
+    "NOT_ACQUIRED",
+]
+
+HistoricalSpatialMatchStatus = Literal[
+    "INTERSECTS_RESEARCH_GEOMETRY",
+    "NO_INTERSECTION_WITHIN_ASSESSED_SUPPORT",
+    "OUTSIDE_ASSESSED_SUPPORT",
+    "LOCATION_UNCERTAIN",
+    "MISSING_LOCATION",
+]
+
+AnalysisGroupType = Literal[
+    "COMPLETE_INTERIOR_ONLY",
+    "ALL_INCLUDING_BOUNDARY_SENSITIVITY",
+]
+
+SpatialAggregationLevel = Literal[
+    "NATIONAL",
+    "PILOT",
+    "PROVINCE",
+]
 
 ExposureProductType = Literal[
     "POTENTIAL_RELEASE_AREA",
@@ -318,8 +352,98 @@ def compute_geodesic_length_m(geom: Any) -> float:
 
 
 def deterministic_osm_asset_id(element_type: str, osm_id: int) -> str:
-    """Deterministic cross-hazard compatible asset identifier."""
+    """Deterministic cross-hazard compatible normalized physical entity identifier."""
     return f"nat_exp_osm_{element_type.lower()}_{int(osm_id)}"
+
+
+def deterministic_source_element_id(element_type: str, osm_id: int, source_revision: str) -> str:
+    """Source-scoped element identifier separated from normalized physical asset_id."""
+    return f"src_osm_{element_type.lower()}_{int(osm_id)}@{source_revision}"
+
+
+def deterministic_exposure_record_id(
+    *,
+    asset_id: str,
+    asset_domain: str,
+    source_revision: str,
+    geometry_revision: str,
+    scenario_id: str,
+    analysis_group: str,
+    spatial_aggregation_level: str,
+    spatial_support_id: str,
+    analysis_run_id: str,
+    method_version: str,
+) -> str:
+    """Collision-free deterministic exposure record ID incorporating all provenance & scope axes."""
+    canonical_key = "|".join(
+        [
+            str(asset_id),
+            str(asset_domain),
+            str(source_revision),
+            str(geometry_revision),
+            str(scenario_id),
+            str(analysis_group),
+            str(spatial_aggregation_level),
+            str(spatial_support_id),
+            str(analysis_run_id),
+            str(method_version),
+        ]
+    )
+    return f"av7r_exp_{sha256(canonical_key.encode('utf-8')).hexdigest()[:24]}"
+
+
+def classify_osm_inventory_coverage(
+    *,
+    acquisition_status: str,
+    asset_count: int,
+    has_partial_bbox_coverage: bool = False,
+) -> OsmInventoryCoverageStatus:
+    """Strictly separate OSM query success from real-world inventory completeness."""
+    st = str(acquisition_status).upper()
+    if st in ("NOT_ACQUIRED", "NOT_STARTED", "SKIPPED"):
+        return "NOT_ACQUIRED"
+    if "FAILED" in st or "ERROR" in st or "BLOCKED" in st:
+        return "ACQUISITION_FAILED"
+    if has_partial_bbox_coverage:
+        return "PARTIAL_SOURCE_COVERAGE"
+    if asset_count == 0:
+        return "QUERY_SUCCESS_NO_MAPPED_ASSETS"
+    return "QUERY_SUCCESS_INVENTORY_COMPLETENESS_UNKNOWN"
+
+
+def merge_cross_revision_assets(
+    existing: dict[str, dict[str, Any]],
+    incoming: Sequence[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Merge assets by normalized asset_id while detecting cross-revision geometry conflicts.
+
+    NEVER silently overwrites or ignores geometry divergence across different source revisions.
+    """
+    conflicts: list[dict[str, Any]] = []
+    for item in incoming:
+        aid = str(item["asset_id"])
+        g_wkb_hash = sha256(item["geometry"].wkb).hexdigest()[:16]
+        item_rev = str(item.get("source_revision", ""))
+        if aid not in existing:
+            item_copy = dict(item)
+            item_copy["geometry_wkb_sha256_16"] = g_wkb_hash
+            existing[aid] = item_copy
+        else:
+            prev = existing[aid]
+            prev_hash = prev.get("geometry_wkb_sha256_16") or sha256(prev["geometry"].wkb).hexdigest()[:16]
+            prev_rev = str(prev.get("source_revision", ""))
+            if prev_hash != g_wkb_hash:
+                conflicts.append(
+                    {
+                        "asset_id": aid,
+                        "existing_source_revision": prev_rev,
+                        "incoming_source_revision": item_rev,
+                        "existing_geometry_hash": prev_hash,
+                        "incoming_geometry_hash": g_wkb_hash,
+                        "resolution_status": "CONFLICT_RECORDED_EXPLICIT_REVIEW_REQUIRED",
+                    }
+                )
+    return conflicts
 
 
 def classify_osm_building_category(tags: dict[str, Any]) -> str:
@@ -437,6 +561,8 @@ def normalize_overpass_elements(
     seen_ids: set[str] = set()
     building_parts_excluded = 0
     relation_member_ways_deduped = 0
+    multipolygon_inner_rings_applied = 0
+    dual_carriageway_oneway_roads = 0
 
     for el in elements:
         etype = str(el.get("type", "")).lower()
@@ -464,15 +590,29 @@ def normalize_overpass_elements(
                 geom = _build_linestring_from_overpass_geom(gcoords)
         elif etype == "relation" and el.get("members"):
             outer_polys: list[Polygon] = []
+            inner_polys: list[Polygon] = []
             for mem in el["members"]:
-                if mem.get("role", "outer") in ("outer", "") and mem.get("geometry"):
+                role = str(mem.get("role", "outer") or "outer").strip().lower()
+                if mem.get("geometry"):
                     p = _build_polygon_from_overpass_geom(mem["geometry"])
                     if p is not None:
-                        outer_polys.append(p)
-            if len(outer_polys) == 1:
-                geom = outer_polys[0]
-            elif len(outer_polys) > 1:
-                geom = MultiPolygon(outer_polys)
+                        if not p.is_valid:
+                            p = p.buffer(0)
+                        if not p.is_empty:
+                            if role == "inner":
+                                inner_polys.append(p)
+                            else:
+                                outer_polys.append(p)
+            if outer_polys:
+                from shapely.ops import unary_union as _uu  # type: ignore[import-untyped]
+
+                outer_geom = outer_polys[0] if len(outer_polys) == 1 else _uu(outer_polys)
+                if inner_polys:
+                    inner_geom = inner_polys[0] if len(inner_polys) == 1 else _uu(inner_polys)
+                    geom = outer_geom.difference(inner_geom)
+                    multipolygon_inner_rings_applied += len(inner_polys)
+                else:
+                    geom = outer_geom
 
         if geom is None or geom.is_empty:
             continue
@@ -506,6 +646,7 @@ def normalize_overpass_elements(
             buildings.append(
                 {
                     "asset_id": asset_id,
+                    "source_element_id": deterministic_source_element_id(etype, int(eid), source_revision),
                     "osm_type": etype,
                     "osm_id": int(eid),
                     "source_revision": source_revision,
@@ -580,10 +721,14 @@ def normalize_overpass_elements(
         if ("highway" in tags or "railway" in tags or str(tags.get("mountain_pass", "")).lower() == "yes") and geom.geom_type in ("LineString", "MultiLineString", "Point"):
             seen_ids.add(asset_id)
             tcat, is_bridge, is_tunnel = classify_osm_transport_category(tags)
+            is_oneway = str(tags.get("oneway", "")).strip().lower() in ("yes", "1", "true", "-1")
+            if is_oneway:
+                dual_carriageway_oneway_roads += 1
             total_len = round(compute_geodesic_length_m(geom), 2) if geom.geom_type in ("LineString", "MultiLineString") else None
             roads.append(
                 {
                     "asset_id": asset_id,
+                    "source_element_id": deterministic_source_element_id(etype, int(eid), source_revision),
                     "osm_type": etype,
                     "osm_id": int(eid),
                     "source_revision": source_revision,
@@ -592,6 +737,7 @@ def normalize_overpass_elements(
                     "transport_category": tcat,
                     "is_bridge": is_bridge,
                     "is_tunnel_underground": is_tunnel,
+                    "is_oneway_dual_carriageway_candidate": is_oneway,
                     "geometry_type": geom.geom_type,
                     "total_length_m": total_len,
                     "geometry": geom,
@@ -628,6 +774,8 @@ def normalize_overpass_elements(
         "qa_counters": {
             "building_parts_excluded_count": building_parts_excluded,
             "relation_member_ways_deduplicated_count": relation_member_ways_deduped,
+            "multipolygon_inner_rings_applied_count": multipolygon_inner_rings_applied,
+            "dual_carriageway_oneway_road_count": dual_carriageway_oneway_roads,
             "quarantined_invalid_geometry_count": len(quarantined),
             "unique_building_count": len(buildings),
             "building_footprint_count": sum(1 for b in buildings if b["geometry_representation"] == "BUILDING_FOOTPRINT_POLYGON"),
@@ -637,6 +785,7 @@ def normalize_overpass_elements(
             "settlement_polygon_count": sum(1 for s in settlements if s["settlement_representation"] == "SETTLEMENT_LANDUSE_POLYGON"),
             "unique_road_count": len(roads),
             "underground_tunnel_count": sum(1 for r in roads if r["is_tunnel_underground"]),
+            "bridge_road_count": sum(1 for r in roads if r["is_bridge"]),
             "unique_infrastructure_count": len(infrastructure),
         },
     }
@@ -652,33 +801,31 @@ def compute_spatial_exposure_overlay(
     boundary_censored: bool,
     analysis_run_id: str,
     geometry_revision: str = "av6r.v2",
+    analysis_group: str = "ALL_INCLUDING_BOUNDARY_SENSITIVITY",
+    spatial_aggregation_level: str = "NATIONAL",
+    spatial_support_id: str = "TUR_NATIONAL",
+    method_version: str = AV7R_METHOD_VERSION,
 ) -> dict[str, Any]:
     """Compute exact STRtree-indexed spatial exposure overlay against a dissolved scenario geometry.
 
     - Guarantees each asset is counted AT MOST ONCE per scenario (scenario_geometry is dissolved union).
+    - Uses collision-free deterministic_exposure_record_id across analysis_group & spatial aggregation levels.
+    - Separates individual road intersection sum from dissolved unique geometric road length.
     - Rejects zero-area polygon touches and zero-length line touches.
-    - Returns mandatory provenance fields on every exposure record.
     """
-    if scenario_geometry is None or scenario_geometry.is_empty:
+    if scenario_geometry is None or scenario_geometry.is_empty or not assets:
         return {
             "scenario_id": scenario_id,
             "asset_domain": asset_domain,
+            "analysis_group": analysis_group,
+            "spatial_aggregation_level": spatial_aggregation_level,
+            "spatial_support_id": spatial_support_id,
             "coverage_status": coverage_status,
             "unique_exposed_count": 0,
             "total_intersecting_area_m2": 0.0,
             "total_intersecting_length_m": 0.0,
-            "zero_measure_touches_rejected": 0,
-            "records": [],
-        }
-
-    if not assets:
-        return {
-            "scenario_id": scenario_id,
-            "asset_domain": asset_domain,
-            "coverage_status": coverage_status,
-            "unique_exposed_count": 0,
-            "total_intersecting_area_m2": 0.0,
-            "total_intersecting_length_m": 0.0,
+            "unique_geometric_intersecting_length_m": 0.0,
+            "road_overlap_delta_m": 0.0,
             "zero_measure_touches_rejected": 0,
             "records": [],
         }
@@ -691,6 +838,7 @@ def compute_spatial_exposure_overlay(
     seen_assets: set[str] = set()
     total_area_m2 = 0.0
     total_len_m = 0.0
+    line_intersections: list[Any] = []
     zero_touches = 0
 
     for idx in sorted(int(i) for i in cand_indices):
@@ -700,6 +848,19 @@ def compute_spatial_exposure_overlay(
             continue
         ag = asset["geometry"]
         gtype = ag.geom_type
+        src_rev = str(asset["source_revision"])
+        rec_id = deterministic_exposure_record_id(
+            asset_id=aid,
+            asset_domain=asset_domain,
+            source_revision=src_rev,
+            geometry_revision=geometry_revision,
+            scenario_id=scenario_id,
+            analysis_group=analysis_group,
+            spatial_aggregation_level=spatial_aggregation_level,
+            spatial_support_id=spatial_support_id,
+            analysis_run_id=analysis_run_id,
+            method_version=method_version,
+        )
 
         if gtype in ("Polygon", "MultiPolygon"):
             inter = ag.intersection(scenario_geometry)
@@ -711,20 +872,27 @@ def compute_spatial_exposure_overlay(
             total_area_m2 += area_m2
             records.append(
                 {
-                    "exposure_record_id": f"av7_exp_{sha256(f'{analysis_run_id}|{scenario_id}|{aid}'.encode()).hexdigest()[:16]}",
+                    "exposure_record_id": rec_id,
                     "asset_id": aid,
+                    "source_element_id": asset.get("source_element_id", aid),
+                    "asset_domain": asset_domain,
                     "scenario_id": scenario_id,
-                    "source_revision": asset["source_revision"],
+                    "analysis_group": analysis_group,
+                    "spatial_aggregation_level": spatial_aggregation_level,
+                    "spatial_support_id": spatial_support_id,
+                    "source_revision": src_rev,
                     "geometry_revision": geometry_revision,
+                    "geometry_representation": asset.get("geometry_representation") or asset.get("settlement_representation") or gtype,
                     "intersection_type": "POLYGON_POLYGON_INTERSECTION",
                     "intersection_area_m2": round(area_m2, 2),
                     "intersection_length_m": None,
                     "coverage_status": coverage_status,
                     "boundary_censored": boundary_censored,
                     "analysis_run_id": analysis_run_id,
-                    "method_version": AV7_METHOD_VERSION,
+                    "method_version": method_version,
                     "asset_category": asset.get("building_category") or asset.get("settlement_representation") or asset.get("infra_category"),
                     "is_tunnel_underground": False,
+                    "is_bridge": False,
                 }
             )
         elif gtype in ("LineString", "MultiLineString"):
@@ -735,22 +903,31 @@ def compute_spatial_exposure_overlay(
                 continue
             seen_assets.add(aid)
             total_len_m += length_m
+            line_intersections.append(inter)
             records.append(
                 {
-                    "exposure_record_id": f"av7_exp_{sha256(f'{analysis_run_id}|{scenario_id}|{aid}'.encode()).hexdigest()[:16]}",
+                    "exposure_record_id": rec_id,
                     "asset_id": aid,
+                    "source_element_id": asset.get("source_element_id", aid),
+                    "asset_domain": asset_domain,
                     "scenario_id": scenario_id,
-                    "source_revision": asset["source_revision"],
+                    "analysis_group": analysis_group,
+                    "spatial_aggregation_level": spatial_aggregation_level,
+                    "spatial_support_id": spatial_support_id,
+                    "source_revision": src_rev,
                     "geometry_revision": geometry_revision,
+                    "geometry_representation": gtype,
                     "intersection_type": "LINE_POLYGON_INTERSECTION",
                     "intersection_area_m2": None,
                     "intersection_length_m": round(length_m, 2),
                     "coverage_status": coverage_status,
                     "boundary_censored": boundary_censored,
                     "analysis_run_id": analysis_run_id,
-                    "method_version": AV7_METHOD_VERSION,
+                    "method_version": method_version,
                     "asset_category": asset.get("transport_category") or asset.get("infra_category"),
                     "is_tunnel_underground": bool(asset.get("is_tunnel_underground", False)),
+                    "is_bridge": bool(asset.get("is_bridge", False)),
+                    "is_oneway_dual_carriageway_candidate": bool(asset.get("is_oneway_dual_carriageway_candidate", False)),
                 }
             )
         elif gtype == "Point":
@@ -759,30 +936,48 @@ def compute_spatial_exposure_overlay(
             seen_assets.add(aid)
             records.append(
                 {
-                    "exposure_record_id": f"av7_exp_{sha256(f'{analysis_run_id}|{scenario_id}|{aid}'.encode()).hexdigest()[:16]}",
+                    "exposure_record_id": rec_id,
                     "asset_id": aid,
+                    "source_element_id": asset.get("source_element_id", aid),
+                    "asset_domain": asset_domain,
                     "scenario_id": scenario_id,
-                    "source_revision": asset["source_revision"],
+                    "analysis_group": analysis_group,
+                    "spatial_aggregation_level": spatial_aggregation_level,
+                    "spatial_support_id": spatial_support_id,
+                    "source_revision": src_rev,
                     "geometry_revision": geometry_revision,
+                    "geometry_representation": asset.get("geometry_representation") or asset.get("settlement_representation") or gtype,
                     "intersection_type": "POINT_POLYGON_RELATION",
                     "intersection_area_m2": None,
                     "intersection_length_m": None,
                     "coverage_status": coverage_status,
                     "boundary_censored": boundary_censored,
                     "analysis_run_id": analysis_run_id,
-                    "method_version": AV7_METHOD_VERSION,
+                    "method_version": method_version,
                     "asset_category": asset.get("building_category") or asset.get("settlement_representation") or asset.get("transport_category") or asset.get("infra_category"),
                     "is_tunnel_underground": bool(asset.get("is_tunnel_underground", False)),
+                    "is_bridge": bool(asset.get("is_bridge", False)),
                 }
             )
+
+    unique_geom_len_m = 0.0
+    if line_intersections:
+        from shapely.ops import unary_union as _uu
+
+        unique_geom_len_m = compute_geodesic_length_m(_uu(line_intersections))
 
     return {
         "scenario_id": scenario_id,
         "asset_domain": asset_domain,
+        "analysis_group": analysis_group,
+        "spatial_aggregation_level": spatial_aggregation_level,
+        "spatial_support_id": spatial_support_id,
         "coverage_status": coverage_status,
         "unique_exposed_count": len(records),
         "total_intersecting_area_m2": round(total_area_m2, 2),
         "total_intersecting_length_m": round(total_len_m, 2),
+        "unique_geometric_intersecting_length_m": round(unique_geom_len_m, 2),
+        "road_overlap_delta_m": round(max(0.0, total_len_m - unique_geom_len_m), 2),
         "zero_measure_touches_rejected": zero_touches,
         "records": records,
     }
@@ -795,80 +990,235 @@ def compute_mass_conserving_population_exposure(
     scenario_geometry: Any,
     reference_year: int = 2020,
     product_id: str = "worldpop_tur_ppp_2020_UNadj_constrained_100m",
+    raster_crs: str = "EPSG:4326",
+    nodata_value: float | None = None,
 ) -> dict[str, Any]:
     """Mass-conserving fractional cell-area intersection of resident population count raster.
 
-    - Preserves native raster resolution (~100 m / 3 arc-sec).
-    - Assumes homogeneous resident distribution within each intersecting cell (explicitly declared).
-    - Strictly tagged `ESTIMATED_RESIDENT_POPULATION_WITHIN_RESEARCH_ENVELOPE`.
-    - Returns `POPULATION_EXPOSURE_NOT_AVAILABLE` if `pop_array` is None.
+    AV-7R Scientific QA Guarantees:
+    - Validates CRS (EPSG:4326), affine transform sign/non-zero cell size, raster extent,
+      NoData mask, negative values (rejected), and non-finite values (rejected).
+    - NEVER treats missing/NoData cells as verified zero population.
+    - Explicitly classifies raster support into:
+        * COMPLETE_RASTER_SUPPORT
+        * PARTIAL_RASTER_SUPPORT
+        * NO_RASTER_SUPPORT (estimated_resident_population = None / NULL)
+        * VALID_ZERO_POPULATION (all intersecting cells valid finite 0.0)
+    - Returns unrounded `estimated_resident_population_exact` alongside display-rounded value
+      to prevent early-rounding drift in multi-scale accounting.
     """
     if pop_array is None or transform is None:
         return {
             "status": "POPULATION_EXPOSURE_NOT_AVAILABLE",
+            "raster_support_status": "NO_RASTER_SUPPORT",
             "estimated_resident_population": None,
+            "estimated_resident_population_exact": None,
+            "intersecting_positive_cells": 0,
+            "intersecting_valid_cells": 0,
+            "intersecting_missing_or_nodata_cells": 0,
+            "negative_cells_rejected": 0,
+            "nonfinite_cells_rejected": 0,
+            "valid_raster_covered_area_m2": 0.0,
+            "missing_raster_area_m2": 0.0,
+            "total_scenario_area_m2": 0.0,
             "product_id": None,
             "reference_year": None,
             "unit": None,
             "is_real_time_occupancy_or_casualty_estimate": False,
         }
 
+    if str(raster_crs).upper() not in ("EPSG:4326", "OGC:CRS84", "WGS84"):
+        raise ValueError(f"Unsupported population raster CRS: {raster_crs}; expected EPSG:4326")
+
+    a = float(transform.a)
+    e = float(transform.e)
+    c0_x = float(transform.c)
+    f0_y = float(transform.f)
+    if a <= 0.0 or e >= 0.0:
+        raise ValueError(f"Invalid population raster affine transform pixel sizes: a={a}, e={e}")
+
+    h, w = pop_array.shape
     if scenario_geometry is None or scenario_geometry.is_empty:
         return {
             "status": "ESTIMATED_RESIDENT_POPULATION_WITHIN_RESEARCH_ENVELOPE",
+            "raster_support_status": "VALID_ZERO_POPULATION",
             "estimated_resident_population": 0.0,
+            "estimated_resident_population_exact": 0.0,
             "intersecting_positive_cells": 0,
+            "intersecting_valid_cells": 0,
+            "intersecting_missing_or_nodata_cells": 0,
+            "negative_cells_rejected": 0,
+            "nonfinite_cells_rejected": 0,
+            "valid_raster_covered_area_m2": 0.0,
+            "missing_raster_area_m2": 0.0,
+            "total_scenario_area_m2": 0.0,
             "product_id": product_id,
             "reference_year": reference_year,
+            "raster_crs": raster_crs,
+            "native_cell_size_deg": [round(a, 10), round(abs(e), 10)],
             "unit": "PERSONS_PER_CELL_COUNT_NOT_DENSITY",
             "intra_cell_assumption": "HOMOGENEOUS_RESIDENT_DISTRIBUTION_WITHIN_NATIVE_CELL",
             "mass_conserving_method": "EXACT_GEODESIC_CELL_AREA_FRACTION",
             "is_real_time_occupancy_or_casualty_estimate": False,
         }
 
-    h, w = pop_array.shape
-    minx, miny, maxx, maxy = scenario_geometry.bounds
-    a = float(transform.a)
-    e = float(transform.e)
-    c0_x = float(transform.c)
-    f0_y = float(transform.f)
+    total_scen_area_m2 = compute_geodesic_area_m2(scenario_geometry)
+    raster_bounds_poly = Polygon(
+        [
+            (c0_x, f0_y),
+            (c0_x + w * a, f0_y),
+            (c0_x + w * a, f0_y + h * e),
+            (c0_x, f0_y + h * e),
+        ]
+    )
+    if not raster_bounds_poly.intersects(scenario_geometry):
+        return {
+            "status": "POPULATION_EXPOSURE_NOT_AVAILABLE",
+            "raster_support_status": "NO_RASTER_SUPPORT",
+            "estimated_resident_population": None,
+            "estimated_resident_population_exact": None,
+            "intersecting_positive_cells": 0,
+            "intersecting_valid_cells": 0,
+            "intersecting_missing_or_nodata_cells": 0,
+            "negative_cells_rejected": 0,
+            "nonfinite_cells_rejected": 0,
+            "valid_raster_covered_area_m2": 0.0,
+            "missing_raster_area_m2": round(total_scen_area_m2, 2),
+            "total_scenario_area_m2": round(total_scen_area_m2, 2),
+            "product_id": product_id,
+            "reference_year": reference_year,
+            "raster_crs": raster_crs,
+            "native_cell_size_deg": [round(a, 10), round(abs(e), 10)],
+            "unit": "PERSONS_PER_CELL_COUNT_NOT_DENSITY",
+            "is_real_time_occupancy_or_casualty_estimate": False,
+        }
 
+    minx, miny, maxx, maxy = scenario_geometry.bounds
     col_min = max(0, int(math.floor((minx - c0_x) / a)))
     col_max = min(w - 1, int(math.ceil((maxx - c0_x) / a)))
     row_min = max(0, int(math.floor((maxy - f0_y) / e)))
     row_max = min(h - 1, int(math.ceil((miny - f0_y) / e)))
 
+    from rasterio.features import rasterize as _rasterize
+    from shapely.prepared import prep as _prep  # type: ignore[import-untyped]
+
+    prep_scen = _prep(scenario_geometry)
     est_pop = 0.0
     pos_cells = 0
-    for r in range(row_min, row_max + 1):
-        for c in range(col_min, col_max + 1):
-            val = float(pop_array[r, c])
-            if not math.isfinite(val) or val <= 0.0:
-                continue
-            x0 = c0_x + c * a
-            x1 = x0 + a
-            y0 = f0_y + r * e
-            y1 = y0 + e
-            cell_poly = Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
-            if not cell_poly.intersects(scenario_geometry):
-                continue
+    valid_cells = 0
+    missing_cells = 0
+    neg_rejected = 0
+    nonfin_rejected = 0
+    valid_area_m2 = 0.0
+
+    # Fast exact raster-cell prefilter in C via GDAL rasterize(all_touched=True)
+    sub_h = row_max - row_min + 1
+    sub_w = col_max - col_min + 1
+    sub_tr = transform @ transform.translation(col_min, row_min)
+    touched_mask = _rasterize(
+        [(scenario_geometry, 1)],
+        out_shape=(sub_h, sub_w),
+        transform=sub_tr,
+        fill=0,
+        all_touched=True,
+        dtype="uint8",
+    )
+    rr_idx, cc_idx = touched_mask.nonzero()
+
+    for dr, dc in zip(rr_idx.tolist(), cc_idx.tolist()):
+        r = row_min + dr
+        c = col_min + dc
+        y0 = f0_y + r * e
+        y1 = y0 + e
+        x0 = c0_x + c * a
+        x1 = x0 + a
+        cell_poly = Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+        if not prep_scen.intersects(cell_poly):
+            continue
+        val = float(pop_array[r, c])
+        is_nodata = (nodata_value is not None and val == nodata_value)
+        is_nonfin = not math.isfinite(val)
+        is_neg = (not is_nodata and not is_nonfin and val < 0.0)
+        if is_nodata or is_nonfin or is_neg:
+            if is_nonfin:
+                nonfin_rejected += 1
+            elif is_neg:
+                neg_rejected += 1
+            missing_cells += 1
+            continue
+
+        if prep_scen.contains(cell_poly):
+            cell_area = compute_geodesic_area_m2(cell_poly)
+            inter_area = cell_area
+        else:
             inter = cell_poly.intersection(scenario_geometry)
             inter_area = compute_geodesic_area_m2(inter)
             if inter_area <= 0.0:
                 continue
             cell_area = compute_geodesic_area_m2(cell_poly)
-            if cell_area <= 0.0:
-                continue
+        if cell_area <= 0.0:
+            continue
+        valid_cells += 1
+        valid_area_m2 += inter_area
+        if val > 0.0:
             frac = min(1.0, inter_area / cell_area)
             est_pop += val * frac
             pos_cells += 1
 
+    total_missing_area_m2 = max(0.0, total_scen_area_m2 - valid_area_m2)
+    outside_extent_area_m2 = total_missing_area_m2 if missing_cells == 0 else 0.0
+
+    raster_support_status: RasterSupportStatus
+    if valid_cells == 0 or valid_area_m2 <= 0.0:
+        raster_support_status = "NO_RASTER_SUPPORT"
+        return {
+            "status": "POPULATION_EXPOSURE_NOT_AVAILABLE",
+            "raster_support_status": raster_support_status,
+            "estimated_resident_population": None,
+            "estimated_resident_population_exact": None,
+            "intersecting_positive_cells": 0,
+            "intersecting_valid_cells": 0,
+            "intersecting_missing_or_nodata_cells": missing_cells,
+            "negative_cells_rejected": neg_rejected,
+            "nonfinite_cells_rejected": nonfin_rejected,
+            "valid_raster_covered_area_m2": 0.0,
+            "missing_raster_area_m2": round(total_missing_area_m2, 2),
+            "total_scenario_area_m2": round(total_scen_area_m2, 2),
+            "product_id": product_id,
+            "reference_year": reference_year,
+            "raster_crs": raster_crs,
+            "native_cell_size_deg": [round(a, 10), round(abs(e), 10)],
+            "unit": "PERSONS_PER_CELL_COUNT_NOT_DENSITY",
+            "intra_cell_assumption": "HOMOGENEOUS_RESIDENT_DISTRIBUTION_WITHIN_NATIVE_CELL",
+            "mass_conserving_method": "EXACT_GEODESIC_CELL_AREA_FRACTION",
+            "is_real_time_occupancy_or_casualty_estimate": False,
+        }
+
+    coverage_ratio = valid_area_m2 / total_scen_area_m2 if total_scen_area_m2 > 0.0 else 0.0
+    if coverage_ratio < 0.999 or missing_cells > 0 or outside_extent_area_m2 > 1.0:
+        raster_support_status = "PARTIAL_RASTER_SUPPORT"
+    elif est_pop == 0.0:
+        raster_support_status = "VALID_ZERO_POPULATION"
+    else:
+        raster_support_status = "COMPLETE_RASTER_SUPPORT"
+
     return {
         "status": "ESTIMATED_RESIDENT_POPULATION_WITHIN_RESEARCH_ENVELOPE",
+        "raster_support_status": raster_support_status,
         "estimated_resident_population": round(est_pop, 2),
+        "estimated_resident_population_exact": est_pop,
         "intersecting_positive_cells": pos_cells,
+        "intersecting_valid_cells": valid_cells,
+        "intersecting_missing_or_nodata_cells": missing_cells,
+        "negative_cells_rejected": neg_rejected,
+        "nonfinite_cells_rejected": nonfin_rejected,
+        "valid_raster_covered_area_m2": round(valid_area_m2, 2),
+        "missing_raster_area_m2": round(total_missing_area_m2, 2),
+        "total_scenario_area_m2": round(total_scen_area_m2, 2),
         "product_id": product_id,
         "reference_year": reference_year,
+        "raster_crs": raster_crs,
+        "native_cell_size_deg": [round(a, 10), round(abs(e), 10)],
         "unit": "PERSONS_PER_CELL_COUNT_NOT_DENSITY",
         "intra_cell_assumption": "HOMOGENEOUS_RESIDENT_DISTRIBUTION_WITHIN_NATIVE_CELL",
         "mass_conserving_method": "EXACT_GEODESIC_CELL_AREA_FRACTION",
@@ -880,27 +1230,87 @@ def build_retrospective_historical_exposure_overlay(
     canonical_events: Sequence[dict[str, Any]],
     *,
     scenario_geometry_24deg: Any,
+    assessed_support_geometry: Any = None,
 ) -> dict[str, Any]:
     """Relate AV-2R canonical historical avalanche events to modern present-day exposure overlays.
 
-    NEVER treats modern OSM inventory as historical building stock and NEVER equates scenario
-    intersection with actual historical impact.
+    AV-7R Spatial Uncertainty Separation:
+    - NEVER collapses missing/uncertain/outside-support events into a single `intersects=False` bucket.
+    - Explicitly classifies every event into:
+        * INTERSECTS_RESEARCH_GEOMETRY (exact location within assessed support & intersects)
+        * NO_INTERSECTION_WITHIN_ASSESSED_SUPPORT (exact location within assessed support & no intersection)
+        * OUTSIDE_ASSESSED_SUPPORT (exact location outside assessed pilot support)
+        * LOCATION_UNCERTAIN (approximate settlement centroid / non-exact coordinate; NEVER treated as release point)
+        * MISSING_LOCATION (latitude/longitude absent)
     """
+    approximate_geom_types = {
+        "SETTLEMENT_CENTROID",
+        "ADMIN_PROVINCE_ONLY",
+        "ADMIN_DISTRICT_CENTROID",
+        "APPROXIMATE_POINT",
+        "CORRIDOR_APPROXIMATE",
+    }
     records: list[dict[str, Any]] = []
+    status_counts: dict[str, int] = {
+        "INTERSECTS_RESEARCH_GEOMETRY": 0,
+        "NO_INTERSECTION_WITHIN_ASSESSED_SUPPORT": 0,
+        "OUTSIDE_ASSESSED_SUPPORT": 0,
+        "LOCATION_UNCERTAIN": 0,
+        "MISSING_LOCATION": 0,
+    }
+
     for ev in canonical_events:
         lat = ev.get("latitude_deg")
         lon = ev.get("longitude_deg")
-        intersects_24 = False
-        if lat is not None and lon is not None and scenario_geometry_24deg is not None and not scenario_geometry_24deg.is_empty:
+        gtype = str(ev.get("geometry_type") or "")
+        unc_m = ev.get("location_uncertainty_m")
+        is_approx = gtype in approximate_geom_types or (unc_m is not None and float(unc_m) > 250.0)
+
+        spatial_status: HistoricalSpatialMatchStatus
+        intersects_24: bool | None = None
+        approx_within_support: bool | None = None
+
+        if lat is None or lon is None:
+            spatial_status = "MISSING_LOCATION"
+            intersects_24 = None
+        else:
             pt = Point(float(lon), float(lat))
-            intersects_24 = bool(scenario_geometry_24deg.intersects(pt))
+            in_support = (
+                bool(assessed_support_geometry.intersects(pt))
+                if assessed_support_geometry is not None and not assessed_support_geometry.is_empty
+                else True
+            )
+            pt_hits_scen = (
+                bool(scenario_geometry_24deg.intersects(pt))
+                if scenario_geometry_24deg is not None and not scenario_geometry_24deg.is_empty
+                else False
+            )
+            if is_approx:
+                spatial_status = "LOCATION_UNCERTAIN"
+                approx_within_support = in_support
+                intersects_24 = pt_hits_scen
+            elif not in_support:
+                spatial_status = "OUTSIDE_ASSESSED_SUPPORT"
+                intersects_24 = None
+            elif pt_hits_scen:
+                spatial_status = "INTERSECTS_RESEARCH_GEOMETRY"
+                intersects_24 = True
+            else:
+                spatial_status = "NO_INTERSECTION_WITHIN_ASSESSED_SUPPORT"
+                intersects_24 = False
+
+        status_counts[spatial_status] += 1
         records.append(
             {
                 "canonical_event_id": str(ev.get("canonical_event_id", ev.get("event_id", ""))),
                 "event_year": ev.get("event_year"),
                 "province_code": ev.get("province_code"),
-                "geometry_type": ev.get("geometry_type"),
+                "geometry_type": gtype or None,
+                "location_uncertainty_m": unc_m,
+                "spatial_match_status": spatial_status,
+                "approximate_point_within_assessed_support": approx_within_support,
                 "intersects_present_day_24deg_envelope": intersects_24,
+                "approximate_centroid_treated_as_release_point": False,
                 "temporal_provenance_status": "RETROSPECTIVE_PRESENT_DAY_EXPOSURE_OVERLAY",
                 "strict_as_of_eligible": False,
                 "modern_osm_is_historical_building_stock": False,
@@ -911,7 +1321,8 @@ def build_retrospective_historical_exposure_overlay(
     return {
         "overlay_classification": "RETROSPECTIVE_PRESENT_DAY_EXPOSURE_OVERLAY",
         "total_canonical_events_evaluated": len(records),
-        "events_intersecting_24deg_envelope": sum(1 for r in records if r["intersects_present_day_24deg_envelope"]),
+        "spatial_match_status_counts": status_counts,
+        "events_intersecting_24deg_envelope": sum(1 for r in records if r["intersects_present_day_24deg_envelope"] is True),
         "strict_as_of_eligible": False,
         "modern_osm_is_historical_building_stock": False,
         "scenario_intersection_equals_historical_impact": False,
