@@ -9,9 +9,9 @@ Strict scientific separation:
 
 from __future__ import annotations
 
-AVALANCHE_PHASE: str = "AVALANCHE-6"
-AVALANCHE_SCHEMA_REVISION: str = "av_0007_runout_modeling"
-AVALANCHE_DOWN_REVISION: str = "av_0006_dynamic_triggers"
+AVALANCHE_PHASE: str = "AVALANCHE-7"
+AVALANCHE_SCHEMA_REVISION: str = "av_0008_exposure_research"
+AVALANCHE_DOWN_REVISION: str = "av_0007_runout_modeling"
 
 IMMUTABLE_AVALANCHE_STATUS: dict[str, object] = {
     "phase": AVALANCHE_PHASE,
@@ -23,6 +23,10 @@ IMMUTABLE_AVALANCHE_STATUS: dict[str, object] = {
     "operational_avalanche_forecast": False,
     "official_avalanche_hazard_zone": False,
     "validated_runout_prediction": False,
+    "official_evacuation_zone": False,
+    "casualty_prediction_active": False,
+    "building_damage_prediction_active": False,
+    "economic_loss_prediction_active": False,
     "attribution_claim": False,
     "forecast_active": False,
     "is_calibrated_probability": False,

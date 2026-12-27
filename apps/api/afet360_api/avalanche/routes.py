@@ -27,6 +27,13 @@ from .dynamic_triggers_engine import (
     AV5_METHOD_VERSION,
     IMMUTABLE_AV5_STATUS,
 )
+from .exposure_engine import (
+    AV7_CROSS_HAZARD_HANDOFFS,
+    AV7_LITERATURE_REGISTRY,
+    AV7_METHOD_VERSION,
+    AV7_SOURCE_FEASIBILITY_REGISTRY,
+    IMMUTABLE_AV7_STATUS,
+)
 from .method_registry import AVALANCHE_METHOD_REGISTRY
 from .pra_engine import (
     PRA_LITERATURE_REGISTRY,
@@ -146,6 +153,18 @@ _ALLOWED_AVALANCHE_TABLES: frozenset[str] = frozenset(
         "avalanche_runout_validation_readiness",
         "avalanche_runout_data_quality",
         "avalanche_runout_artifacts",
+        "avalanche_exposure_source_revisions",
+        "avalanche_exposure_buildings",
+        "avalanche_exposure_settlements",
+        "avalanche_exposure_roads",
+        "avalanche_exposure_infrastructure",
+        "avalanche_exposure_population_estimates",
+        "avalanche_exposure_scenario_comparisons",
+        "avalanche_exposure_pilot_summaries",
+        "avalanche_exposure_provincial_summaries",
+        "avalanche_exposure_historical_overlays",
+        "avalanche_exposure_data_quality",
+        "avalanche_exposure_artifacts",
     }
 )
 
@@ -4049,3 +4068,502 @@ async def get_avalanche_runout_artifacts(
         extra_clauses=ec,
         extra_params=ep,
     )
+
+
+# ---------------------------------------------------------------------------
+# AVALANCHE-7: Read-Only Exposure & Potential Impact Research Endpoints (+15 GET -> 122 total)
+# ---------------------------------------------------------------------------
+
+
+async def _query_av7_table(
+    connection: Database,
+    table_name: str,
+    columns_sql: str,
+    order_col: str,
+    *,
+    include_synthetic: bool = False,
+    include_superseded: bool = False,
+    limit: int = 50,
+    offset: int = 0,
+    extra_clauses: list[str] | None = None,
+    extra_params: dict[str, object] | None = None,
+) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, table_name)
+    if cnt == 0:
+        return {
+            "database_status": "CONNECTED_EMPTY",
+            "persisted_record_count": 0,
+            "synthetic_excluded": not include_synthetic,
+            "superseded_excluded": not include_superseded,
+            "method_version": AV7_METHOD_VERSION,
+            "immutable_statuses": IMMUTABLE_AV7_STATUS,
+            **_paginate([], limit, offset),
+        }
+    clauses: list[str] = []
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if not include_synthetic:
+        clauses.append("is_synthetic = FALSE")
+    if not include_superseded:
+        clauses.append("is_superseded = FALSE")
+    if extra_clauses:
+        clauses.extend(extra_clauses)
+    if extra_params:
+        params.update(extra_params)
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = await _fetch_rows(
+        connection,
+        f"SELECT {columns_sql} FROM avalanche.{table_name} {where_sql} "
+        f"ORDER BY {order_col} LIMIT :limit OFFSET :offset",
+        params,
+    )
+    return {
+        "database_status": "CONNECTED_POPULATED",
+        "persisted_record_count": cnt,
+        "synthetic_excluded": not include_synthetic,
+        "superseded_excluded": not include_superseded,
+        "method_version": AV7_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV7_STATUS,
+        "total_count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "next_offset": (offset + limit) if (offset + limit) < cnt else None,
+        "items": rows,
+    }
+
+
+@router.get("/exposure/overview")
+async def get_avalanche_exposure_overview(connection: Database) -> dict[str, object]:
+    b_cnt = await _count_avalanche_table(connection, "avalanche_exposure_buildings")
+    r_cnt = await _count_avalanche_table(connection, "avalanche_exposure_roads")
+    p_cnt = await _count_avalanche_table(connection, "avalanche_exposure_pilot_summaries")
+    return {
+        "database_status": "CONNECTED_POPULATED" if (b_cnt + r_cnt + p_cnt) > 0 else "CONNECTED_EMPTY",
+        "phase": "AVALANCHE-7",
+        "method_version": AV7_METHOD_VERSION,
+        "persisted_building_exposure_count": b_cnt,
+        "persisted_road_exposure_count": r_cnt,
+        "persisted_pilot_summary_count": p_cnt,
+        "source_count": len(AV7_SOURCE_FEASIBILITY_REGISTRY),
+        "literature_reference_count": len(AV7_LITERATURE_REGISTRY),
+        "cross_hazard_handoff_count": len(AV7_CROSS_HAZARD_HANDOFFS),
+        "immutable_statuses": IMMUTABLE_AV7_STATUS,
+    }
+
+
+@router.get("/exposure/sources")
+async def get_avalanche_exposure_sources(connection: Database) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_exposure_source_revisions")
+    return {
+        "database_status": "CONNECTED_POPULATED" if cnt > 0 else "CONNECTED_EMPTY",
+        "persisted_source_revision_count": cnt,
+        "method_version": AV7_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV7_STATUS,
+        "source_feasibility_registry": [s.model_dump(mode="json") for s in AV7_SOURCE_FEASIBILITY_REGISTRY],
+    }
+
+
+@router.get("/exposure/coverage")
+async def get_avalanche_exposure_coverage(
+    connection: Database,
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    return await _query_av7_table(
+        connection,
+        "avalanche_exposure_data_quality",
+        "quality_id, scope_level, scope_id, av4r_terrain_support_pct, av6r_runout_support_pct, "
+        "av7_inventory_support_pct, quarantined_invalid_geometry_count, building_parts_excluded_count, "
+        "relation_member_ways_deduped_count, analysis_run_id, method_version",
+        "quality_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/exposure/buildings")
+async def get_avalanche_exposure_buildings(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    scenario_id: str | None = Query(None),
+    building_category: str | None = Query(None),
+    bbox: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec: list[str] = []
+    ep: dict[str, object] = {}
+    if pilot_id:
+        ec.append("pilot_id = :pilot_id")
+        ep["pilot_id"] = pilot_id
+    if scenario_id:
+        ec.append("scenario_id = :scenario_id")
+        ep["scenario_id"] = resolve_scenario_id(scenario_id)
+    if building_category:
+        ec.append("building_category = :bcat")
+        ep["bcat"] = building_category
+    parsed_bbox = _parse_bounded_bbox(bbox)
+    if parsed_bbox is not None:
+        ec.append("ST_Intersects(geometry_wgs84, ST_MakeEnvelope(:b0, :b1, :b2, :b3, 4326))")
+        ep.update({"b0": parsed_bbox[0], "b1": parsed_bbox[1], "b2": parsed_bbox[2], "b3": parsed_bbox[3]})
+    return await _query_av7_table(
+        connection,
+        "avalanche_exposure_buildings",
+        "exposure_record_id, asset_id, osm_type, osm_id, source_revision_id, pilot_id, province_code, "
+        "scenario_id, geometry_revision, building_category, geometry_representation, intersection_type, "
+        "footprint_area_m2, intersection_area_m2, coverage_status, boundary_censored, analysis_run_id, method_version",
+        "exposure_record_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec or None,
+        extra_params=ep or None,
+    )
+
+
+@router.get("/exposure/settlements")
+async def get_avalanche_exposure_settlements(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    scenario_id: str | None = Query(None),
+    bbox: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec: list[str] = []
+    ep: dict[str, object] = {}
+    if pilot_id:
+        ec.append("pilot_id = :pilot_id")
+        ep["pilot_id"] = pilot_id
+    if scenario_id:
+        ec.append("scenario_id = :scenario_id")
+        ep["scenario_id"] = resolve_scenario_id(scenario_id)
+    parsed_bbox = _parse_bounded_bbox(bbox)
+    if parsed_bbox is not None:
+        ec.append("ST_Intersects(geometry_wgs84, ST_MakeEnvelope(:b0, :b1, :b2, :b3, 4326))")
+        ep.update({"b0": parsed_bbox[0], "b1": parsed_bbox[1], "b2": parsed_bbox[2], "b3": parsed_bbox[3]})
+    return await _query_av7_table(
+        connection,
+        "avalanche_exposure_settlements",
+        "exposure_record_id, asset_id, osm_type, osm_id, source_revision_id, pilot_id, province_code, "
+        "scenario_id, geometry_revision, settlement_name, settlement_representation, intersection_type, "
+        "intersection_area_m2, coverage_status, boundary_censored, analysis_run_id, method_version",
+        "exposure_record_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec or None,
+        extra_params=ep or None,
+    )
+
+
+@router.get("/exposure/roads")
+async def get_avalanche_exposure_roads(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    scenario_id: str | None = Query(None),
+    transport_category: str | None = Query(None),
+    bbox: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec: list[str] = []
+    ep: dict[str, object] = {}
+    if pilot_id:
+        ec.append("pilot_id = :pilot_id")
+        ep["pilot_id"] = pilot_id
+    if scenario_id:
+        ec.append("scenario_id = :scenario_id")
+        ep["scenario_id"] = resolve_scenario_id(scenario_id)
+    if transport_category:
+        ec.append("transport_category = :tcat")
+        ep["tcat"] = transport_category
+    parsed_bbox = _parse_bounded_bbox(bbox)
+    if parsed_bbox is not None:
+        ec.append("ST_Intersects(geometry_wgs84, ST_MakeEnvelope(:b0, :b1, :b2, :b3, 4326))")
+        ep.update({"b0": parsed_bbox[0], "b1": parsed_bbox[1], "b2": parsed_bbox[2], "b3": parsed_bbox[3]})
+    return await _query_av7_table(
+        connection,
+        "avalanche_exposure_roads",
+        "exposure_record_id, asset_id, osm_type, osm_id, source_revision_id, pilot_id, province_code, "
+        "scenario_id, geometry_revision, road_name, transport_category, is_bridge, is_tunnel_underground, "
+        "intersection_type, total_length_m, intersection_length_m, coverage_status, boundary_censored, "
+        "analysis_run_id, method_version",
+        "exposure_record_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec or None,
+        extra_params=ep or None,
+    )
+
+
+@router.get("/exposure/infrastructure")
+async def get_avalanche_exposure_infrastructure(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    scenario_id: str | None = Query(None),
+    infra_category: str | None = Query(None),
+    bbox: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec: list[str] = []
+    ep: dict[str, object] = {}
+    if pilot_id:
+        ec.append("pilot_id = :pilot_id")
+        ep["pilot_id"] = pilot_id
+    if scenario_id:
+        ec.append("scenario_id = :scenario_id")
+        ep["scenario_id"] = resolve_scenario_id(scenario_id)
+    if infra_category:
+        ec.append("infra_category = :icat")
+        ep["icat"] = infra_category
+    parsed_bbox = _parse_bounded_bbox(bbox)
+    if parsed_bbox is not None:
+        ec.append("ST_Intersects(geometry_wgs84, ST_MakeEnvelope(:b0, :b1, :b2, :b3, 4326))")
+        ep.update({"b0": parsed_bbox[0], "b1": parsed_bbox[1], "b2": parsed_bbox[2], "b3": parsed_bbox[3]})
+    return await _query_av7_table(
+        connection,
+        "avalanche_exposure_infrastructure",
+        "exposure_record_id, asset_id, osm_type, osm_id, source_revision_id, pilot_id, province_code, "
+        "scenario_id, geometry_revision, infra_category, intersection_type, intersection_area_m2, "
+        "intersection_length_m, coverage_status, boundary_censored, analysis_run_id, method_version",
+        "exposure_record_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec or None,
+        extra_params=ep or None,
+    )
+
+
+@router.get("/exposure/population")
+async def get_avalanche_exposure_population(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    scenario_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec: list[str] = []
+    ep: dict[str, object] = {}
+    if pilot_id:
+        ec.append("pilot_id = :pilot_id")
+        ep["pilot_id"] = pilot_id
+    if scenario_id:
+        ec.append("scenario_id = :scenario_id")
+        ep["scenario_id"] = resolve_scenario_id(scenario_id)
+    return await _query_av7_table(
+        connection,
+        "avalanche_exposure_population_estimates",
+        "population_estimate_id, pilot_id, scenario_id, starting_zone_group, source_revision_id, "
+        "product_id, reference_year, population_status, estimated_resident_population, "
+        "intersecting_positive_cells, unit_label, mass_conserving_method, is_real_time_occupancy, "
+        "analysis_run_id, method_version",
+        "population_estimate_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec or None,
+        extra_params=ep or None,
+    )
+
+
+@router.get("/exposure/scenarios")
+async def get_avalanche_exposure_scenarios(connection: Database) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_exposure_scenario_comparisons")
+    return {
+        "database_status": "CONNECTED_POPULATED" if cnt > 0 else "CONNECTED_EMPTY",
+        "method_version": AV7_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV7_STATUS,
+        "scenarios": [s.model_dump(mode="json") for s in AV6_SCENARIO_REGISTRY],
+        "scenarios_summed_together": False,
+    }
+
+
+@router.get("/exposure/scenario-comparison")
+async def get_avalanche_exposure_scenario_comparison(
+    connection: Database,
+    starting_zone_group: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["starting_zone_group = :szg"] if starting_zone_group else None
+    ep: dict[str, object] | None = {"szg": starting_zone_group} if starting_zone_group else None
+    return await _query_av7_table(
+        connection,
+        "avalanche_exposure_scenario_comparisons",
+        "comparison_id, scenario_id, starting_zone_group, scenario_area_km2, unique_exposed_buildings, "
+        "exposed_building_footprint_area_m2, unique_exposed_settlements, unique_exposed_roads, "
+        "exposed_road_surface_length_m, exposed_road_tunnel_length_m, unique_exposed_infrastructure, "
+        "estimated_resident_population, population_status, analysis_run_id, method_version",
+        "comparison_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/exposure/pilot-summaries")
+async def get_avalanche_exposure_pilot_summaries(
+    connection: Database,
+    pilot_id: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["pilot_id = :pilot_id"] if pilot_id else None
+    ep: dict[str, object] | None = {"pilot_id": pilot_id} if pilot_id else None
+    return await _query_av7_table(
+        connection,
+        "avalanche_exposure_pilot_summaries",
+        "pilot_summary_id, pilot_id, assigned_province_code, pilot_aoi_area_km2, osm_query_bbox_area_km2, "
+        "inventory_counts_json, scenario_results_json, analysis_run_id, method_version",
+        "pilot_summary_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/exposure/province-summaries")
+async def get_avalanche_exposure_province_summaries(
+    connection: Database,
+    province_code: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["province_code = :pcode"] if province_code else None
+    ep: dict[str, object] | None = {"pcode": province_code} if province_code else None
+    return await _query_av7_table(
+        connection,
+        "avalanche_exposure_provincial_summaries",
+        "provincial_summary_id, province_code, province_name, assigned_pilot_id, exposure_status, "
+        "av6r_24deg_all_area_km2, exposed_unique_buildings_24deg, exposed_road_length_m_24deg, "
+        "exposed_unique_infrastructure_24deg, details_json, analysis_run_id, method_version",
+        "province_code",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/exposure/data-quality")
+async def get_avalanche_exposure_data_quality(
+    connection: Database,
+    scope_level: str | None = Query(None),
+    include_synthetic: bool = Query(False),
+    include_superseded: bool = Query(False),
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    ec = ["scope_level = :scope_level"] if scope_level else None
+    ep: dict[str, object] | None = {"scope_level": scope_level} if scope_level else None
+    return await _query_av7_table(
+        connection,
+        "avalanche_exposure_data_quality",
+        "quality_id, scope_level, scope_id, av4r_terrain_support_pct, av6r_runout_support_pct, "
+        "av7_inventory_support_pct, quarantined_invalid_geometry_count, building_parts_excluded_count, "
+        "relation_member_ways_deduped_count, qa_details_json, analysis_run_id, method_version",
+        "quality_id",
+        include_synthetic=include_synthetic,
+        include_superseded=include_superseded,
+        limit=limit,
+        offset=offset,
+        extra_clauses=ec,
+        extra_params=ep,
+    )
+
+
+@router.get("/exposure/limitations")
+async def get_avalanche_exposure_limitations(connection: Database) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_exposure_artifacts")
+    return {
+        "database_status": "CONNECTED_POPULATED" if cnt > 0 else "CONNECTED_EMPTY",
+        "method_version": AV7_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV7_STATUS,
+        "limitations": [
+            "EXPOSURE_RESEARCH_OVERLAY_ONLY: No casualty, injury, structural damage, or economic loss estimation.",
+            "Pilot-bounded OSM infrastructure inventory (6 pilots); 72/81 provinces unassessed (INSUFFICIENT_TERRAIN_SUPPORT), NEVER reported as zero exposure.",
+            "OpenStreetMap rural/mountain building completeness varies regionally (Herfort et al., 2023) and carries ODbL 1.0 attribution/share-alike obligations.",
+            "WorldPop 2020 100m constrained raster estimates resident population only under intra-cell homogeneity; NOT real-time occupancy or winter tourist headcount.",
+            "AV-2R historical overlays are strictly RETROSPECTIVE_PRESENT_DAY_EXPOSURE_OVERLAY; modern OSM is not historical building stock.",
+        ],
+    }
+
+
+@router.get("/exposure/map-layers")
+async def get_avalanche_exposure_map_layers(connection: Database) -> dict[str, object]:
+    cnt = await _count_avalanche_table(connection, "avalanche_exposure_artifacts")
+    return {
+        "database_status": "CONNECTED_POPULATED" if cnt > 0 else "CONNECTED_EMPTY",
+        "method_version": AV7_METHOD_VERSION,
+        "immutable_statuses": IMMUTABLE_AV7_STATUS,
+        "layers": [
+            {
+                "layer_id": "av7_exposed_buildings",
+                "product_type": "SPATIAL_EXPOSURE_OVERLAY",
+                "geometry_type": "Polygon|Point",
+                "crs": "EPSG:4326",
+                "endpoint": "/api/v1/avalanche/exposure/buildings",
+                "is_official_evacuation_zone": False,
+            },
+            {
+                "layer_id": "av7_exposed_settlements",
+                "product_type": "SPATIAL_EXPOSURE_OVERLAY",
+                "geometry_type": "Polygon|Point",
+                "crs": "EPSG:4326",
+                "endpoint": "/api/v1/avalanche/exposure/settlements",
+                "is_official_evacuation_zone": False,
+            },
+            {
+                "layer_id": "av7_exposed_roads",
+                "product_type": "SPATIAL_EXPOSURE_OVERLAY",
+                "geometry_type": "LineString",
+                "crs": "EPSG:4326",
+                "endpoint": "/api/v1/avalanche/exposure/roads",
+                "is_official_evacuation_zone": False,
+            },
+            {
+                "layer_id": "av7_exposed_infrastructure",
+                "product_type": "SPATIAL_EXPOSURE_OVERLAY",
+                "geometry_type": "Geometry",
+                "crs": "EPSG:4326",
+                "endpoint": "/api/v1/avalanche/exposure/infrastructure",
+                "is_official_evacuation_zone": False,
+            },
+        ],
+    }

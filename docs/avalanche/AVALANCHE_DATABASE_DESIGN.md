@@ -93,3 +93,10 @@
 10. `avalanche_runout_validation_readiness`
 11. `avalanche_runout_data_quality`
 12. `avalanche_runout_artifacts`
+
+
+## AVALANCHE-7 Additive Şema (`av_0008_exposure_research` — 12 Yeni Tablo → 92 Toplam)
+
+- **Revision:** `av_0008_exposure_research` (`down_revision = av_0007_runout_modeling`)
+- **Yeni Tablolar (`avalanche` şeması):** `avalanche_exposure_source_revisions`, `avalanche_exposure_buildings`, `avalanche_exposure_settlements`, `avalanche_exposure_roads`, `avalanche_exposure_infrastructure`, `avalanche_exposure_population_estimates`, `avalanche_exposure_scenario_comparisons`, `avalanche_exposure_pilot_summaries`, `avalanche_exposure_provincial_summaries`, `avalanche_exposure_historical_overlays`, `avalanche_exposure_data_quality`, `avalanche_exposure_artifacts`.
+- **Güvenlik ve Bütünlük:** `0 BYTEA`, PostGIS `geometry(Geometry, 4326)` + GIST spatial indeksleri, `source_revision_id` FK, `artifact_sha256`, `is_synthetic`, `afet360_app` yalnız `SELECT`.
