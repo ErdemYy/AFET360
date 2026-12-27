@@ -581,3 +581,8 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
   - Gerçek izole PostGIS (`afet360_test_av9`, `--rm`): `9` migration (`104` tablo, `0 BYTEA`, `7` GiST, `47` FK) upgrade/downgrade/re-upgrade `PASS`, `afet360_app` SELECT-only `PASS`, rollback atomikliği `PASS`, idempotent AV-9 + AV-2R import `PASS`, canlı `131/131` GET HTTP `200` (`23` populated, `108` empty), `138/138` OpenAPI GET paritesi doğrulandı.
 - **Korunan Sınırlar:** `apps/web/` = `0`, diğer tüm afet modülleri/worktree'leri ve kalıcı DB dokunulmadan korundu, `0 B` yeni dış transfer, Graphify `NOT_RUN`, tüm 14 değişmez bilimsel statü (`REVIEW_REQUIRED_WITH_LIMITATIONS`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `forecast_active=false`, `official_avalanche_warning=false` vb.) korundu.
 - **Sonraki Adım (Kullanıcı Açık Onayıyla):** Codex **`AV-FE-01`** (`READY_FOR_FRONTEND_IMPLEMENTATION_WITH_LIMITATIONS` — `docs/avalanche/AVALANCHE_FRONTEND_HANDOFF.md`); kullanıcı açık onayı olmadan başlatılmaz.
+
+
+## AV-FE-01 · 27 Aralık 2026
+
+[Çığ araştırma çalışma alanı](reports/AV_FE_01_FRONTEND_REPORT.md) · REVIEW_REQUIRED_WITH_LIMITATIONS. PR #53 tabanında 12 rota ve ana harita bağlantısı hazır. İzole veri, kısmi AV-4R aktarımı ve terrain/coverage 503 sınırları raporda. Kullanıcı görsel kabulü bekliyor. Backend, migration ve ortak graf değiştirilmedi.

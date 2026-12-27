@@ -431,3 +431,8 @@ Onaylanan kapsam MuÄŸla pilotu ve orman yangÄ±nÄ± tehlikesi, Next.js/TypeS
   - Çalışan `/openapi.json` paritesi: **`138/138`** salt okunur `GET` endpoint'i korundu.
   - 11 zorunlu AV-9 final raporu + 8 zorunlu Codex `AV-FE-01` frontend devir belgesi (`READY_FOR_FRONTEND_IMPLEMENTATION_WITH_LIMITATIONS`) teslim edildi.
   - `apps/web/` = `0` değişiklik, diğer afet modüllerinde `0` runtime değişikliği, Graphify `NOT_RUN`, 14 değişmez bilimsel statü korundu, main merge yapılmadı.
+
+
+## AV-FE-01 · 27 Aralık 2026
+
+[Çığ araştırma çalışma alanı](reports/AV_FE_01_FRONTEND_REPORT.md) · REVIEW_REQUIRED_WITH_LIMITATIONS. PR #53 tabanında 12 rota ve ana harita bağlantısı hazır. İzole veri, kısmi AV-4R aktarımı ve terrain/coverage 503 sınırları raporda. Kullanıcı görsel kabulü bekliyor. Backend, migration ve ortak graf değiştirilmedi.

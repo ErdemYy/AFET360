@@ -1,0 +1,17 @@
+# AV-FE-01 · Görsel ve yazılım denetimi
+
+27 Aralık 2026 · REVIEW_REQUIRED_WITH_LIMITATIONS
+
+Yerel galeri proje kökünde `.local/av-fe-01/index.html`. 12 rota × 5 genişlik, 60 tam sayfa PNG. Görseller Git ve Graphify dışında. Her ekranın ilk veri görünümü izole gerçek API ile kaydedildi. Tarayıcıda harici altlık istekleri kapatıldı ve ortak nötr altlık kullanıldı.
+
+| Görünüm | Tema ve dil | Sayfa genişliği denetimi |
+|---|---|---|
+| 320 ve 390 | Koyu, TR | 24/24 |
+| 768 ve 1024 | Açık, EN | 24/24 |
+| 1440 | Koyu, TR | 12/12 |
+
+Belge düzeyinde yatay taşma yok. Geniş tablolar kendi içinde kaydırılıyor. Tüm genişliklerde ana haritada yedi menü bağlantısı görünür sınırlar içinde kaldı. İl desteği 81 geometri, tarihsel olaylar 7 yaklaşık nokta, PRA ilk sayfa 20 geometri ile denetlendi. Pilot seçimi, ikinci saatlik sayfa, dört açı ve dokuz sözleşme satırı ayrıca kontrol edildi.
+
+TypeScript, ESLint ve Next.js production build geçti. Vitest 4 dosya, 17 test geçti. Hedefli Playwright Chromium 1/1 geçti. İlk denemelerde test rota geçişini beklemeden yeniledi ve tek kullanımlık hata taklidi tükendi. Son test URL ve başlığı bekliyor, kullanıcı yeniden deneyene kadar kesintiyi koruyor. Test ana menü, klavye, TR/EN, tema, 12 rota, 503, boş yanıt ve NULL fixture denetimlerini içeriyor.
+
+Yerel tam entegrasyon, recovery ve security paketi ayrıca çalıştırılmadı. Bunlar PR CI kapsamındadır. Diğer afetlerin bağımsız tarayıcı paketleri, gerçek cihazlar ve ekran okuyucu denetimi yapılmadı. Bilimsel doğrulama ve kullanıcı görsel kabulü bekliyor.

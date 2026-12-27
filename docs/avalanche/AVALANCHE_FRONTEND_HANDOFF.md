@@ -34,3 +34,8 @@ Codex `AV-FE-01` geliştirmesinde kullanıcı kabulü tamamlanmış aşağıdaki
 5. [AVALANCHE_FRONTEND_CHART_CONTRACT.md](AVALANCHE_FRONTEND_CHART_CONTRACT.md) — 11 bilimsel grafik sözleşmesi, birimler ve paydalar.
 6. [AVALANCHE_FRONTEND_SCIENTIFIC_DISCLOSURE_GUIDE.md](AVALANCHE_FRONTEND_SCIENTIFIC_DISCLOSURE_GUIDE.md) — TR/EN bilimsel sınır metinleri ve resmî uyarı ayrımı.
 7. [AVALANCHE_FRONTEND_ACCEPTANCE_PLAN.md](AVALANCHE_FRONTEND_ACCEPTANCE_PLAN.md) — Codex `AV-FE-01` doğrulama ve kabul planı.
+
+
+## AV-FE-01 · 27 Aralık 2026
+
+[Çığ araştırma çalışma alanı](../reports/AV_FE_01_FRONTEND_REPORT.md) · REVIEW_REQUIRED_WITH_LIMITATIONS. PR #53 tabanında 12 rota ve ana harita bağlantısı hazır. İzole veri, kısmi AV-4R aktarımı ve terrain/coverage 503 sınırları raporda. Kullanıcı görsel kabulü bekliyor. Backend, migration ve ortak graf değiştirilmedi.
