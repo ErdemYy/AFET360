@@ -1,6 +1,10 @@
 # AV-FE-01 · Türkiye çığ araştırmaları
 
-**REVIEW_REQUIRED_WITH_LIMITATIONS** · 27 Aralık 2026
+Proje sahibi 27 Aralık 2026 tarihinde PR #54 kapsamındaki 12 çığ araştırma ekranını görsel olarak onayladı (`USER_VISUAL_ACCEPTED`). Bilimsel ve teknik durum `REVIEW_REQUIRED_WITH_LIMITATIONS` olarak kaldı.
+
+Görsel kabul HEAD’i `31e9232619c1bc6a1e78675549ba8ff7510dc16f` için [Full CI 52137436163](https://github.com/ErdemYy/AFET360/actions/runs/52137436163) 19/19 PASS ile tamamlandı.
+
+Geometri sunmayan katmanlar `METADATA_ONLY` olarak kalır. Bilimsel doğrulama eksikleri sürüyor. `MODEL_NOT_TRAINED`, `NOT_MODEL_READY` ve `NOT_CALIBRATED` durumları korunuyor.
 
 [İnceleme matrisi](AV_FE_01_ACCEPTANCE_MATRIX.md) · [API paritesi](AV_FE_01_API_PARITY_MATRIX.md) · [Görsel QA](AV_FE_01_VISUAL_QA_REPORT.md) · [Modüller arası tasarım](AV_FE_01_CROSS_HAZARD_DESIGN_PARITY_REPORT.md)
 
@@ -22,4 +26,4 @@ PostGIS 17-3.6 yalnız loopback üzerinde geçici afet360_test_avfe01 veritaban�
 
 Model eğitilmedi ve kalibre edilmedi. Operasyonel tahmin ve resmî uyarı kapalı. Geometrik senaryolar tehlike, tahliye, hasar veya kayıp tahmini sağlamaz. Dokuz akış yalnız sözleşmedir. Yazılım testlerinden bilimsel doğruluk sonucu çıkarılamaz. Tam iç ve AOI sınırı teması için ayrı runout kaydı gerekir. Pafta sınırından bu sonuç türetilmedi. Bazı teknik alan başlıkları ve API durumları İngilizce kalır.
 
-Ortak Graphify raporunun kapsamı da8e5ed, Phase 4A. AV-9 kapsam dışı. Kaynak ve gerçek API ile kontrol edildi. Yeni graf veya harici aktarım yapılmadı. Kabul sonrasındaki güncelleme bekliyor. Kullanıcı özellikle mobil tablo okunaklılığı, katman ayrımı ve bilimsel uyarıları incelemeli. Görsel kabul verilmedi.
+Ortak Graphify raporunun kapsamı da8e5ed, Phase 4A. AV-9 kapsam dışı. Kaynak ve gerçek API ile kontrol edildi. Yeni graf veya harici aktarım yapılmadı. AV-FE-01 kapsamı doğrulanamadığı için Graphify güncellemesi `NOT_RUN`.

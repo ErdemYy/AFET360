@@ -1,5 +1,9 @@
 # AV-FE-01 · API paritesi
 
+Proje sahibi 27 Aralık 2026 tarihinde PR #54 kapsamındaki 12 çığ araştırma ekranını görsel olarak onayladı (`USER_VISUAL_ACCEPTED`). Bilimsel ve teknik durum `REVIEW_REQUIRED_WITH_LIMITATIONS` olarak kaldı.
+
+Kısmi AV-4R aktarımı sonrasında yol parametresi gerektirmeyen 131 GET isteğinde 85 dolu ve 45 boş yanıt kaydedildi. `terrain/coverage` HTTP 503 döndürdü. Yedi detay isteğiyle toplam 138 GET sözleşmesi korundu. Geometri sunmayan katmanlar `METADATA_ONLY` olarak kalır. Bilimsel doğrulama eksikleri sürüyor. `MODEL_NOT_TRAINED`, `NOT_MODEL_READY` ve `NOT_CALIBRATED` durumları korunuyor.
+
 AV-9 FastAPI /openapi.json ile 138/138 GET eşleşti. Yedi detay şeması path parametreli. İlk izole AV-9 + AV-2R aktarımında 131 HTTP 200, 23 dolu ve 108 boş. Aşağıda ek AV-1R, 3R, kısmi 4R, 5R aktarımı sonrası durum, üst alanlar ve ilk satırın alanları gösterilir. Açık nesne şeması tüm alanları garanti etmez. Parametreler varsayılan ve varsa min–maks ile verilmiştir. total_count bazı listelerde yalnız sayfa boyudur, sonraki sayfa için next_offset kullanılır.
 
 | Belge | Gerçek GET veya en yakın kapsam |

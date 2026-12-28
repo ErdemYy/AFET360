@@ -1,6 +1,8 @@
 # AV-FE-01 · Görsel ve yazılım denetimi
 
-27 Aralık 2026 · REVIEW_REQUIRED_WITH_LIMITATIONS
+Proje sahibi 27 Aralık 2026 tarihinde PR #54 kapsamındaki 12 çığ araştırma ekranını görsel olarak onayladı (`USER_VISUAL_ACCEPTED`). Bilimsel ve teknik durum `REVIEW_REQUIRED_WITH_LIMITATIONS` olarak kaldı.
+
+Görsel kabul HEAD’i `31e9232619c1bc6a1e78675549ba8ff7510dc16f` için [Full CI 52137436163](https://github.com/ErdemYy/AFET360/actions/runs/52137436163) 19/19 PASS ile tamamlandı.
 
 Yerel galeri proje kökünde `.local/av-fe-01/index.html`. 12 rota × 5 genişlik, 60 tam sayfa PNG. Görseller Git ve Graphify dışında. Her ekranın ilk veri görünümü izole gerçek API ile kaydedildi. Tarayıcıda harici altlık istekleri kapatıldı ve ortak nötr altlık kullanıldı.
 
@@ -14,7 +16,7 @@ Belge düzeyinde yatay taşma yok. Geniş tablolar kendi içinde kaydırılıyor
 
 TypeScript, ESLint ve Next.js production build geçti. Vitest 4 dosya, 17 test geçti. Hedefli Playwright Chromium 1/1 geçti. İlk denemelerde test rota geçişini beklemeden yeniledi ve tek kullanımlık hata taklidi tükendi. Son test URL ve başlığı bekliyor, kullanıcı yeniden deneyene kadar kesintiyi koruyor. Test ana menü, klavye, TR/EN, tema, 12 rota, 503, boş yanıt ve NULL fixture denetimlerini içeriyor.
 
-Yerel tam entegrasyon, recovery ve security paketi ayrıca çalıştırılmadı. Bunlar PR CI kapsamındadır. Diğer afetlerin bağımsız tarayıcı paketleri, gerçek cihazlar ve ekran okuyucu denetimi yapılmadı. Bilimsel doğrulama ve kullanıcı görsel kabulü bekliyor.
+Yerel tam entegrasyon, recovery ve security paketi ayrıca çalıştırılmadı. Bunlar PR CI kapsamındadır. Diğer afetlerin bağımsız tarayıcı paketleri, gerçek cihazlar ve ekran okuyucu denetimi yapılmadı. Bilimsel doğrulama eksikleri sürüyor. Graphify kapsamı doğrulanamadığı için güncelleme `NOT_RUN`.
 
 ## PR #54 ek kontrolü
 
