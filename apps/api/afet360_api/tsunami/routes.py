@@ -92,6 +92,10 @@ _ALLOWED_TSUNAMI_TABLES: frozenset[str] = frozenset(
         "tsunami_inundation_pilot_blocks",
         "tsunami_connected_screening_runs",
         "tsunami_inundation_sensitivity_design",
+        "tsunami_exposure_pilot_summaries",
+        "tsunami_exposure_provincial_buffers",
+        "tsunami_exposure_osm_inventory",
+        "tsunami_exposure_source_licenses",
     }
 )
 
@@ -1639,4 +1643,98 @@ async def get_tsunami_inundation_sensitivity_design(
         "database_status": _db_status(total),
         "total_count": total,
         "items": rows,
+    }
+
+
+# ---------------------------------------------------------------------------
+# TSUNAMI-6: Coastal Exposure Research Overlay (4 GETs -> 52 total)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/exposure/pilots")
+async def get_tsunami_exposure_pilots(connection: Database) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_exposure_pilot_summaries")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT pilot_id, province_code, name_tr, product_class, worldpop_sha256,
+               population_research_overlay, valid_worldpop_pixels, osm_status,
+               building_count, building_footprint_area_m2, road_segment_count,
+               road_intersection_length_m, settlement_count,
+               public_infrastructure_count, casualty_prediction_active,
+               building_damage_prediction_active,
+               seasonal_tourist_occupancy_limitation_disclosed
+        FROM tsunami.tsunami_exposure_pilot_summaries
+        ORDER BY pilot_id
+        """,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "items": rows,
+    }
+
+
+@router.get("/exposure/coastal-buffers")
+async def get_tsunami_exposure_coastal_buffers(
+    connection: Database,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_exposure_provincial_buffers")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT buffer_exposure_id, province_code, buffer_km, product_class,
+               population_research_overlay, casualty_prediction_active
+        FROM tsunami.tsunami_exposure_provincial_buffers
+        ORDER BY province_code, buffer_km
+        LIMIT :limit OFFSET :offset
+        """,
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/exposure/infrastructure")
+async def get_tsunami_exposure_infrastructure(connection: Database) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_exposure_osm_inventory")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT inventory_id, pilot_id, category, element_count,
+               metric_value, metric_unit, osm_license
+        FROM tsunami.tsunami_exposure_osm_inventory
+        ORDER BY pilot_id, category
+        """,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "items": rows,
+    }
+
+
+@router.get("/exposure/disclosures")
+async def get_tsunami_exposure_disclosures(connection: Database) -> dict[str, object]:
+    from .exposure_engine import EXPOSURE_DISCLOSURES
+
+    total = await _count_tsunami_table(connection, "tsunami_exposure_source_licenses")
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        **EXPOSURE_DISCLOSURES,
     }
