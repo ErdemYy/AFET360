@@ -397,3 +397,10 @@
 .province-picker { padding:10px 13px; overflow-wrap:anywhere; }
 .province-picker :is(p,details) { margin-top:5px; font-size:11px; color:var(--sub); }
 .province-picker summary { cursor:pointer; }
+
+@media (max-width:360px) {
+  .workspace-brand { gap:4px; }
+  .workspace-brand b { font-size:19px; }
+  .workspace-brand svg { width:28px; height:28px; }
+  .top-actions .locale-button { margin:0; padding-inline:6px; }
+}

@@ -91,7 +91,7 @@ test("workspace pages grid data, inspects a cell, and supports neutral basemap",
           const topbar = link.closest(".topbar")!;
           const brand = topbar.querySelector(".workspace-brand")!.getBoundingClientRect();
           const actions = topbar.querySelector(".top-actions")!.getBoundingClientRect();
-          return !text.textContent?.trim() || !lines.length || box.top < Math.max(brand.bottom,actions.bottom)
+          return !text.textContent?.trim() || !lines.length || brand.right > actions.left || box.top < Math.max(brand.bottom,actions.bottom)
             || box.left < 0 || box.right > innerWidth || lines.some((line) =>
               line.left < box.left || line.right > box.right || line.top < box.top || line.bottom > box.bottom
               || !link.contains(document.elementFromPoint(line.x + line.width/2,line.y + line.height/2)));

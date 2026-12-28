@@ -6,7 +6,7 @@ Tek Next.js üretim derlemesi, tek FastAPI ve izole PostGIS üzerinde Chromium k
 
 ## Kabul edilen tasarımdan ayrılan noktalar
 
-1. Tek modüle giden yedinci başlık bağlantısının yerini **Afetler** düğmesi ve mevcut dialog düzeni aldı. Altı eski harita modu kaldı. 1280 piksele kadar başlık iki sıraya geçer. Modül içi başlık, yan menü, grafik, tablo, renk ve tipografi değişmedi.
+1. Tek modüle giden yedinci başlık bağlantısının yerini **Afetler** düğmesi ve mevcut dialog düzeni aldı. Altı eski harita modu kaldı. 1280 piksele kadar başlık iki sıraya geçer. 320 px ölçümünde logoya değen arama simgesi için 360 px ve altında logo ve dil düğmesi boşlukları küçültüldü. Modül içi başlık, yan menü, grafik, tablo, renk ve tipografi değişmedi.
 2. Ana harita ulusal sicilin sınırlarına açılır. Sağ panelde il seçimi ve mavi geometrik merkezler, Türkiye ile Muğla pilotunun ayrımı ve kaynak atfı eklendi. Mevcut pilot odaklama kontrolü korundu.
 3. Yangın moduna geliştirme durumu eklendi. Heyelan atlası sorguları ulusal sınırla kesişir. Dışarıda kalan görünüm ayrıca belirtilir.
 
