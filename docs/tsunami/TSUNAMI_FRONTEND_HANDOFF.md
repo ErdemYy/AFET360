@@ -1,8 +1,12 @@
 # AFET360 — Codex Frontend Geliştirme Devir Sözleşmesi (`TS-FE-01` — `TSUNAMI_FRONTEND_HANDOFF.md`)
 
-**Devir Statüsü:** **`READY_FOR_FRONTEND_IMPLEMENTATION_WITH_LIMITATIONS`**
+**TS-FE-01** · Görsel kabul `USER_VISUAL_ACCEPTED`. Bilimsel ve teknik durum `REVIEW_REQUIRED_WITH_LIMITATIONS`.
+
+Proje sahibi PR #64 tabanındaki [PR #65](https://github.com/ErdemYy/AFET360/pull/65) için 12 ekranın tamamını görsel olarak onayladı. Kabul edilen sürüm `67b4189d2370b94f895cd1f82040973b8478316b`, [Full CI 52303405743](https://github.com/ErdemYy/AFET360/actions/runs/52303405743) 19/19 PASS. [Açık sınırlamalar](../reports/TS_FE_01_FRONTEND_REPORT.md) geçerlidir.
+
+**İlk backend devri:** **`READY_FOR_FRONTEND_IMPLEMENTATION_WITH_LIMITATIONS`**
 **Backend Taban:** `antigravity/tsunami-ts9-final-backend-review` (`ts_0010_ts8_verification`, **`56`** tablo, **`60`** salt okunur GET API)
-**Bağlayıcı Görsel Tasarım Referansları:** Earthquake PR #7, Flood PR #13, Landslide PR #25, Meteorology PR #30, Drought PR #44, Avalanche PR #54.
+**Bağlayıcı Görsel Tasarım Referansları:** Earthquake PR #7, Flood PR #13, Landslide PR #25, Meteorology PR #30, Drought PR #44, Avalanche PR #54 ve Tsunami PR #65.
 **Frontend Değişikliği (Antigravity):** **`0`** (`apps/web/` tamamen dokunulmadan korundu).
 
 ## 1. Codex İçin Temel Kurallar

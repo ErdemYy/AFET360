@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, CloudSun, Compass, Crosshair, Database, Flame, Globe2, Grid3X3, HelpCircle, Layers3, Map as MapIcon, MapPin, Maximize, Minimize, Minus, Moon, Mountain, PanelLeft, PanelRight, Plus, Radar, RefreshCw, Route, Search, Settings2, ShieldCheck, Sun, X } from "lucide-react";
+import { Activity, CloudSun, Compass, Crosshair, Database, Flame, Globe2, Grid3X3, HelpCircle, Layers3, Map as MapIcon, MapPin, Maximize, Minimize, Minus, Moon, Mountain, PanelLeft, PanelRight, Plus, Radar, RefreshCw, Route, Search, Settings2, ShieldCheck, Sun, Waves, X } from "lucide-react";
 import { ApiError, collection, defaults, empty, enabledIn, get, layers, modes, object, parseMode, readPreferences, string, type Collection, type Layer, type Mode, type Preferences, type Selection } from "./catalog";
 import { noFilters, useGeography, useObservations, useSampling, withRequested, type Filters, type Range } from "./data";
 import { LayerPanel, hiddenCounts, icons } from "./filters";
@@ -310,7 +310,7 @@ export default function Workspace() {
         const Icon = navIcons[index];
         return <Link key={item} href={item === "map" ? "/" : `/?mode=${item}`} aria-current={mode === item ? "page" : undefined}
           onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); navigate(item); }}><Icon size={17}/><span>{modeName(t,item)}</span></Link>;
-      })}</nav>
+      })}<Link href="/tsunami" prefetch={false}><Waves size={17}/><span>Tsunami</span></Link></nav>
       <div className="top-actions">
         <IconButton label={t("Ara","Search")} onClick={() => setDialog("search")}><Search size={18}/></IconButton>
         <Link className="system-link" href="/system" title={t("Sistem bağlantısı","System connection")} aria-label={t("Sistem bağlantısı","System connection")}><i data-state={inventory.status.status}/></Link>

@@ -618,3 +618,9 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
   - PR #63 (`ts8-verification-uncertainty`): `825b287f...` · CI `52297632815` **SUCCESS** (9 doğrulama sınıfı, 11 belirsizlik ekseni, 8B ML matrisi)
   - PR #64 (`ts9-final-backend-review`): `ts_0010_ts8_verification` head, **`56`** tablo, **`60/60`** canlı GET API PASS (`36` populated, `24` empty), `30/30` disk artifact SHA-256 eşleşti, 18 final/Codex devir belgesi.
 - **Sonraki Adım (Kullanıcı Açık Onayıyla):** Codex **`TS-FE-01`** (`docs/tsunami/TSUNAMI_FRONTEND_HANDOFF.md`).
+
+## 28 Aralık 2026 · TS-FE-01 · REVIEW_REQUIRED_WITH_LIMITATIONS
+
+PR #64 tabanında `codex/tsunami-ts-fe-01-research-workspace` dalı. [Teslim raporu](reports/TS_FE_01_FRONTEND_REPORT.md) · [Kabul matrisi](reports/TS_FE_01_ACCEPTANCE_MATRIX.md). 12 ekran, 60/60 salt okunur GET, 36 dolu ve 24 boş durum. Yerel önizleme http://127.0.0.1:3181/tsunami ve 60 ekran görüntüsü içeren yerel galeri `.local/gallery/index.html`. TypeScript, ESLint, build, Vitest ve hedefli Playwright geçti. Graphify NOT_RUN.
+
+Görsel kabul `USER_VISUAL_ACCEPTED`. Bilimsel ve teknik durum `REVIEW_REQUIRED_WITH_LIMITATIONS`. Proje sahibi PR #64 tabanındaki [PR #65](https://github.com/ErdemYy/AFET360/pull/65) için 12 ekranın tamamını görsel olarak onayladı. Kabul edilen sürüm `67b4189d2370b94f895cd1f82040973b8478316b`, [Full CI 52303405743](https://github.com/ErdemYy/AFET360/actions/runs/52303405743) 19/19 PASS. Tsunami, [ortak tasarım sisteminin](FRONTEND_DESIGN_SYSTEM.md) yedinci bağlayıcı referansıdır. Bilimsel model, migration, veri arşivi ve canlı uyarı değişmedi. Sonraki faza geçilmedi.

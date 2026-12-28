@@ -460,3 +460,9 @@ Onaylanan kapsam MuÄŸla pilotu ve orman yangÄ±nÄ± tehlikesi, Next.js/TypeS
 - **Nihai Migration Head:** `ts_0010_ts8_verification` (`56` tsunami tablosu, `0 BYTEA`, `3` GiST, `17` FK, `afet360_app` SELECT-only)
 - **Nihai Salt Okunur API:** **`60 / 60`** GET endpoint (`0` write route; izole PostGIS üzerinde `36` populated + `24` empty = `60/60` HTTP `200 OK`)
 - **Yeni Master Transfer:** **`455,6387 MiB <= 1.000 MiB`** (`0 B` failed/retry); `30/30` disk artifact SHA-256 doğrulandı; `apps/web/` = `0`; Graphify = `NOT_RUN`; tüm değişmez bilimsel sınır bayrakları (`MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `forecast_active=false`, `official_tsunami_warning=false`, `INUNDATION_MODEL_BLOCKED_INPUTS`, `CONTRACT_ONLY_NOT_ACTIVE`) korundu.
+
+## 28 Aralık 2026 · TS-FE-01 · REVIEW_REQUIRED_WITH_LIMITATIONS
+
+PR #64 tabanında `codex/tsunami-ts-fe-01-research-workspace` dalı. [Teslim raporu](reports/TS_FE_01_FRONTEND_REPORT.md) · [Kabul matrisi](reports/TS_FE_01_ACCEPTANCE_MATRIX.md). 12 ekran, 60/60 salt okunur GET, 36 dolu ve 24 boş durum. Yerel önizleme http://127.0.0.1:3181/tsunami ve 60 ekran görüntüsü içeren yerel galeri `.local/gallery/index.html`. TypeScript, ESLint, build, Vitest ve hedefli Playwright geçti. Graphify NOT_RUN.
+
+Görsel kabul `USER_VISUAL_ACCEPTED`. Bilimsel ve teknik durum `REVIEW_REQUIRED_WITH_LIMITATIONS`. Proje sahibi PR #64 tabanındaki [PR #65](https://github.com/ErdemYy/AFET360/pull/65) için 12 ekranın tamamını görsel olarak onayladı. Kabul edilen sürüm `67b4189d2370b94f895cd1f82040973b8478316b`, [Full CI 52303405743](https://github.com/ErdemYy/AFET360/actions/runs/52303405743) 19/19 PASS. Tsunami, [ortak tasarım sisteminin](FRONTEND_DESIGN_SYSTEM.md) yedinci bağlayıcı referansıdır. Bilimsel model, migration, veri arşivi ve canlı uyarı değişmedi. Sonraki faza geçilmedi.
