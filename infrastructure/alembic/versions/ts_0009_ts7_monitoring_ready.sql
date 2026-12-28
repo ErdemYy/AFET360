@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS tsunami.tsunami_signal_replay_runs (
 
 CREATE TABLE IF NOT EXISTS tsunami.tsunami_official_bulletins (
     message_id TEXT PRIMARY KEY,
-    issuing_authority TEXT NOT NULL CHECK (LOWER(issuing_authority) NOT LIKE '%afet360%'),
+    issuing_authority TEXT NOT NULL CHECK (STRPOS(LOWER(issuing_authority), 'afet360') = 0),
     issue_time_utc TIMESTAMPTZ NOT NULL,
     event_time_utc TIMESTAMPTZ NOT NULL,
     revision_version TEXT NOT NULL,
