@@ -2,8 +2,8 @@
 
 | Konu | Durum ve gerekli doğrulama |
 |---|---|
-| INTEGRATION-01R | Ön incelemede yerel 01R koduyla yapılan karşılaştırma, yayımlanmış SHA üzerinde CI ve birleşik regresyon gerekliliğini kaldırmaz. |
-| Veri | Temiz PostGIS üzerinde göçlerin sağladığı kayıtlar ve API metadata'sı kullanıldı. Kalıcı bilimsel veri aktarımı yapılmadı. Kalıcı EQ-7R, dolu araştırma arşivleri, gerçek raster ve tüm detay kimlikleri doğrulanmadı. |
+| INTEGRATION-01R | Sabit `689ed62` sürümünün kontrolü yalnız test edilen sözleşmeler ve izole veri kapsamındadır. Tüm parametreli yollar ve arşivler doğrulanmadı. |
+| Veri | İlk görsel sürüm temiz PostGIS üzerinde çalıştı. 01R regresyon verisi ayrı, geçici bir veritabanıyla sınırlıdır. Kalıcı bilimsel veri aktarımı yapılmadı. Kalıcı EQ-7R, dolu araştırma arşivleri, gerçek raster ve tüm detay kimlikleri doğrulanmadı. |
 | Görsel | Birleşik arayüz için USER_VISUAL_ACCEPTED kaydı 28 Aralık 2026 tarihli `468746b` sürümüne aittir. Piksel düzeyinde otomatik eşdeğerlik ölçülmedi. |
 | Erişilebilirlik | Klavye ve responsive testleri tüm ekran okuyucu ve cihaz kombinasyonlarını kapsamaz. WebGL ve vektör servisi yokken harita kısıtlıdır. |
 | Yerelleştirme | Ortak dil ve tema araştırma ekranlarına uygulanır. Kaynakların teknik kodları ve özgün İngilizce kapsam metinleri korunur. Sistem ekranı kendi düzenindedir. |

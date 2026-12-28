@@ -10,7 +10,9 @@ Kabul Türkiye ana haritasını, 81 il referansını, ortak navigasyonu, yedi mo
 
 ## Teknik doğrulama checkpoint’i
 
-Görsel sürümün testleri `1f174e4` tabanına aittir. INTEGRATION-01R için ayrıca #66 HEAD’inin CI başarısı ve birleşik regresyon gerekir.
+Teknik doğrulama için [PR #66](https://github.com/ErdemYy/AFET360/pull/66) INTEGRATION-01R sürümü `689ed627308e4c00b08adb4fc1473e735ed15ef9` kullanıldı. [Full CI 52337786134](https://github.com/ErdemYy/AFET360/actions/runs/52337786134) aynı SHA üzerinde SUCCESS, 19/19 PASS. Birleşik regresyon commit’i `4a95769c0c9199e17a87aa5bee4184306eaeaf62`.
+
+Görsel kabul kaydı `7039a40f2416bcaf76bde9a31903997ec8a4543c` commitinde oluşturuldu. PR #67 son dokümantasyon HEAD’inin Full CI sonucu ayrıca PR üzerinde tutulur.
 
 | Denetim | Sonuç | Kanıt ve sınır |
 |---|---|---|
@@ -22,6 +24,6 @@ Görsel sürümün testleri `1f174e4` tabanına aittir. INTEGRATION-01R için ay
 | Playwright | PASS / SKIP | 23 geçti, 33 atlandı. Opt-in deprem arşivi, yerel görüntü ve hazır arazi koşulları. İl seçimi eklenince ortak navigasyon testi ve harita regresyonu ayrıca çalıştırıldı. Ortak sunucuda dört ek deprem testi geçti. Bunlar klavye gezinmesini ve yerel proxy kısıtlarını denetledi. |
 | Erişilebilirlik ve bellek | PARTIAL | [Görsel QA](INTEGRATION_02_VISUAL_QA_REPORT.md). Uzun oturum, ekran okuyucu ve tüm cihazlar kapsam dışı kaldı. |
 | Görsel sürümün Full CI kontrolü | PASS | 19/19 kontrol geçti. Pytest 295, Vitest 70, Playwright 23 geçti ve 33 atlandı. İzole operasyon, kurtarma ve güvenlik kontrolleri geçti. |
-| INTEGRATION-01R | BLOCKED | Sabit güncellenmiş backend checkpoint'i bekleniyor. |
+| INTEGRATION-01R | PASS · CI ve entegrasyon testleri | #66 Full CI 19/19. Birleşik dalda `pytest tests/integration` 23/23 geçti. [API ve tarayıcı regresyonu](INTEGRATION_02_API_PARITY_REPORT.md). |
 | Kullanıcı görsel kabulü | USER_VISUAL_ACCEPTED | 28 Aralık 2026 · PR #67 · `468746b` · [Görsel kapsam](INTEGRATION_02_VISUAL_QA_REPORT.md) |
 | Bilimsel doğrulama | NOT_RUN | Yazılım kontrolleri bilimsel kabul sağlamaz. [Açık sınırlamalar](INTEGRATION_02_LIMITATIONS_REGISTER.md). |

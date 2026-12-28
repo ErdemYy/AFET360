@@ -23,3 +23,9 @@ Next.js `/api/integration` yalnız sabit `/api/v1/integration/` yollarını okur
 ## Kabul kapsamı
 
 28 Aralık 2026 · USER_VISUAL_ACCEPTED · [PR #67 görsel sürümü](https://github.com/ErdemYy/AFET360/commit/468746b89e12e06c48a39b3094c77d0cf441e18a). Bu ölçümler ilk backend tabanına aittir. Bilimsel ve teknik durum REVIEW_REQUIRED_WITH_LIMITATIONS. [Ayrı doğrulama kayıtları](INTEGRATION_02_ACCEPTANCE_MATRIX.md)
+
+## INTEGRATION-01R · Ayrı teknik kontrol
+
+[Backend #66](https://github.com/ErdemYy/AFET360/pull/66) `689ed627308e4c00b08adb4fc1473e735ed15ef9` için [Full CI 52337786134](https://github.com/ErdemYy/AFET360/actions/runs/52337786134) 19/19 PASS. Birleşik dal `4a95769c0c9199e17a87aa5bee4184306eaeaf62` üzerinde `pytest tests/integration` 23/23 geçti. Migration `int_0002_permissions_and_audit` ayrı geçici PostGIS üzerinde uygulandı.
+
+[01R aktarım raporundaki](INTEGRATION_01R_SCIENTIFIC_IMPORT_REPORT.md) 341.347 satır backend ekibinin izole ölçümüdür. Kalıcı bilimsel veri aktarımı veya model doğrulaması anlamına gelmez. Birleşik uygulamanın ayrıca yürütülen canlı sorgu, tarayıcı ve son HEAD CI sonuçları [PR #67 teknik kaydında](https://github.com/ErdemYy/AFET360/pull/67) tutulur. İlk görsel QA sayıları yukarıda korunmuştur.

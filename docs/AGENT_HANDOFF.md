@@ -658,4 +658,4 @@ Proje sahibi 28 Aralık 2026 tarihinde [PR #67](https://github.com/ErdemYy/AFET3
 
 Kabul Türkiye ana haritasını, 81 il referansını, ortak navigasyonu, yedi modülü ve 68 afet ekranının mevcut tasarımını kapsar. Bilimsel ve teknik durum **REVIEW_REQUIRED_WITH_LIMITATIONS** olarak kalır.
 
-Görsel sürümün backend tabanı `1f174e4`. INTEGRATION-01R teknik doğrulaması ayrı izlenir. Kalıcı bilimsel veri aktarımı, uzun süreli bellek kararlılığı ve model doğrulaması açık. PR #67 açık ve taslak. Yeni faz başlatılmadı.
+Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](https://github.com/ErdemYy/AFET360/pull/66) INTEGRATION-01R sürümü `689ed627308e4c00b08adb4fc1473e735ed15ef9` kullanıldı. [Full CI 52337786134](https://github.com/ErdemYy/AFET360/actions/runs/52337786134) aynı SHA üzerinde SUCCESS, 19/19 PASS. Birleşik regresyon commit’i `4a95769c0c9199e17a87aa5bee4184306eaeaf62`. Görsel kabul HEAD’i değişmedi. Birleşik dalda 23/23 entegrasyon testi geçti. Kalıcı bilimsel veri aktarımı, uzun süreli bellek kararlılığı ve model doğrulaması açık. PR #67 açık ve taslak. Yeni faz başlatılmadı.

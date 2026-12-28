@@ -10,6 +10,12 @@ Proje sahibi 28 Aralık 2026 tarihinde [PR #67](https://github.com/ErdemYy/AFET3
 
 Kabul Türkiye ana haritasını, 81 il referansını, ortak navigasyonu, yedi modülü ve 68 afet ekranının mevcut tasarımını kapsar. Bilimsel ve teknik durum **REVIEW_REQUIRED_WITH_LIMITATIONS** olarak kalır. Görsel sürüm ile sonraki backend regresyonunun kanıtları [kabul matrisinde](INTEGRATION_02_ACCEPTANCE_MATRIX.md) ayrı izlenir.
 
+## Teknik taban güncellemesi
+
+Teknik doğrulama için [PR #66](https://github.com/ErdemYy/AFET360/pull/66) INTEGRATION-01R sürümü `689ed627308e4c00b08adb4fc1473e735ed15ef9` kullanıldı. [Full CI 52337786134](https://github.com/ErdemYy/AFET360/actions/runs/52337786134) aynı SHA üzerinde SUCCESS, 19/19 PASS. Birleşik regresyon commit’i `4a95769c0c9199e17a87aa5bee4184306eaeaf62`.
+
+Yalnızca #66 tabanı birleştirildi. Durum ve devir belgelerinin sonuna eklenen iki ayrı kayıt korundu. Git ağaç karşılaştırmasında `apps/web` görsel sürümle birebir aynı (`a3e72f452bf0a78e9b3dc917ac09e6a6327f069d`). `apps/api` ve `infrastructure` dizinleri #66 ile birebir aynı. Bu kabul güncellemesinde yeni uygulama kodu, migration veya kalıcı veri aktarımı yapılmadı. Görsel referans değişmedi.
+
 ## Kabul ve kaynak denetimi
 
 Her PR'ın GitHub HEAD'i yerel nesneyle karşılaştırıldı. Kabul edilen sürümün PR HEAD'inin atası olduğu ve arada `apps/web` farkı bulunmadığı doğrulandı. Son sütun PR tabanından üç noktalı farktaki web dosyası sayısını ve bunlardan modüle özgü alınanları verir. Ortak ata #66 başlangıç commitine göredir. Hiçbir frontend HEAD'i #66'nın atası değildir.

@@ -85,3 +85,7 @@
 ## Kabul kapsamı
 
 28 Aralık 2026 · USER_VISUAL_ACCEPTED · [PR #67 görsel sürümü](https://github.com/ErdemYy/AFET360/commit/468746b89e12e06c48a39b3094c77d0cf441e18a). Bu ölçümler ilk backend tabanına aittir. Bilimsel ve teknik durum REVIEW_REQUIRED_WITH_LIMITATIONS. [Ayrı doğrulama kayıtları](INTEGRATION_02_ACCEPTANCE_MATRIX.md)
+
+## INTEGRATION-01R · Ayrı teknik kontrol
+
+`4a95769` ile değişen backend tabanı rota eklemedi. Görsel HEAD ile `apps/web` Git ağacı eşit. Önceki 375 ölçümün kapsamı değiştirilmedi. Dolu izole veritabanıyla yeni taramanın sonuçları [PR #67 teknik kaydında](https://github.com/ErdemYy/AFET360/pull/67) ayrıca izlenir.
