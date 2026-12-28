@@ -581,3 +581,12 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
   - Gerçek izole PostGIS (`afet360_test_av9`, `--rm`): `9` migration (`104` tablo, `0 BYTEA`, `7` GiST, `47` FK) upgrade/downgrade/re-upgrade `PASS`, `afet360_app` SELECT-only `PASS`, rollback atomikliği `PASS`, idempotent AV-9 + AV-2R import `PASS`, canlı `131/131` GET HTTP `200` (`23` populated, `108` empty), `138/138` OpenAPI GET paritesi doğrulandı.
 - **Korunan Sınırlar:** `apps/web/` = `0`, diğer tüm afet modülleri/worktree'leri ve kalıcı DB dokunulmadan korundu, `0 B` yeni dış transfer, Graphify `NOT_RUN`, tüm 14 değişmez bilimsel statü (`REVIEW_REQUIRED_WITH_LIMITATIONS`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `forecast_active=false`, `official_avalanche_warning=false` vb.) korundu.
 - **Sonraki Adım (Kullanıcı Açık Onayıyla):** Codex **`AV-FE-01`** (`READY_FOR_FRONTEND_IMPLEMENTATION_WITH_LIMITATIONS` — `docs/avalanche/AVALANCHE_FRONTEND_HANDOFF.md`); kullanıcı açık onayı olmadan başlatılmaz.
+
+
+## AV-FE-01 · 27 Aralık 2026
+
+[Çığ araştırma çalışma alanı](reports/AV_FE_01_FRONTEND_REPORT.md) PR #53 tabanında geliştirildi. Proje sahibi 27 Aralık 2026 tarihinde PR #54 kapsamındaki 12 çığ araştırma ekranını görsel olarak onayladı (`USER_VISUAL_ACCEPTED`). Bilimsel ve teknik durum `REVIEW_REQUIRED_WITH_LIMITATIONS` olarak kaldı.
+
+Kısmi AV-4R aktarımı sonrasında yol parametresi gerektirmeyen 131 GET isteğinde 85 dolu ve 45 boş yanıt kaydedildi. `terrain/coverage` HTTP 503 döndürdü. Yedi detay isteğiyle toplam 138 GET sözleşmesi korundu. Geometri sunmayan katmanlar `METADATA_ONLY` olarak kalır. Bilimsel doğrulama eksikleri sürüyor. `MODEL_NOT_TRAINED`, `NOT_MODEL_READY` ve `NOT_CALIBRATED` durumları korunuyor.
+
+Deprem PR #7, Sel PR #13, Heyelan PR #25, Meteoroloji PR #30, Kuraklık PR #44 ve Çığ PR #54 sonraki frontend geliştirmeleri için bağlayıcı ortak tasarım referanslarıdır. Graphify kapsamı doğrulanamadığı için güncelleme `NOT_RUN`. PR #54 açık ve taslak. Sonraki modül için ayrı kullanıcı onayı gerekiyor.

@@ -34,3 +34,12 @@ Codex `AV-FE-01` geliştirmesinde kullanıcı kabulü tamamlanmış aşağıdaki
 5. [AVALANCHE_FRONTEND_CHART_CONTRACT.md](AVALANCHE_FRONTEND_CHART_CONTRACT.md) — 11 bilimsel grafik sözleşmesi, birimler ve paydalar.
 6. [AVALANCHE_FRONTEND_SCIENTIFIC_DISCLOSURE_GUIDE.md](AVALANCHE_FRONTEND_SCIENTIFIC_DISCLOSURE_GUIDE.md) — TR/EN bilimsel sınır metinleri ve resmî uyarı ayrımı.
 7. [AVALANCHE_FRONTEND_ACCEPTANCE_PLAN.md](AVALANCHE_FRONTEND_ACCEPTANCE_PLAN.md) — Codex `AV-FE-01` doğrulama ve kabul planı.
+
+
+## AV-FE-01 · 27 Aralık 2026
+
+[Çığ araştırma çalışma alanı](../reports/AV_FE_01_FRONTEND_REPORT.md) PR #53 tabanında geliştirildi. Proje sahibi 27 Aralık 2026 tarihinde PR #54 kapsamındaki 12 çığ araştırma ekranını görsel olarak onayladı (`USER_VISUAL_ACCEPTED`). Bilimsel ve teknik durum `REVIEW_REQUIRED_WITH_LIMITATIONS` olarak kaldı.
+
+Kısmi AV-4R aktarımı sonrasında yol parametresi gerektirmeyen 131 GET isteğinde 85 dolu ve 45 boş yanıt kaydedildi. `terrain/coverage` HTTP 503 döndürdü. Yedi detay isteğiyle toplam 138 GET sözleşmesi korundu. Geometri sunmayan katmanlar `METADATA_ONLY` olarak kalır. Bilimsel doğrulama eksikleri sürüyor. `MODEL_NOT_TRAINED`, `NOT_MODEL_READY` ve `NOT_CALIBRATED` durumları korunuyor.
+
+Deprem PR #7, Sel PR #13, Heyelan PR #25, Meteoroloji PR #30, Kuraklık PR #44 ve Çığ PR #54 sonraki frontend geliştirmeleri için bağlayıcı ortak tasarım referanslarıdır. Graphify kapsamı doğrulanamadığı için güncelleme `NOT_RUN`. PR #54 açık ve taslak. Sonraki modül için ayrı kullanıcı onayı gerekiyor.
