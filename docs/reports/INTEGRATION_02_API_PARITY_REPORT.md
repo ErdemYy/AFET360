@@ -19,3 +19,7 @@ Canlı OpenAPI 742 GET tanımlıyor. Yol değişkeni olmayan 642 istekte 628 HTT
 Next.js `/api/integration` yalnız sabit `/api/v1/integration/` yollarını okur. `status`, `geography/registry`, `model-readiness`, `cross-hazard/contracts` ve `import-audit?limit=1` bağımsız doğrulanır. Günlük ve karantina satırları istemciye aktarılmaz. 503, DB_UNAVAILABLE olarak ayrılır. Geçersiz ya da erişilemeyen yanıt NOT_AVAILABLE kalır. Bağlantı kesilse de geçerli METADATA_ONLY yanıtı gösterilir. Sözleşme sayısı nedensellik veya tahmin kanıtı değildir.
 
 İl merkezleri `landslide/geography/provinces` üzerinden geoBoundaries gbOpen TUR ADM1, CC BY-SA 2.0 kaynağından gelir. Sicil hash'i ve yanıt zamanı ayrı gösterilir. Yanıt zamanı gözlem geçerlilik tarihi değildir. İdari referanslar model çözünürlüğü, ölçüm veya ulusal risk kapsamı oluşturmaz.
+
+## Kabul kapsamı
+
+28 Aralık 2026 · USER_VISUAL_ACCEPTED · [PR #67 görsel sürümü](https://github.com/ErdemYy/AFET360/commit/468746b89e12e06c48a39b3094c77d0cf441e18a). Bu ölçümler ilk backend tabanına aittir. Bilimsel ve teknik durum REVIEW_REQUIRED_WITH_LIMITATIONS. [Ayrı doğrulama kayıtları](INTEGRATION_02_ACCEPTANCE_MATRIX.md)

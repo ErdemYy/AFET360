@@ -2,6 +2,16 @@
 
 28 Aralık 2026 · **REVIEW_REQUIRED_WITH_LIMITATIONS** · [Taslak PR #67](https://github.com/ErdemYy/AFET360/pull/67)
 
+## Görsel kabul checkpoint’i
+
+Proje sahibi 28 Aralık 2026 tarihinde [PR #67](https://github.com/ErdemYy/AFET360/pull/67) üzerindeki birleşik arayüzü görsel olarak kabul etti (**USER_VISUAL_ACCEPTED**). Görsel kabul HEAD’i `468746b89e12e06c48a39b3094c77d0cf441e18a`. Aynı SHA için [Full CI 52335665976](https://github.com/ErdemYy/AFET360/actions/runs/52335665976) **SUCCESS**, 19/19 kalite kontrolü geçti. Playwright sonuçları 23 geçti, 33 atlandı.
+
+Kabul Türkiye ana haritasını, 81 il referansını, ortak navigasyonu, yedi modülü ve 68 afet ekranının mevcut tasarımını kapsar. Bilimsel ve teknik durum **REVIEW_REQUIRED_WITH_LIMITATIONS** olarak kalır.
+
+## Teknik doğrulama checkpoint’i
+
+Görsel sürümün testleri `1f174e4` tabanına aittir. INTEGRATION-01R için ayrıca #66 HEAD’inin CI başarısı ve birleşik regresyon gerekir.
+
 | Denetim | Sonuç | Kanıt ve sınır |
 |---|---|---|
 | Kaynak ve izolasyon | PASS | [Yedi kabul sürümü ve ortak atalar](INTEGRATION_02_FRONTEND_REPORT.md). Backend, migration ve veri değişikliği yok. |
@@ -11,7 +21,7 @@
 | Vitest | PASS | 16 dosyada 70 test. |
 | Playwright | PASS / SKIP | 23 geçti, 33 atlandı. Opt-in deprem arşivi, yerel görüntü ve hazır arazi koşulları. İl seçimi eklenince ortak navigasyon testi ve harita regresyonu ayrıca çalıştırıldı. Ortak sunucuda dört ek deprem testi geçti. Bunlar klavye gezinmesini ve yerel proxy kısıtlarını denetledi. |
 | Erişilebilirlik ve bellek | PARTIAL | [Görsel QA](INTEGRATION_02_VISUAL_QA_REPORT.md). Uzun oturum, ekran okuyucu ve tüm cihazlar kapsam dışı kaldı. |
-| Full / Integration / Recovery / Security | CI | Yerel Full çalıştırılmadı. Son HEAD için GitHub Actions koşusu ve kalite özeti PR #67 açıklamasında izlenir. Önceki SHA nihai kanıt sayılmaz. |
+| Görsel sürümün Full CI kontrolü | PASS | 19/19 kontrol geçti. Pytest 295, Vitest 70, Playwright 23 geçti ve 33 atlandı. İzole operasyon, kurtarma ve güvenlik kontrolleri geçti. |
 | INTEGRATION-01R | BLOCKED | Sabit güncellenmiş backend checkpoint'i bekleniyor. |
-| Kullanıcı görsel kabulü | REVIEW_REQUIRED | Türkiye haritası, Afetler menüsü ve yedi ekran grubu kullanıcı tarafından incelenmeli. |
+| Kullanıcı görsel kabulü | USER_VISUAL_ACCEPTED | 28 Aralık 2026 · PR #67 · `468746b` · [Görsel kapsam](INTEGRATION_02_VISUAL_QA_REPORT.md) |
 | Bilimsel doğrulama | NOT_RUN | Yazılım kontrolleri bilimsel kabul sağlamaz. [Açık sınırlamalar](INTEGRATION_02_LIMITATIONS_REGISTER.md). |

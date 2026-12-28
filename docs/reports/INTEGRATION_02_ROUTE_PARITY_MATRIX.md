@@ -81,3 +81,7 @@
 | `/tsunami/source-mechanisms` | PASS | PASS | PASS | PASS | PASS |
 | `/tsunami/sources` | PASS | PASS | PASS | PASS | PASS |
 | `/tsunami/verification` | PASS | PASS | PASS | PASS | PASS |
+
+## Kabul kapsamı
+
+28 Aralık 2026 · USER_VISUAL_ACCEPTED · [PR #67 görsel sürümü](https://github.com/ErdemYy/AFET360/commit/468746b89e12e06c48a39b3094c77d0cf441e18a). Bu ölçümler ilk backend tabanına aittir. Bilimsel ve teknik durum REVIEW_REQUIRED_WITH_LIMITATIONS. [Ayrı doğrulama kayıtları](INTEGRATION_02_ACCEPTANCE_MATRIX.md)

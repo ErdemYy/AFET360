@@ -2,9 +2,9 @@
 
 | Konu | Durum ve gerekli doğrulama |
 |---|---|
-| INTEGRATION-01R | İlk QA sırasında #66 HEAD değişmemişti. Yayımlanmamış çalışma ağacı çalıştırılmadı. Sabit checkpoint ile API ve tarayıcı regresyonu gereklidir. |
-| Veri | Temiz PostGIS üzerinde göçlerin sağladığı kayıtlar ve API metadata'sı kullanıldı. Kalıcı EQ-7R, dolu araştırma arşivleri, gerçek raster ve tüm detay kimlikleri doğrulanmadı. |
-| Görsel | Eski modül onayları birleşik navigasyonu kapsamaz. Kullanıcı incelemesi açık. Piksel düzeyinde otomatik eşdeğerlik ölçülmedi. |
+| INTEGRATION-01R | Ön incelemede yerel 01R koduyla yapılan karşılaştırma, yayımlanmış SHA üzerinde CI ve birleşik regresyon gerekliliğini kaldırmaz. |
+| Veri | Temiz PostGIS üzerinde göçlerin sağladığı kayıtlar ve API metadata'sı kullanıldı. Kalıcı bilimsel veri aktarımı yapılmadı. Kalıcı EQ-7R, dolu araştırma arşivleri, gerçek raster ve tüm detay kimlikleri doğrulanmadı. |
+| Görsel | Birleşik arayüz için USER_VISUAL_ACCEPTED kaydı 28 Aralık 2026 tarihli `468746b` sürümüne aittir. Piksel düzeyinde otomatik eşdeğerlik ölçülmedi. |
 | Erişilebilirlik | Klavye ve responsive testleri tüm ekran okuyucu ve cihaz kombinasyonlarını kapsamaz. WebGL ve vektör servisi yokken harita kısıtlıdır. |
 | Yerelleştirme | Ortak dil ve tema araştırma ekranlarına uygulanır. Kaynakların teknik kodları ve özgün İngilizce kapsam metinleri korunur. Sistem ekranı kendi düzenindedir. |
 | Bellek | Kısa tur ölçümü uzun süreli bellek davranışını kanıtlamaz. |

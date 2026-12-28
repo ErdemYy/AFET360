@@ -4,6 +4,12 @@
 
 [PR #66](https://github.com/ErdemYy/AFET360/pull/66) tabanı `1f174e4bf719a13de6974aa699eda1791ec2a6c7`. Ayrı worktree ve `codex/integration-02-multihazard-frontend` dalı kullanıldı. Main veya afet backend dalları birleştirilmedi. API, bilimsel motor, migration, veri, bağımlılıklar ve Wildfire edinimi değişmedi.
 
+## Birleşik uygulamanın görsel kabulü
+
+Proje sahibi 28 Aralık 2026 tarihinde [PR #67](https://github.com/ErdemYy/AFET360/pull/67) üzerindeki birleşik arayüzü görsel olarak kabul etti (**USER_VISUAL_ACCEPTED**). Görsel kabul HEAD’i `468746b89e12e06c48a39b3094c77d0cf441e18a`. Aynı SHA için [Full CI 52335665976](https://github.com/ErdemYy/AFET360/actions/runs/52335665976) **SUCCESS**, 19/19 kalite kontrolü geçti. Playwright sonuçları 23 geçti, 33 atlandı.
+
+Kabul Türkiye ana haritasını, 81 il referansını, ortak navigasyonu, yedi modülü ve 68 afet ekranının mevcut tasarımını kapsar. Bilimsel ve teknik durum **REVIEW_REQUIRED_WITH_LIMITATIONS** olarak kalır. Görsel sürüm ile sonraki backend regresyonunun kanıtları [kabul matrisinde](INTEGRATION_02_ACCEPTANCE_MATRIX.md) ayrı izlenir.
+
 ## Kabul ve kaynak denetimi
 
 Her PR'ın GitHub HEAD'i yerel nesneyle karşılaştırıldı. Kabul edilen sürümün PR HEAD'inin atası olduğu ve arada `apps/web` farkı bulunmadığı doğrulandı. Son sütun PR tabanından üç noktalı farktaki web dosyası sayısını ve bunlardan modüle özgü alınanları verir. Ortak ata #66 başlangıç commitine göredir. Hiçbir frontend HEAD'i #66'nın atası değildir.

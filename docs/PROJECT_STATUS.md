@@ -467,4 +467,8 @@ Onaylanan kapsam MuÄŸla pilotu ve orman yangÄ±nÄ± tehlikesi, Next.js/TypeS
 
 REVIEW_REQUIRED_WITH_LIMITATIONS · [Taslak PR #67](https://github.com/ErdemYy/AFET360/pull/67) · [Birleşik frontend raporu](reports/INTEGRATION_02_FRONTEND_REPORT.md) · [Kabul matrisi](reports/INTEGRATION_02_ACCEPTANCE_MATRIX.md)
 
-Yedi modül, 68 afet ekranı, Türkiye haritası ve 81 il referansı ortak Next.js uygulamasında. #66 tabanı `1f174e4`. Backend ve veri değişikliği yok. INTEGRATION-01R checkpoint doğrulaması ve birleşik görsel kullanıcı incelemesi bekleniyor. Yeni faz başlatılmadı.
+Proje sahibi 28 Aralık 2026 tarihinde [PR #67](https://github.com/ErdemYy/AFET360/pull/67) üzerindeki birleşik arayüzü görsel olarak kabul etti (**USER_VISUAL_ACCEPTED**). Görsel kabul HEAD’i `468746b89e12e06c48a39b3094c77d0cf441e18a`. Aynı SHA için [Full CI 52335665976](https://github.com/ErdemYy/AFET360/actions/runs/52335665976) **SUCCESS**, 19/19 kalite kontrolü geçti. Playwright sonuçları 23 geçti, 33 atlandı.
+
+Kabul Türkiye ana haritasını, 81 il referansını, ortak navigasyonu, yedi modülü ve 68 afet ekranının mevcut tasarımını kapsar. Bilimsel ve teknik durum **REVIEW_REQUIRED_WITH_LIMITATIONS** olarak kalır.
+
+Görsel sürümün backend tabanı `1f174e4`. INTEGRATION-01R teknik doğrulaması ayrı izlenir. Kalıcı bilimsel veri aktarımı, uzun süreli bellek kararlılığı ve model doğrulaması açık. PR #67 açık ve taslak. Yeni faz başlatılmadı.
