@@ -1,6 +1,8 @@
 # TS-FE-01 · Ulusal tsunami araştırma alanı
 
-28 Aralık 2026 · REVIEW_REQUIRED_WITH_LIMITATIONS · Kullanıcı görsel kabulü bekleniyor.
+28 Aralık 2026 · Görsel kabul `USER_VISUAL_ACCEPTED`. Bilimsel ve teknik durum `REVIEW_REQUIRED_WITH_LIMITATIONS`.
+
+Proje sahibi PR #64 tabanındaki [PR #65](https://github.com/ErdemYy/AFET360/pull/65) için 12 ekranın tamamını görsel olarak onayladı. Kabul edilen sürüm `67b4189d2370b94f895cd1f82040973b8478316b`, [Full CI 52303405743](https://github.com/ErdemYy/AFET360/actions/runs/52303405743) 19/19 PASS.
 
 Taban PR #64, `87472a0062dd2a1c72e15136a45a03d18d8e2fb1`. Hedef dal `antigravity/tsunami-ts9-final-backend-review`. Çalışma dalı `codex/tsunami-ts-fe-01-research-workspace`. Main birleştirmesi yok.
 
@@ -21,3 +23,10 @@ Yazılım kontrolleri fiziksel doğrulama sağlamaz. Yeni bilimsel doğrulama ya
 Uç listesi belgelerle eşleşti. Bazı temel sözleşmeler TS0/TS1 planlama durumunu koruyor. Örneğin model hazırlığı katalogda bulunan batimetriyi henüz edinilmemiş olarak tarif ediyor. Coğrafya geçici sınıflandırma, kıyı özeti ise doğrulanmış kesişim sunuyor. Genel bakış sayıları bu nedenle ilgili envanter ve özet uçlarından okunur.
 
 Tekil olaylar, kıyı gözlemleri, gözlem serileri, kıyı profilleri, dikey dönüşüm kayıtları, bültenler ve sinyal tekrarı boş. Yedi sınıf ve BCE/CE aralığı özetten gelir. Olay bazlı filtreler yalnız yüklenen veri sayfasında ve ayırt edici değer olduğunda sunulur. Kıyı DEM ve raster pikselleri, il poligonları, zaman adımlı dalga alanları ve sanal mareograf serisi yayımlanmıyor. Bu nedenle raster, taşkın alanı ve dalga animasyonu çizilmedi. Kapsam oranları yalnız sunulan metrik adlarıyla gösterilir. MSL, LAT ve EGM2008 ayrı kalır.
+
+## Görsel kabul sonrasında açık kalan konular
+
+- 36 dolu ve 24 boş yanıt korundu. Artifact aktarımı kısmi kaldığı için tekil tarihsel olaylar, run-up kayıtları, deniz seviyesi ölçümleri ve kıyı profilleri bu önizlemede boş. Sanal mareograf çıktıları yalnızca özet içeriyor.
+- Dikey datum uzlaştırması tamamlanmadı. `INUNDATION_MODEL_BLOCKED_INPUTS` sürüyor. Keşifsel varış zamanı doğrulaması üç gözlem çiftiyle sınırlı.
+- `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `CONTRACT_ONLY_NOT_ACTIVE` ve `official_tsunami_warning=false` korundu.
+- Birleşik yedi modüllü tarayıcı testi, tam WCAG denetimi ve fiziksel cihaz doğrulaması yapılmadı. Görsel kabul yeni bir bilimsel doğrulama sağlamaz.

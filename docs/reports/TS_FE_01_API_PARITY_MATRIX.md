@@ -1,5 +1,7 @@
 # TS-FE-01 API paritesi
 
+Görsel kabul `USER_VISUAL_ACCEPTED`. Bilimsel ve teknik durum `REVIEW_REQUIRED_WITH_LIMITATIONS`. Görsel kabul sırasında 60 GET sözleşmesi ve aşağıdaki yanıt dağılımı değişmedi.
+
 28 Aralık 2026 · TS9 · FastAPI /openapi.json ve yerel Next.js vekili. Tüm yollar /api/v1/tsunami altındadır. 60 GET ve 0 yazma işlemi. 36 dolu ve 24 boş veritabanı durumu. HTTP kodu iki katmanda da kontrol edildi.
 
 OpenAPI yanıtları açık uçlu object tanımlar. Alanlar için routes.py sorguları ve çalışma zamanı JSON örnekleri esas alındı. CONNECTED_EMPTY katalog, sabit sözleşme veya özet döndürmeyi engellemez. Örneğin sources 23 tanım sunar. Bu, veri edinimini doğrulamaz.
