@@ -15,9 +15,9 @@ Strict scientific separation:
 
 from __future__ import annotations
 
-TSUNAMI_PHASE: str = "TSUNAMI-0R"
-TSUNAMI_SCHEMA_REVISION: str = "ts_0002_ts0r_hardening"
-TSUNAMI_DOWN_REVISION: str = "ts_0001_foundation"
+TSUNAMI_PHASE: str = "TSUNAMI-1"
+TSUNAMI_SCHEMA_REVISION: str = "ts_0003_ts1_coastal_bathymetry"
+TSUNAMI_DOWN_REVISION: str = "ts_0002_ts0r_hardening"
 
 IMMUTABLE_TSUNAMI_STATUS: dict[str, object] = {
     "phase": TSUNAMI_PHASE,
@@ -39,7 +39,8 @@ IMMUTABLE_TSUNAMI_STATUS: dict[str, object] = {
     "background_downloader_active": False,
     "is_calibrated_probability": False,
     "earthquake_exact_prediction_claimed": False,
-    "tsunami_1_status": "PLANNED_NOT_STARTED",
+    "tsunami_1_status": "REVIEW_REQUIRED_WITH_LIMITATIONS",
+    "tsunami_2_status": "PLANNED_NOT_STARTED",
 }
 
 __all__ = [
