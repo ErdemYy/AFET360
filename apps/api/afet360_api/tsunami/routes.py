@@ -78,6 +78,11 @@ _ALLOWED_TSUNAMI_TABLES: frozenset[str] = frozenset(
         "tsunami_sea_level_series_meta",
         "tsunami_sea_level_observations",
         "tsunami_historical_atlas_summary",
+        "tsunami_seismic_sources",
+        "tsunami_fault_scenarios",
+        "tsunami_deformation_runs",
+        "tsunami_source_sensitivity_runs",
+        "tsunami_nonseismic_source_gaps",
     }
 )
 
@@ -1184,4 +1189,179 @@ async def get_tsunami_sea_level_observations(
         "limit": limit,
         "offset": offset,
         "items": rows,
+    }
+
+
+# ---------------------------------------------------------------------------
+# TSUNAMI-3: Seismic & Non-Seismic Source Characterization (6 GETs -> 38 total)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/source-mechanisms/seismic")
+async def get_tsunami_source_mechanisms_seismic(
+    connection: Database,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_seismic_sources")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT source_event_id, provider_id, provider_event_id, origin_time_utc,
+               place, mechanism_class, moment_magnitude_mw, seismic_moment_m0_nm,
+               hypocenter_lat, hypocenter_lon, hypocenter_depth_km,
+               centroid_lat, centroid_lon, centroid_depth_km,
+               nodal_plane_1_json, nodal_plane_2_json, moment_tensor_json,
+               fault_length_km, fault_width_km, uniform_slip_m,
+               slip_is_empirical_uniform_not_measured,
+               magnitude_only_tsunami_probability_prohibited,
+               mechanism_uncertainty_note
+        FROM tsunami.tsunami_seismic_sources
+        ORDER BY origin_time_utc DESC
+        LIMIT :limit OFFSET :offset
+        """,
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/source-mechanisms/fault-scenarios")
+async def get_tsunami_source_fault_scenarios(
+    connection: Database,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_fault_scenarios")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT scenario_id, source_event_id, event_label, nodal_plane,
+               strike_deg, dip_deg, rake_deg, depth_top_km,
+               fault_length_km, fault_width_km, uniform_slip_m,
+               selected_as_true_fault_plane, slip_is_empirical_uniform_not_measured
+        FROM tsunami.tsunami_fault_scenarios
+        ORDER BY scenario_id
+        LIMIT :limit OFFSET :offset
+        """,
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/source-mechanisms/deformation-runs")
+async def get_tsunami_source_deformation_runs(
+    connection: Database,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_deformation_runs")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT run_id, scenario_id, engine_version, okada_max_uplift_m,
+               okada_min_subsidence_m, tanioka_satake_3pct_slope_max_abs_m,
+               kajiura_water_depth_m, kajiura_max_eta_m, kajiura_min_eta_m,
+               initial_potential_energy_proxy_j_per_rho_g
+        FROM tsunami.tsunami_deformation_runs
+        ORDER BY run_id
+        LIMIT :limit OFFSET :offset
+        """,
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/source-mechanisms/sensitivity")
+async def get_tsunami_source_sensitivity(
+    connection: Database,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_source_sensitivity_runs")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT sensitivity_id, scenario_id, perturbation,
+               kajiura_max_eta_m, kajiura_min_eta_m
+        FROM tsunami.tsunami_source_sensitivity_runs
+        ORDER BY sensitivity_id
+        LIMIT :limit OFFSET :offset
+        """,
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/source-mechanisms/nonseismic-gaps")
+async def get_tsunami_source_nonseismic_gaps(
+    connection: Database,
+) -> dict[str, object]:
+    from .source_engine import NONSEISMIC_SOURCE_GAP_MATRIX
+
+    total = await _count_tsunami_table(connection, "tsunami_nonseismic_source_gaps")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT gap_id, basin, mechanism_class, open_bathymetry_available,
+               geotechnical_parameters_available,
+               physical_source_magnitude_fabricated, readiness_status, note
+        FROM tsunami.tsunami_nonseismic_source_gaps
+        ORDER BY gap_id
+        """,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "canonical_gap_matrix": list(NONSEISMIC_SOURCE_GAP_MATRIX),
+        "items": rows,
+    }
+
+
+@router.get("/source-mechanisms/benchmarks")
+async def get_tsunami_source_benchmarks(
+    connection: Database,
+) -> dict[str, object]:
+    from .source_engine import SOURCE_ENGINE_VERSION, run_okada_analytical_benchmarks
+
+    total = await _count_tsunami_table(connection, "tsunami_deformation_runs")
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "engine_version": SOURCE_ENGINE_VERSION,
+        "benchmarks": run_okada_analytical_benchmarks(),
     }
