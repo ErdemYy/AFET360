@@ -7,6 +7,11 @@ test("seven research modules share a map, backend and history", async ({ page })
     await page.addInitScript(() => localStorage.setItem("afet360-workspace-preferences-v1",
       JSON.stringify({ basemap: false, locale: "en", theme: "light" })));
     await page.goto(stack.baseWeb);
+    await page.setViewportSize({ width: 1440, height: 960 });
+    const provinces = page.getByRole("combobox", { name: "Province reference", exact: true });
+    await expect(provinces.locator("option")).toHaveCount(82);
+    await provinces.selectOption("TR-48");
+    await provinces.selectOption("");
     const menu = page.getByRole("button", { name: "Hazards", exact: true });
     const dialog = page.getByRole("dialog");
     for (const name of ["earthquake", "flood", "landslide", "meteorology", "drought", "avalanche", "tsunami"]) {

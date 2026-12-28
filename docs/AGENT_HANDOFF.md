@@ -635,3 +635,9 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
   - `742` GET endpoint (`0` duplicate, `0` mutasyon), `637+5` canlı GET taramasında `0` hatalı 503 (`6` Kuraklık `CAST(:param AS TEXT)` + `1` Çığ `terrain/coverage` `source_revision` iletimi çözüldü; kapalı DB'de gerçek `HTTP 503` korundu).
 - **Doğrulama:** `478` birleşik Python testi (`424` 7-afet + `54` Deprem) `0` hata; `scripts.quality Security` `4/4 PASS` (`gitleaks`, `uv-audit`, `pnpm-audit`, `actionlint`); `ruff` `0`, `mypy` `0`; `apps/web/` `0` değişiklik; `0 B` yeni büyük veri indirmesi; pik bellek `19,21 MiB`; izole PostGIS `45,44 MiB`.
 - **Sonraki Adım:** Kullanıcı onayı sonrası **INTEGRATION-02 (Frontend Consolidation)** için Codex devri hazırdır ([INTEGRATION_02_FRONTEND_HANDOFF.md](reports/INTEGRATION_02_FRONTEND_HANDOFF.md)).
+
+## INTEGRATION-02 · 28 Aralık 2026 · Codex
+
+REVIEW_REQUIRED_WITH_LIMITATIONS · [Taslak PR #67](https://github.com/ErdemYy/AFET360/pull/67) · [Birleşik frontend raporu](reports/INTEGRATION_02_FRONTEND_REPORT.md) · [Kabul matrisi](reports/INTEGRATION_02_ACCEPTANCE_MATRIX.md)
+
+Yedi modül, 68 afet ekranı, Türkiye haritası ve 81 il referansı ortak Next.js uygulamasında. #66 tabanı `1f174e4`. Backend ve veri değişikliği yok. INTEGRATION-01R checkpoint doğrulaması ve birleşik görsel kullanıcı incelemesi bekleniyor. Yeni faz başlatılmadı.

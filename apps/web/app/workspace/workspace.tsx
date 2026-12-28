@@ -26,6 +26,8 @@ import {
   type TerrainTool,
 } from "./terrain";
 import { BrandMark, IconButton, Note, SpatialHelp, Status, coords } from "./ui";
+import type { Map as MapInstance } from "maplibre-gl";
+import { ProvincePicker, useProvinces } from "./provinces";
 import { Hazards, loadSummary } from "./hazards";
 import { Dialog, Timeline, WorkspaceDialog } from "./workspace-controls";
 import "./workspace.css";
@@ -114,6 +116,8 @@ export default function Workspace() {
   };
   const refresh = () => setRevision((old) => old + 1);
   const summary = useRemote("integration-" + revision, loadSummary);
+  const [mapInstance, setMapInstance] = useState<MapInstance | null>(null);
+  const provinces = useProvinces(mapInstance, mode === "map", revision);
   const national = summary.data?.geography.data?.turkey_wgs84_bbox;
   const geography = useGeography(preferences.resolution, revision);
   const terrainCatalog = useTerrainCatalog(revision);
@@ -341,7 +345,7 @@ export default function Workspace() {
         <div className="panel-foot"><Radar size={16}/><span>{t("Muğla · Araştırma pilotu","Muğla · Research pilot")}</span><small>TR-48</small></div>
       </aside>
       <section className="map-stage" data-basemap={mapStatus} aria-label={t("Etkileşimli harita","Interactive map")}>
-        <MapView overlays={overlays} selected={selected} bounds={mapBounds} fitKey={nationalView ? "national" : bounds ? "pilot" : "reference"} dark={dark} vector={preferences.basemap} reduced={preferences.reduce} actions={actions} terrain={mapTerrain}
+        <MapView onMap={setMapInstance} overlays={overlays} selected={selected} bounds={mapBounds} fitKey={nationalView ? "national" : bounds ? "pilot" : "reference"} dark={dark} vector={preferences.basemap} reduced={preferences.reduce} actions={actions} terrain={mapTerrain}
           onSelect={choose} onCandidates={(items) => {
             clear(); setCandidates(items); setFocus(false);
             setPreferences((value) => ({ ...value, right:true }));
@@ -399,7 +403,7 @@ export default function Workspace() {
             return <span key={layer}><Icon size={15} style={{color:colors[layer]}}/>{layerName(t,layer)}{layer === "grid" ? ` · ${preferences.resolution/1000} km` : ""}</span>;
           })}</div>
           <div className="map-credit"><span className="mono">{coords(preferences.locale,camera?.point)} · z{camera ? count(preferences.locale,camera.zoom,1) : "—"}</span>
-            <span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>{preferences.basemap && mapStatus !== "fallback" && <> · <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a></>}<CopernicusAttribution t={t} attribution={terrainManifest?.attribution}/></span></div>
+            <span>{provinces.data && "geoBoundaries CC BY-SA 2.0 · "}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>{preferences.basemap && mapStatus !== "fallback" && <> · <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a></>}<CopernicusAttribution t={t} attribution={terrainManifest?.attribution}/></span></div>
         </div>
       </section>
       <aside className="side-panel inspector-panel" data-open={drawer === "right"} aria-label={t("Veri inceleme","Data inspector")}>
@@ -429,6 +433,7 @@ export default function Workspace() {
         )}
         {!currentCandidates.length && !samplePoint && !profileStart && terrainTool === "none" && (selected ? <Inspector key={selected.feature.id} t={t} locale={preferences.locale} selected={selected} grid={grid} clear={clear} filters={filters} range={range} weatherStatus={inventory.weather.data}/> : <>
           {mode === "map" && <SpatialHelp t={t} national={!!nationalView}/>}
+          {mode === "map" && <ProvincePicker t={t} result={provinces} fit={target => actions.current?.fit(target)}/>}
           {mode === "wildfire" && <Note>{t("Pilot gözlemler · Model geliştirme aşamasında. Risk tahmini yok.", "Pilot observations · Model in development. No risk forecast.")}</Note>}
           <Status remote={cells} t={t} retry={refresh}/>
           {cells.data?.partial && <Note>{t("Grid yanıtı kısmi.","Grid response is partial.")}</Note>}

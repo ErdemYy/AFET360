@@ -394,3 +394,6 @@
 .hazard-menu a { color:var(--accent); display:block; font-weight:650; padding:4px 0; }
 .hazard-menu small, .hazard-menu details { color:var(--sub); font-size:12px; }
 .hazard-menu summary { cursor:pointer; padding:3px 0; }
+.province-picker { padding:10px 13px; overflow-wrap:anywhere; }
+.province-picker :is(p,details) { margin-top:5px; font-size:11px; color:var(--sub); }
+.province-picker summary { cursor:pointer; }

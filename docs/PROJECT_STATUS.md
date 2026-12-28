@@ -462,3 +462,9 @@ Onaylanan kapsam MuÄŸla pilotu ve orman yangÄ±nÄ± tehlikesi, Next.js/TypeS
 - **Yeni Master Transfer:** **`455,6387 MiB <= 1.000 MiB`** (`0 B` failed/retry); `30/30` disk artifact SHA-256 doğrulandı; `apps/web/` = `0`; Graphify = `NOT_RUN`; tüm değişmez bilimsel sınır bayrakları (`MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `forecast_active=false`, `official_tsunami_warning=false`, `INUNDATION_MODEL_BLOCKED_INPUTS`, `CONTRACT_ONLY_NOT_ACTIVE`) korundu.
 
 | INTEGRATION-01 (Multi-Hazard Backend Consolidation) | REVIEW_REQUIRED_WITH_LIMITATIONS | 28 Aralık 2026: 7 afet backend modülü (`Earthquake PR #7 backend-only`, `Flood PR #12`, `Landslide PR #18`, `Meteorology PR #29`, `Drought PR #42`, `Avalanche PR #53`, `Tsunami PR #64`) tek izole dalda (`antigravity/integration-01-multihazard-backend`) birleştirildi. Tekil Alembic head `int_0002_permissions_and_audit` (69 revizyon, 9 şema, 488 tablo, 0 drift), 10 Kuraklık-5 uydu/bitki tablosu `SELECT` onarımı, kısıtlı `afet360_importer` rolü, `742` GET OpenAPI endpoint (`0` çakışma), Kuraklık 6 sorgu + Çığ `terrain/coverage` 503 çözümleri, ortak importer + idempotency, 11 cross-hazard sözleşmesi ve 81 il coğrafya sicili doğrulandı. `apps/web/` 0 değişiklik; Wildfire Kaggle hattı izole korundu. [Nihai Rapor](reports/INTEGRATION_01_FINAL_REPORT.md) |
+
+## INTEGRATION-02 · 28 Aralık 2026 · Codex
+
+REVIEW_REQUIRED_WITH_LIMITATIONS · [Taslak PR #67](https://github.com/ErdemYy/AFET360/pull/67) · [Birleşik frontend raporu](reports/INTEGRATION_02_FRONTEND_REPORT.md) · [Kabul matrisi](reports/INTEGRATION_02_ACCEPTANCE_MATRIX.md)
+
+Yedi modül, 68 afet ekranı, Türkiye haritası ve 81 il referansı ortak Next.js uygulamasında. #66 tabanı `1f174e4`. Backend ve veri değişikliği yok. INTEGRATION-01R checkpoint doğrulaması ve birleşik görsel kullanıcı incelemesi bekleniyor. Yeni faz başlatılmadı.
