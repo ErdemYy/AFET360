@@ -72,6 +72,12 @@ _ALLOWED_TSUNAMI_TABLES: frozenset[str] = frozenset(
         "tsunami_nearshore_adequacy",
         "tsunami_national_coverage_matrix",
         "tsunami_coastal_profiles",
+        "tsunami_reconciliation_candidates",
+        "tsunami_field_survey_records",
+        "tsunami_sea_level_stations",
+        "tsunami_sea_level_series_meta",
+        "tsunami_sea_level_observations",
+        "tsunami_historical_atlas_summary",
     }
 )
 
@@ -942,4 +948,240 @@ async def get_tsunami_scientific_readiness(connection: Database) -> dict[str, ob
             "tsunami_vertical_datum_transformations": persisted_vdt,
             "tsunami_national_coverage_matrix": persisted_cov,
         },
+    }
+
+
+# ---------------------------------------------------------------------------
+# TSUNAMI-2: Historical Tsunami Inventory & Sea-Level Observations (7 GETs)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/history/events")
+async def get_tsunami_history_events(
+    connection: Database,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_historical_events")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT event_id, source_id, event_year, event_month, event_day,
+               date_precision, verification_status, cause_type,
+               source_latitude, source_longitude, earthquake_magnitude,
+               max_water_height_m, auto_merged
+        FROM tsunami.tsunami_historical_events
+        ORDER BY event_year DESC NULLS LAST, event_id
+        LIMIT :limit OFFSET :offset
+        """,
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "negative_tsunami_label_count": 0,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/history/runups")
+async def get_tsunami_history_runups(
+    connection: Database,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_source_observations")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT observation_id, event_id, source_id, observation_type,
+               station_or_location_name, latitude, longitude,
+               wave_amplitude_m, wave_height_m, runup_elevation_m,
+               inundation_distance_m, vertical_datum, qc_status
+        FROM tsunami.tsunami_source_observations
+        ORDER BY observation_id
+        LIMIT :limit OFFSET :offset
+        """,
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/history/reconciliation")
+async def get_tsunami_history_reconciliation(
+    connection: Database,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_reconciliation_candidates")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT reconciliation_id, primary_event_id, secondary_source_id,
+               secondary_record_id, match_basis, auto_merged,
+               requires_human_scientific_review, provenance_note
+        FROM tsunami.tsunami_reconciliation_candidates
+        ORDER BY reconciliation_id
+        LIMIT :limit OFFSET :offset
+        """,
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "auto_merged_count": 0,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/history/field-surveys")
+async def get_tsunami_history_field_surveys(
+    connection: Database,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_field_survey_records")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT survey_record_id, event_reference, event_year, citation, doi,
+               license, license_allows_data_extraction, extraction_level,
+               location_name, province_code, latitude, longitude,
+               runup_m, inundation_distance_m, inundation_depth_m,
+               observed_arrival_min, wave_height_m, tide_gauge_available,
+               measurement_uncertainty_note, digitized_from_figure
+        FROM tsunami.tsunami_field_survey_records
+        ORDER BY event_year DESC, survey_record_id
+        LIMIT :limit OFFSET :offset
+        """,
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/history/atlas-summary")
+async def get_tsunami_history_atlas_summary(
+    connection: Database,
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_historical_atlas_summary")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT summary_id, schema_version, total_regional_source_events,
+               verified_unique_tsunami_event_count,
+               uncertain_or_unverified_event_count,
+               turkey_coastal_impact_verified_event_count,
+               total_regional_runup_observations, turkey_runup_observations,
+               auto_merged_count, negative_tsunami_label_count,
+               earliest_event_year, latest_event_year, summary_json
+        FROM tsunami.tsunami_historical_atlas_summary
+        ORDER BY summary_id
+        """,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "items": rows,
+    }
+
+
+@router.get("/sea-level/stations")
+async def get_tsunami_sea_level_stations(
+    connection: Database,
+    source_id: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_sea_level_stations")
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    where_sql = ""
+    if source_id is not None:
+        where_sql = "WHERE source_id = :source_id"
+        params["source_id"] = source_id.strip()
+    rows = await _fetch_rows(
+        connection,
+        f"""
+        SELECT station_id, provider_station_id, source_id, name, country_code,
+               latitude, longitude, sampling_resolution, sampling_interval_s,
+               sampling_resolution_sufficient_for_tsunami, station_datum, note
+        FROM tsunami.tsunami_sea_level_stations
+        {where_sql}
+        ORDER BY station_id
+        LIMIT :limit OFFSET :offset
+        """,
+        params,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/sea-level/observations")
+async def get_tsunami_sea_level_observations(
+    connection: Database,
+    series_id: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_sea_level_observations")
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    where_sql = ""
+    if series_id is not None:
+        where_sql = "WHERE series_id = :series_id"
+        params["series_id"] = series_id.strip()
+    rows = await _fetch_rows(
+        connection,
+        f"""
+        SELECT observation_id, series_id, observed_at_utc, raw_sea_level_m,
+               predicted_astronomical_tide_m, detrended_sea_level_m,
+               residual_sea_level_anomaly_m, tsunami_signal_m,
+               missing_observation, quality_flag, station_datum
+        FROM tsunami.tsunami_sea_level_observations
+        {where_sql}
+        ORDER BY observed_at_utc
+        LIMIT :limit OFFSET :offset
+        """,
+        params,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "negative_withdrawals_preserved": True,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
     }

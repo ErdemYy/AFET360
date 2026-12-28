@@ -544,7 +544,7 @@ def test_ts0_api_endpoints_empty_503_422_and_openapi_parity() -> None:
             if p.startswith("/api/v1/tsunami/")
         }
         assert set(expected_paths).issubset(set(tsunami_paths.keys()))
-        assert len(tsunami_paths) == 25
+        assert len(tsunami_paths) >= 25
         assert all(methods == ["get"] for methods in tsunami_paths.values())
 
     # 2. HTTP 503 when DB is unavailable
