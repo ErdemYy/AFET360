@@ -76,12 +76,12 @@ test("workspace pages grid data, inspects a cell, and supports neutral basemap",
     await expect(page.getByText(/BOUNDARY_TIE/)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
-    for (const size of [{width:768,height:1024},{width:390,height:844}]) {
+    for (const size of [{width:320,height:844},{width:768,height:1024},{width:390,height:844}]) {
       await page.setViewportSize(size);
       for (const locale of ["en","tr"]) {
         await expect(page.locator("html")).toHaveAttribute("lang",locale);
-        const links = page.getByRole("navigation").getByRole("link");
-        await expect(links).toHaveCount(6);
+        const links = page.getByRole("navigation").locator("a,button");
+        await expect(links).toHaveCount(7);
         await expect.poll(() => links.evaluateAll((items) => items.filter((link) => {
           const text = link.querySelector("span")!;
           const range = document.createRange();
@@ -91,7 +91,7 @@ test("workspace pages grid data, inspects a cell, and supports neutral basemap",
           const topbar = link.closest(".topbar")!;
           const brand = topbar.querySelector(".workspace-brand")!.getBoundingClientRect();
           const actions = topbar.querySelector(".top-actions")!.getBoundingClientRect();
-          return !text.textContent?.trim() || !lines.length || box.top < Math.max(brand.bottom,actions.bottom)
+          return !text.textContent?.trim() || !lines.length || brand.right > actions.left || box.top < Math.max(brand.bottom,actions.bottom)
             || box.left < 0 || box.right > innerWidth || lines.some((line) =>
               line.left < box.left || line.right > box.right || line.top < box.top || line.bottom > box.bottom
               || !link.contains(document.elementFromPoint(line.x + line.width/2,line.y + line.height/2)));

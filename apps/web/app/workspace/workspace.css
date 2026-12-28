@@ -53,12 +53,12 @@
 .workspace-brand b { font-size:28px; line-height:1; }
 .brand-subtitle { border-left:1px solid var(--edge); padding-left:13px; font-size:12px; color:var(--sub); white-space:nowrap; }
 .topbar nav { display:flex; height:100%; min-width:0; margin-left:10px; flex:1; justify-content:center; gap:3px; }
-.topbar nav a {
+.topbar nav :is(a,button) {
   display:flex; gap:7px; align-items:center; justify-content:center; border-bottom:2px solid transparent; text-decoration:none;
   padding:0 clamp(8px, .7vw, 14px); font-size:13px; font-weight:620; white-space:nowrap;
 }
-.topbar nav a:hover { background:var(--hover); }
-.topbar nav a[aria-current=page] { background:var(--accent-bg); border-color:var(--accent); color:var(--accent); }
+.topbar nav :is(a,button):hover { background:var(--hover); }
+.topbar nav :is(a,button)[aria-current=page] { background:var(--accent-bg); border-color:var(--accent); color:var(--accent); }
 .top-actions { display:flex; align-items:center; justify-content:flex-end; flex:none; gap:4px; }
 .top-actions .locale-button { font-size:11px; font-weight:760; border-color:var(--edge); height:29px; margin:0 3px; }
 .system-link { display:grid; place-items:center; width:26px; height:32px; border-radius:4px; }
@@ -249,24 +249,25 @@
   .workspace .drawer-shade { display:block; position:absolute; inset:6px 6px 33px; z-index:2; background:#03121c55; }
 
 }
-@media (max-width:1120px) {
+@media (max-width:1280px) {
   .workspace { --header-height:106px; }
   .topbar { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:58px 47px; gap:0 10px; padding-inline:10px; }
   .workspace-brand { grid-row:1; grid-column:1; justify-self:start; }
   .top-actions { grid-row:1; grid-column:2; }
-  .topbar nav { grid-row:2; grid-column:1 / -1; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); margin:0; }
-  .topbar nav a { min-width:0; gap:6px; padding:0 4px; }
-  .topbar nav a svg { flex:none; }
-  .topbar nav a span { min-width:0; white-space:normal; text-align:center; line-height:1.2; }
+  .topbar nav { grid-row:2; grid-column:1 / -1; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); margin:0; }
+  .topbar nav :is(a,button) { min-width:0; gap:6px; padding:0 4px; }
+  .topbar nav :is(a,button) svg { flex:none; }
+  .topbar nav :is(a,button) span { min-width:0; white-space:normal; overflow-wrap:anywhere; text-align:center; line-height:1.2; }
 }
 @media (max-width:700px) {
   .workspace { --header-height:122px; }
   .topbar { grid-template-rows:49px 72px; padding-inline:6px; }
   .workspace-brand b { font-size:22px; }
   .workspace-brand svg { width:32px;height:32px; }
-  .topbar nav { grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(2,36px); gap:0 2px; }
-  .topbar nav a { font-size:12px; gap:5px; }
-  .topbar nav a svg { width:15px; height:15px; }
+  .topbar nav { grid-template-columns:repeat(12,minmax(0,1fr)); grid-template-rows:repeat(2,36px); gap:0 2px; }
+  .topbar nav :is(a,button) { grid-column:span 3; font-size:clamp(11px,3.08vw,12px); gap:5px; }
+  .topbar nav :is(a,button):nth-child(n+5) { grid-column:span 4; }
+  .topbar nav :is(a,button) svg { width:15px; height:15px; }
   .top-actions { gap:1px; }
   .top-actions .icon-button { width:31px; }
   .timeline { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 7px; padding:7px; }
@@ -382,4 +383,24 @@
 @media (max-width:768px) {
   .terrain-legend { max-width:240px; padding:5px 7px; }
   .terrain-legend-row,.terrain-legend-head { font-size:10px; }
+}
+
+@media (max-width:400px), (min-width:701px) and (max-width:840px) {
+  .topbar nav :is(a,button) svg { display:none; }
+}
+
+.hazard-menu { display:grid; gap:9px; overflow-wrap:anywhere; }
+.hazard-menu > div { border-top:1px solid var(--edge); padding-top:7px; }
+.hazard-menu a { color:var(--accent); display:block; font-weight:650; padding:4px 0; }
+.hazard-menu small, .hazard-menu details { color:var(--sub); font-size:12px; }
+.hazard-menu summary { cursor:pointer; padding:3px 0; }
+.province-picker { padding:10px 13px; overflow-wrap:anywhere; }
+.province-picker :is(p,details) { margin-top:5px; font-size:11px; color:var(--sub); }
+.province-picker summary { cursor:pointer; }
+
+@media (max-width:360px) {
+  .workspace-brand { gap:4px; }
+  .workspace-brand b { font-size:19px; }
+  .workspace-brand svg { width:28px; height:28px; }
+  .top-actions .locale-button { margin:0; padding-inline:6px; }
 }

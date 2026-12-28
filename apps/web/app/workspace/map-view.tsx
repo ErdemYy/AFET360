@@ -12,7 +12,7 @@ export const colors: Record<Layer, string> = {
   "weather-live": "#43baff", "weather-historical": "#237adc", usgs: "#ad83ff",
 };
 export type Bounds = [number, number, number, number];
-interface Overlay { data: Collection; visible: boolean; opacity: number }
+interface Overlay { data: Collection; visible: boolean; opacity: number; featureStroke?: boolean }
 export interface MapTerrainProps {
   mode3d: boolean;
   exaggeration: number;
@@ -28,7 +28,7 @@ export interface MapTerrainProps {
   onPick: (point: [number, number]) => void;
 }
 export interface MapActions {
-  zoom: (amount: number) => void; fit: () => void; north: () => void; fly: (point: [number, number]) => void;
+  zoom: (amount: number) => void; fit: (target?: Bounds) => void; north: () => void; fly: (point: [number, number]) => void;
 }
 interface Props {
   overlays: Record<Layer, Overlay>; bounds?: Bounds; dark: boolean; vector: boolean; reduced: boolean;
@@ -37,6 +37,8 @@ interface Props {
   onCamera: (point: [number, number], zoom: number, bearing: number, extent: Bounds) => void;
   onStatus: (status: "loading" | "ready" | "fallback" | "unavailable") => void; retry: number;
   terrain?: MapTerrainProps;
+  onMap?: (instance: MapInstance | null) => void;
+  fitKey?: string;
 }
 
 const rasterTerrainLayers = ["elevation", "slope", "aspect", "hillshade"] as const;
@@ -52,6 +54,7 @@ const background = (dark: boolean): StyleSpecification => ({
 });
 const firmsLayers = new Set<Layer>(["firms-historical", "firms-live"]);
 const tileOrigin = "https://tiles.openfreemap.org";
+const earthquakeTiles = /^\/api\/earthquake\/(?:atlas\/tiles\/\d{1,2}\/\d{1,5}\/\d{1,5}\.mvt|labs\/integration\/hazard-tile\/[0-9a-f-]{36}\/\d{1,2}\/\d{1,5}\/\d{1,5}\.png)$/i;
 const palette = (style: StyleSpecification, dark: boolean): StyleSpecification => ({
   ...style,
   layers: style.layers.map((layer) => {
@@ -95,7 +98,10 @@ export function MapView(props: Props) {
           try {
             const parsed = new URL(url, window.location.origin);
             if (parsed.origin === tileOrigin) return { url };
-            if (parsed.origin === window.location.origin && parsed.pathname.startsWith("/api/research/terrain/")) return { url: parsed.toString() };
+            if (parsed.origin === window.location.origin &&
+                (parsed.pathname.startsWith("/api/research/terrain/") || earthquakeTiles.test(parsed.pathname))) {
+              return { url: parsed.toString() };
+            }
           } catch { /* Block malformed URLs */ }
           return { url: "data:application/json,{}" };
         },
@@ -106,8 +112,8 @@ export function MapView(props: Props) {
       canvas.setAttribute("aria-label", "AFET360 · MapLibre");
       const instance = map;
       const motion = () => live.current.reduced || matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 450;
-      const fit = (duration: number) => {
-        const bounds = live.current.bounds;
+      const fit = (duration: number, target?: Bounds) => {
+        const bounds = target ?? live.current.bounds;
         const width = elementNode.clientWidth;
         const height = elementNode.clientHeight;
         if (!bounds || width < 160 || height < 180) return;
@@ -117,7 +123,7 @@ export function MapView(props: Props) {
       observer = new ResizeObserver(() => { instance.resize(); if (!fitted) fit(0); });
       observer.observe(elementNode);
       live.current.actions.current = {
-        fit: () => fit(motion()),
+        fit: target => fit(motion(), target),
         zoom: (delta) => instance.easeTo({ zoom: instance.getZoom() + delta, duration: motion() }),
         north: () => instance.resetNorth({ duration: motion() }),
         fly: (point) => instance.easeTo({ center: point, zoom: Math.max(8, instance.getZoom()), duration: motion() }),
@@ -134,7 +140,7 @@ export function MapView(props: Props) {
           live.current.terrain?.onPick([event.lngLat.lng, event.lngLat.lat]);
           return;
         }
-        const active = priority.filter((layer) => live.current.overlays[layer].visible && live.current.overlays[layer].opacity > 0 && instance.getLayer(hitLayer(layer)));
+        const active = priority.concat(layers.filter(id => live.current.overlays[id].featureStroke)).filter((layer) => live.current.overlays[layer].visible && live.current.overlays[layer].opacity > 0 && instance.getLayer(hitLayer(layer)));
         if (!active.length) return;
         const { x, y } = event.point;
         const found = instance.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], { layers: active.map(hitLayer) });
@@ -169,7 +175,7 @@ export function MapView(props: Props) {
           }
           return;
         }
-        const active = priority.filter((layer) => live.current.overlays[layer].visible &&
+        const active = priority.concat(layers.filter(id => live.current.overlays[id].featureStroke)).filter((layer) => live.current.overlays[layer].visible &&
           live.current.overlays[layer].opacity > 0 && instance.getLayer(hitLayer(layer)));
         const matches = active.length ? instance.queryRenderedFeatures(event.point, {
           layers: active.map(hitLayer),
@@ -188,10 +194,10 @@ export function MapView(props: Props) {
         live.current.onStatus(live.current.vector && instance.getStyle().sources.openmaptiles ? "ready" : "fallback");
         instance.resize();
       });
-      instance.once("load", () => { fit(0); updateCamera(); setInitialized(true); });
+      instance.once("load", () => { fit(0); updateCamera(); setInitialized(true); live.current.onMap?.(instance); });
     }).catch(() => { if (!disposed) live.current.onStatus("unavailable"); });
     return () => {
-      disposed = true; observer?.disconnect(); map?.remove(); mapRef.current = null; live.current.actions.current = null;
+      disposed = true; observer?.disconnect(); live.current.onMap?.(null); map?.remove(); mapRef.current = null; live.current.actions.current = null;
     };
   }, []);
 
@@ -223,16 +229,17 @@ export function MapView(props: Props) {
     return cleanup;
   }, [initialized, dark, vector, retry]);
 
-  const { overlays, selected, bounds, terrain } = props;
+  const { overlays, selected, bounds, terrain, fitKey } = props;
   const mode3d = terrain?.mode3d ?? false;
-  const firstBounds = useRef(false);
+  const fittedKey = useRef<string | undefined>(undefined);
   const prevMode3d = useRef(false);
   useEffect(() => {
-    if (initialized && bounds && !firstBounds.current) {
-      firstBounds.current = true;
+    const request = fitKey ?? "";
+    if (initialized && bounds && fittedKey.current !== request) {
+      fittedKey.current = request;
       live.current.actions.current?.fit();
     }
-  }, [initialized, bounds]);
+  }, [initialized, bounds, fitKey]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -265,7 +272,7 @@ export function MapView(props: Props) {
                 "circle-radius": firmsLayers.has(layer) ? ["interpolate", ["linear"], ["zoom"], 6, 2.4, 10, 3.4, 14, 5.5] : 6, "circle-stroke-color": layer.startsWith("weather") ? colors[layer] : "#091a26", "circle-stroke-width": 1.5 } });
           } else {
             map.addLayer({ id, source: id, type: "line", paint: {
-              "line-color": layer === "grid" ? (dark ? "#71b1b7" : "#3e7983") : colors[layer],
+              "line-color": overlay.featureStroke ? ["get", "stroke"] : layer === "grid" ? (dark ? "#71b1b7" : "#3e7983") : colors[layer],
               "line-width": layer === "aoi" ? 2.6 : layer === "grid" ? ["interpolate", ["linear"], ["zoom"], 6, 0.38, 9, 0.68, 14, 1.15] : 1.1,
               ...(layer === "reference" || layer === "availability" ? { "line-dasharray": [2, 2] } : {}),
             } });

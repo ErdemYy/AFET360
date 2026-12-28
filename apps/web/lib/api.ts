@@ -11,7 +11,7 @@ export function apiBaseUrl(raw: string | undefined): URL {
   return url;
 }
 
-async function request<T>(
+export async function request<T>(
   url: URL, path: string, schema: ZodType<T>, signal: AbortSignal, allowDegraded = false,
 ): Promise<{ data: T; code: number }> {
   const response = await fetch(new URL(path, url), {
@@ -21,9 +21,15 @@ async function request<T>(
     headers: { Accept: "application/json" },
   });
   if (!response.ok && !(allowDegraded && response.status === 503)) {
-    throw new Error("Unexpected API status");
+    throw new UpstreamStatusError(response.status);
   }
   return { data: schema.parse(await response.json()), code: response.status };
+}
+
+export class UpstreamStatusError extends Error {
+  constructor(readonly status: number) {
+    super("Unexpected API status");
+  }
 }
 
 export async function getStatus(rawUrl: string | undefined): Promise<StatusSnapshot> {

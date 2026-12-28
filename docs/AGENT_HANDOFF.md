@@ -649,3 +649,13 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
   - Canlı `742` GET API taraması (`afet360_app`): `104` `POPULATED`, `421` `EMPTY`, `110` `METADATA_ONLY`, `1` `404`, `6` `422`, `0` `503`, `0` `500`.
 - **Kalite ve Güvenlik Kapıları:** `ruff` 0, `mypy` 0, `pytest tests/integration/` `23/23 PASS`, `scripts.quality Security` `4/4 PASS` (`gitleaks`, `uv-audit`, `pnpm-audit`, `actionlint`), `apps/web/` `0` değişiklik, Graphify `NOT_RUN`.
 - **Raporlar:** [INTEGRATION_01R_SCIENTIFIC_IMPORT_REPORT.md](reports/INTEGRATION_01R_SCIENTIFIC_IMPORT_REPORT.md) · [INTEGRATION_01R_ARTIFACT_PARITY_REPORT.md](reports/INTEGRATION_01R_ARTIFACT_PARITY_REPORT.md) · [INTEGRATION_01R_ACCEPTANCE_MATRIX.md](reports/INTEGRATION_01R_ACCEPTANCE_MATRIX.md).
+
+## INTEGRATION-02 · 28 Aralık 2026 · Codex
+
+REVIEW_REQUIRED_WITH_LIMITATIONS · [Taslak PR #67](https://github.com/ErdemYy/AFET360/pull/67) · [Birleşik frontend raporu](reports/INTEGRATION_02_FRONTEND_REPORT.md) · [Kabul matrisi](reports/INTEGRATION_02_ACCEPTANCE_MATRIX.md)
+
+Proje sahibi 28 Aralık 2026 tarihinde [PR #67](https://github.com/ErdemYy/AFET360/pull/67) üzerindeki birleşik arayüzü görsel olarak kabul etti (**USER_VISUAL_ACCEPTED**). Görsel kabul HEAD’i `468746b89e12e06c48a39b3094c77d0cf441e18a`. Aynı SHA için [Full CI 52335665976](https://github.com/ErdemYy/AFET360/actions/runs/52335665976) **SUCCESS**, 19/19 kalite kontrolü geçti. Playwright sonuçları 23 geçti, 33 atlandı.
+
+Kabul Türkiye ana haritasını, 81 il referansını, ortak navigasyonu, yedi modülü ve 68 afet ekranının mevcut tasarımını kapsar. Bilimsel ve teknik durum **REVIEW_REQUIRED_WITH_LIMITATIONS** olarak kalır.
+
+Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](https://github.com/ErdemYy/AFET360/pull/66) INTEGRATION-01R sürümü `689ed627308e4c00b08adb4fc1473e735ed15ef9` kullanıldı. [Full CI 52337786134](https://github.com/ErdemYy/AFET360/actions/runs/52337786134) aynı SHA üzerinde SUCCESS, 19/19 PASS. Birleşik regresyon commit’i `4a95769c0c9199e17a87aa5bee4184306eaeaf62`. Görsel kabul HEAD’i değişmedi. Birleşik dalda 23/23 entegrasyon testi geçti. Dolu geçici DB ile ayrı deprem Playwright koşusunda 28 geçti, 3 başarısız, 1 atlandı. [Kümeleme ve ESHM20 eksikleri](reports/INTEGRATION_02_API_PARITY_REPORT.md) açık. Kalıcı bilimsel veri aktarımı, uzun süreli bellek kararlılığı ve model doğrulaması açık. PR #67 açık ve taslak. Yeni faz başlatılmadı.

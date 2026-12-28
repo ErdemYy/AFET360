@@ -1,0 +1,12 @@
+/* AFET360 research reference styles from PR #7 (0b73b71). */
+:where(.landslide).eq-research-workspace .eq-main { padding-top: clamp(20px, 2.2vw, 35px); }
+:where(.landslide).eq-research-workspace .lab-table :is(th, td) { white-space: normal; }
+:where(.landslide).eq-research-workspace .lab-table td { min-width: 64px; }
+:where(.landslide).eq-research-workspace .eq-folds summary span { min-width: 0; overflow-wrap: anywhere; }
+:where(.landslide).eq-research-workspace code { overflow-wrap: anywhere; }
+:where(.landslide).eq-research-workspace :is(button, select, a, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media print {
+  :where(.landslide).eq-research-workspace .eq-header, :where(.landslide).eq-research-workspace .eq-rail { display: none; }
+  :where(.landslide).eq-research-workspace .eq-shell { display: block; }
+  :where(.landslide).eq-research-workspace .lab-panel { break-inside: avoid; }
+}

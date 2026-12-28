@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, CloudSun, Compass, Crosshair, Database, Flame, Globe2, Grid3X3, HelpCircle, Layers3, Map as MapIcon, MapPin, Maximize, Minimize, Minus, Moon, Mountain, PanelLeft, PanelRight, Plus, Radar, RefreshCw, Route, Search, Settings2, ShieldCheck, Sun, X } from "lucide-react";
-import { ApiError, collection, defaults, empty, enabledIn, get, layers, modes, object, parseMode, readPreferences, string, type Collection, type Layer, type Mode, type Preferences, type Selection } from "./catalog";
+import { ApiError, collection, defaults, empty, enabledIn, get, layers, modes, object, parseMode, preferenceStorageKey as storage, readPreferences, string, type Collection, type Layer, type Mode, type Preferences, type Selection } from "./catalog";
 import { noFilters, useGeography, useObservations, useSampling, withRequested, type Filters, type Range } from "./data";
 import { LayerPanel, hiddenCounts, icons } from "./filters";
 import { Inspector } from "./inspector";
@@ -26,11 +26,14 @@ import {
   type TerrainTool,
 } from "./terrain";
 import { BrandMark, IconButton, Note, SpatialHelp, Status, coords } from "./ui";
-import { Timeline, WorkspaceDialog } from "./workspace-controls";
+import type { Map as MapInstance } from "maplibre-gl";
+import { ProvincePicker, useProvinces } from "./provinces";
+import { Hazards, loadSummary } from "./hazards";
+import { Dialog, Timeline, WorkspaceDialog } from "./workspace-controls";
 import "./workspace.css";
 
 const navIcons = [MapIcon, Flame, CloudSun, Activity, ShieldCheck, Database];
-const storage = "afet360-workspace-preferences-v1";
+
 const isNarrow = () => matchMedia("(max-width: 1070px)").matches;
 const isInventory = (mode: Mode) => mode === "quality" || mode === "sources";
 const records = ["firms-historical", "firms-live", "weather-live", "weather-historical", "usgs"] as const;
@@ -55,7 +58,7 @@ export default function Workspace() {
   useEffect(() => {
     if (candidates.length) candidatePanel.current?.focus({ preventScroll:true });
   }, [candidates]);
-  const [dialog, setDialog] = useState<"search" | "settings" | "help" | null>(null);
+  const [dialog, setDialog] = useState<"search" | "settings" | "help" | "hazards" | null>(null);
   const [focus, setFocus] = useState(false);
   const [revision, setRevision] = useState(0);
   const [mapRetry, setMapRetry] = useState(0);
@@ -112,6 +115,10 @@ export default function Workspace() {
     setMode(next); reset(); setDrawer(null); setListOpen(false);
   };
   const refresh = () => setRevision((old) => old + 1);
+  const summary = useRemote("integration-" + revision, loadSummary);
+  const [mapInstance, setMapInstance] = useState<MapInstance | null>(null);
+  const provinces = useProvinces(mapInstance, mode === "map", revision);
+  const national = summary.data?.geography.data?.turkey_wgs84_bbox;
   const geography = useGeography(preferences.resolution, revision);
   const terrainCatalog = useTerrainCatalog(revision);
   const terrainManifest = terrainCatalog.manifest.data;
@@ -208,6 +215,8 @@ export default function Workspace() {
     const values = object(area?.properties.details).bounds;
     return Array.isArray(values) && values.length === 4 && values.every((value) => typeof value === "number") ? values as Bounds : undefined;
   }, [area]);
+  const nationalView = mode === "map" && national;
+  const mapBounds = nationalView || bounds || national;
   const viewBox = useMemo(() => {
     if (!viewportOnly || !camera || !bounds) return undefined;
     const [west,south,east,north] = camera.extent;
@@ -310,7 +319,7 @@ export default function Workspace() {
         const Icon = navIcons[index];
         return <Link key={item} href={item === "map" ? "/" : `/?mode=${item}`} aria-current={mode === item ? "page" : undefined}
           onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); navigate(item); }}><Icon size={17}/><span>{modeName(t,item)}</span></Link>;
-      })}</nav>
+      })}<button aria-haspopup="dialog" onClick={() => setDialog("hazards")}><Layers3 size={17}/><span>{t("Afetler","Hazards")}</span></button></nav>
       <div className="top-actions">
         <IconButton label={t("Ara","Search")} onClick={() => setDialog("search")}><Search size={18}/></IconButton>
         <Link className="system-link" href="/system" title={t("Sistem bağlantısı","System connection")} aria-label={t("Sistem bağlantısı","System connection")}><i data-state={inventory.status.status}/></Link>
@@ -336,7 +345,7 @@ export default function Workspace() {
         <div className="panel-foot"><Radar size={16}/><span>{t("Muğla · Araştırma pilotu","Muğla · Research pilot")}</span><small>TR-48</small></div>
       </aside>
       <section className="map-stage" data-basemap={mapStatus} aria-label={t("Etkileşimli harita","Interactive map")}>
-        <MapView overlays={overlays} selected={selected} bounds={bounds} dark={dark} vector={preferences.basemap} reduced={preferences.reduce} actions={actions} terrain={mapTerrain}
+        <MapView onMap={setMapInstance} overlays={overlays} selected={selected} bounds={mapBounds} fitKey={nationalView ? "national" : bounds ? "pilot" : "reference"} dark={dark} vector={preferences.basemap} reduced={preferences.reduce} actions={actions} terrain={mapTerrain}
           onSelect={choose} onCandidates={(items) => {
             clear(); setCandidates(items); setFocus(false);
             setPreferences((value) => ({ ...value, right:true }));
@@ -371,14 +380,16 @@ export default function Workspace() {
               disabled={!terrainReady} active={terrainTool === "profile"}
               onClick={() => activateTerrainTool("profile")}><Route size={17}/></IconButton>
           </div>
-          <div className="tool-group"><IconButton label={t("Araştırma alanına sığdır","Fit research AOI")} disabled={!bounds} onClick={() => actions.current?.fit()}><Crosshair size={18}/></IconButton>
+          <div className="tool-group"><IconButton label={t("Araştırma alanına sığdır","Fit research AOI")} disabled={!bounds} onClick={() => actions.current?.fit(bounds)}><Crosshair size={18}/></IconButton>
             <IconButton label={t("Kuzeye döndür","Reset bearing")} onClick={() => actions.current?.north()}><Compass size={18} style={{transform:`rotate(${-(camera?.bearing ?? 0)}deg)`}}/></IconButton>
             <IconButton label={t("Vektör altlığı aç veya kapat","Toggle vector basemap")} active={preferences.basemap} onClick={() => change({basemap:!preferences.basemap})}><Layers3 size={17}/></IconButton>
             <IconButton label={t("Odak görünümü","Focus mode")} active={focus} onClick={() => { setFocus(!focus); closeDrawer(); }}>{focus ? <Minimize size={17}/> : <Maximize size={17}/>}</IconButton></div>
           <div className="tool-group"><IconButton label={t("Katman paneli","Layer panel")} active={compact ? drawer === "left" : showLeft} onClick={() => togglePanel("left")}><PanelLeft size={18}/></IconButton>
             <IconButton label={t("İnceleme paneli","Inspector panel")} active={compact ? drawer === "right" : showRight} onClick={() => togglePanel("right")}><PanelRight size={18}/></IconButton></div>
         </div>
-        <div className="map-location"><span/><div><strong>Muğla</strong><small>TR-48 · {t("Araştırma alanı","Research area")}</small></div><Globe2 size={20}/></div>
+        <div className="map-location"><span/><div>{nationalView ? <>
+          <strong>Türkiye</strong><small>{summary.data?.geography.data?.national_province_count} {t("il · Referans", "provinces · Reference")}</small>
+        </> : <><strong>Muğla</strong><small>TR-48 · {t("Araştırma pilotu","Research pilot")}</small></>}</div><Globe2 size={20}/></div>
         <div className="map-messages" aria-live="polite">
           <Status remote={geography.aoi} t={t} retry={refresh}/>
           {mapStatus === "unavailable" && <Note>{t("WebGL harita görüntülenemiyor. Kayıtlar inceleme panelinden seçilebilir.","The WebGL map is unavailable. Select records from the inspector.")}</Note>}
@@ -392,7 +403,7 @@ export default function Workspace() {
             return <span key={layer}><Icon size={15} style={{color:colors[layer]}}/>{layerName(t,layer)}{layer === "grid" ? ` · ${preferences.resolution/1000} km` : ""}</span>;
           })}</div>
           <div className="map-credit"><span className="mono">{coords(preferences.locale,camera?.point)} · z{camera ? count(preferences.locale,camera.zoom,1) : "—"}</span>
-            <span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>{preferences.basemap && mapStatus !== "fallback" && <> · <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a></>}<CopernicusAttribution t={t} attribution={terrainManifest?.attribution}/></span></div>
+            <span>{provinces.data && "geoBoundaries CC BY-SA 2.0 · "}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>{preferences.basemap && mapStatus !== "fallback" && <> · <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a></>}<CopernicusAttribution t={t} attribution={terrainManifest?.attribution}/></span></div>
         </div>
       </section>
       <aside className="side-panel inspector-panel" data-open={drawer === "right"} aria-label={t("Veri inceleme","Data inspector")}>
@@ -421,7 +432,9 @@ export default function Workspace() {
             cursorIndex={profileCursor} onCursor={setProfileCursor} onClear={clearTerrainTools}/>
         )}
         {!currentCandidates.length && !samplePoint && !profileStart && terrainTool === "none" && (selected ? <Inspector key={selected.feature.id} t={t} locale={preferences.locale} selected={selected} grid={grid} clear={clear} filters={filters} range={range} weatherStatus={inventory.weather.data}/> : <>
-          {mode === "map" && <SpatialHelp t={t}/>}
+          {mode === "map" && <SpatialHelp t={t} national={!!nationalView}/>}
+          {mode === "map" && <ProvincePicker t={t} result={provinces} fit={target => actions.current?.fit(target)}/>}
+          {mode === "wildfire" && <Note>{t("Pilot gözlemler · Model geliştirme aşamasında. Risk tahmini yok.", "Pilot observations · Model in development. No risk forecast.")}</Note>}
           <Status remote={cells} t={t} retry={refresh}/>
           {cells.data?.partial && <Note>{t("Grid yanıtı kısmi.","Grid response is partial.")}</Note>}
           <div className="metric-row regional-metrics">
@@ -448,7 +461,7 @@ export default function Workspace() {
     </div>
     {!isInventory(mode) && <Timeline key={mode + wildfireMode + weatherMode + filterReset} t={t} locale={preferences.locale} range={range} apply={(next) => { setRange(next); clear(); }} entries={activeItems}/>}
     <div className="workspace-status"><span><Radar size={13}/>{t("Araştırma prototipi · Resmî afet uyarısı yayımlamaz","Research prototype · No official disaster warnings")}</span><span>{t("Gözlem kapsamı","Observation coverage")} <b>UNKNOWN</b></span></div>
-    {dialog && <WorkspaceDialog kind={dialog} close={() => setDialog(null)} t={t} preferences={preferences} change={change} gridId={gridId} data={data}
+    {dialog === "hazards" ? <Dialog title={t("Afet araştırmaları","Hazard research")} close={() => setDialog(null)}><Hazards summary={summary} t={t}/></Dialog> : dialog && <WorkspaceDialog kind={dialog} close={() => setDialog(null)} t={t} preferences={preferences} change={change} gridId={gridId} data={data}
       reset={() => { setPreferences(defaults); setAlpha({}); setFocus(false); reset(); actions.current?.fit(); }}
       choose={(result, point, status) => { if (isInventory(mode)) navigate("map"); change({ visibility:{ ...preferences.visibility,[result.layer]:true } }); choose(result,true); if (point) actions.current?.fly(point); if (status) setLookup(status); }}
       errorText={(error) => error instanceof ApiError && error.status === 404 ? t("Kayıt etkin gridde veya yüklenen katmanlarda bulunamadı.","Record was not found in the active grid or loaded layers.") : t("Arama bağlantısı kurulamadı.","Search connection unavailable.")}/>
