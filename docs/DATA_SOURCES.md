@@ -91,3 +91,9 @@ AFAD için TLS metadata probu, USGS için izinli ve sınırlı gerçek NEIC pilo
 ## Kabul edilen Muğla referans katmanı
 
 OSM relation 223136 sürüm 78, ISO TR-48 ve ODbL 1.0 akademik pilot referansı olarak kabul edildi. Sadeleştirilmiş WGS84 GeoJSON ve önceki response özeti ayrı sabitlendi. [Muğla kabul kaydı](MUGLA_PILOT_BOUNDARY.md)
+
+
+## FL-2C Veri Kaynağı Güncellemesi (2026-12-15)
+- `dfo_global_flood_records_2026`: `LICENSE_REVIEW_REQUIRED` (`production_ingest_allowed = False`; 61 Türkiye kaynak kaydı + 31 komşu ülke kaydı yalnız araştırma/denetim amaçlı yerel incelendi, kalıcı üretim DB'ye aktarılmadı).
+- `cems_rapid_mapping`: 2 kamu Türkiye/Meriç aktivasyonu (`EMSR364`, `EMSR277`, 6 ürün; `eventTime = NULL` korundu).
+- `dfo_global_flood_db`: `CC BY-NC 4.0`, `AUTH_REQUIRED` (GEE erişimi aşılmadı).

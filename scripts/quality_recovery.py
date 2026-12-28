@@ -87,7 +87,7 @@ def fingerprint(
     table_rows: dict[str, object] = {}
     relations = connection.execute(
         text("""
-        SELECT schemaname, tablename FROM pg_tables WHERE schemaname IN ('science','operational','meteorology','drought','avalanche','tsunami')
+        SELECT schemaname, tablename FROM pg_tables WHERE schemaname IN ('science','operational','flood','meteorology','drought','avalanche','tsunami')
         ORDER BY 1,2
     """)
     )
