@@ -94,9 +94,9 @@ def _make_client(conn_override: Any) -> TestClient:
 
 
 def test_ts0_immutable_scientific_boundaries_and_taxonomy() -> None:
-    assert TSUNAMI_PHASE == "TSUNAMI-0R"
-    assert TSUNAMI_SCHEMA_REVISION == "ts_0002_ts0r_hardening"
-    assert TSUNAMI_DOWN_REVISION == "ts_0001_foundation"
+    assert TSUNAMI_PHASE == "TSUNAMI-1"
+    assert TSUNAMI_SCHEMA_REVISION == "ts_0003_ts1_coastal_bathymetry"
+    assert TSUNAMI_DOWN_REVISION == "ts_0002_ts0r_hardening"
 
     assert (
         IMMUTABLE_TSUNAMI_STATUS["review_status"] == "REVIEW_REQUIRED_WITH_LIMITATIONS"
@@ -104,7 +104,10 @@ def test_ts0_immutable_scientific_boundaries_and_taxonomy() -> None:
     assert IMMUTABLE_TSUNAMI_STATUS["model_status"] == "MODEL_NOT_TRAINED"
     assert IMMUTABLE_TSUNAMI_STATUS["readiness_status"] == "NOT_MODEL_READY"
     assert IMMUTABLE_TSUNAMI_STATUS["calibration_status"] == "NOT_CALIBRATED"
-    assert IMMUTABLE_TSUNAMI_STATUS["tsunami_1_status"] == "PLANNED_NOT_STARTED"
+    assert (
+        IMMUTABLE_TSUNAMI_STATUS["tsunami_1_status"]
+        == "REVIEW_REQUIRED_WITH_LIMITATIONS"
+    )
 
     for false_flag in (
         "forecast_active",
@@ -533,15 +536,15 @@ def test_ts0_api_endpoints_empty_503_422_and_openapi_parity() -> None:
         assert client.get("/api/v1/tsunami/sources?limit=500").status_code == 422
         assert client.get("/api/v1/tsunami/sources?offset=-1").status_code == 422
 
-        # OpenAPI parity check: exactly 11 GET routes, 0 write routes
+        # OpenAPI parity check: all 11 TS0 routes preserved + 14 TS1 routes = 25 GET routes, 0 write routes
         schema = client.get("/openapi.json").json()
         tsunami_paths = {
             p: list(methods.keys())
             for p, methods in schema["paths"].items()
             if p.startswith("/api/v1/tsunami/")
         }
-        assert sorted(tsunami_paths.keys()) == sorted(expected_paths)
-        assert len(tsunami_paths) == 11
+        assert set(expected_paths).issubset(set(tsunami_paths.keys()))
+        assert len(tsunami_paths) == 25
         assert all(methods == ["get"] for methods in tsunami_paths.values())
 
     # 2. HTTP 503 when DB is unavailable

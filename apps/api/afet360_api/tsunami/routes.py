@@ -10,7 +10,8 @@ Enforces:
 
 from __future__ import annotations
 
-from typing import Annotated
+import json
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import text
@@ -19,7 +20,9 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from ..operational.routes import operational_connection
 from . import IMMUTABLE_TSUNAMI_STATUS
+from .coastal_geography import ALL_COASTLINE_SEGMENT_CLASSES
 from .method_registry import TSUNAMI_METHOD_REGISTRY
+from .raster_qa import NOT_READY_FOR_SEAMLESS_COASTAL_INUNDATION_MODEL
 from .readiness import (
     build_tsunami_data_quality,
     build_tsunami_events_readiness,
@@ -58,8 +61,59 @@ _ALLOWED_TSUNAMI_TABLES: frozenset[str] = frozenset(
         "tsunami_data_quality",
         "tsunami_limitations_register",
         "tsunami_cross_hazard_handoffs",
+        "tsunami_vertical_datum_transformations",
+        "tsunami_coastal_segments",
+        "tsunami_marine_systems",
+        "tsunami_province_coastline_links",
+        "tsunami_raster_catalog",
+        "tsunami_dem_tiles",
+        "tsunami_grid_supports",
+        "tsunami_bathymetry_comparisons",
+        "tsunami_nearshore_adequacy",
+        "tsunami_national_coverage_matrix",
+        "tsunami_coastal_profiles",
     }
 )
+
+_MAX_GEOMETRY_RESPONSE_BYTES: int = 2 * 1024 * 1024
+
+
+def _parse_bbox(bbox: str | None) -> tuple[float, float, float, float] | None:
+    if bbox is None:
+        return None
+    parts = [p.strip() for p in bbox.split(",")]
+    if len(parts) != 4:
+        raise HTTPException(
+            status_code=422,
+            detail="bbox must have 4 comma-separated numbers: minx,miny,maxx,maxy",
+        )
+    try:
+        minx, miny, maxx, maxy = (float(p) for p in parts)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422, detail="bbox coordinates must be numeric"
+        ) from exc
+    if not (-180.0 <= minx < maxx <= 180.0 and -90.0 <= miny < maxy <= 90.0):
+        raise HTTPException(
+            status_code=422, detail="bbox out of WGS84 bounds or inverted"
+        )
+    return minx, miny, maxx, maxy
+
+
+async def _fetch_rows(
+    connection: AsyncConnection,
+    sql_str: str,
+    params: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    try:
+        await _set_query_timeout(connection)
+        res = await connection.execute(text(sql_str), params or {})
+        mappings = getattr(res, "mappings", None)
+        if callable(mappings):
+            return [dict(row) for row in mappings().all()]
+        return []
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
 
 
 async def _set_query_timeout(connection: AsyncConnection) -> None:
@@ -359,4 +413,533 @@ async def get_tsunami_cross_hazard_handoffs(
         "persisted_count": persisted_handoffs,
         "total_count": len(items),
         "items": items,
+    }
+
+
+# ----------------------------------------------------------------------
+# TSUNAMI-1 Strictly Read-Only National Coastal & Bathymetry Endpoints (14 new -> 25 total)
+# ----------------------------------------------------------------------
+
+
+@router.get("/coastal-provinces")
+async def get_tsunami_coastal_provinces(
+    connection: Database,
+    province_code: str | None = Query(default=None),
+    coastal_only: bool = Query(default=False),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_province_coastline_links")
+    where_clauses: list[str] = []
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    if province_code is not None:
+        where_clauses.append("province_code = :province_code")
+        params["province_code"] = province_code.strip().upper()
+    if coastal_only:
+        where_clauses.append("has_verified_marine_coastline = TRUE")
+    where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+    rows = await _fetch_rows(
+        connection,
+        f"""
+        SELECT province_code, province_name, area_km2, full_admin_perimeter_km,
+               has_verified_marine_coastline, in_provisional_ts0_list,
+               reconciliation_status, marine_coastline_total_km,
+               marine_basins_json, boundary_breakdown_km_json, scale_dependency_note
+        FROM tsunami.tsunami_province_coastline_links
+        {where_sql}
+        ORDER BY province_code
+        LIMIT :limit OFFSET :offset
+        """,
+        params,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/coastal-segments")
+async def get_tsunami_coastal_segments(
+    connection: Database,
+    province_code: str | None = Query(default=None),
+    segment_class: str | None = Query(default=None),
+    bbox: str | None = Query(default=None),
+    simplify: float = Query(default=0.002, ge=0.0, le=0.1),
+    include_geometry: bool = Query(default=False),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    if segment_class is not None and segment_class not in ALL_COASTLINE_SEGMENT_CLASSES:
+        raise HTTPException(
+            status_code=422, detail=f"Unknown coastal segment_class: {segment_class}"
+        )
+    parsed_bbox = _parse_bbox(bbox)
+    total = await _count_tsunami_table(connection, "tsunami_coastal_segments")
+    where_clauses: list[str] = []
+    params: dict[str, Any] = {"limit": limit, "offset": offset, "simplify": simplify}
+    if province_code is not None:
+        where_clauses.append("province_code = :province_code")
+        params["province_code"] = province_code.strip().upper()
+    if segment_class is not None:
+        where_clauses.append("segment_class = :segment_class")
+        params["segment_class"] = segment_class
+    if parsed_bbox is not None:
+        params["minx"], params["miny"], params["maxx"], params["maxy"] = parsed_bbox
+        where_clauses.append(
+            "geom IS NOT NULL AND ST_Intersects(geom, ST_MakeEnvelope(:minx, :miny, :maxx, :maxy, 4326))"
+        )
+    where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+    geom_expr = (
+        "ST_AsGeoJSON(CASE WHEN :simplify > 0 THEN ST_SimplifyPreserveTopology(geom, :simplify) ELSE geom END) AS geometry_json"
+        if include_geometry
+        else "NULL AS geometry_json"
+    )
+    rows = await _fetch_rows(
+        connection,
+        f"""
+        SELECT segment_id, province_code, province_name, segment_class,
+               geodesic_length_km, marine_basins_json, source_reference,
+               scale_dependency_note, {geom_expr}
+        FROM tsunami.tsunami_coastal_segments
+        {where_sql}
+        ORDER BY segment_id
+        LIMIT :limit OFFSET :offset
+        """,
+        params,
+    )
+    bounded_items: list[dict[str, Any]] = []
+    payload_bytes = 0
+    truncated = False
+    for row in rows:
+        item = dict(row)
+        g_raw = item.pop("geometry_json", None)
+        if include_geometry and isinstance(g_raw, str):
+            item["geometry"] = json.loads(g_raw)
+        est = len(json.dumps(item, default=str).encode("utf-8"))
+        if payload_bytes + est > _MAX_GEOMETRY_RESPONSE_BYTES:
+            truncated = True
+            break
+        payload_bytes += est
+        bounded_items.append(item)
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "simplify_deg": simplify,
+        "payload_truncated": truncated,
+        "items": bounded_items,
+    }
+
+
+@router.get("/marine-systems")
+async def get_tsunami_marine_systems(
+    connection: Database,
+    system_id: str | None = Query(default=None),
+    bbox: str | None = Query(default=None),
+    simplify: float = Query(default=0.005, ge=0.0, le=0.1),
+    include_geometry: bool = Query(default=False),
+) -> dict[str, object]:
+    parsed_bbox = _parse_bbox(bbox)
+    total = await _count_tsunami_table(connection, "tsunami_marine_systems")
+    where_clauses: list[str] = []
+    params: dict[str, Any] = {"simplify": simplify}
+    if system_id is not None:
+        where_clauses.append("system_id = :system_id")
+        params["system_id"] = system_id.strip()
+    if parsed_bbox is not None:
+        params["minx"], params["miny"], params["maxx"], params["maxy"] = parsed_bbox
+        where_clauses.append(
+            "geom IS NOT NULL AND ST_Intersects(geom, ST_MakeEnvelope(:minx, :miny, :maxx, :maxy, 4326))"
+        )
+    where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+    geom_expr = (
+        "ST_AsGeoJSON(CASE WHEN :simplify > 0 THEN ST_SimplifyPreserveTopology(geom, :simplify) ELSE geom END) AS geometry_json"
+        if include_geometry
+        else "NULL AS geometry_json"
+    )
+    rows = await _fetch_rows(
+        connection,
+        f"""
+        SELECT system_id, name_tr, name_en, boundary_status, source_reference,
+               geodesic_area_km2, coastline_length_km, associated_provinces_json,
+               data_coverage_summary_json, native_resolution_note,
+               uncertainty_note, scientific_usability_status, {geom_expr}
+        FROM tsunami.tsunami_marine_systems
+        {where_sql}
+        ORDER BY system_id
+        """,
+        params,
+    )
+    items: list[dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        g_raw = item.pop("geometry_json", None)
+        if include_geometry and isinstance(g_raw, str):
+            item["geometry"] = json.loads(g_raw)
+        items.append(item)
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "items": items,
+    }
+
+
+@router.get("/coastline-summary")
+async def get_tsunami_coastline_summary(connection: Database) -> dict[str, object]:
+    total_provinces = await _count_tsunami_table(
+        connection, "tsunami_province_coastline_links"
+    )
+    total_systems = await _count_tsunami_table(connection, "tsunami_marine_systems")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT COUNT(*) FILTER (WHERE has_verified_marine_coastline) AS verified_coastal_provinces,
+               COUNT(*) FILTER (WHERE NOT has_verified_marine_coastline) AS verified_interior_provinces,
+               COALESCE(SUM(marine_coastline_total_km), 0.0) AS sum_provincial_marine_coastline_km
+        FROM tsunami.tsunami_province_coastline_links
+        """,
+    )
+    summary = rows[0] if rows else {}
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total_provinces + total_systems),
+        "persisted_province_rows": total_provinces,
+        "persisted_marine_systems": total_systems,
+        "summary": summary,
+        "scale_dependency_disclosure": (
+            "WGS84 geodesic coastline length depends on source resolution; no single "
+            "scale-independent national coastline length is claimed."
+        ),
+        "coastal_buffers_are_inundation_or_evacuation_zones": False,
+    }
+
+
+@router.get("/national-coverage")
+async def get_tsunami_national_coverage(
+    connection: Database,
+    unit_type: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    if unit_type is not None and unit_type not in ("PROVINCE", "MARINE_SYSTEM"):
+        raise HTTPException(
+            status_code=422, detail="unit_type must be PROVINCE or MARINE_SYSTEM"
+        )
+    total = await _count_tsunami_table(connection, "tsunami_national_coverage_matrix")
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    where_sql = ""
+    if unit_type is not None:
+        where_sql = "WHERE unit_type = :unit_type"
+        params["unit_type"] = unit_type
+    rows = await _fetch_rows(
+        connection,
+        f"""
+        SELECT coverage_row_id, unit_id, unit_type, metrics_json,
+               missing_data_classified_as_zero_hazard, pilot_generalized_to_national
+        FROM tsunami.tsunami_national_coverage_matrix
+        {where_sql}
+        ORDER BY unit_type, unit_id
+        LIMIT :limit OFFSET :offset
+        """,
+        params,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "missing_data_classified_as_zero_hazard": False,
+        "pilot_generalized_to_national": False,
+        "items": rows,
+    }
+
+
+@router.get("/bathymetry/catalog")
+async def get_tsunami_bathymetry_catalog(
+    connection: Database,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_raster_catalog")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT asset_id, source_id, sha256, file_bytes, dataset_revision, crs,
+               grid_fingerprint, extent_wgs84_json, native_resolution_x, native_resolution_y,
+               resolution_units, geodesic_spacing_center_m_ew, geodesic_spacing_center_m_ns,
+               shape_rows, shape_cols, nodata_value, valid_pixel_fraction,
+               elevation_or_depth_unit, sign_convention, vertical_datum,
+               source_provenance, seamless_inundation_readiness
+        FROM tsunami.tsunami_raster_catalog
+        WHERE source_id IN ('gebco_gridded_bathymetry', 'emodnet_bathymetry')
+        ORDER BY source_id, asset_id
+        LIMIT :limit OFFSET :offset
+        """,
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": len(rows),
+        "persisted_raster_catalog_count": total,
+        "items": rows,
+    }
+
+
+@router.get("/rasters")
+async def get_tsunami_rasters(
+    connection: Database,
+    source_id: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_raster_catalog")
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    where_sql = ""
+    if source_id is not None:
+        where_sql = "WHERE source_id = :source_id"
+        params["source_id"] = source_id.strip()
+    rows = await _fetch_rows(
+        connection,
+        f"""
+        SELECT asset_id, source_id, sha256, file_bytes, dataset_revision, crs,
+               grid_fingerprint, extent_wgs84_json, native_resolution_x, native_resolution_y,
+               resolution_units, geodesic_spacing_center_m_ew, geodesic_spacing_center_m_ns,
+               shape_rows, shape_cols, transform_affine_6_json, nodata_value,
+               valid_pixel_count, total_pixel_count, valid_pixel_fraction,
+               elevation_or_depth_unit, sign_convention, vertical_datum,
+               source_provenance, seamless_inundation_readiness, qa_summary_json
+        FROM tsunami.tsunami_raster_catalog
+        {where_sql}
+        ORDER BY asset_id
+        LIMIT :limit OFFSET :offset
+        """,
+        params,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/dem-tiles")
+async def get_tsunami_dem_tiles(
+    connection: Database,
+    acquisition_mode: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_dem_tiles")
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    where_sql = ""
+    if acquisition_mode is not None:
+        where_sql = "WHERE acquisition_mode = :acquisition_mode"
+        params["acquisition_mode"] = acquisition_mode.strip()
+    rows = await _fetch_rows(
+        connection,
+        f"""
+        SELECT tile_name, lat_deg, lon_deg, acquisition_mode, is_dsm_not_bare_earth_dtm,
+               sha256, file_bytes, vertical_datum, valid_pixel_fraction,
+               grid_fingerprint, status_note
+        FROM tsunami.tsunami_dem_tiles
+        {where_sql}
+        ORDER BY tile_name
+        LIMIT :limit OFFSET :offset
+        """,
+        params,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "product_surface_type": "DIGITAL_SURFACE_MODEL_DSM_NOT_BARE_EARTH_DTM",
+        "items": rows,
+    }
+
+
+@router.get("/grid-supports")
+async def get_tsunami_grid_supports(connection: Database) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_grid_supports")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT support_id, support_role, crs, grid_fingerprint, extent_wgs84_json,
+               native_spacing_deg_x, native_spacing_deg_y,
+               geodesic_spacing_center_m_ew, geodesic_spacing_center_m_ns,
+               vertical_datum, domain_adequacy_note
+        FROM tsunami.tsunami_grid_supports
+        ORDER BY support_id
+        """,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "items": rows,
+    }
+
+
+@router.get("/coastal-profiles")
+async def get_tsunami_coastal_profiles(
+    connection: Database,
+    province_code: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_coastal_profiles")
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    where_sql = ""
+    if province_code is not None:
+        where_sql = "WHERE province_code = :province_code"
+        params["province_code"] = province_code.strip().upper()
+    rows = await _fetch_rows(
+        connection,
+        f"""
+        SELECT profile_id, province_code, marine_system_id, vertical_datum,
+               transect_length_km, sample_points_json, source_provenance
+        FROM tsunami.tsunami_coastal_profiles
+        {where_sql}
+        ORDER BY profile_id
+        LIMIT :limit OFFSET :offset
+        """,
+        params,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/bathymetry/comparisons")
+async def get_tsunami_bathymetry_comparisons(
+    connection: Database,
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_bathymetry_comparisons")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT comparison_id, region_id, comparison_mode, datum_compatible,
+               datum_status_note, valid_overlap_cells, valid_overlap_area_km2,
+               nodata_fraction, mean_difference_m, median_difference_m,
+               mae_m, rmse_m, quantiles_m_json, nearshore_stats_json,
+               deep_water_stats_json, is_independent_ground_truth_validation,
+               high_res_treated_as_absolute_truth, resampling_is_true_downscaling,
+               seamless_inundation_readiness
+        FROM tsunami.tsunami_bathymetry_comparisons
+        ORDER BY region_id
+        """,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "items": rows,
+    }
+
+
+@router.get("/vertical-datums")
+async def get_tsunami_vertical_datums(connection: Database) -> dict[str, object]:
+    verified_tx = await _count_tsunami_table(
+        connection, "tsunami_vertical_datum_transformations"
+    )
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT transformation_id, source_vertical_datum, target_vertical_datum,
+               datum_realization, reference_epoch, geographical_applicability,
+               transformation_method, transformation_authority,
+               transformation_grid_or_model_version, transformation_artifact_sha256,
+               estimated_transformation_uncertainty_m, verification_status, provenance
+        FROM tsunami.tsunami_vertical_datum_transformations
+        ORDER BY transformation_id
+        """,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(verified_tx),
+        "verified_transformation_count": verified_tx,
+        "seamless_inundation_readiness": (
+            "DATUM_RECONCILED_RESEARCH_ONLY"
+            if verified_tx > 0
+            else NOT_READY_FOR_SEAMLESS_COASTAL_INUNDATION_MODEL
+        ),
+        "assumed_constant_offset_applied": False,
+        "raw_layers_kept_separate": True,
+        "items": rows,
+    }
+
+
+@router.get("/nearshore-adequacy")
+async def get_tsunami_nearshore_adequacy(connection: Database) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_nearshore_adequacy")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT adequacy_id, feature_name, min_channel_width_m,
+               effective_grid_spacing_m, approximate_cells_across,
+               required_cross_channel_cells, adequacy_status,
+               harbor_and_inundation_ready
+        FROM tsunami.tsunami_nearshore_adequacy
+        ORDER BY adequacy_id
+        """,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "items": rows,
+    }
+
+
+@router.get("/scientific-readiness")
+async def get_tsunami_scientific_readiness(connection: Database) -> dict[str, object]:
+    persisted_rasters = await _count_tsunami_table(connection, "tsunami_raster_catalog")
+    persisted_vdt = await _count_tsunami_table(
+        connection, "tsunami_vertical_datum_transformations"
+    )
+    persisted_cov = await _count_tsunami_table(
+        connection, "tsunami_national_coverage_matrix"
+    )
+    return {
+        **build_tsunami_model_readiness(),
+        "database_status": _db_status(
+            persisted_rasters + persisted_vdt + persisted_cov
+        ),
+        "seamless_inundation_readiness": NOT_READY_FOR_SEAMLESS_COASTAL_INUNDATION_MODEL,
+        "persisted_counts": {
+            "tsunami_raster_catalog": persisted_rasters,
+            "tsunami_vertical_datum_transformations": persisted_vdt,
+            "tsunami_national_coverage_matrix": persisted_cov,
+        },
     }
