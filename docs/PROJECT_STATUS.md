@@ -452,3 +452,11 @@ Onaylanan kapsam MuÄŸla pilotu ve orman yangÄ±nÄ± tehlikesi, Next.js/TypeS
   - **QA & Dikey Datum:** 12-kapı sentetik+gerçek Raster QA PASS, GEBCO–EMODnet `LIMITED_UNTRANSFORMED_RESEARCH_COMPARISON`, boğaz/liman `INSUFFICIENT_NEARSHORE_OR_STRAIT_RESOLUTION`, dikey datum `NOT_READY_FOR_SEAMLESS_COASTAL_INUNDATION_MODEL` (`0` sabit offset), `88 × 9` ulusal kapsama matrisi.
   - **Altyapı & API:** `ts_0003_ts1_coastal_bathymetry` (**`24`** tablo, `0 BYTEA`, `3` GiST, `afet360_app` SELECT-only), **`25`** salt okunur GET API (`11` korunmuş + `14` yeni), 16 zorunlu TSUNAMI-1 raporu/TSUNAMI-2 planı.
   - **Korunan Sınırlar:** `apps/web/` = `0`, diğer afet çalışma hatları ve kalıcı DB'ler korundu, Graphify `NOT_RUN`, tüm 14 değişmez bilimsel statü korundu, main merge yapılmadı.
+
+
+## TSUNAMI-1R → TSUNAMI-9 Master Backend Tamamlama Durumu (28 Aralık 2026)
+
+- **Genel Statü:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · **Codex Frontend Devri (`TS-FE-01`):** **`READY_FOR_FRONTEND_IMPLEMENTATION_WITH_LIMITATIONS`**
+- **Nihai Migration Head:** `ts_0010_ts8_verification` (`56` tsunami tablosu, `0 BYTEA`, `3` GiST, `17` FK, `afet360_app` SELECT-only)
+- **Nihai Salt Okunur API:** **`60 / 60`** GET endpoint (`0` write route; izole PostGIS üzerinde `36` populated + `24` empty = `60/60` HTTP `200 OK`)
+- **Yeni Master Transfer:** **`455,6387 MiB <= 1.000 MiB`** (`0 B` failed/retry); `30/30` disk artifact SHA-256 doğrulandı; `apps/web/` = `0`; Graphify = `NOT_RUN`; tüm değişmez bilimsel sınır bayrakları (`MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `forecast_active=false`, `official_tsunami_warning=false`, `INUNDATION_MODEL_BLOCKED_INPUTS`, `CONTRACT_ONLY_NOT_ACTIVE`) korundu.

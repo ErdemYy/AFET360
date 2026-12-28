@@ -1,24 +1,18 @@
 # AFET360 — Türkiye Ulusal Tsunami Araştırma Modülü Yol Haritası (`TSUNAMI_ROADMAP.md`)
 
-**Durum:** `TSUNAMI-0` & `TSUNAMI-0R` (`REVIEW_REQUIRED_WITH_LIMITATIONS`, CI PASS) · `TSUNAMI-1` (`REVIEW_REQUIRED_WITH_LIMITATIONS`) · `TSUNAMI-2` (`PLANNED_NOT_STARTED`)  
+**Durum:** **`TSUNAMI-0` → `TSUNAMI-9` TAMAMLANDI (`REVIEW_REQUIRED_WITH_LIMITATIONS`)**
+**Codex Frontend Devri (`TS-FE-01`):** **`READY_FOR_FRONTEND_IMPLEMENTATION_WITH_LIMITATIONS`**
 **Bilimsel Statü:** `MODEL_NOT_TRAINED` · `NOT_MODEL_READY` · `NOT_CALIBRATED` · `official_tsunami_warning=false`
 
-## 1. Faz Yapısı ve Onay Kapıları (Tüm Kapsam Öğeleri Korunmuştur)
-
-Her faz yalnızca kullanıcının açık onayıyla başlatılır. Deniz seviyesi gözlemleri, erken uyarı hazırlığı, kıyı maruziyeti, bilimsel doğrulama ve nihai backend denetimi ayrı açık fazlar/iş paketleri olarak korunmuştur:
-
-| Faz | Başlık | Kapsam Özeti | Durum |
+| Faz | Başlık | Teslimat Özeti | Durum |
 | --- | --- | --- | --- |
-| **TSUNAMI-0 + 0R** | Bilimsel/Teknik Temel ve Sözleşme Sertleştirmesi | 26 kavram, 8 ürün sınıfı, 23 fail-closed kaynak (10 erişim statüsü), 28 değişken, 13 yöntem, 12 alanlı dikey datum dönüşüm kanıtı, 34 alanlı tarihsel olay sözleşmesi, `ts_0001_foundation` + `ts_0002_ts0r_hardening` (14 tablo), 11 GET API. | **DELIVERED — REVIEW_REQUIRED_WITH_LIMITATIONS** |
-| **TSUNAMI-1** | Ulusal Kıyı Coğrafyası, Batimetri, Kıyı DEM ve Dikey Datum Altyapısı | 81 il geoBoundaries + Natural Earth 10m 8 sınıflı sınır ayrımı (`28/81` kıyı ili tam uzlaşma, `8.933,968 km`), 7 deniz sistemi, `GEBCO_2020` (`30,41 MiB`), `EMODnet DTM 2024` 4 havza (`180,03 MiB`), `Copernicus DEM GLO-30` (`9` reuse + `25` yeni, `17` eksik raporlu), 12-kapı Raster QA, GEBCO–EMODnet kıyas, dikey datum engeli (`NOT_READY_FOR_SEAMLESS_COASTAL_INUNDATION_MODEL`), `ts_0003_ts1_coastal_bathymetry` (24 tablo), 25 GET API. | **ACTIVE — REVIEW_REQUIRED_WITH_LIMITATIONS** |
-| **TSUNAMI-2** | Tarihsel Tsunami Envanteri ve Deniz Seviyesi Gözlem Arşivi | NOAA/NCEI tarihsel katalog + lisans denetimli açık akademik saha araştırmaları + IOC/PSMSL/UHSLC deniz seviyesi gözlem arşivi (negatif çekilmeler korunur, `auto_merged=false`, negatif etiket yok). | **PLANNED_NOT_STARTED** |
-| **TSUNAMI-3** | Sismik ve Denizaltı Heyelanı Kaynak Karakterizasyonu | Global CMT / USGS / ISC kaynak mekanizmaları, Okada + Tanioka-Satake + Kajiura başlangıç yer değiştirmesi ve denizaltı heyelanı veri boşluğu muhasebesi. | **PLANNED_NOT_STARTED** |
-| **TSUNAMI-4** | Dalga Yayılımı Araştırma Senaryoları ve Erken Uyarı Hazırlığı Değerlendirmesi | Pilot havzalarda açık kaynak çözücü (GeoClaw) ile NTHMP kıyaslaması, seyahat süresi/yakın alan kör bölge analizi ve resmî erken uyarı hazırlık sınırlarının (KOERI-RETMC / AFAD / NEAMTWS) belgelenmesi. Operasyonel uyarı DEĞİLDİR. | **PLANNED_NOT_STARTED** |
-| **TSUNAMI-5** | Kıyı Su Basması Duyarlılığı ve Kıyı Maruziyet Araştırması | Pilot kıyı grid nesting, wetting/drying hassasiyeti, WorldPop/GHSL/OSM/WorldCover kıyı maruziyet bindirmesi (can kaybı/hasar/ekonomik kayıp tahmini yapılmadan). | **PLANNED_NOT_STARTED** |
-| **TSUNAMI-6** | Bilimsel Doğrulama, Belirsizlik Ayrıştırması ve Nihai Backend Denetimi | 2017 Bodrum-Kos & 2020 Samos-İzmir bağımsız gözlemsel doğrulaması, belirsizlik ayrıştırması, tam izole PostGIS QA, 25+ API parite denetimi ve Codex frontend devir belgeleri (`TS-FE-01`). | **PLANNED_NOT_STARTED** |
-
-## 2. Değişmez Güvenlik ve Bilimsel Sınırlar
-
-- AFET360 gelecekte gerçekleşecek bir depremin kesin zamanını, konumunu veya büyüklüğünü tahmin ettiğini iddia etmez.
-- Araştırma senaryoları ve seyahat süresi yaklaşımları hiçbir zaman resmî tsunami erken uyarısı (KOERI-RETMC / AFAD / UNESCO IOC NEAMTWS) yerine kullanılmaz.
-- Frontend geliştirmesi (`apps/web/`) TSUNAMI-0/0R/1 kapsamında **0 değişiklik** ile dondurulmuştur ve ileride Codex tarafından yürütülecektir.
+| **TSUNAMI-0 + 0R** | Bilimsel/Teknik Temel & Sözleşme Sertleştirmesi | 26 kavram, 23 fail-closed kaynak, 28 değişken, 13 yöntem, `ts_0001`–`ts_0002` (14 tablo), 11 GET API | **DELIVERED (PR #55 CI PASS)** |
+| **TSUNAMI-1 + 1R** | Ulusal Kıyı Coğrafyası, Batimetri, DEM & Raster QA | 81 il (`28/53`), `8.933,968 km`, çoklu-UTM kara/deniz tamponları, GEBCO+EMODnet+`51/51` DEM (`441,50 MiB` TS1R), pencere tabanlı marine `<0 m` QA, gerçek OS RSS (`1.002,55 MiB`), `ts_0003` (24 tablo), 25 GET | **DELIVERED (PR #56 CI PASS)** |
+| **TSUNAMI-2** | Tarihsel Tsunami Envanteri & Deniz Seviyesi Gözlemleri | 273 NOAA/NCEI olay (`-2000..2025`), 56 doğrulanmış / 217 belirsiz / 51 Türkiye, 814 run-up (298 TR), 131 IOC/PSMSL istasyon, `ts_0004` (30 tablo), 32 GET | **DELIVERED (PR #57 CI PASS)** |
+| **TSUNAMI-3** | Tsunami Kaynak Karakterizasyonu | Okada/Tanioka-Satake/Kajiura (`5/5` PASS), 90 USGS M>=6 + 2020/2017 MT (NP1/NP2 ayrı), 5 non-sismik veri boşluğu, `ts_0005` (35 tablo), 38 GET | **DELIVERED (PR #58 CI PASS)** |
+| **TSUNAMI-4** | Fiziksel Dalga Yayılımı Araştırması | 2B LSWE (`7/7` PASS), water-only seyahat süresi, 5 GEBCO pilotu (`CONVERGED_STABLE`), GeoClaw `DYNAMIC_SOLVER_NOT_RUN`, `ts_0006` (40 tablo), 44 GET | **DELIVERED (PR #59 CI PASS)** |
+| **TSUNAMI-5** | Kıyı Taşkını Araştırması | `INUNDATION_MODEL_BLOCKED_INPUTS` + 3 pilot 12 hidrolik bağlantılı DSM taraması, `ts_0007` (44 tablo), 48 GET | **DELIVERED_BLOCKED_INPUTS (PR #60 CI PASS)** |
+| **TSUNAMI-6** | Nüfus, Bina ve Altyapı Maruziyeti | `COASTAL_BUFFER_RESEARCH_EXPOSURE_NON_SCENARIO`, WorldPop 2020 (`0 B`) + 3 pilot OSM (`10,18 MiB`), `ts_0008` (48 tablo), 52 GET | **DELIVERED (PR #61 CI PASS)** |
+| **TSUNAMI-7** | İzleme & Erken Uyarı Entegrasyon Hazırlığı | `CONTRACT_ONLY_NOT_ACTIVE` (`0` worker), 6 adaptör, sinyal replay QC, 11 alanlı bülten sözleşmesi, `ts_0009` (52 tablo), 56 GET | **DELIVERED (PR #62 CI PASS)** |
+| **TSUNAMI-8** | Bilimsel Doğrulama ve Belirsizlik | 9 doğrulama sınıfı, 2020 Samos keşifsel varış (`MAE=16,33 dk`), `runup/IoU=NULL`, 11 belirsizlik ekseni, 8B ML matrisi, `ts_0010` (56 tablo), 60 GET | **DELIVERED (PR #63 CI PASS)** |
+| **TSUNAMI-9** | Nihai Backend Denetimi & Codex `TS-FE-01` Devri | `30/30` disk SHA-256, izole PostGIS 10-migration & `60/60` canlı GET PASS, 18 final/devir belgesi | **DELIVERED (PR #64)** |
