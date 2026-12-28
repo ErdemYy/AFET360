@@ -22,7 +22,7 @@ import math
 from pathlib import Path
 from typing import Any, Literal
 
-from pyproj import Geod
+from pyproj import Geod, Transformer
 from shapely.geometry import (  # type: ignore[import-untyped]
     MultiLineString,
     MultiPolygon,
@@ -32,9 +32,21 @@ from shapely.geometry import (  # type: ignore[import-untyped]
     shape,
 )
 from shapely.geometry.base import BaseGeometry  # type: ignore[import-untyped]
-from shapely.ops import unary_union  # type: ignore[import-untyped]
+from shapely.ops import transform as shapely_transform, unary_union  # type: ignore[import-untyped]
 
 _WGS84_GEOD = Geod(ellps="WGS84")
+
+# Turkey spans 4 UTM zones (24E-48E); never force national metrics into a single UTM zone.
+_TURKIYE_UTM_ZONE_STRIPS: tuple[tuple[str, float, float], ...] = (
+    ("EPSG:32635", 20.0, 30.0),
+    ("EPSG:32636", 30.0, 36.0),
+    ("EPSG:32637", 36.0, 42.0),
+    ("EPSG:32638", 42.0, 48.0),
+)
+
+_NARROW_STRAIT_SYSTEM_IDS: frozenset[str] = frozenset(
+    {"istanbul_strait_bosphorus", "canakkale_strait_dardanelles"}
+)
 
 CoastlineSegmentClass = Literal[
     "TRUE_MARINE_COASTLINE",
@@ -623,32 +635,452 @@ def reconcile_provisional_coastal_provinces(
     }
 
 
-def build_coastal_research_buffers(
+def metric_buffer_wgs84_by_utm_zones(
+    geom: BaseGeometry,
+    distance_km: float,
+) -> BaseGeometry:
+    """Buffer a WGS84 geometry in meters by slicing across local UTM zones (EPSG:32635..32638).
+
+    Avoids approximate degree buffering AND avoids distorting national geometry by forcing
+    all of Turkey into a single UTM zone.
+    """
+    if geom.is_empty or distance_km <= 0.0:
+        return MultiPolygon()
+    dist_m = float(distance_km) * 1000.0
+    buffered_parts: list[BaseGeometry] = []
+    minx, miny, maxx, maxy = geom.bounds
+    for epsg, lon_lo, lon_hi in _TURKIYE_UTM_ZONE_STRIPS:
+        if maxx < lon_lo - 0.5 or minx > lon_hi + 0.5:
+            continue
+        strip = box(lon_lo, max(miny - 1.0, -85.0), lon_hi, min(maxy + 1.0, 85.0))
+        clipped = geom.intersection(strip)
+        if clipped.is_empty:
+            continue
+        to_utm = Transformer.from_crs("EPSG:4326", epsg, always_xy=True).transform
+        to_wgs = Transformer.from_crs(epsg, "EPSG:4326", always_xy=True).transform
+        proj_geom = shapely_transform(to_utm, clipped)
+        proj_buf = proj_geom.buffer(dist_m, quad_segs=8)
+        wgs_buf = shapely_transform(to_wgs, proj_buf)
+        if not wgs_buf.is_valid:
+            wgs_buf = wgs_buf.buffer(0)
+        buffered_parts.append(wgs_buf)
+
+    if not buffered_parts:
+        # Fallback for coordinates outside 20E-48E: local azimuthal equidistant projection
+        cx = 0.5 * (minx + maxx)
+        cy = 0.5 * (miny + maxy)
+        aeqd = f"+proj=aeqd +lat_0={cy} +lon_0={cx} +datum=WGS84 +units=m +no_defs"
+        to_m = Transformer.from_crs("EPSG:4326", aeqd, always_xy=True).transform
+        to_wgs = Transformer.from_crs(aeqd, "EPSG:4326", always_xy=True).transform
+        proj_buf = shapely_transform(to_m, geom).buffer(dist_m, quad_segs=8)
+        wgs_buf = shapely_transform(to_wgs, proj_buf)
+        return wgs_buf.buffer(0) if not wgs_buf.is_valid else wgs_buf
+
+    merged = unary_union(buffered_parts)
+    return merged.buffer(0) if not merged.is_valid else merged
+
+
+def build_split_coastal_buffers(
     marine_coastline_geom: BaseGeometry,
+    land_polygon_geom: BaseGeometry | None = None,
     distances_km: tuple[float, ...] = (1.0, 5.0, 10.0),
 ) -> list[dict[str, Any]]:
-    """Construct research-only coastal buffer envelopes (1 km, 5 km, 10 km).
-    STRICTLY NOT tsunami inundation zones or evacuation zones!
+    """Construct metric-projected coastal research buffers (1/5/10 km) split into land-side & sea-side.
+
+    STRICTLY NOT tsunami inundation zones or official evacuation zones.
     """
-    buffers: list[dict[str, Any]] = []
-    # Approximate degree buffer at Turkey mid-latitude (~39 deg N; 1 deg lat ~ 111.0 km)
+    results: list[dict[str, Any]] = []
     for dist_km in distances_km:
-        deg_approx = dist_km / 111.0
-        buf = marine_coastline_geom.buffer(deg_approx)
-        buffers.append(
+        buf = metric_buffer_wgs84_by_utm_zones(marine_coastline_geom, dist_km)
+        total_area = round(geodesic_area_km2(buf), 2)
+        land_geom: BaseGeometry | None = None
+        sea_geom: BaseGeometry | None = None
+        land_area: float | None = None
+        sea_area: float | None = None
+        if land_polygon_geom is not None and not land_polygon_geom.is_empty:
+            land_geom = buf.intersection(land_polygon_geom)
+            sea_geom = buf.difference(land_polygon_geom)
+            land_area = round(geodesic_area_km2(land_geom), 2)
+            sea_area = round(geodesic_area_km2(sea_geom), 2)
+        results.append(
             {
                 "buffer_km": dist_km,
                 "classification": "RESEARCH_COASTAL_ANALYSIS_BUFFER_ONLY",
                 "is_tsunami_inundation_boundary": False,
                 "is_official_evacuation_zone": False,
-                "approximate_geodesic_area_km2": round(geodesic_area_km2(buf), 2),
+                "buffer_method": "MULTI_UTM_ZONE_METRIC_BUFFER_EPSG_32635_32638_WGS84_GEOD_AREA",
+                "approximate_geodesic_area_km2": total_area,
+                "exact_geodesic_total_area_km2": total_area,
+                "land_side_geodesic_area_km2": land_area,
+                "sea_side_geodesic_area_km2": sea_area,
+                "total_geometry": buf,
+                "land_side_geometry": land_geom,
+                "sea_side_geometry": sea_geom,
                 "note": (
-                    f"{dist_km:.0f} km geometric coastal research buffer; strictly NOT a "
-                    "physical tsunami inundation limit or official evacuation zone."
+                    f"{dist_km:.0f} km multi-UTM metric coastal research buffer (land-side and "
+                    "sea-side separated); strictly NOT a physical tsunami inundation limit or "
+                    "official evacuation zone."
                 ),
             }
         )
-    return buffers
+    return results
+
+
+def build_coastal_research_buffers(
+    marine_coastline_geom: BaseGeometry,
+    distances_km: tuple[float, ...] = (1.0, 5.0, 10.0),
+    *,
+    land_polygon_geom: BaseGeometry | None = None,
+) -> list[dict[str, Any]]:
+    """Construct JSON-serializable metric-projected coastal research buffer summaries (1/5/10 km).
+    STRICTLY NOT tsunami inundation zones or evacuation zones!
+    """
+    split = build_split_coastal_buffers(
+        marine_coastline_geom, land_polygon_geom=land_polygon_geom, distances_km=distances_km
+    )
+    return [
+        {
+            k: v
+            for k, v in item.items()
+            if k not in ("total_geometry", "land_side_geometry", "sea_side_geometry")
+        }
+        for item in split
+    ]
+
+
+def evaluate_coastline_tolerance_sensitivity(
+    provinces: list[dict[str, Any]],
+    marine_coastline_geom: BaseGeometry,
+    lakes_geom: BaseGeometry | None = None,
+    tolerances_deg: tuple[float, ...] = (0.01, 0.02, 0.03, 0.05),
+) -> list[dict[str, Any]]:
+    """Quantify sensitivity of coastal province classification and coastline length to Natural Earth tolerance."""
+    rows: list[dict[str, Any]] = []
+    for tol in tolerances_deg:
+        res = classify_province_boundaries(
+            provinces, marine_coastline_geom, lakes_geom, coastline_tolerance_deg=tol
+        )
+        ambig_total = round(
+            sum(
+                p["boundary_breakdown_km"]["AMBIGUOUS_COASTAL_SEGMENT"]
+                for p in res["provinces"]
+            ),
+            3,
+        )
+        rows.append(
+            {
+                "coastline_tolerance_deg": tol,
+                "approx_tolerance_km_at_39n": round(tol * 111.0, 2),
+                "verified_coastal_province_count": res[
+                    "verified_coastal_province_count"
+                ],
+                "verified_coastal_province_codes": res[
+                    "verified_coastal_province_codes"
+                ],
+                "national_marine_coastline_deduplicated_km": res[
+                    "national_marine_coastline_deduplicated_km"
+                ],
+                "total_ambiguous_coastal_segment_km": ambig_total,
+            }
+        )
+    return rows
+
+
+def compute_hardened_coverage_record(
+    *,
+    unit_id: str,
+    unit_type: Literal["PROVINCE", "MARINE_SYSTEM"],
+    domain_area_km2: float,
+    land_area_km2: float,
+    marine_denominator_area_km2: float,
+    marine_denominator_definition: str,
+    total_coastline_km: float,
+    verified_coastline_km: float,
+    gebco_envelope_area_km2: float,
+    emodnet_envelope_area_km2: float,
+    dem_envelope_area_km2: float,
+    gebco_valid_pixel_area_km2: float,
+    gebco_valid_marine_pixel_area_km2: float,
+    emodnet_valid_pixel_area_km2: float,
+    emodnet_valid_marine_pixel_area_km2: float,
+    dem_valid_land_pixel_area_km2: float,
+    common_valid_marine_support_area_km2: float,
+    nearshore_support_area_km2: float = 0.0,
+    observational_support_count: int = 0,
+    vertical_datum_verified_area_km2: float = 0.0,
+) -> dict[str, Any]:
+    """TSUNAMI-1R hardened coverage accounting separating envelope, valid pixel, valid marine,
+    valid land, common valid support, nearshore support, domain, and observational support.
+
+    Every ratio reports explicit numerator, denominator, denominator_definition, fraction,
+    and calculation_method. Never mixes province land area with marine bathymetry area.
+    """
+
+    def _ratio(
+        num: float,
+        den: float,
+        den_def: str,
+        method: str,
+        *,
+        na_reason: str | None = None,
+    ) -> dict[str, Any]:
+        if den <= 0.0:
+            return {
+                "numerator": round(num, 3),
+                "denominator": round(den, 3),
+                "denominator_definition": den_def,
+                "fraction": None,
+                "calculation_method": method,
+                "status": na_reason or "NOT_APPLICABLE_ZERO_DENOMINATOR",
+            }
+        frac = round(min(max(num, 0.0) / den, 1.0), 6)
+        return {
+            "numerator": round(num, 3),
+            "denominator": round(den, 3),
+            "denominator_definition": den_def,
+            "fraction": frac,
+            "calculation_method": method,
+            "status": "COMPUTED",
+        }
+
+    is_narrow_strait = unit_id in _NARROW_STRAIT_SYSTEM_IDS
+    marine_na = (
+        "NOT_APPLICABLE_INTERIOR_PROVINCE"
+        if unit_type == "PROVINCE" and marine_denominator_area_km2 <= 0.0
+        else None
+    )
+    land_na = (
+        "NOT_APPLICABLE_MARINE_SYSTEM"
+        if unit_type == "MARINE_SYSTEM" and land_area_km2 <= 0.0
+        else None
+    )
+
+    return {
+        "schema_version": "ts1r.coverage_accounting.v2",
+        "unit_id": unit_id,
+        "unit_type": unit_type,
+        "missing_data_classified_as_zero_hazard": False,
+        "pilot_generalized_to_national": False,
+        "provisional_envelope_separated_from_actual_marine_area": True,
+        "is_narrow_strait_envelope_overestimate": is_narrow_strait,
+        "envelope_vs_valid_marine_note": (
+            "Provisional strait research envelope bbox is much wider than actual narrow strait water area; "
+            "valid_marine_pixel_coverage uses actual <0m marine pixels only."
+            if is_narrow_strait
+            else "Raster envelope (bbox) is strictly separated from valid pixel and valid marine (<0m) pixel support."
+        ),
+        "coverage_classes": {
+            "domain_coverage": _ratio(
+                domain_area_km2,
+                domain_area_km2,
+                "unit_geodesic_domain_area_km2",
+                "wgs84_geodesic_polygon_area",
+            ),
+            "verified_coastline_coverage": _ratio(
+                verified_coastline_km,
+                total_coastline_km,
+                "unit_marine_coastline_km",
+                "wgs84_geodesic_coastline_length",
+                na_reason="NOT_APPLICABLE_NO_MARINE_COASTLINE",
+            ),
+            "raster_envelope_coverage": {
+                "classification": "ENVELOPE_ONLY_NOT_VALID_DATA_COVERAGE",
+                "gebco_envelope": _ratio(
+                    gebco_envelope_area_km2,
+                    domain_area_km2,
+                    "unit_geodesic_domain_area_km2",
+                    "vector_bbox_intersection_only",
+                ),
+                "emodnet_envelope": _ratio(
+                    emodnet_envelope_area_km2,
+                    domain_area_km2,
+                    "unit_geodesic_domain_area_km2",
+                    "vector_bbox_intersection_only",
+                ),
+                "copernicus_dem_envelope": _ratio(
+                    dem_envelope_area_km2,
+                    land_area_km2,
+                    "unit_land_area_km2",
+                    "vector_bbox_intersection_only",
+                    na_reason=land_na,
+                ),
+            },
+            "valid_raster_pixel_coverage": {
+                "gebco_valid_all_pixels": _ratio(
+                    gebco_valid_pixel_area_km2,
+                    domain_area_km2,
+                    "unit_geodesic_domain_area_km2",
+                    "windowed_raster_finite_non_nodata_pixel_mask",
+                ),
+                "emodnet_valid_all_pixels": _ratio(
+                    emodnet_valid_pixel_area_km2,
+                    marine_denominator_area_km2,
+                    marine_denominator_definition,
+                    "windowed_raster_finite_non_nodata_pixel_mask",
+                    na_reason=marine_na,
+                ),
+            },
+            "valid_marine_pixel_coverage": {
+                "gebco_marine_below_zero_m": _ratio(
+                    gebco_valid_marine_pixel_area_km2,
+                    marine_denominator_area_km2,
+                    marine_denominator_definition,
+                    "windowed_raster_finite_elevation_lt_0m_excludes_land",
+                    na_reason=marine_na,
+                ),
+                "emodnet_marine_below_zero_m": _ratio(
+                    emodnet_valid_marine_pixel_area_km2,
+                    marine_denominator_area_km2,
+                    marine_denominator_definition,
+                    "windowed_raster_finite_non_nodata_elevation_lt_0m",
+                    na_reason=marine_na,
+                ),
+            },
+            "valid_land_pixel_coverage": {
+                "copernicus_dem_land_dsm": _ratio(
+                    dem_valid_land_pixel_area_km2,
+                    land_area_km2,
+                    "unit_land_area_km2",
+                    "windowed_copernicus_glo30_finite_non_nodata_land_mask",
+                    na_reason=land_na,
+                ),
+            },
+            "common_valid_support": _ratio(
+                common_valid_marine_support_area_km2,
+                marine_denominator_area_km2,
+                marine_denominator_definition,
+                "windowed_common_grid_gebco_lt_0m_and_emodnet_valid_lt_0m",
+                na_reason=marine_na,
+            ),
+            "nearshore_support": _ratio(
+                nearshore_support_area_km2,
+                marine_denominator_area_km2,
+                marine_denominator_definition,
+                "high_resolution_nearshore_bathymetry_dtm_mask",
+                na_reason=marine_na,
+            ),
+            "vertical_datum_verified_support": _ratio(
+                vertical_datum_verified_area_km2,
+                domain_area_km2,
+                "unit_geodesic_domain_area_km2",
+                "verified_datum_transformation_artifact_coverage",
+            ),
+            "observational_support": {
+                "observed_station_or_runup_count": observational_support_count,
+                "status": (
+                    "OBSERVATIONS_AVAILABLE"
+                    if observational_support_count > 0
+                    else "NO_OBSERVATIONS_IN_TS1R_DEFERRED_TO_TS2"
+                ),
+                "calculation_method": "verified_historical_and_tide_gauge_count",
+            },
+        },
+        # Backward-compatible summary metrics block (now using true physical pixel masks & proper denominators!)
+        "metrics": {
+            "national_architectural_coverage": {
+                "numerator": round(domain_area_km2, 3),
+                "denominator": round(domain_area_km2, 3),
+                "fraction": 1.0 if domain_area_km2 > 0 else None,
+            },
+            "verified_coastline_coverage": {
+                "numerator": round(verified_coastline_km, 3),
+                "denominator": round(total_coastline_km, 3),
+                "fraction": (
+                    round(min(verified_coastline_km / total_coastline_km, 1.0), 6)
+                    if total_coastline_km > 0
+                    else None
+                ),
+            },
+            "actual_gebco_bathymetry_coverage": {
+                "numerator": round(gebco_valid_marine_pixel_area_km2, 3),
+                "denominator": round(marine_denominator_area_km2, 3),
+                "fraction": (
+                    round(
+                        min(
+                            gebco_valid_marine_pixel_area_km2
+                            / marine_denominator_area_km2,
+                            1.0,
+                        ),
+                        6,
+                    )
+                    if marine_denominator_area_km2 > 0
+                    else None
+                ),
+            },
+            "actual_emodnet_coverage": {
+                "numerator": round(emodnet_valid_marine_pixel_area_km2, 3),
+                "denominator": round(marine_denominator_area_km2, 3),
+                "fraction": (
+                    round(
+                        min(
+                            emodnet_valid_marine_pixel_area_km2
+                            / marine_denominator_area_km2,
+                            1.0,
+                        ),
+                        6,
+                    )
+                    if marine_denominator_area_km2 > 0
+                    else None
+                ),
+            },
+            "coastal_dem_coverage": {
+                "numerator": round(dem_valid_land_pixel_area_km2, 3),
+                "denominator": round(land_area_km2, 3),
+                "fraction": (
+                    round(min(dem_valid_land_pixel_area_km2 / land_area_km2, 1.0), 6)
+                    if land_area_km2 > 0
+                    else None
+                ),
+            },
+            "valid_common_support_coverage": {
+                "numerator": round(common_valid_marine_support_area_km2, 3),
+                "denominator": round(marine_denominator_area_km2, 3),
+                "fraction": (
+                    round(
+                        min(
+                            common_valid_marine_support_area_km2
+                            / marine_denominator_area_km2,
+                            1.0,
+                        ),
+                        6,
+                    )
+                    if marine_denominator_area_km2 > 0
+                    else None
+                ),
+            },
+            "high_resolution_nearshore_coverage": {
+                "numerator": round(nearshore_support_area_km2, 3),
+                "denominator": round(marine_denominator_area_km2, 3),
+                "fraction": (
+                    round(
+                        min(
+                            nearshore_support_area_km2 / marine_denominator_area_km2,
+                            1.0,
+                        ),
+                        6,
+                    )
+                    if marine_denominator_area_km2 > 0
+                    else None
+                ),
+            },
+            "vertical_datum_verified_coverage": {
+                "numerator": round(vertical_datum_verified_area_km2, 3),
+                "denominator": round(domain_area_km2, 3),
+                "fraction": (
+                    round(
+                        min(vertical_datum_verified_area_km2 / domain_area_km2, 1.0), 6
+                    )
+                    if domain_area_km2 > 0
+                    else None
+                ),
+            },
+            "scientific_simulation_readiness": {
+                "numerator": 0.0,
+                "denominator": round(domain_area_km2, 3),
+                "fraction": 0.0 if domain_area_km2 > 0 else None,
+            },
+        },
+    }
 
 
 def compute_9_metric_coverage_record(

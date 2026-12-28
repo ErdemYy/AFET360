@@ -28,7 +28,20 @@ from pydantic import BaseModel, ConfigDict, Field
 MIB: int = 1024 * 1024
 GIB: int = 1024 * 1024 * 1024
 
-BudgetCategory = Literal["smoke", "gebco", "emodnet", "copernicus_dem", "coastline"]
+BudgetCategory = Literal[
+    "smoke",
+    "gebco",
+    "emodnet",
+    "copernicus_dem",
+    "coastline",
+    "ts1r_dem_completion",
+    "ts2_historical",
+    "ts3_source_mechanisms",
+    "datum_coastal_research",
+    "ts6_exposure",
+    "ts7_sea_level_pilot",
+    "solver_benchmark",
+]
 
 TS1_BUDGET_LIMITS_BYTES: dict[str, int] = {
     "smoke": 20 * MIB,
@@ -58,16 +71,27 @@ def configure_cpu_thread_limits(max_threads: int = TS1_MAX_THREADS) -> None:
         os.environ[var] = limit
 
 
-def get_peak_os_rss_mib() -> float:
-    """Measure process Peak OS RSS in MiB (Windows & POSIX safe)."""
+def get_peak_os_rss_info() -> dict[str, Any]:
+    """Measure process Peak OS RSS in MiB (Windows 64-bit & POSIX safe).
+
+    Never fabricates 0.0 MiB: returns ``peak_os_rss_mib=None`` and
+    ``measurement_status="NOT_MEASURED"`` if OS measurement fails.
+    """
     try:
         import psutil  # type: ignore[import-untyped]
 
         mem = psutil.Process(os.getpid()).memory_info()
         peak = getattr(mem, "peak_wset", mem.rss)
-        return round(float(peak) / float(MIB), 2)
+        if peak and float(peak) > 0.0:
+            return {
+                "peak_os_rss_mib": round(float(peak) / float(MIB), 2),
+                "measurement_status": "MEASURED_OS_RSS",
+                "method": "psutil.Process.memory_info",
+            }
     except Exception:
         pass
+
+    # Windows native GetProcessMemoryInfo (explicit 64-bit HANDLE argtypes/restype)
     try:
         import ctypes
         from ctypes import wintypes
@@ -86,18 +110,64 @@ def get_peak_os_rss_mib() -> float:
                 ("PeakPagefileUsage", ctypes.c_size_t),
             ]
 
-        counters = _PROCESS_MEMORY_COUNTERS()
-        counters.cb = ctypes.sizeof(counters)
         windll = getattr(ctypes, "windll", None)
         if windll is not None:
-            hproc = windll.kernel32.GetCurrentProcess()
-            if windll.psapi.GetProcessMemoryInfo(
-                hproc, ctypes.byref(counters), counters.cb
-            ):
-                return round(float(counters.PeakWorkingSetSize) / float(MIB), 2)
+            k32 = windll.kernel32
+            psapi = windll.psapi
+            k32.GetCurrentProcess.argtypes = []
+            k32.GetCurrentProcess.restype = wintypes.HANDLE
+            psapi.GetProcessMemoryInfo.argtypes = [
+                wintypes.HANDLE,
+                ctypes.POINTER(_PROCESS_MEMORY_COUNTERS),
+                wintypes.DWORD,
+            ]
+            psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+            counters = _PROCESS_MEMORY_COUNTERS()
+            counters.cb = ctypes.sizeof(counters)
+            hproc = k32.GetCurrentProcess()
+            if psapi.GetProcessMemoryInfo(hproc, ctypes.byref(counters), counters.cb):
+                if counters.PeakWorkingSetSize > 0:
+                    return {
+                        "peak_os_rss_mib": round(
+                            float(counters.PeakWorkingSetSize) / float(MIB), 2
+                        ),
+                        "measurement_status": "MEASURED_OS_RSS",
+                        "method": "windows.psapi.GetProcessMemoryInfo",
+                    }
     except Exception:
         pass
-    return 0.0
+
+    # POSIX resource.getrusage fallback
+    try:
+        import resource
+        import sys
+
+        getrusage = getattr(resource, "getrusage", None)
+        rusage_self = getattr(resource, "RUSAGE_SELF", None)
+        if getrusage is not None and rusage_self is not None:
+            ru = getrusage(rusage_self)
+            # macOS returns bytes, Linux returns KiB
+            divisor = float(MIB) if sys.platform == "darwin" else 1024.0
+            if ru.ru_maxrss > 0:
+                return {
+                    "peak_os_rss_mib": round(float(ru.ru_maxrss) / divisor, 2),
+                    "measurement_status": "MEASURED_OS_RSS",
+                    "method": "posix.resource.getrusage",
+                }
+    except Exception:
+        pass
+
+    return {
+        "peak_os_rss_mib": None,
+        "measurement_status": "NOT_MEASURED",
+        "method": "UNAVAILABLE",
+    }
+
+
+def get_peak_os_rss_mib() -> float | None:
+    """Measure process Peak OS RSS in MiB, or None (NOT_MEASURED) if unavailable."""
+    val = get_peak_os_rss_info()["peak_os_rss_mib"]
+    return float(val) if val is not None else None
 
 
 def compute_file_sha256(path: Path, chunk_size: int = 1024 * 1024) -> tuple[str, int]:
@@ -222,10 +292,17 @@ class TsunamiBudgetLedger:
         self.save()
 
     def summary(self) -> dict[str, Any]:
-        by_cat = {
-            cat: self.category_bytes(cat)  # type: ignore[arg-type]
-            for cat in ("smoke", "coastline", "gebco", "emodnet", "copernicus_dem")
-        }
+        cats = sorted(
+            {
+                *(
+                    k
+                    for k in self.limits
+                    if k not in ("total_transfer", "new_disk")
+                ),
+                *(e.category for e in self.entries),
+            }
+        )
+        by_cat = {cat: self.category_bytes(cat) for cat in cats}  # type: ignore[arg-type]
         total = self.total_transfer_bytes()
         disk = self.current_disk_bytes()
         return {

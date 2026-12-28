@@ -43,7 +43,7 @@ from afet360_api.tsunami.acquisition import (  # noqa: E402
     compute_file_sha256,
     configure_cpu_thread_limits,
     download_streaming_verified,
-    get_peak_os_rss_mib,
+    get_peak_os_rss_info,
 )
 from afet360_api.tsunami.coastal_geography import (  # noqa: E402
     build_coastal_research_buffers,
@@ -840,12 +840,15 @@ def main() -> None:
     ]
 
     elapsed_s = round(time.perf_counter() - t0, 2)
-    peak_rss_mib = get_peak_os_rss_mib()
+    rss_info = get_peak_os_rss_info()
+    peak_rss_mib = rss_info["peak_os_rss_mib"]
     master = {
         "schema_version": "ts1.master_manifest.v1",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "elapsed_seconds": elapsed_s,
         "peak_os_rss_mib": peak_rss_mib,
+        "peak_os_rss_measurement_status": rss_info["measurement_status"],
+        "peak_os_rss_method": rss_info["method"],
         "budget_summary": ledger.summary(),
         "artifacts": art_records,
     }
