@@ -14,6 +14,7 @@ from .database import create_engine
 from .drought.routes import router as drought_router
 from .flood.routes import router as flood_router
 from .geospatial_routes import router as geospatial_router
+from .landslide.routes import router as landslide_router
 from .meteorology.routes import router as meteorology_router
 from .operational.earthquake_routes import router as earthquake_router
 from .operational.historical_routes import router as historical_router
@@ -66,6 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(geospatial_router)
     app.include_router(terrain_router)
     app.include_router(flood_router)
+    app.include_router(landslide_router)
     app.include_router(meteorology_router)
     app.include_router(drought_router)
     app.include_router(avalanche_router)
