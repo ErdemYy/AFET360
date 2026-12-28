@@ -1,0 +1,63 @@
+.meteorology h3 { font-size: 14px; margin-block: 12px 6px; }
+.meteorology .met-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(210px, 255px); gap: clamp(14px, 2vw, 24px); align-items: start; }
+.meteorology .met-primary { min-width: 0; }
+.meteorology .eq-inspector { border-radius: 8px; border-inline: 1px solid var(--edge); border-bottom: 1px solid var(--edge); }
+.meteorology .met-states { list-style: none; padding: 12px 0 0; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.meteorology .met-states li { color: var(--limited); background: var(--limited-bg); padding: 3px 6px; border-radius: 4px; }
+.meteorology .met-card { min-width: 0; background: var(--panel); border: 1px solid var(--edge); border-radius: 9px; padding: clamp(12px, 2vw, 20px); }
+.meteorology .met-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.meteorology .met-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-block: 12px; }
+.meteorology .met-kpis div { display: grid; gap: 2px; padding: 10px; border-radius: 6px; background: var(--raised); color: var(--sub); }
+.meteorology .met-kpis strong { color: var(--text); font-size: clamp(24px, 4vw, 38px); line-height: 1.1; }
+.meteorology .met-card-head h2 { font-size: var(--eq-section-title); line-height: 1.25; }
+.meteorology .met-card-head :is(code, p) { color: var(--sub); font-size: 12px; }
+.meteorology .met-section-selector, .meteorology .met-controls label, .meteorology .met-series { display: grid; align-content: end; gap: 4px; font-size: 12px; color: var(--sub); min-width: 0; }
+.meteorology .met-section-selector { margin-block: 16px 10px; width: min(100%, 440px); }
+.meteorology :is(select, input:not([type=checkbox])) { width: 100%; min-width: 0; min-height: 40px; padding: 6px 8px; border: 1px solid var(--edge); border-radius: 5px; color: var(--text); background: var(--raised); font: inherit; text-overflow: ellipsis; }
+.meteorology button { min-height: 38px; border-radius: 5px; }
+.meteorology button:disabled { cursor: default; }
+.meteorology .met-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 147px), 1fr)); align-items: end; gap: 9px; margin-block: 10px; }
+.meteorology .met-message { margin-block: 8px; padding: 12px; border: 1px solid var(--edge); border-radius: 6px; color: var(--limited); background: var(--raised); }
+.meteorology .met-message button { margin-top: 8px; }
+.meteorology .met-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); column-gap: 14px; }
+.meteorology .met-fields dd { min-width: 0; }
+.meteorology .met-values { padding-inline-start: 16px; font-weight: 400; }
+.meteorology .met-values > li + li { margin-block-start: 4px; }
+.meteorology .met-null { color: var(--limited); font: 12px Consolas, monospace; }
+.meteorology .met-caption { color: var(--sub); font-size: 12px; margin-block: 6px; overflow-wrap: anywhere; }
+.meteorology .met-pager { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; margin-block: 9px; }
+.meteorology .met-pager > :first-child { margin-inline-end: auto; }
+.meteorology .met-table-scroll { overflow: auto; max-width: 100%; }
+.meteorology table { border-collapse: collapse; width: 100%; font-size: 12px; text-align: start; }
+.meteorology :is(th, td) { padding: 7px 9px; border-bottom: 1px solid var(--edge); text-align: start; vertical-align: top; overflow-wrap: anywhere; min-width: 90px; }
+.meteorology th { background: var(--raised); color: var(--sub); }
+.meteorology summary { color: var(--accent); cursor: pointer; padding: 5px 0; }
+.meteorology .met-detail, .meteorology .met-station-detail { padding: 10px; margin-top: 12px; border: 1px solid var(--edge); border-radius: 6px; }
+.meteorology .met-map { position: relative; height: clamp(255px, 35vw, 475px); background: var(--map-bg); border-radius: 6px; overflow: hidden; }
+.meteorology .geo-canvas { position: absolute; inset: 0; }
+.meteorology .met-map-tools { position: absolute; right: 8px; top: 8px; display: grid; gap: 3px; }
+.meteorology .met-map-tools button { background: var(--panel); }
+.meteorology .met-map-credit { position: absolute; right: 7px; bottom: 7px; padding: 2px 6px; background: var(--panel); border-radius: 4px; color: var(--sub); font-size: 10px; }
+.meteorology .met-map-options .met-check { display: flex; align-items: center; align-self: center; }
+.meteorology .met-swatch { width: 9px; height: 9px; flex: none; border-radius: 50%; background: #237adc; }
+.meteorology .met-swatch.station { background: #43baff; }
+.meteorology .met-chart { padding: 12px; margin-block: 10px; background: var(--map-bg); border: 1px solid var(--edge); border-radius: 7px; overflow-wrap: anywhere; }
+.meteorology .met-chart svg { display: block; width: 100%; max-height: 350px; }
+.meteorology .met-chart svg text { fill: var(--sub); font-size: 13px; }
+.meteorology .met-chart-axis { fill: none; stroke: var(--sub); }
+.meteorology .met-dot { fill: var(--accent); }
+.meteorology .met-chart-line { stroke: var(--accent); }
+.meteorology .met-quantile { stroke: var(--depth); stroke-width: 8px; opacity: .65; }
+.meteorology .met-links { margin-block: 18px; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); gap: 7px; }
+.meteorology .met-links a { display: flex; align-items: center; gap: 8px; padding: 9px; min-height: 44px; background: var(--panel); border: 1px solid var(--edge); border-radius: 5px; }
+.meteorology .met-links a:hover { background: var(--raised); }
+.meteorology .met-links a svg:last-child { margin-inline-start: auto; color: var(--accent); }
+.meteorology .met-handoffs a, .meteorology.met-recovery a { color: var(--accent); text-decoration: underline; display: block; margin-block: 8px; }
+@media (max-width: 1140px) {
+  .meteorology .met-content { grid-template-columns: minmax(0, 1fr); }
+  .meteorology .met-states { flex-direction: row; flex-wrap: wrap; }
+}
+@media (max-width: 400px) {
+  .meteorology .eq-main { padding-inline: 12px; }
+  .meteorology .eq-global { display: none; }
+}

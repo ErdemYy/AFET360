@@ -114,7 +114,7 @@ export async function isolatedStack() {
     });
     ui = spawn(process.execPath, [next, "start", "--hostname", host, "--port", String(webPort)], {
       cwd: web, stdio: "ignore", windowsHide: true,
-      env: { ...env, NEXT_TELEMETRY_DISABLED: "1", AFET360_QUALITY_BUILD: "1",
+      env: { ...env, NEXT_TELEMETRY_DISABLED: "1", AFET360_QUALITY_BUILD: "1", AFET360_EARTHQUAKE_LOCAL_RESEARCH: "1",
         AFET360_WEB_API_BASE_URL: "http://" + host + ":" + apiRelay.port },
     });
     await Promise.all([waitForHttp(api, baseApi + "/health/ready"), waitForHttp(ui, baseWeb + "/")]);

@@ -1,0 +1,61 @@
+/* AFET360 research reference styles from PR #7 (0b73b71). */
+:where(.flood).eq-lab { --lab-round: 10px; }
+:where(.flood).eq-lab .eq-main { padding-top: clamp(23px, 3vw, 45px); }
+:where(.flood) .lab-panel { border: 1px solid var(--edge); background: var(--panel); }
+:where(.flood) .lab-field { display: grid; gap: 4px; min-width: 0; font-size: 11px; color: var(--sub); font-weight: 650; }
+:where(.flood) .lab-field { margin-top: 11px; }
+:where(.flood).eq-lab select { width: 100%; padding: 6px 9px; min-width: 0; min-height: var(--eq-control-height); border: 1px solid var(--edge); border-radius: 5px; background: var(--raised); color: var(--text); font: inherit; font-size: 13px; }
+:where(.flood) .lab-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(12px, 1.75vw, 23px); }
+:where(.flood) .lab-panel { min-width: 0; border-radius: var(--lab-round); padding: clamp(13px, 1.7vw, 22px); scroll-margin-top: 12px; }
+:where(.flood) .lab-wide { grid-column: 1 / -1; }
+:where(.flood) .lab-panel > header { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--edge); }
+:where(.flood) .lab-panel h2 { font-size: var(--eq-section-title); font-weight: 680; letter-spacing: -.023em; line-height: 1.24; }
+:where(.flood) .lab-panel header p, .flood .lab-copy { font-size: 12px; margin-top: 7px; line-height: 1.5; }
+:where(.flood) .lab-status { padding: 9px 0; color: var(--sub); }
+:where(.flood) .lab-status button { margin-left: 7px; }
+.flood .lab-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 129px), 1fr)); gap: 8px; padding-block: 9px; }
+:where(.flood) .lab-metrics > div { min-width: 0; background: var(--raised); border: 1px solid var(--edge); border-radius: 6px; padding: 7px 9px; }
+:where(.flood) .lab-metrics dt { font-size: 11px; color: var(--sub); line-height: 1.3; }
+:where(.flood) .lab-metrics dd { margin: 4px 0 0; font-size: 13px; font-weight: 630; overflow-wrap: anywhere; }
+:where(.flood) .lab-metrics dd code { font-weight: 500; }
+:where(.flood) .lab-disclosure { border-top: 1px solid var(--edge); margin-top: 9px; padding-top: 5px; }
+:where(.flood) .lab-disclosure summary { cursor: pointer; width: fit-content; padding: 6px 2px; color: var(--accent); font-size: 12px; font-weight: 680; }
+:where(.flood) .lab-table-scroll { overflow: auto; max-width: 100%; border: 1px solid var(--edge); border-radius: 6px; }
+:where(.flood) .lab-table-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:where(.flood) .lab-table { border-collapse: collapse; width: 100%; text-align: start; font-size: 12px; }
+:where(.flood) .lab-table :is(th, td) { text-align: start; padding: 8px 10px; white-space: nowrap; border-bottom: 1px solid var(--edge); }
+:where(.flood) .lab-table thead th { color: var(--sub); font-size: 11px; background: var(--raised); }
+:where(.flood) .lab-table tbody th { font-weight: 650; }
+:where(.flood) .lab-table :is(thead, tbody) tr > th:first-child { position: sticky; inset-inline-start: 0; z-index: 1; max-width: 29ch; white-space: normal; overflow-wrap: anywhere; background: var(--raised); }
+:where(.flood) .lab-table tr:last-child td, :where(.flood) .lab-table tbody tr:last-child th { border-bottom: 0; }
+:where(.flood) .lab-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:where(.flood) .lab-chart { border: 1px solid var(--edge); border-radius: 7px; background: var(--base); padding: 9px; }
+:where(.flood) .lab-chart figcaption { color: var(--sub); font-size: 12px; font-weight: 650; }
+.flood .lab-chart-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 5px 12px; padding: 5px 0; color: var(--sub); font-size: 11px; }
+:where(.flood) .lab-chart-legend li { display: flex; align-items: center; gap: 5px; }
+:where(.flood) .lab-chart-legend i { width: 11px; height: 7px; border-radius: 2px; background: var(--series, var(--sub)); }
+:where(.flood) .lab-chart-legend [data-style=fit] i { height: 2px; background: repeating-linear-gradient(to right, var(--series) 0 3px, transparent 3px 5px); }
+:where(.flood) .lab-chart svg { display: block; width: 100%; height: auto; min-height: 132px; overflow: visible; }
+:where(.flood) .lab-chart svg text { fill: var(--sub); font: 11px "Segoe UI", sans-serif; }
+:where(.flood) .lab-chart svg .lab-gridline, :where(.flood) .lab-chart svg .lab-marker { stroke: var(--edge); vector-effect: non-scaling-stroke; }
+:where(.flood) .lab-chart svg .lab-marker { stroke: var(--limited); stroke-dasharray: 3 4; }
+:where(.flood) .lab-chart svg [data-series] { fill: var(--series); }
+:where(.flood) .lab-chart svg path { stroke: var(--series); stroke-width: 1.5; fill: none; vector-effect: non-scaling-stroke; }
+:where(.flood) .lab-chart svg [data-style=fit] path { stroke-dasharray: 5 4; }
+:where(.flood) .lab-chart svg [data-style=bar] { opacity: .7; }
+:where(.flood) .lab-chart [data-series=accent] { --series: var(--accent); }
+:where(.flood) .lab-chart [data-series=magnitude] { --series: var(--magnitude); }
+:where(.flood) .lab-chart [data-series=depth] { --series: var(--depth); }
+:where(.flood) .lab-chart [data-series=limited] { --series: var(--limited); }
+:where(.flood) .lab-chart-tooltip { display: flex; flex-wrap: wrap; gap: 3px 9px; min-height: 22px; color: var(--sub); font-size: 11px; }
+:where(.flood) .lab-chart-tooltip b { color: var(--text); }
+:where(.flood) .lab-chart-inspect { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; color: var(--sub); font-size: 12px; }
+:where(.flood) .lab-chart-inspect input { flex: 1 1 100px; min-width: 0; margin: 0; min-height: 32px; accent-color: var(--accent); }
+:where(.flood) .lab-chart svg .lab-chart-cursor { stroke: var(--sub); stroke-width: 1; vector-effect: non-scaling-stroke; }
+@media (max-width: 740px) {
+  :where(.flood) .lab-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 470px) {
+  :where(.flood) .lab-chart svg text { font-size: 19px; }
+  :where(.flood) .lab-chart svg .lab-chart-alternate-tick { display: none; }
+}

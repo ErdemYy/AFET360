@@ -33,10 +33,11 @@ export function Status({ remote, t, retry }: { remote: Remote<unknown>; t: Trans
     {retry && <IconButton label={t("Yeniden dene", "Retry")} onClick={retry}><RefreshCw size={15}/></IconButton>}</div>;
 }
 
-export function SpatialHelp({ t }: { t: Translate }) {
+export function SpatialHelp({ t, national }: { t: Translate; national?: boolean }) {
   return <div className="guide">
     <div className="radar-emblem"><Radar size={34} strokeWidth={1.25} /></div>
-    <h2>{t("Muğla araştırma alanı", "Muğla research area")}</h2>
+    <h2>{national ? t("Türkiye afet araştırmaları", "Türkiye hazard research") : t("Muğla araştırma alanı", "Muğla research area")}</h2>
+    {national && <p>{t("Afetler menüsünden araştırma ekranlarına geçin. Buradaki gözlem katmanları Muğla pilotuna aittir.", "Open Hazards for research screens. Observation layers here cover the Muğla pilot.")}</p>}
     <p>{t("Haritada bir hücreyi ya da gözlem noktasını seçerek kaynağını ve geçerlilik zamanını inceleyin.", "Select a cell or observation on the map to inspect its source and validity times.")}</p>
     <div className="guide-row"><Layers3 size={17}/><span>{t("Katmanları karşılaştırın", "Compare layers")}</span></div>
     <div className="guide-row"><MapPin size={17}/><span>{t("Koordinat veya kayıt kimliğiyle arayın", "Search by coordinate or record ID")}</span></div>

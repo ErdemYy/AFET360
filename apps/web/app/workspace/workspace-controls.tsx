@@ -6,7 +6,7 @@ import { SelectField } from "./filters";
 import { layerName, stateName, time, type Translate } from "./strings";
 import { Fields, IconButton, Note, SpatialHelp } from "./ui";
 
-function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   const target = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = target.current;
