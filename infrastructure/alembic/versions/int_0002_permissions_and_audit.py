@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from alembic import op
+from sqlalchemy import text
 
 revision = "int_0002_permissions_and_audit"
 down_revision = "int_0001_multihazard_merge"
@@ -19,6 +20,18 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    connection = op.get_bind()
+    database = connection.scalar(text("SELECT current_database()"))
+    cfg = op.get_context().config
+    if not (
+        isinstance(database, str)
+        and database.startswith("afet360_test_")
+        and cfg is not None
+        and cfg.attributes.get("isolated_database") == database
+    ):
+        raise RuntimeError(
+            "INTEGRATION-01 downgrade requires an isolated test database."
+        )
     op.execute(
         """
         DROP TABLE IF EXISTS integration.import_quarantine;
