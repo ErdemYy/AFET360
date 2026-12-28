@@ -100,6 +100,10 @@ _ALLOWED_TSUNAMI_TABLES: frozenset[str] = frozenset(
         "tsunami_signal_replay_runs",
         "tsunami_official_bulletins",
         "tsunami_monitoring_readiness_status",
+        "tsunami_verification_classes",
+        "tsunami_observation_match_metrics",
+        "tsunami_uncertainty_decomposition",
+        "tsunami_ml_readiness_matrix",
     }
 )
 
@@ -1827,4 +1831,71 @@ async def get_tsunami_monitoring_readiness(connection: Database) -> dict[str, ob
         "live_workers_active": False,
         "persistent_downloaders_active": False,
         "official_warning_integration": "INACTIVE",
+    }
+
+
+# ---------------------------------------------------------------------------
+# TSUNAMI-8: Scientific Verification & Uncertainty (4 GETs -> 60 total)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/verification/classes")
+async def get_tsunami_verification_classes(connection: Database) -> dict[str, object]:
+    from .verification_engine import NINE_CLASS_VERIFICATION_PROTOCOL
+
+    total = await _count_tsunami_table(connection, "tsunami_verification_classes")
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "software_tests_are_scientific_validation": False,
+        "classes": list(NINE_CLASS_VERIFICATION_PROTOCOL),
+    }
+
+
+@router.get("/verification/metrics")
+async def get_tsunami_verification_metrics(connection: Database) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_observation_match_metrics")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT metric_domain, compatible_pair_count, status, bias, mae, rmse,
+               iou, is_operational_validation, detail_json
+        FROM tsunami.tsunami_observation_match_metrics
+        ORDER BY metric_domain
+        """,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "items": rows,
+    }
+
+
+@router.get("/verification/uncertainty")
+async def get_tsunami_verification_uncertainty(connection: Database) -> dict[str, object]:
+    from .verification_engine import ELEVEN_AXIS_UNCERTAINTY_DECOMPOSITION
+
+    total = await _count_tsunami_table(connection, "tsunami_uncertainty_decomposition")
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "scenarios_counted_as_probabilities": False,
+        "axes": list(ELEVEN_AXIS_UNCERTAINTY_DECOMPOSITION),
+    }
+
+
+@router.get("/verification/ml-readiness")
+async def get_tsunami_verification_ml_readiness(connection: Database) -> dict[str, object]:
+    from .verification_engine import ML_TRAINING_READINESS_MATRIX
+
+    total = await _count_tsunami_table(connection, "tsunami_ml_readiness_matrix")
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        **ML_TRAINING_READINESS_MATRIX,
     }
