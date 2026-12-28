@@ -31,3 +31,10 @@
 - Tüm modüllerde `forecast_active = false`, `official_warning = false`, `MODEL_NOT_TRAINED / NOT_MODEL_READY / NOT_CALIBRATED` rozetleri korunmalıdır.
 - Cross-hazard görünümlerinde `/api/v1/integration/cross-hazard/contracts` kullanılmalı ve `causal_claim_prohibited = true` uyarısı görünür olmalıdır.
 - Wildfire sekmesi mevcut izole Kaggle VIIRS hattı (`WAITING_FOR_VIIRS`) tamamlanana kadar ayrı tutulmalıdır.
+
+## 4. INTEGRATION-01R Güncellemesi (28 Aralık 2026 — Gerçek Veri Doluluk ve Parity)
+- Ortak importer (`artifact_registry.py` ve `importer.py`) sertleştirildi: `expected_sha256` ayrımı, fail-closed lisans allowlist, 6 artifact sınıfı, 0 BYTEA raster koruması, 28 canlı PostGIS doğrulamalı `DATASET_TABLE_CONTRACTS`, `LOADER_NOT_REGISTERED` / `EMPTY_SOURCE` / `IDEMPOTENT_NOOP` ayrımı, savepoint rollback ve `AuditWriteError`.
+- İzole araştırma PostGIS DB'sine (`afet360_test_int01r`) 7 afet modülünün gerçek tarihsel arşivleri aktarıldı (**341.347** afet satırı, **96** dolu tablo, Pass 2 idempotency **+0** satır, `42 MiB` `pg_dump`/`pg_restore` doğrulamalı):
+  - Earthquake `339.019` · Landslide `1.236` · Tsunami `580` · Flood `241` · Avalanche `141` · Meteorology `74` · Drought `56` (SPI→satellite yanlış eşlemesi kapatıldı, gerçek MODIS C6.1 aktarıldı).
+- Canlı `742` GET API taraması (`afet360_app`): `104` `POPULATED`, `421` `EMPTY`, `110` `METADATA_ONLY`, `1` `404`, `6` `422`, **`0` `503`**, **`0` `500`**.
+- `apps/web/` değişikliği hâlâ **0**'dır. Ayrıntılar: [INTEGRATION_01R_SCIENTIFIC_IMPORT_REPORT.md](INTEGRATION_01R_SCIENTIFIC_IMPORT_REPORT.md) · [INTEGRATION_01R_ARTIFACT_PARITY_REPORT.md](INTEGRATION_01R_ARTIFACT_PARITY_REPORT.md) · [INTEGRATION_01R_ACCEPTANCE_MATRIX.md](INTEGRATION_01R_ACCEPTANCE_MATRIX.md).
