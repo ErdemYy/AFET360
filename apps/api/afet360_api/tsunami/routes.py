@@ -31,6 +31,7 @@ from .readiness import (
 from .source_registry import (
     TSUNAMI_SOURCE_REGISTRY,
     is_tsunami_source_eligible_for_acquisition,
+    summarize_source_access_statuses,
 )
 from .taxonomy import (
     TSUNAMI_CROSS_HAZARD_HANDOFFS,
@@ -202,6 +203,7 @@ async def get_tsunami_sources(
         **IMMUTABLE_TSUNAMI_STATUS,
         "database_status": _db_status(persisted_count),
         "persisted_count": persisted_count,
+        "access_status_counts": summarize_source_access_statuses(),
         **_paginate(items, limit, offset),
     }
 
@@ -230,6 +232,7 @@ async def get_tsunami_methods(
         **IMMUTABLE_TSUNAMI_STATUS,
         "database_status": _db_status(persisted_count),
         "persisted_count": persisted_count,
+        "access_status_counts": summarize_source_access_statuses(),
         **_paginate(items, limit, offset),
     }
 
@@ -260,6 +263,7 @@ async def get_tsunami_variables(
         **IMMUTABLE_TSUNAMI_STATUS,
         "database_status": _db_status(persisted_count),
         "persisted_count": persisted_count,
+        "access_status_counts": summarize_source_access_statuses(),
         **_paginate(items, limit, offset),
     }
 

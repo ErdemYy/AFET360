@@ -15,9 +15,9 @@ Strict scientific separation:
 
 from __future__ import annotations
 
-TSUNAMI_PHASE: str = "TSUNAMI-0"
-TSUNAMI_SCHEMA_REVISION: str = "ts_0001_foundation"
-TSUNAMI_DOWN_REVISION: str = "av_0009_model_verification"
+TSUNAMI_PHASE: str = "TSUNAMI-0R"
+TSUNAMI_SCHEMA_REVISION: str = "ts_0002_ts0r_hardening"
+TSUNAMI_DOWN_REVISION: str = "ts_0001_foundation"
 
 IMMUTABLE_TSUNAMI_STATUS: dict[str, object] = {
     "phase": TSUNAMI_PHASE,

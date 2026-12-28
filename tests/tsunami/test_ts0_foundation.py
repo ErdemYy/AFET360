@@ -26,6 +26,7 @@ from afet360_api.tsunami.contracts import (
     TsunamiEventLocation,
     TsunamiEventProvenance,
     TsunamiUncertaintyMetadata,
+    VerticalDatumTransformationEvidence,
     validate_canonical_unit,
     validate_finite_float,
     validate_sequence_finite,
@@ -93,9 +94,9 @@ def _make_client(conn_override: Any) -> TestClient:
 
 
 def test_ts0_immutable_scientific_boundaries_and_taxonomy() -> None:
-    assert TSUNAMI_PHASE == "TSUNAMI-0"
-    assert TSUNAMI_SCHEMA_REVISION == "ts_0001_foundation"
-    assert TSUNAMI_DOWN_REVISION == "av_0009_model_verification"
+    assert TSUNAMI_PHASE == "TSUNAMI-0R"
+    assert TSUNAMI_SCHEMA_REVISION == "ts_0002_ts0r_hardening"
+    assert TSUNAMI_DOWN_REVISION == "ts_0001_foundation"
 
     assert (
         IMMUTABLE_TSUNAMI_STATUS["review_status"] == "REVIEW_REQUIRED_WITH_LIMITATIONS"
@@ -221,26 +222,40 @@ def test_ts0_units_coordinates_and_vertical_datum_separation() -> None:
     assert ok_same is True
     assert "IDENTICAL" in msg_same
 
-    with pytest.raises(ValueError, match="Silent vertical datum mixing prohibited"):
+    with pytest.raises(ValueError, match="VERTICAL_DATUM_RECONCILIATION_REQUIRED"):
         validate_vertical_datum_compatibility(
             "MEAN_SEA_LEVEL_MSL", "EGM2008_ORTHOMETRIC"
         )
-    with pytest.raises(ValueError, match="Silent vertical datum mixing prohibited"):
+    with pytest.raises(ValueError, match="VERTICAL_DATUM_RECONCILIATION_REQUIRED"):
         validate_vertical_datum_compatibility(
             "EGM2008_ORTHOMETRIC", "WGS84_ELLIPSOIDAL"
         )
-    with pytest.raises(ValueError, match="Silent vertical datum mixing prohibited"):
+    with pytest.raises(ValueError, match="VERTICAL_DATUM_RECONCILIATION_REQUIRED"):
         validate_vertical_datum_compatibility(
             "CHART_DATUM_LAT", "TURKISH_NATIONAL_VERTICAL_DATUM_TUDKA99"
         )
 
+    verified_evidence = VerticalDatumTransformationEvidence(
+        source_vertical_datum="MEAN_SEA_LEVEL_MSL",
+        target_vertical_datum="EGM2008_ORTHOMETRIC",
+        datum_realization="IHO-MSL-2020 -> EGM2008",
+        reference_epoch="2020.0",
+        geographical_applicability="Aegean Sea Test Domain",
+        transformation_method="MDT_CNES_CLS22 + EGM2008 Geoid Grid",
+        transformation_authority="CNES/AVISO + NGA",
+        transformation_grid_or_model_version="MDT-CNES-CLS22-v1",
+        transformation_artifact_sha256="a" * 64,
+        estimated_transformation_uncertainty_m=0.12,
+        verification_status="VERIFIED",
+        provenance="Synthetic unit-test verification fixture",
+    )
     ok_tx, msg_tx = validate_vertical_datum_compatibility(
         "MEAN_SEA_LEVEL_MSL",
         "EGM2008_ORTHOMETRIC",
-        explicit_datum_transformation_applied=True,
+        transformation_evidence=verified_evidence,
     )
     assert ok_tx is True
-    assert "EXPLICIT_TRANSFORM" in msg_tx
+    assert "COMPATIBLE_VERIFIED_TRANSFORM" in msg_tx
 
     # Wave metric physical consistency
     validate_wave_metric_physical_consistency(
@@ -346,6 +361,7 @@ def test_ts0_historical_event_integrity_invariants() -> None:
         event_time_utc=None,
         temporal_precision="YEAR_ONLY",
         event_year=1509,
+        calendar_system="JULIAN",
         location=TsunamiEventLocation(
             latitude_deg=40.9,
             longitude_deg=28.9,
@@ -380,6 +396,7 @@ def test_ts0_historical_event_integrity_invariants() -> None:
             event_time_utc=datetime(1509, 1, 1, 0, 0, tzinfo=timezone.utc),
             temporal_precision="YEAR_ONLY",
             event_year=1509,
+            calendar_system="JULIAN",
             location=TsunamiEventLocation(sea_basin="MARMARA_SEA"),
             spatial_precision="BASIN_OR_PROVINCE_COARSE",
             source_mechanism="SUBMARINE_EARTHQUAKE",
@@ -393,7 +410,7 @@ def test_ts0_historical_event_integrity_invariants() -> None:
 
     # 2. Earthquake magnitude alone CANNOT justify VERIFIED_* tsunami status
     with pytest.raises(
-        ValidationError, match="Earthquake magnitude alone cannot verify"
+        ValidationError, match="requires structured verification_evidence"
     ):
         CanonicalHistoricalTsunamiEvent(
             event_id="syn_ts_eq_only",
@@ -428,6 +445,7 @@ def test_ts0_historical_event_integrity_invariants() -> None:
             source_record_ids=("NOAA-1", "EMTC-2"),
             event_time_utc=None,
             temporal_precision="YEAR_ONLY",
+            event_year=1999,
             location=TsunamiEventLocation(sea_basin="AEGEAN_SEA"),
             spatial_precision="BASIN_OR_PROVINCE_COARSE",
             source_mechanism="SUBMARINE_EARTHQUAKE",

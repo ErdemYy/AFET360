@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from . import IMMUTABLE_TSUNAMI_STATUS
 from .contracts import (
+    CANONICAL_HISTORICAL_EVENT_FIELD_COUNT,
+    CANONICAL_HISTORICAL_EVENT_FIELD_NAMES,
     TSUNAMI_CONTRACT_VERSION,
     TsunamiDataQualityRecord,
     TsunamiLimitationEntry,
@@ -59,11 +61,14 @@ def build_tsunami_overview() -> dict[str, object]:
         **IMMUTABLE_TSUNAMI_STATUS,
         "contract_version": TSUNAMI_CONTRACT_VERSION,
         "scope_summary": (
-            "Scientific and technical foundation for Turkiye's national tsunami research module: "
-            "26-concept taxonomy, 8 non-substitutable product classes, 23 fail-closed data sources "
-            "with live TLS verification, 28 vertical-datum-guarded physical variables, 13 physical/numerical "
-            "methods, canonical 20-field historical tsunami event contract, 81-province & 7-coastal-system "
-            "geography architecture, 4 read-only cross-hazard handoffs, and additive ts_0001_foundation schema."
+            "Scientific and technical foundation for Turkiye's national tsunami research module "
+            "(TSUNAMI-0 + TSUNAMI-0R contract hardening): 26-concept taxonomy, 8 non-substitutable "
+            "product classes, 23 fail-closed data sources with 10-state access accounting, 28 "
+            "vertical-datum-guarded physical variables, 13 physical/numerical methods, canonical "
+            f"{CANONICAL_HISTORICAL_EVENT_FIELD_COUNT}-field historical tsunami event contract, "
+            "81-province & 7-coastal-system geography architecture (provisional 28-province coastal "
+            "classification pending TSUNAMI-1 geometric verification), 4 read-only cross-hazard "
+            "handoffs, and additive tsunami schema."
         ),
         "out_of_scope_in_ts0": [
             "National or regional numerical wave propagation simulation execution",
@@ -94,6 +99,11 @@ def build_tsunami_geography_overview() -> dict[str, object]:
         "national_admin_infrastructure_preserved": True,
         "admin_provinces_total": 81,
         "coastal_provinces_count": len(TURKIYE_COASTAL_PROVINCE_CODES),
+        "coastal_province_classification_status": "PROVISIONAL_COASTAL_PROVINCE_CLASSIFICATION",
+        "coastal_province_classification_note": (
+            "Fixed 28-province list is provisional until verified against real marine coastline "
+            "intersection geometry in TSUNAMI-1; discrepancies will be reported transparently."
+        ),
         "interior_provinces_count": 81 - len(TURKIYE_COASTAL_PROVINCE_CODES),
         "coastal_province_codes": list(TURKIYE_COASTAL_PROVINCE_CODES),
         "admin_boundary_source": (
@@ -221,13 +231,16 @@ def build_tsunami_geography_overview() -> dict[str, object]:
 
 
 def build_tsunami_events_readiness() -> dict[str, object]:
-    """Readiness report for the canonical 20-field historical tsunami event contract."""
+    """Readiness report for the canonical historical tsunami event contract (TSUNAMI-0R reconciled)."""
     return {
-        "phase": "TSUNAMI-0",
+        "phase": "TSUNAMI-0R",
+        "contract_version": TSUNAMI_CONTRACT_VERSION,
         "inventory_status": "SCHEMA_DEFINED_ZERO_EVENTS_INGESTED",
         "persisted_verified_events_count": 0,
         "training_positive_labels_count": 0,
         "negative_label_count": 0,
+        "canonical_field_count": CANONICAL_HISTORICAL_EVENT_FIELD_COUNT,
+        "canonical_fields": list(CANONICAL_HISTORICAL_EVENT_FIELD_NAMES),
         "canonical_minimum_fields": [
             "event_id",
             "source_record_ids",
@@ -252,8 +265,15 @@ def build_tsunami_events_readiness() -> dict[str, object]:
         ],
         "strict_invariants": {
             "missing_observations_stay_null": True,
+            "unique_non_empty_source_record_ids_required": True,
             "earthquake_magnitude_alone_proves_tsunami": False,
+            "station_id_alone_proves_wave_measurement": False,
+            "boolean_flag_alone_proves_tsunami_verification": False,
+            "structured_verification_evidence_required_for_verified": True,
             "year_only_records_fabricate_day_or_hour": False,
+            "month_only_preserves_year_and_month": True,
+            "ancient_records_require_explicit_calendar_system": True,
+            "negative_sea_level_anomaly_and_drawdown_preserved": True,
             "multi_source_records_auto_merged": False,
             "earthquakes_without_tsunami_record_are_negative_labels": False,
             "real_vs_synthetic_strictly_separated": True,

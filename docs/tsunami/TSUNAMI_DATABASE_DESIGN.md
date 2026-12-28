@@ -1,10 +1,10 @@
 # AFET360 — Tsunami Veritabanı Tasarımı (`TSUNAMI_DATABASE_DESIGN.md`)
 
-**Migration Revizyonu:** `ts_0001_foundation`
-**Down Revision:** `av_0009_model_verification`
+**Migration Revizyonları:** `ts_0001_foundation` → `ts_0002_ts0r_hardening` (additive)
+**Down Revision:** `av_0009_model_verification` → `ts_0001_foundation`
 **Şema:** `tsunami` (ayrı izole şema — mevcut `science`, `operational`, `meteorology`, `drought`, `avalanche` şemalarında sıfır değişiklik)
-**Toplam Tablo Sayısı:** **`13`** · **BYTEA Sütun Sayısı:** **`0`** · **GiST İndeksi:** **`1`** (`tsunami_coastal_units.geom`)
-**Uygulama Rolü İzni:** `afet360_app` yalnızca `USAGE ON SCHEMA tsunami` ve 13 tablo üzerinde **`SELECT`** yetkisine sahiptir (`INSERT`/`UPDATE`/`DELETE` yok).
+**Toplam Tablo Sayısı:** **`14`** (`13` TSUNAMI-0 + `1` TSUNAMI-0R `tsunami_vertical_datum_transformations`) · **BYTEA Sütun Sayısı:** **`0`** · **GiST İndeksi:** **`1`** (`tsunami_coastal_units.geom`)
+**Uygulama Rolü İzni:** `afet360_app` yalnızca `USAGE ON SCHEMA tsunami` ve 14 tablo üzerinde **`SELECT`** yetkisine sahiptir (`INSERT`/`UPDATE`/`DELETE` yok).
 
 ## 1. Tablo Kataloğu (13 Tablo)
 

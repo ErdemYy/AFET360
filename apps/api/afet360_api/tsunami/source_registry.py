@@ -67,6 +67,32 @@ AcquisitionStatus = Literal[
     "PARTIAL_PILOT_REUSED_LOCAL",
 ]
 
+SourceAccessStatus = Literal[
+    "PORTAL_REACHABLE",
+    "API_REACHABLE",
+    "PRODUCT_METADATA_VERIFIED",
+    "DOWNLOAD_ENDPOINT_VERIFIED",
+    "LICENSE_VERIFIED",
+    "AUTH_REQUIRED",
+    "PERMISSION_REQUIRED",
+    "NOT_ACQUIRED",
+    "VERIFIED_COMPLETE",
+    "TLS_OR_ACCESS_BLOCKED",
+]
+
+ALL_SOURCE_ACCESS_STATUSES: tuple[SourceAccessStatus, ...] = (
+    "PORTAL_REACHABLE",
+    "API_REACHABLE",
+    "PRODUCT_METADATA_VERIFIED",
+    "DOWNLOAD_ENDPOINT_VERIFIED",
+    "LICENSE_VERIFIED",
+    "AUTH_REQUIRED",
+    "PERMISSION_REQUIRED",
+    "NOT_ACQUIRED",
+    "VERIFIED_COMPLETE",
+    "TLS_OR_ACCESS_BLOCKED",
+)
+
 ALLOWED_ACQUISITION_LICENSE_STATUSES: frozenset[str] = frozenset(
     {"OPEN_VERIFIED", "OPEN_WITH_SHAREALIKE", "AUTH_AND_TERMS_REQUIRED"}
 )
@@ -99,6 +125,7 @@ class TsunamiDataSourceRecord(_StrictModel):
     scientific_limitations: str
     last_verified_utc: str
     acquisition_status: AcquisitionStatus
+    access_statuses: tuple[SourceAccessStatus, ...]
     production_ingestion_eligible: bool
     reused_from_afet360_module: str | None = None
 
@@ -128,6 +155,12 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:27:32+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_PORTAL_VERIFIED",
+        access_statuses=(
+            "API_REACHABLE",
+            "PRODUCT_METADATA_VERIFIED",
+            "LICENSE_VERIFIED",
+            "NOT_ACQUIRED",
+        ),
         production_ingestion_eligible=True,
     ),
     TsunamiDataSourceRecord(
@@ -153,6 +186,7 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:27:34+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_PORTAL_VERIFIED",
+        access_statuses=("PORTAL_REACHABLE", "NOT_ACQUIRED"),
         production_ingestion_eligible=False,
     ),
     TsunamiDataSourceRecord(
@@ -178,6 +212,7 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:27:35+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_LICENSE_REVIEW_REQUIRED",
+        access_statuses=("PORTAL_REACHABLE", "PERMISSION_REQUIRED", "NOT_ACQUIRED"),
         production_ingestion_eligible=False,
     ),
     TsunamiDataSourceRecord(
@@ -203,6 +238,11 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:31:00+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_ENDPOINT_ERROR_FAIL_CLOSED",
+        access_statuses=(
+            "TLS_OR_ACCESS_BLOCKED",
+            "PERMISSION_REQUIRED",
+            "NOT_ACQUIRED",
+        ),
         production_ingestion_eligible=False,
     ),
     TsunamiDataSourceRecord(
@@ -228,6 +268,7 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:28:04+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_LICENSE_REVIEW_REQUIRED",
+        access_statuses=("PERMISSION_REQUIRED", "NOT_ACQUIRED"),
         production_ingestion_eligible=False,
     ),
     # --- 2. EARTHQUAKE AND SOURCE MECHANISM ---
@@ -254,6 +295,7 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:27:36+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_LICENSE_REVIEW_REQUIRED",
+        access_statuses=("API_REACHABLE", "PERMISSION_REQUIRED", "NOT_ACQUIRED"),
         production_ingestion_eligible=False,
         reused_from_afet360_module="earthquake (metadata contract only)",
     ),
@@ -280,6 +322,12 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:27:37+00:00",
         acquisition_status="REUSED_READONLY_FROM_AFET360",
+        access_statuses=(
+            "API_REACHABLE",
+            "PRODUCT_METADATA_VERIFIED",
+            "LICENSE_VERIFIED",
+            "NOT_ACQUIRED",
+        ),
         production_ingestion_eligible=True,
         reused_from_afet360_module="earthquake (Phase 2D pilot & contract)",
     ),
@@ -306,6 +354,7 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:27:37+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_PORTAL_VERIFIED",
+        access_statuses=("API_REACHABLE", "LICENSE_VERIFIED", "NOT_ACQUIRED"),
         production_ingestion_eligible=True,
     ),
     TsunamiDataSourceRecord(
@@ -331,6 +380,7 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:27:38+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_PORTAL_VERIFIED",
+        access_statuses=("PORTAL_REACHABLE", "LICENSE_VERIFIED", "NOT_ACQUIRED"),
         production_ingestion_eligible=True,
     ),
     # --- 3. BATHYMETRY AND COASTAL TOPOGRAPHY ---
@@ -358,6 +408,7 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:27:47+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_PORTAL_VERIFIED",
+        access_statuses=("PORTAL_REACHABLE", "LICENSE_VERIFIED", "NOT_ACQUIRED"),
         production_ingestion_eligible=True,
     ),
     TsunamiDataSourceRecord(
@@ -384,6 +435,7 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:27:47+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_PORTAL_VERIFIED",
+        access_statuses=("PORTAL_REACHABLE", "LICENSE_VERIFIED", "NOT_ACQUIRED"),
         production_ingestion_eligible=True,
     ),
     TsunamiDataSourceRecord(
@@ -409,6 +461,7 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:27:53+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_PORTAL_VERIFIED",
+        access_statuses=("PORTAL_REACHABLE", "LICENSE_VERIFIED", "NOT_ACQUIRED"),
         production_ingestion_eligible=True,
     ),
     TsunamiDataSourceRecord(
@@ -435,6 +488,13 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:27:54+00:00",
         acquisition_status="PARTIAL_PILOT_REUSED_LOCAL",
+        access_statuses=(
+            "PORTAL_REACHABLE",
+            "PRODUCT_METADATA_VERIFIED",
+            "DOWNLOAD_ENDPOINT_VERIFIED",
+            "LICENSE_VERIFIED",
+            "NOT_ACQUIRED",
+        ),
         production_ingestion_eligible=True,
         reused_from_afet360_module="terrain (Phase 3C Mugla) & avalanche (AV-1R)",
     ),
@@ -462,6 +522,7 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:27:55+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_PORTAL_VERIFIED",
+        access_statuses=("API_REACHABLE", "LICENSE_VERIFIED", "NOT_ACQUIRED"),
         production_ingestion_eligible=True,
     ),
     TsunamiDataSourceRecord(
@@ -473,8 +534,8 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         geographic_coverage="Pacific, Atlantic, Caribbean, and Indian Oceans (ZERO buoys in Mediterranean/Marmara/Black Sea)",
         temporal_coverage="2000 to present (event-triggered 15-second / standard 15-minute)",
         native_resolution="Deep-ocean point pressure sensors (water column height)",
-        access_method="Open HTTPS NDBC/NCEI archives (probed URL returned HTTP 404 — fail-closed)",
-        api_or_service_status="HTTP_404_ON_PROBED_URLS_FAIL_CLOSED (2026-12-28T10:27:57Z & 10:30:59Z, TLS verify=True)",
+        access_method="Open HTTPS NDBC/NCEI archives (probed URL returned HTTP 404 — single URL 404 does NOT imply all provider products are absent; fail-closed)",
+        api_or_service_status="HTTP_404_ON_PROBED_URLS_FAIL_CLOSED (2026-12-28T10:27:57Z & 10:30:59Z, TLS verify=True; single URL 404 != provider-wide absence)",
         license="U.S. Government Public Domain",
         license_status="OPEN_VERIFIED",
         acquisition_permission="PERMITTED_WITH_ATTRIBUTION",
@@ -483,10 +544,13 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         estimated_data_size="0 B for Turkiye (no Mediterranean/Black Sea DART stations)",
         scientific_limitations=(
             "CRITICAL GEOGRAPHIC LIMITATION: NOAA DART has ZERO stations in the Mediterranean Sea, "
-            "Aegean Sea, Marmara Sea, or Black Sea. Useful only as global methodological benchmark."
+            "Aegean Sea, Marmara Sea, or Black Sea. Useful only as global methodological benchmark. "
+            "Note: HTTP 404 on probed URLs only invalidates those specific paths and does NOT imply "
+            "all NOAA NDBC/NCEI DART products are unavailable."
         ),
         last_verified_utc="2026-12-28T10:30:59+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_ENDPOINT_ERROR_FAIL_CLOSED",
+        access_statuses=("TLS_OR_ACCESS_BLOCKED", "LICENSE_VERIFIED", "NOT_ACQUIRED"),
         production_ingestion_eligible=False,
     ),
     TsunamiDataSourceRecord(
@@ -512,6 +576,7 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:27:58+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_PORTAL_VERIFIED",
+        access_statuses=("PORTAL_REACHABLE", "LICENSE_VERIFIED", "NOT_ACQUIRED"),
         production_ingestion_eligible=True,
     ),
     TsunamiDataSourceRecord(
@@ -537,6 +602,7 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:27:58+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_PORTAL_VERIFIED",
+        access_statuses=("PORTAL_REACHABLE", "LICENSE_VERIFIED", "NOT_ACQUIRED"),
         production_ingestion_eligible=True,
     ),
     TsunamiDataSourceRecord(
@@ -562,6 +628,7 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:27:59+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_LICENSE_REVIEW_REQUIRED",
+        access_statuses=("PORTAL_REACHABLE", "PERMISSION_REQUIRED", "NOT_ACQUIRED"),
         production_ingestion_eligible=False,
     ),
     TsunamiDataSourceRecord(
@@ -587,6 +654,7 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:28:00+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_AUTH_OR_TERMS_REQUIRED",
+        access_statuses=("PORTAL_REACHABLE", "AUTH_REQUIRED", "NOT_ACQUIRED"),
         production_ingestion_eligible=False,
     ),
     # --- 5. COASTAL EXPOSURE ---
@@ -613,6 +681,7 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:28:01+00:00",
         acquisition_status="PARTIAL_PILOT_REUSED_LOCAL",
+        access_statuses=("API_REACHABLE", "LICENSE_VERIFIED", "NOT_ACQUIRED"),
         production_ingestion_eligible=True,
         reused_from_afet360_module="avalanche (AV-7) & mugla pilot (Phase 3A)",
     ),
@@ -639,6 +708,12 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:28:01+00:00",
         acquisition_status="REUSED_READONLY_FROM_AFET360",
+        access_statuses=(
+            "PORTAL_REACHABLE",
+            "PRODUCT_METADATA_VERIFIED",
+            "LICENSE_VERIFIED",
+            "VERIFIED_COMPLETE",
+        ),
         production_ingestion_eligible=True,
         reused_from_afet360_module="avalanche (AV-7R WorldPop TUR 2020)",
     ),
@@ -665,6 +740,7 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:28:03+00:00",
         acquisition_status="NOT_ACQUIRED_TS0_PORTAL_VERIFIED",
+        access_statuses=("PORTAL_REACHABLE", "LICENSE_VERIFIED", "NOT_ACQUIRED"),
         production_ingestion_eligible=True,
     ),
     TsunamiDataSourceRecord(
@@ -690,6 +766,11 @@ TSUNAMI_SOURCE_REGISTRY: tuple[TsunamiDataSourceRecord, ...] = (
         ),
         last_verified_utc="2026-12-28T10:28:04+00:00",
         acquisition_status="PARTIAL_PILOT_REUSED_LOCAL",
+        access_statuses=(
+            "TLS_OR_ACCESS_BLOCKED",
+            "LICENSE_VERIFIED",
+            "NOT_ACQUIRED",
+        ),
         production_ingestion_eligible=True,
         reused_from_afet360_module="drought (DR-5) & avalanche (AV-1R)",
     ),
@@ -722,3 +803,12 @@ def is_tsunami_source_eligible_for_acquisition(
     if source.redistribution_permission == "REDISTRIBUTION_REQUIRES_ODBL_SHAREALIKE":
         return True, "ELIGIBLE_WITH_ODBL_SHAREALIKE_COMPLIANCE"
     return True, "ELIGIBLE_WITH_ATTRIBUTION"
+
+
+def summarize_source_access_statuses() -> dict[str, int]:
+    """Account separately for every required TSUNAMI-0R source access status."""
+    counts: dict[str, int] = {status: 0 for status in ALL_SOURCE_ACCESS_STATUSES}
+    for source in TSUNAMI_SOURCE_REGISTRY:
+        for st in source.access_statuses:
+            counts[st] += 1
+    return counts
