@@ -83,6 +83,11 @@ _ALLOWED_TSUNAMI_TABLES: frozenset[str] = frozenset(
         "tsunami_deformation_runs",
         "tsunami_source_sensitivity_runs",
         "tsunami_nonseismic_source_gaps",
+        "tsunami_numerical_benchmarks",
+        "tsunami_travel_time_runs",
+        "tsunami_propagation_runs",
+        "tsunami_virtual_gauge_outputs",
+        "tsunami_regional_domain_coverage",
     }
 )
 
@@ -1364,4 +1369,168 @@ async def get_tsunami_source_benchmarks(
         "database_status": _db_status(total),
         "engine_version": SOURCE_ENGINE_VERSION,
         "benchmarks": run_okada_analytical_benchmarks(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# TSUNAMI-4: Physical Wave Propagation Research (6 GETs -> 44 total)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/propagation/solvers")
+async def get_tsunami_propagation_solvers(connection: Database) -> dict[str, object]:
+    from .propagation_engine import SOLVER_CANDIDATES_COMPARISON
+
+    total = await _count_tsunami_table(connection, "tsunami_propagation_runs")
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "external_amr_solver_status": "DYNAMIC_SOLVER_NOT_RUN",
+        "solvers": list(SOLVER_CANDIDATES_COMPARISON),
+    }
+
+
+@router.get("/propagation/benchmarks")
+async def get_tsunami_propagation_benchmarks(connection: Database) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_numerical_benchmarks")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT benchmark_id, solver_version, status, tolerance,
+               metrics_json, operational_turkey_validation
+        FROM tsunami.tsunami_numerical_benchmarks
+        ORDER BY benchmark_id
+        """,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "items": rows,
+    }
+
+
+@router.get("/propagation/travel-times")
+async def get_tsunami_propagation_travel_times(
+    connection: Database,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_travel_time_runs")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT travel_time_id, pilot_id, basin, engine_version,
+               bathymetry_artifact_sha256, vertical_datum,
+               is_hydrodynamic_simulation, is_validated_physical_arrival_time,
+               reachable_water_cells, disconnected_water_cells,
+               max_travel_time_min, gauge_travel_times_json
+        FROM tsunami.tsunami_travel_time_runs
+        ORDER BY travel_time_id
+        LIMIT :limit OFFSET :offset
+        """,
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/propagation/runs")
+async def get_tsunami_propagation_runs(
+    connection: Database,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_propagation_runs")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT pilot_id, scenario_id, pilot_type, basin, model_version,
+               bathymetry_artifact, bathymetry_artifact_sha256, vertical_datum,
+               grid_shape_json, grid_spacing_m_json, boundary_conditions,
+               initial_conditions, dt_s, n_steps, duration_s, cfl_max,
+               termination_status, max_amplitude_m, min_elevation_anomaly_m,
+               arrival_time_definition, uncertainty_note, elapsed_seconds
+        FROM tsunami.tsunami_propagation_runs
+        ORDER BY pilot_id
+        LIMIT :limit OFFSET :offset
+        """,
+        {"limit": limit, "offset": offset},
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/propagation/virtual-gauges")
+async def get_tsunami_propagation_virtual_gauges(
+    connection: Database,
+    pilot_id: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_virtual_gauge_outputs")
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    where_sql = ""
+    if pilot_id is not None:
+        where_sql = "WHERE pilot_id = :pilot_id"
+        params["pilot_id"] = pilot_id.strip()
+    rows = await _fetch_rows(
+        connection,
+        f"""
+        SELECT gauge_output_id, pilot_id, gauge_id, water_depth_m,
+               max_amplitude_m, min_elevation_anomaly_m,
+               first_arrival_1cm_threshold_min, arrival_time_definition
+        FROM tsunami.tsunami_virtual_gauge_outputs
+        {where_sql}
+        ORDER BY pilot_id, gauge_id
+        LIMIT :limit OFFSET :offset
+        """,
+        params,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/propagation/domain-coverage")
+async def get_tsunami_propagation_domain_coverage(
+    connection: Database,
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_regional_domain_coverage")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT basin, pilot_simulations_run, bathymetry_support, status
+        FROM tsunami.tsunami_regional_domain_coverage
+        ORDER BY basin
+        """,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "items": rows,
     }
