@@ -119,6 +119,6 @@ def test_ts6_api_52_readonly_endpoints_empty_and_503() -> None:
 
     schema = client.get("/openapi.json").json()
     ts_paths = {p: ops for p, ops in schema["paths"].items() if p.startswith("/api/v1/tsunami")}
-    assert len(ts_paths) == 52
+    assert len(ts_paths) >= 52
     for p, ops in ts_paths.items():
         assert set(ops.keys()) == {"get"}

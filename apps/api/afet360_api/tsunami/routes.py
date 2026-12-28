@@ -96,6 +96,10 @@ _ALLOWED_TSUNAMI_TABLES: frozenset[str] = frozenset(
         "tsunami_exposure_provincial_buffers",
         "tsunami_exposure_osm_inventory",
         "tsunami_exposure_source_licenses",
+        "tsunami_live_adapter_contracts",
+        "tsunami_signal_replay_runs",
+        "tsunami_official_bulletins",
+        "tsunami_monitoring_readiness_status",
     }
 )
 
@@ -1737,4 +1741,90 @@ async def get_tsunami_exposure_disclosures(connection: Database) -> dict[str, ob
         **IMMUTABLE_TSUNAMI_STATUS,
         "database_status": _db_status(total),
         **EXPOSURE_DISCLOSURES,
+    }
+
+
+# ---------------------------------------------------------------------------
+# TSUNAMI-7: Monitoring & Early-Warning Integration Readiness (4 GETs -> 56)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/monitoring/adapters")
+async def get_tsunami_monitoring_adapters(connection: Database) -> dict[str, object]:
+    from .monitoring_readiness import LIVE_ADAPTER_CONTRACTS, LIVE_INTEGRATION_STATUS
+
+    total = await _count_tsunami_table(connection, "tsunami_live_adapter_contracts")
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "live_integration_status": LIVE_INTEGRATION_STATUS,
+        "live_workers_active": False,
+        "adapters": list(LIVE_ADAPTER_CONTRACTS),
+    }
+
+
+@router.get("/monitoring/signal-replay")
+async def get_tsunami_monitoring_signal_replay(connection: Database) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_signal_replay_runs")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT replay_id, station_id, event_reference, status,
+               median_sampling_interval_s, max_positive_residual_m,
+               min_negative_residual_m, negative_withdrawals_preserved,
+               algorithmic_candidate_is_confirmed_tsunami,
+               false_alarm_rate_calibrated, summary_json
+        FROM tsunami.tsunami_signal_replay_runs
+        ORDER BY replay_id
+        """,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "items": rows,
+    }
+
+
+@router.get("/monitoring/bulletins")
+async def get_tsunami_monitoring_bulletins(connection: Database) -> dict[str, object]:
+    from .monitoring_readiness import LIVE_INTEGRATION_STATUS
+
+    total = await _count_tsunami_table(connection, "tsunami_official_bulletins")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT message_id, issuing_authority, issue_time_utc, event_time_utc,
+               revision_version, update_or_cancellation, affected_region,
+               official_status, source_provenance, expiry_utc, ingestion_latency_s
+        FROM tsunami.tsunami_official_bulletins
+        ORDER BY issue_time_utc DESC
+        """,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "live_integration_status": LIVE_INTEGRATION_STATUS,
+        "afet360_issues_official_bulletins": False,
+        "total_count": total,
+        "items": rows,
+    }
+
+
+@router.get("/monitoring/readiness")
+async def get_tsunami_monitoring_readiness(connection: Database) -> dict[str, object]:
+    from .monitoring_readiness import LIVE_INTEGRATION_STATUS
+
+    total = await _count_tsunami_table(connection, "tsunami_monitoring_readiness_status")
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "live_integration_status": LIVE_INTEGRATION_STATUS,
+        "live_workers_active": False,
+        "persistent_downloaders_active": False,
+        "official_warning_integration": "INACTIVE",
     }
