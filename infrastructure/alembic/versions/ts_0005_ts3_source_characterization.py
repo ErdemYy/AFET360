@@ -11,7 +11,7 @@ from pathlib import Path
 from alembic import op
 from sqlalchemy import text
 
-revision = "ts_0005_ts3_source_characterization"
+revision = "ts_0005_ts3_source_char"
 down_revision = "ts_0004_ts2_historical_inventory"
 branch_labels = None
 depends_on = None
