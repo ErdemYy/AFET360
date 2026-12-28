@@ -21,6 +21,7 @@ from .operational.weather_routes import router as weather_router
 from .operational.wildfire_routes import router as wildfire_router
 from .routes import router
 from .terrain.routes import router as terrain_router
+from .tsunami.routes import router as tsunami_router
 
 logger = logging.getLogger("afet360.api")
 
@@ -66,6 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(meteorology_router)
     app.include_router(drought_router)
     app.include_router(avalanche_router)
+    app.include_router(tsunami_router)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(

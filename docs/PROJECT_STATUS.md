@@ -431,3 +431,12 @@ Onaylanan kapsam MuÄŸla pilotu ve orman yangÄ±nÄ± tehlikesi, Next.js/TypeS
   - Çalışan `/openapi.json` paritesi: **`138/138`** salt okunur `GET` endpoint'i korundu.
   - 11 zorunlu AV-9 final raporu + 8 zorunlu Codex `AV-FE-01` frontend devir belgesi (`READY_FOR_FRONTEND_IMPLEMENTATION_WITH_LIMITATIONS`) teslim edildi.
   - `apps/web/` = `0` değişiklik, diğer afet modüllerinde `0` runtime değişikliği, Graphify `NOT_RUN`, 14 değişmez bilimsel statü korundu, main merge yapılmadı.
+
+
+## TSUNAMI-0 Ulusal Tsunami Bilimsel ve Teknik Temel Durumu (28 Aralık 2026)
+
+- **Taban:** PR #53 (`antigravity/avalanche-av9-final-backend-review`, Exact HEAD `4167f9ebf00f963adbd51c4abee3fcfc800a15d9`, Full CI `52132446830` SUCCESS, `av_0009_model_verification`).
+- **Branch / Worktree:** `antigravity/tsunami-ts0-foundation` (`AFET360-Tsunami-Foundation`, Stacked Draft PR → PR #53).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · **`TSUNAMI-1: PLANNED_NOT_STARTED`**.
+- **Teslimat:** `apps/api/afet360_api/tsunami/` (26 kavram, 8 ürün sınıfı, 23 fail-closed kaynak, 28 dikey datum korumalı değişken, 13 fiziksel/sayısal yöntem, 20 alanlı kanonik tarihsel olay sözleşmesi, 81 il / 28 kıyı ili / 7 kıyı ve sınır ötesi kaynak sistemi, 4 salt okunur çapraz afet handoff'u, **`11`** salt okunur `/api/v1/tsunami/*` GET API), `ts_0001_foundation` additive migration (**`13`** tablo, `0 BYTEA`, `1` GiST, `afet360_app` SELECT-only), `tests/tsunami/test_ts0_foundation.py` (`33/33` TSUNAMI + regresyon pytest PASS, Ruff `0`, Mypy `0`), izole PostGIS `upgrade → downgrade → re-upgrade` & SELECT-only QA **PASS** (`17,56 s`, Peak OS RSS `103,90 MiB`), canlı metadata prob transferi `7.217 B` (`<= 20 MiB`, TLS `verify=True`), 13 zorunlu `TSUNAMI_*` dokümanı.
+- **Korunan Sınırlar:** `apps/web/` = `0`, diğer tüm afet çalışma hatları (Earthquake PR #7, Flood PR #10–13, Landslide PR #14–18/#25, Meteorology PR #19–30, Drought PR #31–44, Avalanche PR #43–54, Wildfire Colab/Drive) ve kalıcı DB'ler korundu, Graphify `NOT_RUN`, tüm değişmez bilimsel statüler (`MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `forecast_active=false`, `official_tsunami_warning=false` vb.) korundu.
