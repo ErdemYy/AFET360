@@ -618,3 +618,34 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
   - PR #63 (`ts8-verification-uncertainty`): `825b287f...` · CI `52297632815` **SUCCESS** (9 doğrulama sınıfı, 11 belirsizlik ekseni, 8B ML matrisi)
   - PR #64 (`ts9-final-backend-review`): `ts_0010_ts8_verification` head, **`56`** tablo, **`60/60`** canlı GET API PASS (`36` populated, `24` empty), `30/30` disk artifact SHA-256 eşleşti, 18 final/Codex devir belgesi.
 - **Sonraki Adım (Kullanıcı Açık Onayıyla):** Codex **`TS-FE-01`** (`docs/tsunami/TSUNAMI_FRONTEND_HANDOFF.md`).
+
+
+## INTEGRATION_01_MULTIHARD_BACKEND_CONSOLIDATION_HANDOFF (2026-12-28)
+
+- **Tarih ve ajan:** 28 Aralık 2026 · Google Antigravity · Dal `antigravity/integration-01-multihazard-backend` (stacked on `antigravity/tsunami-ts9-final-backend-review`, PR #64).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (kullanıcı açık onayı olmadan `ACCEPTED` veya `CLOSED` ilan edilmez).
+- **Birleştirilen 7 Afet Backend Modülü:**
+  - Taban: `TS_PR64` (`87472a0062`) — halihazırda `main` + `Meteorology (PR #29)` + `Drought (PR #42)` + `Avalanche (PR #53)` + `Tsunami (PR #64)` zincirini içerir.
+  - Birleştirilen dallar: `Flood (PR #12, 50812c04f2)`, `Landslide (PR #18, 44bc0b6d00)`, `Earthquake (PR #7, 0b73b71101 — yalnız backend dosyaları, 0 apps/web/ farkı)`.
+  - `Wildfire`: İzole korundu (Kaggle/Drive/lease/ledger/raw arşivlere 0 müdahale).
+- **Birleşik Veritabanı ve RBAC:**
+  - Tekil Alembic head: `int_0002_permissions_and_audit` (`69` revizyon, `9` şema, `488` tablo, `0` drift, `upgrade -> base -> head` PASS, `pg_dump -> pg_restore` PASS).
+  - Kuraklık-5 `10` uydu/bitki tablosu eksik `SELECT` yetkisi onarıldı; `afet360_importer` (`NOLOGIN`, `NOSUPERUSER`, `DELETE=False`) ve `integration.{import_audit_journal,import_quarantine}` eklendi.
+- **Birleşik API & 503 Çözümleri:**
+  - `742` GET endpoint (`0` duplicate, `0` mutasyon), `637+5` canlı GET taramasında `0` hatalı 503 (`6` Kuraklık `CAST(:param AS TEXT)` + `1` Çığ `terrain/coverage` `source_revision` iletimi çözüldü; kapalı DB'de gerçek `HTTP 503` korundu).
+- **Doğrulama:** `478` birleşik Python testi (`424` 7-afet + `54` Deprem) `0` hata; `scripts.quality Security` `4/4 PASS` (`gitleaks`, `uv-audit`, `pnpm-audit`, `actionlint`); `ruff` `0`, `mypy` `0`; `apps/web/` `0` değişiklik; `0 B` yeni büyük veri indirmesi; pik bellek `19,21 MiB`; izole PostGIS `45,44 MiB`.
+- **Sonraki Adım:** Kullanıcı onayı sonrası **INTEGRATION-02 (Frontend Consolidation)** için Codex devri hazırdır ([INTEGRATION_02_FRONTEND_HANDOFF.md](reports/INTEGRATION_02_FRONTEND_HANDOFF.md)).
+
+
+## INTEGRATION_01R_SCIENTIFIC_IMPORT_HARDENING_HANDOFF (2026-12-28)
+
+- **Tarih ve ajan:** 28 Aralık 2026 · Google Antigravity · Dal `antigravity/integration-01-multihazard-backend` (PR #66 · Başlangıç HEAD `1f174e4bf719a13de6974aa699eda1791ec2a6c7`).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`**.
+- **Sertleştirilen Ortak Importer & Artifact Registry:**
+  - `artifact_registry.py`: `expected_sha256` vs `computed_sha256` ayrımı (`DISCOVERED_UNVERIFIED` asla `VERIFIED` sayılmaz), fail-closed hash uyuşmazlığı, fail-closed lisans allowlist (`ALLOWED_LICENSE_STATUSES` + `BLOCKED_LICENSE_ID_TOKENS`), 6 artifact sınıfı (`METADATA`, `SCIENTIFIC_RESULT`, `FITTED_PARAMETER`, `OBSERVATION`, `RASTER`, `GEOMETRY`), aktif/superseded/sentetik koruması ve genişletilmiş 7-afet yerel kayıt defteri (keşfedilen `eshm20_numerical_bundle.json` ve `AFET360/.local/landslide/` arşivleri eklendi; bulunamayan `ls3r_terrain_summary.json` uydurulmadan `ARTIFACT_NOT_FOUND` korundu).
+  - `importer.py`: 28 canlı PostGIS `information_schema.columns` doğrulamalı `DATASET_TABLE_CONTRACTS` (SPI→`drought_satellite_products` yanlış eşlemesi kalıcı olarak kapatıldı), `validate_scientific_record`, `RegisteredLoader`, `LOADER_NOT_REGISTERED` fail-closed, `EMPTY_SOURCE` vs `IDEMPOTENT_NOOP` ayrımı, `BatchLoadStats` muhasebe değişmezi, savepoint rollback ve fail-closed `AuditWriteError`.
+- **İzole Araştırma DB Doldurma & Doğrulama (`afet360_test_int01r`, port `55492`, 0 kalıcı DB teması):**
+  - `scripts/integration01r_research_db_populate.py` (checkpoint/resume, `afet360_test_*` kilidi, `0 B` yeni indirme, CPU-only `<=2` thread): **341.347** gerçek afet satırı (`96` dolu tablo; önceki `2` satırdan artış — Earthquake `339.019`, Landslide `1.236`, Tsunami `580`, Flood `241` [`61` DFO reddedildi], Avalanche `141`, Meteorology `74`, Drought `56`), Pass 2 idempotency **+0** satır, DB boyutu `247,36 MiB`, `42 MiB` `pg_dump`→`pg_restore` tam parite PASS.
+  - Canlı `742` GET API taraması (`afet360_app`): `104` `POPULATED`, `421` `EMPTY`, `110` `METADATA_ONLY`, `1` `404`, `6` `422`, `0` `503`, `0` `500`.
+- **Kalite ve Güvenlik Kapıları:** `ruff` 0, `mypy` 0, `pytest tests/integration/` `23/23 PASS`, `scripts.quality Security` `4/4 PASS` (`gitleaks`, `uv-audit`, `pnpm-audit`, `actionlint`), `apps/web/` `0` değişiklik, Graphify `NOT_RUN`.
+- **Raporlar:** [INTEGRATION_01R_SCIENTIFIC_IMPORT_REPORT.md](reports/INTEGRATION_01R_SCIENTIFIC_IMPORT_REPORT.md) · [INTEGRATION_01R_ARTIFACT_PARITY_REPORT.md](reports/INTEGRATION_01R_ARTIFACT_PARITY_REPORT.md) · [INTEGRATION_01R_ACCEPTANCE_MATRIX.md](reports/INTEGRATION_01R_ACCEPTANCE_MATRIX.md).

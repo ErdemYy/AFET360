@@ -241,3 +241,27 @@
 !docs/meteorology/METEOROLOGY_CLIMATOLOGY_API_CONTRACT.md
 !docs/meteorology/METEOROLOGY_EXTREME_INDEX_REGISTRY.md
 !docs/meteorology/METEOROLOGY_MET4_RESEARCH_PLAN.md
+# Phase FL-0 Flood scientific foundation allowlist (raw satellite/raster archives, checkpoints, credentials, and reports remain excluded via /.local/, /.env*, /docs/reports/).
+!/docs/flood/
+!/docs/flood/*.md
+!/docs/flood/contracts/
+!/docs/flood/contracts/*.json
+!/docs/adr/0011-flood-national-hydrological-architecture.md
+!/docs/adr/0012-flood-crs-and-multiresolution-strategy.md
+!/docs/adr/0013-flood-acquisition-and-storage-boundaries.md
+
+# Phase FL-1 Flood geospatial/hydrological engine, runner, migration, and tests (raw rasters, archives, checkpoints remain excluded via /.local/ and /.env*).
+!/apps/api/afet360_api/flood/
+!/apps/api/afet360_api/flood/*.py
+!/scripts/flood_fl1.py
+!/tests/flood/
+!/tests/flood/*.py
+
+# INTEGRATION-01 Multi-Hazard Backend Consolidation allowlist
+!/apps/api/afet360_api/integration/
+!/apps/api/afet360_api/integration/*.py
+!/tests/integration/
+!/tests/integration/*.py
+!/infrastructure/alembic/versions/int_0001_multihazard_merge.py
+!/infrastructure/alembic/versions/int_0002_permissions_and_audit.py
+!/infrastructure/alembic/versions/int_0002_permissions_and_audit.sql

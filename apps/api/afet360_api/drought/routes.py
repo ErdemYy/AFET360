@@ -550,7 +550,7 @@ async def get_drought_basins(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, object]:
-    where = "WHERE (:bst IS NULL OR basin_source_type = :bst)"
+    where = "WHERE (CAST(:bst AS TEXT) IS NULL OR basin_source_type = CAST(:bst AS TEXT))"
     page = await _fetch_paginated_rows(
         connection,
         f"SELECT COUNT(*) FROM drought.drought_basin_geometries {where}",
@@ -712,7 +712,10 @@ async def get_drought_grids_crosswalk(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, object]:
-    where = "WHERE (:tg IS NULL OR target_group = :tg) AND (:tlt IS NULL OR target_level_tag = :tlt)"
+    where = (
+        "WHERE (CAST(:tg AS TEXT) IS NULL OR target_group = CAST(:tg AS TEXT)) "
+        "AND (CAST(:tlt AS TEXT) IS NULL OR target_level_tag = CAST(:tlt AS TEXT))"
+    )
     page = await _fetch_paginated_rows(
         connection,
         f"SELECT COUNT(*) FROM drought.drought_spatial_crosswalk {where}",
@@ -763,7 +766,7 @@ async def get_drought_land_cover_summaries(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, object]:
-    where = "WHERE (:et IS NULL OR entity_type = :et)"
+    where = "WHERE (CAST(:et AS TEXT) IS NULL OR entity_type = CAST(:et AS TEXT))"
     page = await _fetch_paginated_rows(
         connection,
         f"SELECT COUNT(*) FROM drought.drought_land_cover_summaries {where}",
@@ -800,7 +803,7 @@ async def get_drought_acquisition_packages(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, object]:
-    where = "WHERE (:st IS NULL OR state = :st)"
+    where = "WHERE (CAST(:st AS TEXT) IS NULL OR state = CAST(:st AS TEXT))"
     return await _fetch_paginated_rows(
         connection,
         f"SELECT COUNT(*) FROM drought.drought_acquisition_packages {where}",
@@ -820,7 +823,7 @@ async def get_drought_assets(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, object]:
-    where = "WHERE (:sid IS NULL OR source_id = :sid)"
+    where = "WHERE (CAST(:sid AS TEXT) IS NULL OR source_id = CAST(:sid AS TEXT))"
     page = await _fetch_paginated_rows(
         connection,
         f"SELECT COUNT(*) FROM drought.drought_observation_asset_metadata {where}",
@@ -893,7 +896,7 @@ async def get_drought_monthly_availability(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, object]:
-    where = "WHERE (:sid IS NULL OR source_id = :sid)"
+    where = "WHERE (CAST(:sid AS TEXT) IS NULL OR source_id = CAST(:sid AS TEXT))"
     page = await _fetch_paginated_rows(
         connection,
         f"SELECT COUNT(*) FROM drought.drought_monthly_coverage {where}",

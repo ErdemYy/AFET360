@@ -1,0 +1,7 @@
+# Artçı deprem modellerinin görselleştirilmesi
+
+Omori–Utsu eğrisi donmuş backend parametrelerinden `n(t) = K / (t + c)^p` ile hesaplanır. Backend `K` için `events * days^(p-1)`, `c` için gün, `p` için boyutsuz katsayı verir. `t` ana şoktan sonraki gün, `n(t)` olay/gündür. Yalnız yakınsamış ve görüntülenebilir uyum, pozitif sonlu parametreler ve sözleşmedeki kapalı uyum penceresi kullanılır. Sınır çözümünün etiketi korunur. Eğri logaritmik düşey eksende, eksen birimleri ve klavyeyle açılan tabloyla birlikte görünür. Kayıtlı %95 parametre aralıkları tabloda gösterilir. Ortak eğri güven bandı ve gözlenen oran serisi çalışma zamanında sağlanmıyor.
+
+Kayıtlı ETAS çalışması sonlu ve asimptotik dallanma oranını, örneklemi, yakınsamayı, sınır bayraklarını ve yöntem parametrelerini gösterir. Süperkritik ret ve yetersiz örneklem metinle ayrılır. Asimptotik dallanma oranının sonlu ve 1’in altında olması alt-kritiklik koşuludur. Mekân-zaman ETAS fizibilitedir.
+
+Karşılaştırma, tek bir doğrulanmış değerlendirme kaydındaki mevcut değerleri kullanır. Pencereler bitişikse eğitim `[t1, t2]` ve değerlendirme `(t2, e2]` olarak gösterilir. Log-olabilirlik işareti, Poisson’a göre olay başına bilgi kazancı ve eksik skorlar korunur. Değerlendirme kaydı bulunamadığında grafik alanı ayrı kullanılabilirlik durumu gösterir. [Backend yöntemi](EARTHQUAKE_AFTERSHOCK_METHOD.md) · [EQ-6 pencere çözümü](../reports/EQ_6_REVIEW_RESOLUTION.md) · [Grafik bileşenleri](EARTHQUAKE_SCIENTIFIC_CHART_DESIGN_SYSTEM.md)
