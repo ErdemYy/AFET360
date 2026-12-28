@@ -29,3 +29,15 @@ Next.js `/api/integration` yalnız sabit `/api/v1/integration/` yollarını okur
 [Backend #66](https://github.com/ErdemYy/AFET360/pull/66) `689ed627308e4c00b08adb4fc1473e735ed15ef9` için [Full CI 52337786134](https://github.com/ErdemYy/AFET360/actions/runs/52337786134) 19/19 PASS. Birleşik dal `4a95769c0c9199e17a87aa5bee4184306eaeaf62` üzerinde `pytest tests/integration` 23/23 geçti. Migration `int_0002_permissions_and_audit` ayrı geçici PostGIS üzerinde uygulandı.
 
 [01R aktarım raporundaki](INTEGRATION_01R_SCIENTIFIC_IMPORT_REPORT.md) 341.347 satır backend ekibinin izole ölçümüdür. Kalıcı bilimsel veri aktarımı veya model doğrulaması anlamına gelmez. Birleşik uygulamanın ayrıca yürütülen canlı sorgu, tarayıcı ve son HEAD CI sonuçları [PR #67 teknik kaydında](https://github.com/ErdemYy/AFET360/pull/67) tutulur. İlk görsel QA sayıları yukarıda korunmuştur.
+
+### 28 Aralık 2026 · Dolu veritabanı ile regresyon
+
+Birleşik dalda 01R yükleyicisi ayrı geçici PostGIS üzerinde yedi afet şemasında 341.347 satır ve 96 dolu tablo oluşturdu. Entegrasyon şemasındaki 20 satır bu sayıya dahil değil. Kalıcı aktarım yok. OpenAPI belgesi ilk sürümle bayt düzeyinde aynı. 642 statik GET çağrısında 635 HTTP 200, arazi konturunda 1 HTTP 404, gerekli parametresi verilmeyen 6 HTTP 422 ve sıfır 5xx görüldü.
+
+Standart Full CI’dan ayrı olarak `AFET360_EQ_E2E_URL` ile 32 deprem Playwright testi çalıştırıldı. 28 geçti, 3 başarısız, 1 atlandı. Onaylı arazi kataloğu hazır olmadığı için 3B test atlandı. Başarısız kontroller şunlardır.
+
+- `earthquake-integration.spec.ts:53` beklenen APPROXIMATE_SPARSE_KNN_MST çalışmasını bulamadı. Test sonraki üyelik ve soy ağacı kontrollerine ulaşamadı.
+- `earthquake-integration.spec.ts:98` 252 eğri beklerken 0 buldu. API ayrıca 6 ürün ve 0 raster döndürdü.
+- `earthquake-research.spec.ts:27` LIVE_PERSISTED filtresinde ESHM20 sayısal eğrilerini bulamadı.
+
+Beş artçı dizisi için günlük gözlem serisi, STAI ve belirsizlik ayrıntılarının 15/15 sorgusu HTTP 404 döndü. Statik GET taraması parametreli bu yolları içermez. Eksik veriler doldurulmadı ve test beklentileri değiştirilmedi. Tam teknik uyumluluk doğrulanmadı.

@@ -89,3 +89,5 @@
 ## INTEGRATION-01R · Ayrı teknik kontrol
 
 `4a95769` ile değişen backend tabanı rota eklemedi. Görsel HEAD ile `apps/web` Git ağacı eşit. Önceki 375 ölçümün kapsamı değiştirilmedi. Dolu izole veritabanıyla yeni taramanın sonuçları [PR #67 teknik kaydında](https://github.com/ErdemYy/AFET360/pull/67) ayrıca izlenir.
+
+Birleşik regresyon `4a95769` ve izole 01R verisiyle 75 rotanın beş genişlikte 375/375 açılışı HTTP 200 döndü. Boş sayfa, belge taşması ve yakalanmamış sayfa hatası gözlenmedi. 176 ayrı yerel API yolundan kaydedilen 1.288 yanıtın 1.273'ü HTTP 200, 15'i HTTP 404 oldu. 404 yanıtları artçı ekranında seçilen dizinin üç ayrıntı isteğinin beş genişlikte tekrarıdır. [Ek deprem testlerindeki üç başarısızlık](INTEGRATION_02_API_PARITY_REPORT.md) nedeniyle rota erişimi veri paritesi olarak yorumlanamaz.

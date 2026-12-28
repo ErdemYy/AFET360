@@ -26,4 +26,5 @@ Görsel kabul kaydı `7039a40f2416bcaf76bde9a31903997ec8a4543c` commitinde oluş
 | Görsel sürümün Full CI kontrolü | PASS | 19/19 kontrol geçti. Pytest 295, Vitest 70, Playwright 23 geçti ve 33 atlandı. İzole operasyon, kurtarma ve güvenlik kontrolleri geçti. |
 | INTEGRATION-01R | PASS · CI ve entegrasyon testleri | #66 Full CI 19/19. Birleşik dalda `pytest tests/integration` 23/23 geçti. [API ve tarayıcı regresyonu](INTEGRATION_02_API_PARITY_REPORT.md). |
 | Kullanıcı görsel kabulü | USER_VISUAL_ACCEPTED | 28 Aralık 2026 · PR #67 · `468746b` · [Görsel kapsam](INTEGRATION_02_VISUAL_QA_REPORT.md) |
+| Ek deprem Playwright koşusu | FAIL / SKIP | Dolu geçici DB ile 32 testten 28 geçti, 3 başarısız, 1 atlandı. Bu koşu Full CI içindeki 33 atlamayı değiştirmez. |
 | Bilimsel doğrulama | NOT_RUN | Yazılım kontrolleri bilimsel kabul sağlamaz. [Açık sınırlamalar](INTEGRATION_02_LIMITATIONS_REGISTER.md). |
