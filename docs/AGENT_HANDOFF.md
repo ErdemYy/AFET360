@@ -601,3 +601,20 @@ KalÄ±cÄ± rol paylaÅŸÄ±mÄ± AGENTS.md'dedir. Antigravity backend, veri v
   - QA & Dikey Datum: 12 kapılı sentetik+gerçek Raster QA PASS, 4 havza GEBCO–EMODnet `LIMITED_UNTRANSFORMED_RESEARCH_COMPARISON`, boğaz/liman `INSUFFICIENT_NEARSHORE_OR_STRAIT_RESOLUTION`, dikey datum `NOT_READY_FOR_SEAMLESS_COASTAL_INUNDATION_MODEL` (`0` sabit offset), `88 × 9` ulusal kapsama matrisi.
   - Altyapı: `ts_0003_ts1_coastal_bathymetry` (`24` tablo, `0 BYTEA`, `3` GiST, `afet360_app` SELECT-only), **`25`** salt okunur GET API (`11` korunmuş + `14` yeni), 16 zorunlu TSUNAMI-1 raporu/TSUNAMI-2 planı.
 - **Korunan Sınırlar:** `apps/web/` = `0`, diğer tüm afet modülleri/worktree'leri ve kalıcı DB'ler korundu, Graphify `NOT_RUN`, tüm 14 değişmez bilimsel statü korundu, `REVIEW_REQUIRED_WITH_LIMITATIONS`, `TSUNAMI-2 PLANNED_NOT_STARTED`, main merge yapılmadı.
+
+
+## TSUNAMI-1R → TSUNAMI-9 Master Backend Tamamlama Özeti (28 Aralık 2026 — Google Antigravity)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · **Codex `TS-FE-01` Devir Statüsü:** **`READY_FOR_FRONTEND_IMPLEMENTATION_WITH_LIMITATIONS`** · **Main Merge:** `YAPILMADI` · **`apps/web/`:** `0` değişiklik.
+- **Stacked Draft PR Zinciri & Exact-Head CI:**
+  - PR #55 (`ts0-foundation`): `14e93505...` · CI `52283597414` **SUCCESS**
+  - PR #56 (`ts1-national-coastal-bathymetry`, TS1R): `916de91b...` · CI `52293498075` **SUCCESS** (`51/51` DEM `441,50 MiB`, pencere tabanlı marine `<0 m` maskesi, Peak OS RSS `1.002,55 MiB`)
+  - PR #57 (`ts2-historical-inventory`): `3cb9db52...` · CI `52294516121` **SUCCESS** (`273` olay, `56` doğrulanmış, `814` run-up/`298` TR, `131` IOC/PSMSL istasyon)
+  - PR #58 (`ts3-source-characterization`): `82458b73...` · CI `52295723453` **SUCCESS** (Okada/Tanioka-Satake/Kajiura `5/5`, `90` USGS M>=6, 2020/2017 MT)
+  - PR #59 (`ts4-wave-propagation`): `90bb7577...` · CI `52295908350` **SUCCESS** (2B LSWE `7/7` + 5 GEBCO pilotu, water-only seyahat süresi, GeoClaw `DYNAMIC_SOLVER_NOT_RUN`)
+  - PR #60 (`ts5-coastal-inundation`): `4e63eedf...` · CI `52296350959` **SUCCESS** (`INUNDATION_MODEL_BLOCKED_INPUTS` + 3 pilot 12 hidrolik bağlantılı DSM taraması)
+  - PR #61 (`ts6-coastal-exposure`): `9be754a4...` · CI `52296810405` **SUCCESS** (WorldPop 2020 `0 B` + 3 pilot OSM `10,18 MiB`, `NON_SCENARIO`)
+  - PR #62 (`ts7-monitoring-readiness`): `3fbb42c5...` · CI `52297619553` **SUCCESS** (`CONTRACT_ONLY_NOT_ACTIVE`, 6 adaptör, sinyal replay QC, 11 alanlı bülten)
+  - PR #63 (`ts8-verification-uncertainty`): `825b287f...` · CI `52297632815` **SUCCESS** (9 doğrulama sınıfı, 11 belirsizlik ekseni, 8B ML matrisi)
+  - PR #64 (`ts9-final-backend-review`): `ts_0010_ts8_verification` head, **`56`** tablo, **`60/60`** canlı GET API PASS (`36` populated, `24` empty), `30/30` disk artifact SHA-256 eşleşti, 18 final/Codex devir belgesi.
+- **Sonraki Adım (Kullanıcı Açık Onayıyla):** Codex **`TS-FE-01`** (`docs/tsunami/TSUNAMI_FRONTEND_HANDOFF.md`).

@@ -992,10 +992,12 @@ async def get_tsunami_history_events(
     rows = await _fetch_rows(
         connection,
         """
-        SELECT event_id, source_id, event_year, event_month, event_day,
-               date_precision, verification_status, cause_type,
-               source_latitude, source_longitude, earthquake_magnitude,
-               max_water_height_m, auto_merged
+        SELECT event_id, source_dataset_id, event_year, event_time_utc,
+               temporal_precision, sea_basin, coastal_province_code,
+               location_name, latitude_deg, longitude_deg, source_mechanism,
+               earthquake_magnitude, verification_status,
+               observed_wave_height_m, observed_runup_m, inundation_distance_m,
+               auto_merged
         FROM tsunami.tsunami_historical_events
         ORDER BY event_year DESC NULLS LAST, event_id
         LIMIT :limit OFFSET :offset
@@ -1024,10 +1026,10 @@ async def get_tsunami_history_runups(
     rows = await _fetch_rows(
         connection,
         """
-        SELECT observation_id, event_id, source_id, observation_type,
-               station_or_location_name, latitude, longitude,
-               wave_amplitude_m, wave_height_m, runup_elevation_m,
-               inundation_distance_m, vertical_datum, qc_status
+        SELECT observation_id, event_id, source_id, station_or_site_id,
+               observation_type, observed_at_utc, latitude_deg, longitude_deg,
+               vertical_datum, wave_amplitude_m, wave_height_m,
+               runup_elevation_m, inundation_depth_m, wave_period_s, qc_status
         FROM tsunami.tsunami_source_observations
         ORDER BY observation_id
         LIMIT :limit OFFSET :offset
