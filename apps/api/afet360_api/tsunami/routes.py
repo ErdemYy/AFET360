@@ -88,6 +88,10 @@ _ALLOWED_TSUNAMI_TABLES: frozenset[str] = frozenset(
         "tsunami_propagation_runs",
         "tsunami_virtual_gauge_outputs",
         "tsunami_regional_domain_coverage",
+        "tsunami_inundation_readiness_gates",
+        "tsunami_inundation_pilot_blocks",
+        "tsunami_connected_screening_runs",
+        "tsunami_inundation_sensitivity_design",
     }
 )
 
@@ -1525,6 +1529,108 @@ async def get_tsunami_propagation_domain_coverage(
         SELECT basin, pilot_simulations_run, bathymetry_support, status
         FROM tsunami.tsunami_regional_domain_coverage
         ORDER BY basin
+        """,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "items": rows,
+    }
+
+
+# ---------------------------------------------------------------------------
+# TSUNAMI-5: Coastal Inundation Research & Connected Screening (4 GETs -> 48)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/inundation/readiness")
+async def get_tsunami_inundation_readiness(connection: Database) -> dict[str, object]:
+    from .inundation_engine import evaluate_inundation_model_readiness
+
+    total = await _count_tsunami_table(connection, "tsunami_inundation_readiness_gates")
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        **evaluate_inundation_model_readiness(),
+    }
+
+
+@router.get("/inundation/pilot-blocks")
+async def get_tsunami_inundation_pilot_blocks(connection: Database) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_inundation_pilot_blocks")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT pilot_coast_id, province_code, physical_inundation_status,
+               official_hazard_zone, official_evacuation_zone, blocking_reasons_json
+        FROM tsunami.tsunami_inundation_pilot_blocks
+        ORDER BY pilot_coast_id
+        """,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "items": rows,
+    }
+
+
+@router.get("/inundation/connected-screening")
+async def get_tsunami_inundation_connected_screening(
+    connection: Database,
+    pilot_coast_id: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_connected_screening_runs")
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    where_sql = ""
+    if pilot_coast_id is not None:
+        where_sql = "WHERE pilot_coast_id = :pilot_coast_id"
+        params["pilot_coast_id"] = pilot_coast_id.strip()
+    rows = await _fetch_rows(
+        connection,
+        f"""
+        SELECT screening_id, pilot_coast_id, province_code, dem_tile_name,
+               dem_tile_sha256, product_class, physical_inundation_model_status,
+               is_hydrodynamic_inundation_model, is_official_hazard_zone,
+               is_official_evacuation_zone, dsm_bias_disclosed, vertical_datum,
+               threshold_m, connected_low_land_cells, connected_low_land_area_km2,
+               excluded_disconnected_inland_low_cells,
+               excluded_disconnected_inland_low_area_km2
+        FROM tsunami.tsunami_connected_screening_runs
+        {where_sql}
+        ORDER BY pilot_coast_id, threshold_m
+        LIMIT :limit OFFSET :offset
+        """,
+        params,
+    )
+    return {
+        "module": "tsunami",
+        **IMMUTABLE_TSUNAMI_STATUS,
+        "database_status": _db_status(total),
+        "total_count": total,
+        "limit": limit,
+        "offset": offset,
+        "items": rows,
+    }
+
+
+@router.get("/inundation/sensitivity-design")
+async def get_tsunami_inundation_sensitivity_design(
+    connection: Database,
+) -> dict[str, object]:
+    total = await _count_tsunami_table(connection, "tsunami_inundation_sensitivity_design")
+    rows = await _fetch_rows(
+        connection,
+        """
+        SELECT axis_id, axis_name, status, required_inputs_note
+        FROM tsunami.tsunami_inundation_sensitivity_design
+        ORDER BY axis_id
         """,
     )
     return {
