@@ -12,7 +12,7 @@ export const colors: Record<Layer, string> = {
   "weather-live": "#43baff", "weather-historical": "#237adc", usgs: "#ad83ff",
 };
 export type Bounds = [number, number, number, number];
-interface Overlay { data: Collection; visible: boolean; opacity: number }
+interface Overlay { data: Collection; visible: boolean; opacity: number; featureStroke?: boolean }
 export interface MapTerrainProps {
   mode3d: boolean;
   exaggeration: number;
@@ -134,7 +134,7 @@ export function MapView(props: Props) {
           live.current.terrain?.onPick([event.lngLat.lng, event.lngLat.lat]);
           return;
         }
-        const active = priority.filter((layer) => live.current.overlays[layer].visible && live.current.overlays[layer].opacity > 0 && instance.getLayer(hitLayer(layer)));
+        const active = priority.concat(layers.filter(id => live.current.overlays[id].featureStroke)).filter((layer) => live.current.overlays[layer].visible && live.current.overlays[layer].opacity > 0 && instance.getLayer(hitLayer(layer)));
         if (!active.length) return;
         const { x, y } = event.point;
         const found = instance.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], { layers: active.map(hitLayer) });
@@ -169,7 +169,7 @@ export function MapView(props: Props) {
           }
           return;
         }
-        const active = priority.filter((layer) => live.current.overlays[layer].visible &&
+        const active = priority.concat(layers.filter(id => live.current.overlays[id].featureStroke)).filter((layer) => live.current.overlays[layer].visible &&
           live.current.overlays[layer].opacity > 0 && instance.getLayer(hitLayer(layer)));
         const matches = active.length ? instance.queryRenderedFeatures(event.point, {
           layers: active.map(hitLayer),
@@ -265,7 +265,7 @@ export function MapView(props: Props) {
                 "circle-radius": firmsLayers.has(layer) ? ["interpolate", ["linear"], ["zoom"], 6, 2.4, 10, 3.4, 14, 5.5] : 6, "circle-stroke-color": layer.startsWith("weather") ? colors[layer] : "#091a26", "circle-stroke-width": 1.5 } });
           } else {
             map.addLayer({ id, source: id, type: "line", paint: {
-              "line-color": layer === "grid" ? (dark ? "#71b1b7" : "#3e7983") : colors[layer],
+              "line-color": overlay.featureStroke ? ["get", "stroke"] : layer === "grid" ? (dark ? "#71b1b7" : "#3e7983") : colors[layer],
               "line-width": layer === "aoi" ? 2.6 : layer === "grid" ? ["interpolate", ["linear"], ["zoom"], 6, 0.38, 9, 0.68, 14, 1.15] : 1.1,
               ...(layer === "reference" || layer === "availability" ? { "line-dasharray": [2, 2] } : {}),
             } });
