@@ -779,8 +779,13 @@ async def get_avalanche_terrain_tiles(
 
 
 @router.get("/terrain/coverage")
-async def get_avalanche_terrain_coverage(connection: Database) -> dict[str, object]:
-    return await get_avalanche_geography_coverage(connection)
+async def get_avalanche_terrain_coverage(
+    connection: Database,
+    source_revision: str | None = Query(None),
+) -> dict[str, object]:
+    return await get_avalanche_geography_coverage(
+        connection, source_revision=source_revision
+    )
 
 
 @router.get("/terrain/derivatives")

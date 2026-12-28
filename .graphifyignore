@@ -256,3 +256,12 @@
 !/scripts/flood_fl1.py
 !/tests/flood/
 !/tests/flood/*.py
+
+# INTEGRATION-01 Multi-Hazard Backend Consolidation allowlist
+!/apps/api/afet360_api/integration/
+!/apps/api/afet360_api/integration/*.py
+!/tests/integration/
+!/tests/integration/*.py
+!/infrastructure/alembic/versions/int_0001_multihazard_merge.py
+!/infrastructure/alembic/versions/int_0002_permissions_and_audit.py
+!/infrastructure/alembic/versions/int_0002_permissions_and_audit.sql
