@@ -62,6 +62,118 @@ async def _try_load_db_health_map(request: Request) -> tuple[bool, dict[str, dic
         return False, {}, {}
 
 
+async def _try_load_db_leases(request: Request) -> tuple[bool, list[dict[str, Any]]]:
+    """Attempt read-only lookup of live.worker_leases; graceful fallback if offline."""
+    try:
+        async with request.app.state.engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    text(
+                        """
+                        SELECT lease_key, owner_id, is_active, acquired_at_utc,
+                               heartbeat_utc, expires_at_utc, released_at_utc, stale_recovery_count
+                        FROM live.worker_leases
+                        ORDER BY lease_key ASC
+                        """
+                    )
+                )
+            ).mappings().all()
+            return True, [dict(r) for r in rows]
+    except SQLAlchemyError:
+        return False, []
+
+
+def _parse_utc(val: Any) -> datetime | None:
+    if val is None:
+        return None
+    if isinstance(val, datetime):
+        return val.astimezone(UTC) if val.tzinfo is not None else val.replace(tzinfo=UTC)
+    if isinstance(val, str):
+        try:
+            dt = datetime.fromisoformat(val)
+            return dt.astimezone(UTC) if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+        except ValueError:
+            return None
+    return None
+
+
+def _build_scheduler_runtime_summary(
+    *,
+    now_utc: datetime,
+    db_ok: bool,
+    health_map: dict[str, dict[str, Any]],
+    job_map: dict[str, dict[str, Any]],
+    leases: list[dict[str, Any]],
+    heartbeat_fresh_threshold_seconds: int = 300,
+) -> dict[str, object]:
+    """Truthfully separate software presence, config, scheduled jobs, active worker lease, heartbeat, and last acquisition."""
+    jobs_enabled_count = sum(1 for j in job_map.values() if bool(j.get("scheduler_enabled")))
+    jobs_scheduled_count = sum(1 for j in job_map.values() if j.get("next_run_at_utc") is not None)
+
+    worker_lease = next((lease for lease in leases if str(lease.get("lease_key")) == "live:scheduler:worker"), None)
+    lease_expires = _parse_utc(worker_lease.get("expires_at_utc")) if worker_lease else None
+    active_worker_lease = bool(
+        db_ok
+        and worker_lease is not None
+        and bool(worker_lease.get("is_active"))
+        and lease_expires is not None
+        and lease_expires > now_utc
+    )
+    active_worker_owner_id = str(worker_lease["owner_id"]) if active_worker_lease and worker_lease else None
+
+    heartbeat_candidates: list[datetime] = []
+    if worker_lease is not None:
+        hb = _parse_utc(worker_lease.get("heartbeat_utc"))
+        if hb is not None:
+            heartbeat_candidates.append(hb)
+    for j in job_map.values():
+        hb = _parse_utc(j.get("heartbeat_utc"))
+        if hb is not None:
+            heartbeat_candidates.append(hb)
+    latest_hb = max(heartbeat_candidates) if heartbeat_candidates else None
+    hb_age_seconds = max(0, int((now_utc - latest_hb).total_seconds())) if latest_hb is not None else None
+    heartbeat_fresh = bool(
+        active_worker_lease
+        and hb_age_seconds is not None
+        and hb_age_seconds <= heartbeat_fresh_threshold_seconds
+    )
+
+    acq_candidates = [
+        dt
+        for h in health_map.values()
+        if (dt := _parse_utc(h.get("last_successful_http_retrieval_utc"))) is not None
+    ]
+    last_successful_acq = max(acq_candidates) if acq_candidates else None
+
+    if not db_ok:
+        runtime_state = "UNKNOWN_DB_UNAVAILABLE"
+    elif active_worker_lease and heartbeat_fresh:
+        runtime_state = "RUNNING_WITH_FRESH_HEARTBEAT"
+    elif active_worker_lease:
+        runtime_state = "RUNNING_STALE_HEARTBEAT"
+    elif not LIVE_SCHEDULER_ACTIVE:
+        runtime_state = "STOPPED_CONFIG_DISABLED"
+    else:
+        runtime_state = "STOPPED_NO_ACTIVE_LEASE"
+
+    return {
+        "scheduler_software_present": True,
+        "scheduler_config_enabled": LIVE_SCHEDULER_ACTIVE,
+        "jobs_configured_count": len(job_map),
+        "jobs_enabled_count": jobs_enabled_count,
+        "jobs_scheduled_count": jobs_scheduled_count,
+        "active_worker_lease": active_worker_lease,
+        "active_worker_owner_id": active_worker_owner_id,
+        "latest_heartbeat_utc": _iso(latest_hb),
+        "heartbeat_age_seconds": hb_age_seconds,
+        "heartbeat_fresh": heartbeat_fresh,
+        "last_successful_acquisition_utc": _iso(last_successful_acq),
+        "runtime_state": runtime_state,
+        "continuous_operation_active": active_worker_lease and heartbeat_fresh,
+        "evaluated_at_utc": now_utc.isoformat(),
+    }
+
+
 def _read_checkpoint_readonly(state_dir: Path = DEFAULT_LIVE_STATE_DIR) -> dict[str, Any]:
     cp = state_dir / "live0_checkpoint.json"
     if not cp.is_file():
@@ -119,7 +231,9 @@ def _validate_time_range(start_utc: datetime | None, end_utc: datetime | None) -
 
 @router.get("/status")
 async def get_live_acquisition_status(request: Request) -> dict[str, object]:
-    db_ok, health_map, _job_map = await _try_load_db_health_map(request)
+    now_utc = datetime.now(UTC)
+    db_ok, health_map, job_map = await _try_load_db_health_map(request)
+    leases_ok, leases = await _try_load_db_leases(request) if db_ok else (False, [])
     permitted_cnt = sum(1 for s in LIVE_SOURCE_REGISTRY if s.ingestion_permitted)
 
     if db_ok and health_map:
@@ -140,12 +254,21 @@ async def get_live_acquisition_status(request: Request) -> dict[str, object]:
         total_transfer = int(state.get("total_transfer_bytes", 0))
         storage_mode = "FALLBACK_LOCAL_METADATA"
 
+    scheduler_runtime = _build_scheduler_runtime_summary(
+        now_utc=now_utc,
+        db_ok=db_ok and leases_ok,
+        health_map=health_map,
+        job_map=job_map,
+        leases=leases,
+    )
+
     return {
         "phase": "LIVE-0",
         "live_engine_version": "LIVE-1",
         "storage_mode": storage_mode,
         "status": "REVIEW_REQUIRED_WITH_LIMITATIONS",
         "live_scheduler_active": LIVE_SCHEDULER_ACTIVE,
+        "scheduler_runtime": scheduler_runtime,
         "forecast_active": False,
         "official_warning": False,
         "model_status": "MODEL_NOT_TRAINED",
@@ -473,6 +596,7 @@ async def get_live_observations(
     hazard_module: str | None = Query(None),
     source_id: str | None = Query(None),
     record_type: str | None = Query(None),
+    location_key: str | None = Query(None),
     min_lat: float | None = Query(None, ge=-90.0, le=90.0),
     max_lat: float | None = Query(None, ge=-90.0, le=90.0),
     min_lon: float | None = Query(None, ge=-180.0, le=180.0),
@@ -496,6 +620,9 @@ async def get_live_observations(
     if record_type:
         clauses.append("record_type = :rtype")
         params["rtype"] = record_type
+    if location_key:
+        clauses.append("location_key = :loc")
+        params["loc"] = location_key
     if min_lat is not None:
         clauses.append("latitude >= :min_lat")
         params["min_lat"] = min_lat
@@ -879,6 +1006,28 @@ async def get_live_sea_level_availability(
         )
     ).mappings().all()
 
+    meas_stations = (
+        await conn.execute(
+            text(
+                """
+                SELECT location_key AS station_code,
+                       count(*) AS observation_count,
+                       min(observation_time_utc) AS first_observation_utc,
+                       max(observation_time_utc) AS last_observation_utc,
+                       min(value) AS min_value,
+                       max(value) AS max_value,
+                       max(unit) AS unit
+                FROM live.normalized_observations
+                WHERE source_id = 'ts_ioc_slsmf_stations'
+                  AND record_type = 'OBSERVATION'
+                  AND value IS NOT NULL
+                GROUP BY location_key
+                ORDER BY location_key ASC
+                """
+            )
+        )
+    ).mappings().all()
+
     return {
         "source_id": "ts_ioc_slsmf_stations",
         "evaluated_at_utc": now_utc.isoformat(),
@@ -889,8 +1038,23 @@ async def get_live_sea_level_availability(
         "source_availability_status": ev.source_availability_status,
         "data_freshness_status": ev.data_freshness_status,
         "data_coverage_status": ev.data_coverage_status,
+        "last_successful_http_retrieval_utc": ev.last_successful_http_retrieval_utc,
+        "last_accepted_observation_utc": ev.last_accepted_observation_utc,
         "catalog_metadata_is_not_rapid_measurement": True,
         "official_warning": False,
+        "measurement_stations": [
+            {
+                "station_code": r["station_code"],
+                "observation_count": int(r["observation_count"]),
+                "first_observation_utc": _iso(r["first_observation_utc"]),
+                "last_observation_utc": _iso(r["last_observation_utc"]),
+                "min_value": r["min_value"],
+                "max_value": r["max_value"],
+                "unit": r["unit"],
+                "vertical_datum_status": "UNVERIFIED_STATION_DATUM",
+            }
+            for r in meas_stations
+        ],
         "stations": [
             {
                 "station_code": r["station_code"],
@@ -1023,6 +1187,20 @@ async def get_live_scheduler_jobs(
         )
     ).mappings().all()
 
+    health_rows = (
+        await conn.execute(
+            text("SELECT source_id, last_successful_http_retrieval_utc FROM live.source_health")
+        )
+    ).mappings().all()
+    now_utc = datetime.now(UTC)
+    scheduler_runtime = _build_scheduler_runtime_summary(
+        now_utc=now_utc,
+        db_ok=True,
+        health_map={str(r["source_id"]): dict(r) for r in health_rows},
+        job_map={str(r["source_id"]): dict(r) for r in job_rows},
+        leases=[dict(r) for r in lease_rows],
+    )
+
     jobs = [
         {
             **dict(r),
@@ -1050,6 +1228,7 @@ async def get_live_scheduler_jobs(
     return {
         "data_status": "CONNECTED_POPULATED" if jobs else "CONNECTED_EMPTY",
         "live_scheduler_default_active": LIVE_SCHEDULER_ACTIVE,
+        "scheduler_runtime": scheduler_runtime,
         "jobs_count": len(jobs),
         "jobs": jobs,
         "leases": leases,

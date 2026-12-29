@@ -12,6 +12,7 @@ import {
   Globe,
   Layers3,
   Moon,
+  Radio,
   ShieldCheck,
   Route,
   Sun,
@@ -23,6 +24,7 @@ import {
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { researchStates } from "../../lib/avalanche";
+import { HazardLiveReadinessBanner } from "../live/hazard-live-strip";
 import { defaults, readPreferences, type Preferences } from "../workspace/catalog";
 import { translator } from "../workspace/strings";
 import { BrandMark } from "../workspace/ui";
@@ -116,6 +118,10 @@ export function AvalancheWorkspace({ screen }: { screen: ScreenId }) {
           <Link href="/">
             <Layers3 size={16} />
             {t("Ana Harita", "Main Map")}
+          </Link>
+          <Link href="/live">
+            <Radio size={16} />
+            {t("Canlı", "Live")}
           </Link>
           <Link href="/avalanche" aria-current={screen === "overview" ? "page" : undefined}>
             <Mountain size={16} />
@@ -222,6 +228,9 @@ export function AvalancheWorkspace({ screen }: { screen: ScreenId }) {
                 t={t}
                 title={t(tr, en)}
               />
+              {screen === "overview" && (
+                <HazardLiveReadinessBanner hazard="avalanche" t={t} locale={preferences.locale} />
+              )}
               {screen === "overview" && (
                 <section className="met-links" aria-label={navigation}>
                   {screenIds.slice(1).map((item) => {

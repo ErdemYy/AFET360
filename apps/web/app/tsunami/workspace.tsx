@@ -12,6 +12,7 @@ import {
   Globe,
   Layers3,
   Moon,
+  Radio,
   ShieldCheck,
   Route,
   Sun,
@@ -29,6 +30,7 @@ import { BrandMark } from "../workspace/ui";
 
 import { DataPanel } from "./data-panel";
 import { screenHref, screens, type ScreenId } from "./screens";
+import { TsunamiLiveSeaLevelSection } from "../live/hazard-live-strip";
 
 const storageKey = "afet360-workspace-preferences-v1";
 const icons = {
@@ -116,6 +118,10 @@ export function TsunamiWorkspace({ screen }: { screen: ScreenId }) {
           <Link href="/">
             <Layers3 size={16} />
             {t("Ana Harita", "Main Map")}
+          </Link>
+          <Link href="/live">
+            <Radio size={16} />
+            {t("Canlı", "Live")}
           </Link>
           <Link href="/tsunami" aria-current={screen === "overview" ? "page" : undefined}>
             <Waves size={16} />
@@ -229,6 +235,9 @@ export function TsunamiWorkspace({ screen }: { screen: ScreenId }) {
                 t={t}
                 title={t(tr, en)}
               />
+              {(screen === "overview" || screen === "sea-level") && (
+                <TsunamiLiveSeaLevelSection t={t} locale={preferences.locale} />
+              )}
               {screen === "overview" && (
                 <section className="met-links" aria-label={navigation}>
                   {screenIds.slice(1).map((item) => {

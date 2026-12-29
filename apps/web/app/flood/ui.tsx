@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, ArrowLeft, ChevronDown, Database, FlaskConical, Globe, Layers3, Moon, ShieldCheck, Sun, Waves } from "lucide-react";
+import { Activity, ArrowLeft, ChevronDown, Database, FlaskConical, Globe, Layers3, Moon, Radio, ShieldCheck, Sun, Waves } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
@@ -63,6 +63,7 @@ export function Shell({ screen, children }: { screen: Screen; children: (model: 
       <span className="eq-platform">{t("Coğrafi Afet İstihbaratı", "Geospatial Disaster Intelligence")}</span>
       <nav className="eq-global" aria-label={t("Platform", "Platform")}>
         <Link href="/"><Layers3 size={16} aria-hidden="true"/>{t("Ana Harita", "Main Map")}</Link>
+        <Link href="/live"><Radio size={16} aria-hidden="true"/>{t("Canlı", "Live")}</Link>
         <Link href="/flood" aria-current="page"><Waves size={16} aria-hidden="true"/>{t("Sel ve Taşkın", "Flood")}</Link>
       </nav>
       <div className="eq-actions">

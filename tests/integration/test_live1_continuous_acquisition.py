@@ -613,3 +613,83 @@ def test_live1_openapi_756_get_routes_and_error_semantics() -> None:
                     assert r.status_code == 503, f"{ep} should return 503 when DB offline, got {r.status_code}"
 
     asyncio.run(_run())
+
+
+def test_live2_scheduler_runtime_truthfulness_separates_all_states() -> None:
+    """Verify scheduler_runtime cleanly separates software presence, config, lease, heartbeat, and DB offline."""
+    from afet360_api.live.routes import _build_scheduler_runtime_summary
+
+    now = datetime(2026, 12, 29, 12, 0, 0, tzinfo=UTC)
+
+    # 1. DB unavailable -> UNKNOWN_DB_UNAVAILABLE
+    offline = _build_scheduler_runtime_summary(
+        now_utc=now, db_ok=False, health_map={}, job_map={}, leases=[]
+    )
+    assert offline["scheduler_software_present"] is True
+    assert offline["scheduler_config_enabled"] is False
+    assert offline["runtime_state"] == "UNKNOWN_DB_UNAVAILABLE"
+    assert offline["continuous_operation_active"] is False
+
+    # 2. DB online, default OFF, released lease -> STOPPED_CONFIG_DISABLED
+    stopped = _build_scheduler_runtime_summary(
+        now_utc=now,
+        db_ok=True,
+        health_map={"eq_usgs_comcat": {"last_successful_http_retrieval_utc": now - timedelta(minutes=5)}},
+        job_map={"eq_usgs_comcat": {"scheduler_enabled": False, "next_run_at_utc": None, "heartbeat_utc": now - timedelta(hours=1)}},
+        leases=[
+            {
+                "lease_key": "live:scheduler:worker",
+                "owner_id": "pilot-worker",
+                "is_active": False,
+                "heartbeat_utc": now - timedelta(hours=1),
+                "expires_at_utc": now - timedelta(minutes=55),
+            }
+        ],
+    )
+    assert stopped["runtime_state"] == "STOPPED_CONFIG_DISABLED"
+    assert stopped["active_worker_lease"] is False
+    assert stopped["heartbeat_fresh"] is False
+    assert stopped["last_successful_acquisition_utc"] is not None
+
+    # 3. Active unexpired lease with fresh heartbeat -> RUNNING_WITH_FRESH_HEARTBEAT
+    running = _build_scheduler_runtime_summary(
+        now_utc=now,
+        db_ok=True,
+        health_map={},
+        job_map={"eq_usgs_comcat": {"scheduler_enabled": True, "next_run_at_utc": now + timedelta(minutes=5), "heartbeat_utc": now - timedelta(seconds=30)}},
+        leases=[
+            {
+                "lease_key": "live:scheduler:worker",
+                "owner_id": "live-worker-1",
+                "is_active": True,
+                "heartbeat_utc": now - timedelta(seconds=30),
+                "expires_at_utc": now + timedelta(minutes=4),
+            }
+        ],
+    )
+    assert running["runtime_state"] == "RUNNING_WITH_FRESH_HEARTBEAT"
+    assert running["active_worker_lease"] is True
+    assert running["heartbeat_fresh"] is True
+    assert running["continuous_operation_active"] is True
+
+    # 4. Active lease but stale heartbeat (>300s) -> RUNNING_STALE_HEARTBEAT
+    stale = _build_scheduler_runtime_summary(
+        now_utc=now,
+        db_ok=True,
+        health_map={},
+        job_map={},
+        leases=[
+            {
+                "lease_key": "live:scheduler:worker",
+                "owner_id": "live-worker-1",
+                "is_active": True,
+                "heartbeat_utc": now - timedelta(seconds=600),
+                "expires_at_utc": now + timedelta(minutes=1),
+            }
+        ],
+    )
+    assert stale["runtime_state"] == "RUNNING_STALE_HEARTBEAT"
+    assert stale["active_worker_lease"] is True
+    assert stale["heartbeat_fresh"] is False
+    assert stale["continuous_operation_active"] is False
+
