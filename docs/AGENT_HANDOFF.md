@@ -700,3 +700,20 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Doğrulama:** `tsc=0`, `eslint=0`, Vitest `75/75 PASS`, `next build` PASS, Pytest `11/11 PASS`, `ruff=0`, `mypy=0`, `14/14` FastAPI & BFF HTTP 200, canlı önizleme (`http://127.0.0.1:3184`) 9/9 rota HTTP 200, `0` pageerror, `320/390/768/1024/1440 px` `0 px` taşma.
 - **Korunan Sınırlar:** `main`, PR #67/#68/#69/#70 ve tüm afet worktree'leri dokunulmadı; Wildfire Kaggle/Drive tam izole; Graphify `NOT_RUN`.
 - **Sonraki Adım:** Proje sahibi görsel kabulü sonrası ayrı worktree (`AFET360-Model-00`, dal `antigravity/model00-national-data-readiness`) üzerinde **`MODEL-00`** (Genel Bilimsel Veri ve Model Yeterlilik Denetimi — [MODEL_00_DATA_READINESS_HANDOFF.md](reports/MODEL_00_DATA_READINESS_HANDOFF.md)); `main` merge yapılmadı.
+
+
+## MODEL_00_NATIONAL_DATA_READINESS_AUDIT_HANDOFF (2026-12-29)
+
+- **Tarih ve ajan:** 29 Aralık 2026 · Google Antigravity · Dal `antigravity/model00-national-data-readiness` (Worktree `AFET360-Model-00`, taban PR #71 görsel kabul checkpoint'i `363b66d21acc6d563eb42d75534d9df73d58abb4` — `f12f621` Full CI `52511986791` 19/19 PASS, `USER_VISUAL_ACCEPTED`).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`MODEL_NOT_TRAINED`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `new_external_transfer_bytes=0`, `MODEL-01 NOT_STARTED`).
+- **Teslimatlar:**
+  - Salt okunur denetim aracı (`scripts/model00_readiness_audit.py`) + hedefli testler (`tests/integration/test_model00_readiness_audit.py`, `5/5 PASS`).
+  - Makine okunabilir matrisler: `docs/reports/model_00_readiness_matrix.{json,csv}` (8 afet × `34` ayrık bilimsel ürün) ve `docs/reports/model_00_81_province_coverage.csv` (`81` il × `8` afet × `7` kapsam boyutu = `648` satır).
+  - 14 zorunlu rapor: `MODEL_00_FINAL_DATA_READINESS_REPORT.md`, `MODEL_00_SCIENTIFIC_ARTIFACT_INVENTORY.md`, `MODEL_00_NATIONAL_81_PROVINCE_COVERAGE_REPORT.md`, `MODEL_00_LABEL_ADEQUACY_REPORT.md`, `MODEL_00_TEMPORAL_LEAKAGE_REPORT.md`, `MODEL_00_SPATIAL_GENERALIZATION_REPORT.md`, `MODEL_00_CROSS_HAZARD_FEATURE_MATRIX.md`, `MODEL_00_MODEL_CANDIDATE_REGISTRY.md`, `MODEL_00_VALIDATION_PROTOCOL.md`, `MODEL_00_SOURCE_LICENSE_GAP_REPORT.md`, `MODEL_00_TARGETED_ACQUISITION_PLAN.md`, `MODEL_00_COMPUTE_BUDGET_REPORT.md`, `MODEL_00_ACCEPTANCE_MATRIX.md`, `MODEL_01_IMPLEMENTATION_HANDOFF.md`.
+- **Kritik Bulgular:**
+  - `0 B` ek transferle hemen başlanabilir araştırma baseline'ları: **Kuraklık (`DR-P1`, 81/81 il)**, **Deprem (`EQ-P1/P2/P3`)**, **Tsunami (`TS-P1/P2`)**, **Heyelan Rize pilotu (`LS-P1`)** ve **Çığ pilot PRA (`AV-P1`)**.
+  - **Orman Yangını (`WF-P1`)** `PENDING_WILDFIRE_DATASET` (WF-DATASET-R2 beklenir; Kaggle `8.189` çift izole korundu).
+  - En yüksek çoklu-afet kaldıraçlı eksik ortak veri: **35 yıllık ulusal günlük ERA5 (`1,1–1,25 GiB`, 6 afete hizmet)**.
+  - Diskte bağımsız yakalanan tutarsızlık: `drought_spi_national_v2_params_npz` kayıt yolu hatalı (`ARTIFACT_NOT_FOUND`), gerçek aktif dosya `era5_land_prcp_1991_2020_v2_fitted_parameters.npz` (`8,75 MiB`).
+- **Korunan Sınırlar:** `apps/web/` = `0`, `apps/api/` = `0`, migration = `0`, `main` merge yapılmadı, Wildfire PR #69/Kaggle/Drive ve tüm worktree/DB'ler korundu, Graphify `NOT_RUN`.
+- **Sonraki Adım (Kullanıcı Açık Onayıyla):** **`MODEL-01`** ([MODEL_01_IMPLEMENTATION_HANDOFF.md](reports/MODEL_01_IMPLEMENTATION_HANDOFF.md)); onay olmadan başlatılmaz.
