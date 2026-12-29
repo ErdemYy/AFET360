@@ -1,48 +1,38 @@
-# AFET360 — Kaggle CPU-Only Bilimsel Arşiv Denetimi ve ML Veri Seti Hazırlama Kılavuzu (TR — WF-ARCHIVE-R + WF-DATASET-R)
+# AFET360 — Kaggle CPU-Only Bilimsel Arşiv Uzlaştırma ve ML Veri Seti Üretim Kılavuzu (TR — WF-DATASET-R2)
 
-Bu kılavuz, Google Drive üzerinde tamamlanmış 8.189 çiftlik VIIRS arşivini **0 B ham NASA yeniden indirmesiyle** bağımsız streaming SHA-256 doğrulamasından geçirmek, PR #9 şema adaptörleriyle sayaçları (`8193` / `8189` / `8203`) kesin `pair_key` küme farkıyla uzlaştırmak ve `MyDrive/AFET360_Cloud_Outputs/ml_dataset/v1/` altında sızıntısız Parquet/JSONL.gz ML veri seti ile gerçek QA + split raporları üretmek için hazırlanmıştır.
+Bu kılavuz, önceki canlı Kaggle v34 oturumunda tamamlanan `8.189` dosyalık bağımsız SHA-256 denetimini **sıfırdan tekrar okumadan** (değişmemiş `8.184` dosya için `0 B` yeniden okuma) sürdürmek, beş `pkg-04` legacy pilot kaydını append-only `VERIFIED_LEGACY_PILOT_REUSE` ile uzlaştırmak, gerçek Muğla Feature Bundle v1 ile bağlamak ve kullanıcı onayıyla yıl-ay bölümlü resumable Parquet ML veri setini üretmek için hazırlanmıştır.
 
-## 1. Teslim Edilen Dosyalar ve Sabit Sürüm Özeti
+## 1. Teslim Edilen Dosyalar, Yerel Yollar, Drive Hedefleri ve SHA-256 Özetleri
 
-- **Kaggle Notebook:** `notebooks/AFET360_Wildfire_Scientific_Archive_And_Dataset_Kaggle.ipynb` (11 kod hücresi, tamamı çalışır üretim kodu)
-- **Kaynak Paket Üretici & Doğrulayıcı:** `scripts/wildfire_archive_dataset.py` (`build-bundle`, `verify-bundle`, `inventory`, `products`)
-- **Yerel Kaynak Paketi:** `.local/wildfire_dataset_release/AFET360_Wildfire_Archive_Dataset_Source_Bundle.zip` ve `.sha256`
-- **Sabit Sürüm Bundle SHA-256:** `49678f5a3af1e9c08f582e2a7f9f73ff9c524107ff0c3a8f456b3ea75f80a67a`
-- **Sabitlenmiş Bağımlılıklar (`requirements_kaggle_dataset.txt`):** `httpx==0.28.1`, `pydantic==2.12.5`, `pyarrow==19.0.1`
+| Dosya | Gerçek Yerel Yol | Google Drive Hedef Klasörü | Boyut | SHA-256 |
+| --- | --- | --- | --- | --- |
+| **Source Bundle ZIP** | `.local/wildfire_dataset_release/AFET360_Wildfire_Archive_Dataset_Source_Bundle.zip` | `MyDrive/AFET360_Cloud_Outputs/source_bundle/` | `68.710 B` (`67,1 KiB`) | `dd807c95dd8092223e0ef36fd73af6a4ac34f4eb638ced998cb688bb9ec73cb7` |
+| **Source Bundle `.sha256`** | `.local/wildfire_dataset_release/AFET360_Wildfire_Archive_Dataset_Source_Bundle.zip.sha256` | `MyDrive/AFET360_Cloud_Outputs/source_bundle/` | `117 B` | — |
+| **Feature Bundle v1 ZIP** | `.local/wildfire_dataset_release/AFET360_Wildfire_Mugla_Feature_Bundle_v1.zip` | `MyDrive/AFET360_Cloud_Outputs/feature_bundle/` *(veya `source_bundle/`)* | `4.525.882 B` (`4,316 MiB`) | `bb25a4d859ce5b0a5501452ebbe39c6542ed16bd5d79b7ed46f0f0b1ece12952` |
+| **Feature Bundle `.sha256`** | `.local/wildfire_dataset_release/AFET360_Wildfire_Mugla_Feature_Bundle_v1.zip.sha256` | `MyDrive/AFET360_Cloud_Outputs/feature_bundle/` *(veya `source_bundle/`)* | `111 B` | — |
+| **Kaggle Notebook** | `notebooks/AFET360_Wildfire_Scientific_Archive_And_Dataset_Kaggle.ipynb` | Kaggle → Import Notebook | `48.951 B` (11 kod hücresi) | — |
 
-## 2. Güvenlik, Güvenilirlik ve Arşiv Koruma Kuralları
+## 2. Kaggle Notebook Ayarları ve Gizli Anahtarlar (Secrets)
 
-1. **Orijinal Arşiv Salt Okunurdur:** `MyDrive/AFET360_Cloud_Outputs/production/` klasöründe hiçbir dosya silinmez, taşınmaz, yeniden adlandırılmaz veya değiştirilmez.
-2. **Yalnız Sürümlü Çıktı Alanı:** Tüm yeni çıktılar yalnızca `MyDrive/AFET360_Cloud_Outputs/ml_dataset/v1/{checkpoints,batches,reports}/` altına yazılır; yükleme sonrası yerel ve uzak SHA-256 ile bayt uzunluğu doğrulanır ve geçici dosyalar temizlenir.
-3. **Ham VIIRS Yeniden İndirme = 0 B:** Kaggle Secrets içinde `EARTHDATA_TOKEN` takılı olsa bile NASA Earthdata bağlantısı kod düzeyinde kalıcı olarak engellenmiştir.
-4. **OAuth ve Ağ Güvenilirliği:** OAuth token uç noktası yalnızca Google HTTPS izin listesine (`oauth2.googleapis.com`, `accounts.google.com`) kısıtlıdır. Streaming GET sırasında HTTP 401 token yenileme, HTTP 429/5xx için sınırlı üstel geri çekilme + `Retry-After` ve ağ kesintisi sonrası `Range` ile güvenli devam uygulanır. Gizli değerler log/hata çıktılarında maskelenir.
-5. **Güvenli Kaynak Paketi Açma:** Notebook Hücre 2, kaynak paketi ZIP dosyasını sabit sürüm SHA-256 ile doğrular; zip-slip, sembolik bağ, aşırı sıkıştırma oranı ve boyut aşımını fail-closed reddeder.
-6. **Oturumlar Arası Gerçek Resume ve Tek Oturum Lease:** Sürümlü checkpoint dosyaları (`checkpoint_v0001.json`, ...) ve atomik işaretçi (`checkpoint_latest.json`) Google Drive `ml_dataset/v1/checkpoints/` altında saklanır. `manifest_fingerprint` veya `source_bundle_sha256` uyuşmazlığında eski checkpoint'e sessiz güvenilmez. `active_session_lease.json` eşzamanlı iki oturumu engeller.
+1. **Visibility:** `Private` · **Accelerator:** `None` (CPU-only) · **Internet:** `On`
+2. **Add-ons → Secrets (iki yöntemden biri desteklenir):**
+   - **Önerilen (3 ayrı Secret):** `GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN` (+ opsiyonel `GDRIVE_ROOT_FOLDER_ID`)
+   - **Geriye Uyumlu:** `GDRIVE_OAUTH_JSON` (+ opsiyonel `GDRIVE_ROOT_FOLDER_ID`)
+3. **`EARTHDATA_TOKEN` gerekmez** (ekli olsa bile ham VIIRS indirmesi kalıcı olarak `0 B` engellidir).
+4. **Sabit Sürüm Bağımlılıklar:** `httpx==0.28.1`, `pydantic==2.12.5`, `pyarrow==19.0.1` (Hücre 2 otomatik kurar; önbellekten yüklenen bundle'larda dahi SHA-256 doğrulaması atlanmaz).
 
-## 3. Adım Adım Çalıştırma Talimatı
+## 3. Üç Güvenli Çalışma Modu (`EXECUTION_MODE` — Hücre 1)
 
-### Adım 1 — Kaynak Paketi Google Drive'a Yükleme (Tek Seferlik)
-Aşağıdaki iki dosyayı `MyDrive/AFET360_Cloud_Outputs/source_bundle/` klasörüne yükleyin (eski sürüm varsa güncelleyin; aynı klasörde çift dosya bırakmayın):
-- `AFET360_Wildfire_Archive_Dataset_Source_Bundle.zip`
-- `AFET360_Wildfire_Archive_Dataset_Source_Bundle.zip.sha256`
+Notebook hem manuel hücre çalıştırmaya hem **Save Version → Save & Run All** arka plan oturumuna uygundur:
 
-### Adım 2 — Kaggle Notebook Kurulumu
-1. Kaggle → **New Notebook** → **File → Import Notebook** ile `notebooks/AFET360_Wildfire_Scientific_Archive_And_Dataset_Kaggle.ipynb` dosyasını içe aktarın.
-2. Sağ panel ayarları:
-   - **Visibility:** `Private`
-   - **Accelerator:** `None` (CPU-only)
-   - **Internet:** `On`
-   - **Add-ons → Secrets:** Mevcut `GDRIVE_OAUTH_JSON` (ve kullanıyorsanız `GDRIVE_ROOT_FOLDER_ID`) gizli anahtarlarını **Attach** yapın.
-
-### Adım 3 — Keşif, Denetim, Uzlaştırma ve Kapsam (Hücre 1 → Hücre 7)
-1. **Hücre 1–2:** Ortam, disk/bellek ön kontrolü, sabit SHA-256 ile güvenli kaynak paketi açma ve Drive bağlantısı (`0 B` NASA indirmesi).
-2. **Hücre 3:** PR #9 şema adaptörleriyle (`production_ledger.json`, `PAIR_COMMITTED` olaylı `commit_journal.jsonl`, `*_inventory.json`, `progress_summary.json`, duplicate-korumalı `processed/`) arşiv keşfi, manifest parmak izi, oturum lease alımı ve Drive checkpoint yüklemesi.
-3. **Hücre 4:** Bağımsız 1 MiB streaming SHA-256 denetimi (Drive metadata hash, bayt uzunluğu, 32 MiB JSON tavanı, batch'ler arası duplicate ve uzak dosya çakışma kontrolü). Süre 11 saate (`39.600 s`) yaklaşırsa Drive checkpoint yayınlanır; yeni oturumda kaldığı yerden devam eder.
-4. **Hücre 5:** `8193` / `8189` / `8203` sayaçlarının gerçek kümeler üzerinden `pair_key` uzlaştırması.
-5. **Hücre 6–7:** Gerçek gözlemlerden hesaplanan Muğla AOI v1 coğrafi kapsamı (tanımlı, en az 1 geçerli gözlemli, yangın tespit edilen, geçerli-yangınsız, eksik/yetersiz hücre sayıları ayrı ayrı; ulusal kapsam = `false`) ve çapraz afet değişken envanteri.
-
-### Adım 4 — Kullanıcı Onay Kapısı, Batch Parquet Üretimi ve Dataset QA (Hücre 8 → Hücre 11)
-1. Hücre 4–7 sonuçları ve kesin `pair_key` küme eşitliği doğrulandıktan sonra **Hücre 8** içinde `APPROVE_REAL_DATASET_PRODUCTION = True` yapın.
-2. **Hücre 9:** Doğrulanmış coverage JSON dosyalarından hücre bazlı 7-durumlu etiketleme, bağımsız olay kümeleme, eksik özellikleri uydurmadan mevcut özellik arşivleriyle eşleştirme, yıl/ay bölümlü Parquet + JSONL.gz üretimi, SHA-256 doğrulamalı yükleme (`ml_dataset/v1/batches/`) ve geçici dosya temizliği. Veri seti bilimsel olarak üretilemiyorsa `MODEL_DATA_INSUFFICIENT` ile durur.
-3. **Hücre 10:** Gerçek üretilmiş Parquet verisi üzerinden Dataset QA raporu (pozitif, geçerli negatif, bilinmeyen/hariç, bağımsız olay, zamansal/mekânsal kapsam, özellik eksikliği, duplicate, QC reddi) ve kronolojik + 72s embargo + olay-gruplu + mekânsal holdout split manifesti (SHA-256).
-4. **Hücre 11:** Tüm kalıcı denetim, uzlaştırma, kapsam, QA ve özet artifact'larını `ml_dataset/v1/reports/` altına yükler ve oturum lease'ini serbest bırakır. **Model eğitimi bu notebook'ta yapılmaz.**
+1. **`AUDIT_RECONCILIATION_ONLY`** *(Varsayılan güvenli mod)*:
+   - Mevcut `checkpoint_v0034.json` dosyasını güvenli biçimde v3 şemasına geçirir.
+   - Değişmemiş `8.184` dosyanın audit kanıtını yeniden kullanır (`0 B` yeniden okuma); yalnız `5` legacy `pkg-04` pilot dosyasını okuyup append-only `VERIFIED_LEGACY_PILOT_REUSE` ile uzlaştırır.
+   - `8.193` / `8.189` / `8.203` sayaçlarını ve Muğla coğrafi kapsamını hesaplar; raporları `ml_dataset/v1/reports/` altına kaydeder ve lease'i bırakır. Dataset üretimi başlatmaz.
+2. **`FEATURE_PREFLIGHT_ONLY`**:
+   - Yukarıdaki adımlara ek olarak `AFET360_Wildfire_Mugla_Feature_Bundle_v1.zip` paketini SHA-256 doğrulamasıyla yükler (`WildfireFeatureStore`), 229 hücreli çapraz eşleştirme ve zaman desteği ön kontrolünü raporlar. Dataset üretimi başlatmaz.
+3. **`APPROVED_DATASET_PRODUCTION`**:
+   - **İki açık kullanıcı onayı** gerektirir: Hücre 1 içinde `EXECUTION_MODE = "APPROVED_DATASET_PRODUCTION"` **ve** `APPROVE_REAL_DATASET_PRODUCTION = True`.
+   - `8.184 PASS + 5 VERIFIED_LEGACY_PILOT_REUSE = 8.189` kesin küme eşitliği ve `WildfireFeatureStore` doğrulaması geçerse yıl-ay bölümlü (`wildfire_dataset_YYYY-MM.parquet` + `.jsonl.gz`) sınırlı RAM üretimini çalıştırır, her bölüm sonrası Drive checkpoint günceller.
+   - 11 saat sınırında durursa `STOPPED_WALL_CLOCK_LIMIT` yazar; yeni **Save & Run All** oturumu kaldığı aydan devam eder.
+   - Tüm oturumların batch'leri tamamlandığında Hücre 10 toplu Dataset QA ve sızıntısız kronolojik/olay-gruplu/mekânsal split manifestini üretir. **Model eğitimi hiçbir modda başlamaz.**

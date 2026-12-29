@@ -241,8 +241,9 @@ def resolve_gdrive_credentials(*, allow_kaggle: bool = True) -> DriveArchiveConf
         )
 
     raise ValueError(
-        "Google Drive credentials not found. Attach Kaggle Secret GDRIVE_OAUTH_JSON "
-        "(and optional GDRIVE_ROOT_FOLDER_ID)."
+        "Google Drive credentials not found. Attach Kaggle Secrets "
+        "(GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REFRESH_TOKEN) "
+        "or legacy GDRIVE_OAUTH_JSON (plus optional GDRIVE_ROOT_FOLDER_ID)."
     )
 
 

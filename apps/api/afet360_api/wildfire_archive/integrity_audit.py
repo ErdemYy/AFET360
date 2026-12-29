@@ -141,6 +141,45 @@ class SpatialCoverageAccumulator:
         self.timestamps: list[datetime] = []
         self.overpass_count: int = 0
 
+    def to_state_dict(self) -> dict[str, Any]:
+        """Serialize accumulator sets into JSON-safe checkpoint state so resume never loses cells."""
+        return {
+            "schema_version": "afet360.wildfire.spatial_accumulator_state.v1",
+            "overpass_count": self.overpass_count,
+            "primary_valid_cells": sorted(self.primary_valid_cells),
+            "primary_fire_cells": sorted(self.primary_fire_cells),
+            "sensitivity_valid_cells": sorted(self.sensitivity_valid_cells),
+            "sensitivity_fire_cells": sorted(self.sensitivity_fire_cells),
+            "min_timestamp_utc": min(self.timestamps).isoformat() if self.timestamps else None,
+            "max_timestamp_utc": max(self.timestamps).isoformat() if self.timestamps else None,
+        }
+
+    @classmethod
+    def from_state_dict(cls, state: dict[str, Any] | None) -> SpatialCoverageAccumulator:
+        """Hydrate accumulator from persisted checkpoint state."""
+        acc = cls()
+        if not isinstance(state, dict) or not state:
+            return acc
+        acc.overpass_count = int(state.get("overpass_count", 0) or 0)
+        acc.primary_valid_cells = {str(x) for x in state.get("primary_valid_cells", []) or []}
+        acc.primary_fire_cells = {str(x) for x in state.get("primary_fire_cells", []) or []}
+        acc.sensitivity_valid_cells = {
+            str(x) for x in state.get("sensitivity_valid_cells", []) or []
+        }
+        acc.sensitivity_fire_cells = {
+            str(x) for x in state.get("sensitivity_fire_cells", []) or []
+        }
+        for key in ("min_timestamp_utc", "max_timestamp_utc"):
+            raw = state.get(key)
+            if isinstance(raw, str) and raw.strip():
+                try:
+                    acc.timestamps.append(
+                        datetime.fromisoformat(raw.replace("Z", "+00:00")).astimezone(UTC)
+                    )
+                except ValueError:
+                    pass
+        return acc
+
     def update_from_payload(self, payload: dict[str, Any]) -> None:
         self.overpass_count += 1
         ts_raw = payload.get("acquisition_timestamp_utc")

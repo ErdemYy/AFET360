@@ -175,3 +175,17 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **Açık güvenlik notları (ayrı onay gerektiren repo-geneli bağımlılıklar):**
   - `uv audit`: `lightgbm==4.7.0` (`GHSA-fhjh-xqqj-cjf5` / `CVE-2026-92786`, SHAP prediction out-of-bounds write — upstream fix sürümü henüz yok; mevcut `pyproject.toml`/`uv.lock` değiştirilmedi).
   - `pnpm audit`: `cross-spawn` (`>=7.0.0 <7.1.0`, `GHSA-ghv9-86vm-4v8m`, `apps/web` devDependency `eslint` altında — `apps/web` freeze ve ayrı repo-geneli onay gerektirdiği için dokunulmadı).
+
+
+## WF_DATASET_R2_HANDOFF
+
+- **Tarih ve ajan:** 29 Aralık 2026 · Google Antigravity · Branch `antigravity/wildfire-wf-archive-dataset` · PR `#69` (additive R2 tamamlaması, başlangıç HEAD `170d2dda60e3490fa0f3678162ba8d4b495998d3`).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · **`MODEL_DATA_INSUFFICIENT`** · Canlı Kaggle/Drive R2 çalıştırması: **`NOT_RUN`** · Model eğitimi: **`NOT_STARTED`** · Frontend (`apps/web/`): **`0` değişiklik** · Ham VIIRS yeniden indirme: **`0 B`** · `main` merge: yapılmadı.
+- **Tamamlanan WF-DATASET-R2 kapsamı:**
+  - **5 Legacy `pkg-04` pilot uzlaştırması (`reconciliation.py`, `contracts.py`):** Orijinal `commit_journal.jsonl` değiştirilmeden ve `PAIR_COMMITTED` uydurulmadan, 11 sıkı koşulu sağlayan append-only `VERIFIED_LEGACY_PILOT_REUSE` artifact'ı + sahte uzlaştırma reddi tamamlandı.
+  - **14 tarihsel kayıt farkı kanıtı (`8.203 - 8.189 = 14`):** Phase 4A-R3 `block_2021_fire_season_jul15_18` içindeki 14 `pair_key`'in tamamının (`14/14`) `pkg-05` manifestiyle örtüştüğü doğrulandı; `8.203` sessizce değiştirilmeden `canonical_archive_integrity_status` ve `historical_cumulative_counter_status` ayrı raporlanır hale getirildi.
+  - **Checkpoint v34 geçişi & 0 B kanıt yeniden kullanımı (`checkpoint_store.py`, `integrity_audit.py`):** `APPROVED_PRIOR_BUNDLE_SHA256S` ile v34 → v3 güvenli geçiş, `verify_and_reuse_audit_evidence()` (`8.184` çift için `0 B` yeniden okuma, yalnız `5` pilot dosyası yeniden okuma/uzlaştırma) ve kalıcı `SpatialCoverageAccumulator` state eklendi.
+  - **Gerçek Feature Bağlantısı (`feature_store.py`, `scripts/build_wildfire_feature_bundle.py`):** 229 Muğla hücresi için Open-Meteo ERA5 (2020–2025), Drought V2 (SPI/SPEI/SSMI/SRI, yalnız tamamlanmış önceki ay), NASA VNP13A1 v002 (232 granül), ESA WorldCover 2021 ve Copernicus DEM GLO-30 içeren `4,316 MiB` SHA-256 doğrulamalı Muğla Feature Bundle v1 (`bb25a4d859ce5b0a5501452ebbe39c6542ed16bd5d79b7ed46f0f0b1ece12952`) üretildi (`veg_vci`/`veg_vhi = None`).
+  - **Resumable Chunked Dataset Production & 3 Modlu Kaggle Notebook:** Yıl-ay bölümlü bounded-RAM üretim, çok oturumlu resume (`already_committed_partitions`, `STOPPED_WALL_CLOCK_LIMIT != DATASET_COMPLETE`), tüm oturumlar üzerinden toplu QA, 3 ayrı Secret (`GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN`) + `GDRIVE_OAUTH_JSON` destekli, `Save & Run All` uyumlu 3 modlu notebook ve R2 Source Bundle (`68.710 B`, SHA-256 `dd807c95dd8092223e0ef36fd73af6a4ac34f4eb638ced998cb688bb9ec73cb7`).
+  - **9 Türkçe R2 raporu** (`docs/wildfire/WILDFIRE_ARCHIVE_R2_RECONCILIATION_REPORT.md` .. `WILDFIRE_KAGGLE_DATASET_GUIDE_TR.md`), `15/15` R2 pytest + `85/85` tüm wildfire pytest PASS, `ruff` `0`, strict `mypy` `0` (10 dosya).
+- **Güvenlik Bloğu:** `lightgbm==4.7.0` (`CVE-2026-92786` / `GHSA-fhjh-xqqj-cjf5`, upstream fix yok) eğitim aşaması için bloke edilmiştir; `pnpm audit` `cross-spawn` `apps/web/` freeze kapsamındadır.

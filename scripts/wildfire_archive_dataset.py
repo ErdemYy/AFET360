@@ -46,6 +46,7 @@ BUNDLE_REQUIRED_FILES: tuple[str, ...] = (
     "apps/api/afet360_api/wildfire_archive/contracts.py",
     "apps/api/afet360_api/wildfire_archive/dataset_pipeline.py",
     "apps/api/afet360_api/wildfire_archive/drive_readonly.py",
+    "apps/api/afet360_api/wildfire_archive/feature_store.py",
     "apps/api/afet360_api/wildfire_archive/integrity_audit.py",
     "apps/api/afet360_api/wildfire_archive/reconciliation.py",
     "apps/api/afet360_api/wildfire_archive/schema_adapters.py",

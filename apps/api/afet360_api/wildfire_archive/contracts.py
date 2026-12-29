@@ -190,6 +190,16 @@ class CountReconciliationReport(Contract):
     duplicate_pair_keys_in_drive: tuple[Text, ...]
     unexplained_baseline_delta_count: Annotated[StrictInt, Field(ge=0)]
     unexplained_cumulative_delta_count: Annotated[StrictInt, Field(ge=0)]
+    canonical_archive_integrity_status: Literal[
+        "VERIFIED_CANONICAL_8189_COMPLETE",
+        "INCOMPLETE_OR_DEFECTIVE",
+        "PENDING_DRIVE_AUDIT",
+    ] = "PENDING_DRIVE_AUDIT"
+    historical_cumulative_counter_status: Literal[
+        "EXPLAINED_DOUBLE_COUNTED_LOCAL_BLOCK",
+        "UNEXPLAINED_HISTORICAL_DELTA_OPEN",
+        "EXACT_MATCH",
+    ] = "UNEXPLAINED_HISTORICAL_DELTA_OPEN"
     reconciliation_status: Literal[
         "FULLY_RECONCILED_BY_SET_PROOF",
         "PARTIALLY_RECONCILED_PENDING_DRIVE_AUDIT",
@@ -335,7 +345,10 @@ class DatasetQualityReport(Contract):
     temporal_span_end_utc: UtcTime | None = None
     yearly_counts: dict[Text, StrictInt]
     monthly_counts: dict[Text, StrictInt]
+    satellite_counts: dict[Text, StrictInt] = Field(default_factory=dict)
+    seasonal_counts: dict[Text, StrictInt] = Field(default_factory=dict)
     feature_missingness: dict[Text, Fraction]
+    feature_temporal_support: dict[Text, Text] = Field(default_factory=dict)
     qc_rejected_count: Annotated[StrictInt, Field(ge=0)]
     duplicate_sample_count: Annotated[StrictInt, Field(ge=0)]
     split_sizes: dict[Text, StrictInt]
@@ -344,21 +357,86 @@ class DatasetQualityReport(Contract):
     spatial_leakage_violations: Annotated[StrictInt, Field(ge=0)]
     temporal_leakage_violations: Annotated[StrictInt, Field(ge=0)]
     top_feature_correlations: dict[Text, ScientificNumber]
+    target_suitability_note: Text = (
+        "VIIRS 24h cluster-detection target; retrospective reanalysis meteorology/drought "
+        "(NOT operational NWP forecast); physical ignition onset unverified."
+    )
+    blocked_ml_models: tuple[Text, ...] = (
+        "lightgbm==4.7.0 (BLOCKED: unpatched CVE-2026-92786 / GHSA-fhjh-xqqj-cjf5)",
+    )
     readiness_status: DatasetReadinessStatus
     blocking_reasons: tuple[Text, ...] = ()
+
+
+class LegacyPilotReconciliationRecord(Contract):
+    """Append-only evidenced reconciliation for one legacy pkg-04 pilot-reuse record.
+
+    NEVER mutates original production commit_journal.jsonl or fabricates PAIR_COMMITTED.
+    Requires ALL 8 physical/manifest/schema integrity checks to pass simultaneously.
+    """
+
+    pair_key: Text
+    package_id: Literal["pkg-04"] = "pkg-04"
+    original_audit_qc_status: Literal["FAIL"] = "FAIL"
+    original_failure_reasons: tuple[Text, ...] = ("missing_in_commit_journal",)
+    reconciled_status: Literal["VERIFIED_LEGACY_PILOT_REUSE"] = (
+        "VERIFIED_LEGACY_PILOT_REUSE"
+    )
+    file_exists: Literal[True] = True
+    byte_size_matches: Literal[True] = True
+    hash_verified_independently: Literal[True] = True
+    hash_matches_manifest: Literal[True] = True
+    drive_metadata_hash_matches: Literal[True] = True
+    schema_valid: Literal[True] = True
+    package_parity: Literal[True] = True
+    duplicate_remote_file_count: Literal[1] = 1
+    ledger_reused_from_pilot: Literal[True] = True
+    computed_streaming_sha256: Digest
+    real_byte_size: Annotated[StrictInt, Field(gt=0)]
+    quarantine_bundle_id: Text | None = None
+    reconciled_at_utc: UtcTime
+    justification_note: Text
+
+    @model_validator(mode="after")
+    def verify_only_missing_journal_failure(self) -> Self:
+        if self.original_failure_reasons != ("missing_in_commit_journal",):
+            raise ValueError(
+                "VERIFIED_LEGACY_PILOT_REUSE is strictly forbidden when any defect "
+                "other than 'missing_in_commit_journal' is present."
+            )
+        return self
+
+
+class LegacyPilotReconciliationArtifact(Contract):
+    """Append-only scientific reconciliation artifact stored under ml_dataset/v1/reports/."""
+
+    schema_version: Literal["afet360.wildfire.legacy_pilot_reconciliation.v1"] = (
+        "afet360.wildfire.legacy_pilot_reconciliation.v1"
+    )
+    created_at_utc: UtcTime
+    original_commit_journal_modified: Literal[False] = False
+    fabricated_pair_committed_events: Literal[0] = 0
+    reconciled_count: Annotated[StrictInt, Field(ge=0)]
+    rejected_candidates: tuple[dict[Text, Any], ...] = ()
+    records: tuple[LegacyPilotReconciliationRecord, ...] = ()
+    artifact_sha256: Digest | None = None
 
 
 class ArchiveAuditCheckpoint(Contract):
     """Resumable Drive-backed versioned checkpoint for 11-hour Kaggle CPU runs."""
 
-    schema_version: Literal["afet360.wildfire.archive_audit_checkpoint.v2"] = (
-        "afet360.wildfire.archive_audit_checkpoint.v2"
-    )
+    schema_version: Literal[
+        "afet360.wildfire.archive_audit_checkpoint.v2",
+        "afet360.wildfire.archive_audit_checkpoint.v3",
+    ] = "afet360.wildfire.archive_audit_checkpoint.v3"
     checkpoint_version: Annotated[StrictInt, Field(ge=1)] = 1
     session_id: Text
     updated_at_utc: UtcTime
     manifest_fingerprint: Digest
     source_bundle_sha256: Digest
+    previous_source_bundle_sha256: Digest | None = None
+    migrated_from_checkpoint_version: Annotated[StrictInt, Field(ge=1)] | None = None
+    migration_reason: Text | None = None
     stage: Literal[
         "INIT",
         "AUDIT_IN_PROGRESS",
@@ -369,8 +447,12 @@ class ArchiveAuditCheckpoint(Contract):
     ]
     completed_pair_keys: tuple[Text, ...] = ()
     completed_pair_results: dict[Text, dict[Text, Any]] = Field(default_factory=dict)
+    reconciled_legacy_pilot_results: dict[Text, dict[Text, Any]] = Field(
+        default_factory=dict
+    )
     failed_pair_results: dict[Text, dict[Text, Any]] = Field(default_factory=dict)
     pending_pair_keys: tuple[Text, ...] = ()
+    spatial_coverage_state: dict[Text, Any] = Field(default_factory=dict)
     batch_commit_journal: tuple[dict[Text, Any], ...] = ()
     drive_scientific_bytes_read: Annotated[StrictInt, Field(ge=0)] = 0
     raw_viirs_bytes_downloaded: Literal[0] = 0

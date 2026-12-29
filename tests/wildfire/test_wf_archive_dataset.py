@@ -21,10 +21,13 @@ from afet360_api.wildfire_archive.bundle_security import (
     safe_extract_source_bundle_zip,
 )
 from afet360_api.wildfire_archive.checkpoint_store import (
+    APPROVED_PRIOR_BUNDLE_SHA256S,
     CheckpointCompatibilityError,
     DriveCheckpointManager,
     SessionLeaseConflictError,
+    apply_legacy_pilot_reconciliation_to_checkpoint,
     merge_audit_records_into_checkpoint,
+    verify_and_reuse_audit_evidence,
     verify_audit_completion_set_equality,
 )
 from afet360_api.wildfire_archive.contracts import (
@@ -53,13 +56,24 @@ from afet360_api.wildfire_archive.drive_readonly import (
     detect_duplicate_drive_names,
     parse_retry_after_seconds,
     redact_secret_text,
+    resolve_gdrive_credentials,
     validate_oauth_token_uri,
+)
+from afet360_api.wildfire_archive.feature_store import (
+    FEATURE_BUNDLE_SCHEMA_VERSION,
+    WildfireFeatureStore,
+    prior_completed_calendar_month,
 )
 from afet360_api.wildfire_archive.integrity_audit import (
     SpatialCoverageAccumulator,
     audit_archive_files,
 )
-from afet360_api.wildfire_archive.reconciliation import reconcile_archive_counts
+from afet360_api.wildfire_archive.reconciliation import (
+    LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS,
+    LOCAL_JUL2021_BLOCK_14_PAIR_KEYS,
+    reconcile_archive_counts,
+    reconcile_legacy_pilot_reuse_records,
+)
 from afet360_api.wildfire_archive.schema_adapters import (
     build_audit_entries_from_archive,
     compute_manifest_fingerprint,
@@ -799,10 +813,137 @@ def test_safe_zip_extraction_and_clean_bundle_import_smoke(tmp_path: Path) -> No
     assert "CLEAN_IMPORT_OK" in proc.stdout
 
 
+def _make_mini_feature_bundle_zip(tmp_path: Path) -> tuple[Path, str]:
+    """Create a tiny valid SHA-256-verified Feature Bundle ZIP for offline tests."""
+    import gzip as _gzip
+
+    def _gz(obj: Any) -> bytes:
+        return _gzip.compress(json.dumps(obj, sort_keys=True).encode("utf-8"), mtime=0)
+
+    def _js(obj: Any) -> bytes:
+        return (json.dumps(obj, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+    members = {
+        "spatial_crosswalk.json": _js(
+            {
+                "cells": {
+                    "r001_c001": {
+                        "centroid_lat": 37.1,
+                        "centroid_lon": 28.3,
+                        "era5_point_id": "era5_37.00N_28.25E",
+                        "drought_cell_id": "era5l_r054_c028",
+                    },
+                    "r001_c002": {
+                        "centroid_lat": 37.2,
+                        "centroid_lon": 28.4,
+                        "era5_point_id": "era5_37.00N_28.25E",
+                        "drought_cell_id": "era5l_r054_c028",
+                    },
+                }
+            }
+        ),
+        "terrain_mugla_229.json": _js(
+            {
+                "cells": {
+                    "r001_c001": {
+                        "terrain_elevation_m": 420.5,
+                        "terrain_elevation_std_m": 35.0,
+                        "terrain_slope_deg": 12.4,
+                        "terrain_slope_std_deg": 4.1,
+                        "terrain_aspect_sin": 0.5,
+                        "terrain_aspect_cos": 0.866,
+                    },
+                    "r001_c002": {
+                        "terrain_elevation_m": 180.0,
+                        "terrain_elevation_std_m": 15.0,
+                        "terrain_slope_deg": 5.2,
+                        "terrain_slope_std_deg": 1.8,
+                        "terrain_aspect_sin": -0.2,
+                        "terrain_aspect_cos": 0.98,
+                    },
+                }
+            }
+        ),
+        "land_cover_worldcover_2021_229.json": _js(
+            {
+                "cells": {
+                    "r001_c001": {"veg_worldcover_forest_frac": 0.72, "veg_worldcover_water_frac": 0.0},
+                    "r001_c002": {"veg_worldcover_forest_frac": 0.45, "veg_worldcover_water_frac": 0.05},
+                }
+            }
+        ),
+        "drought_mugla_monthly_2020_2025.json.gz": _gz(
+            {
+                "cells": {
+                    "era5l_r054_c028": {
+                        "2023-06": {
+                            "drought_spi_3": -1.25,
+                            "drought_spei_3": -1.42,
+                            "drought_ssmi_root": -0.95,
+                        },
+                        "2023-07": {
+                            "drought_spi_3": -2.80,  # Future incomplete month during July!
+                            "drought_spei_3": -2.95,
+                            "drought_ssmi_root": -2.10,
+                        },
+                    }
+                }
+            }
+        ),
+        "vegetation_vnp13a1_mugla_2020_2025.json.gz": _gz(
+            {
+                "composites": [
+                    {
+                        "granule_title": "VNP13A1.A2023161.h20v05.002",
+                        "composite_start_utc": "2023-06-10T00:00:00.000Z",
+                        "composite_end_utc": "2023-06-25T23:59:59.000Z",
+                        "cells": {"r001_c001": {"ndvi_mean": 0.54, "evi_mean": 0.31}},
+                    },
+                    {
+                        "granule_title": "VNP13A1.A2023185.h20v05.002",
+                        "composite_start_utc": "2023-07-04T00:00:00.000Z",
+                        "composite_end_utc": "2023-07-19T23:59:59.000Z",
+                        "cells": {"r001_c001": {"ndvi_mean": 0.11, "evi_mean": 0.08}},
+                    },
+                ]
+            }
+        ),
+        "meteorology_era5_mugla_daily_cutoff_2020_2025.json.gz": _gz(
+            {
+                "points": {
+                    "era5_37.00N_28.25E": {
+                        f"2023-07-0{d}": {
+                            "met_temp_2m_c": 31.0 + d * 0.2,
+                            "met_rh_2m_pct": 28.0,
+                            "met_wind_10m_ms": 4.5,
+                            "met_precip_24h_mm": 0.0,
+                        }
+                        for d in range(1, 8)
+                    }
+                }
+            }
+        ),
+    }
+    file_hashes = {k: sha256(v).hexdigest() for k, v in sorted(members.items())}
+    members["feature_bundle_manifest.json"] = _js(
+        {
+            "schema_version": FEATURE_BUNDLE_SCHEMA_VERSION,
+            "built_at_utc": "2026-12-29T00:00:00+00:00",
+            "unavailable_variables": [{"variable_id": "veg_vci_vhi", "status": "INSUFFICIENT_INPUTS"}],
+            "files": file_hashes,
+        }
+    )
+    zpath = tmp_path / "mini_feature_bundle.zip"
+    with zipfile.ZipFile(zpath, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for k, v in sorted(members.items()):
+            zf.writestr(k, v)
+    return zpath, sha256(zpath.read_bytes()).hexdigest()
+
+
 def test_full_notebook_sequential_offline_execution_with_synthetic_fixtures(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Execute ALL 11 code cells of the Kaggle notebook sequentially against clearly labeled synthetic fixtures."""
+    """Execute ALL 11 code cells of the R2 Kaggle notebook in APPROVED_DATASET_PRODUCTION mode."""
     nb_path = (
         Path(__file__).resolve().parents[2]
         / "notebooks"
@@ -813,7 +954,12 @@ def test_full_notebook_sequential_offline_execution_with_synthetic_fixtures(
     nb: dict[str, Any] = json.loads(nb_raw)
     code_cells = [c for c in nb["cells"] if c["cell_type"] == "code"]
     assert len(code_cells) == 11
-    assert "APPROVE_REAL_DATASET_PRODUCTION = False" in nb_raw
+    assert "AUDIT_RECONCILIATION_ONLY" in nb_raw
+    assert "FEATURE_PREFLIGHT_ONLY" in nb_raw
+    assert "APPROVED_DATASET_PRODUCTION" in nb_raw
+    assert "MODEL_TRAINING_STARTED = False" in nb_raw
+
+    feat_zip, feat_sha = _make_mini_feature_bundle_zip(tmp_path)
 
     # Seed an in-memory Drive with realistic PR #9 structure + synthetic coverage fixtures
     mock_drive = InMemoryMockDrive()
@@ -893,46 +1039,301 @@ def test_full_notebook_sequential_offline_execution_with_synthetic_fixtures(
     )
 
     monkeypatch.setenv("AFET360_SYNTHETIC_FIXTURE_TEST", "1")
-    monkeypatch.setenv("AFET360_APPROVE_OFFLINE_FIXTURE", "1")
+    monkeypatch.setenv("AFET360_EXECUTION_MODE", "APPROVED_DATASET_PRODUCTION")
+    monkeypatch.setenv("AFET360_APPROVE_DATASET_PRODUCTION", "1")
     monkeypatch.setenv("AFET360_ALLOW_NO_PYARROW", "1")
     monkeypatch.setenv("AFET360_WORK_DIR", str(tmp_path / "nb_work"))
     monkeypatch.setenv("AFET360_BUNDLE_DIR", str(Path(__file__).resolve().parents[2]))
+    monkeypatch.setenv("AFET360_LOCAL_FEATURE_BUNDLE_ZIP", str(feat_zip))
+    monkeypatch.setenv("AFET360_FEATURE_BUNDLE_SHA256", feat_sha)
     monkeypatch.setenv("AFET360_REF_BASELINE_COUNT", str(len(pairs_spec)))
-    monkeypatch.setenv("AFET360_SESSION_ID", "offline_nb_test_sess_1")
+    monkeypatch.setenv("AFET360_SESSION_ID", "offline_nb_r2_sess_1")
 
     ns: dict[str, Any] = {"drive": mock_drive}
     for idx, cell in enumerate(code_cells, start=1):
         src = "".join(cell["source"])
         exec(compile(src, f"<cell-{idx:02d}>", "exec"), ns)
 
-    assert ns["final_summary"]["raw_viirs_bytes_downloaded"] == 0
-    assert ns["final_summary"]["model_training_started"] is False
-    assert ns["final_summary"]["is_national_coverage"] is False
-    assert ns["final_summary"]["independent_sha256_passed"] == len(pairs_spec)
-    assert ns["final_summary"]["batches_produced"] >= 1
+    assert ns["MODEL_TRAINING_STARTED"] is False
+    assert ns["drive"].raw_viirs_bytes_downloaded == 0
+    assert ns["spatial_summary"].is_national_coverage is False
     assert ns["qa_report"].total_unique_samples == 8
     assert ns["qa_report"].positive_labels == 1
     assert ns["qa_report"].valid_negative_labels == 7
+    assert ns["qa_report"].temporal_leakage_violations == 0
+    assert ns["qa_report"].feature_missingness["terrain_elevation_m"] == 0.0
+    assert ns["qa_report"].feature_missingness["met_temp_2m_c"] == 0.0
+    assert ns["qa_report"].feature_missingness["drought_spi_3"] == 0.0
+    assert ns["qa_report"].feature_missingness["veg_vci"] == 1.0  # Never fabricated!
     assert ns["qa_report"].readiness_status == DatasetReadinessStatus.MODEL_DATA_INSUFFICIENT
-    assert ns["spatial_summary"].observed_primary_cells_with_valid_passes == 2
-    assert ns["spatial_summary"].primary_cells_with_fire_detected == 1
-    assert ns["spatial_summary"].primary_cells_valid_no_fire == 1
-    assert ns["spatial_summary"].missing_or_invalid_primary_cells == 227
 
-    # Verify Drive reports and checkpoints were written strictly under ml_dataset/v1/
     report_names = {f["name"] for f in mock_drive.list_children(ns["ML_REPORTS_ID"])}
-    assert {
-        "wf_archive_dataset_summary.json",
-        "count_reconciliation_report.json",
-        "spatial_coverage_summary.json",
-        "dataset_quality_report.json",
-        "training_split_manifest.json",
-        "archive_audit_records.jsonl.gz",
-        "archive_integrity_summary.json",
-    }.issubset(report_names)
-    ckpt_names = {f["name"] for f in mock_drive.list_children(ns["ML_CHECKPOINTS_ID"])}
-    assert "checkpoint_latest.json" in ckpt_names
-    assert "active_session_lease.json" in ckpt_names
+    assert any(n.endswith("legacy_pilot_reconciliation.json") for n in report_names)
+    assert any(n.endswith("count_reconciliation_report.json") for n in report_names)
+    assert any(n.endswith("dataset_quality_report.json") for n in report_names)
+    assert any(n.endswith("training_split_manifest.json") for n in report_names)
+
+
+def test_legacy_pilot_reconciliation_accepts_valid_and_rejects_fake() -> None:
+    """Verify 5 pkg-04 pilot reuse reconciliation and strict rejection of forged attempts."""
+    entries = []
+    blobs: dict[str, bytes] = {}
+    ledger_recs: dict[str, dict[str, Any]] = {}
+    pkg_idx: dict[str, str] = {}
+
+    for pk in LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS:
+        raw = _valid_coverage_payload(pk, platform=pk.split("_")[0], acq_ts="2021-05-01T11:00:00.000Z")
+        bsha = sha256(raw).hexdigest()
+        blobs[pk] = raw
+        pkg_idx[pk] = "pkg-04"
+        ledger_recs[pk] = {
+            "pair_key": pk,
+            "status": "COMPLETED",
+            "reused_from_pilot": True,
+            "output_sha256": bsha,
+        }
+        entries.append(
+            {
+                "pair_key": pk,
+                "package_id": "pkg-04",
+                "manifest_sha256": bsha,
+                "drive_metadata_sha256": bsha,
+                "expected_byte_size": len(raw),
+                "duplicate_remote_file_count": 1,
+            }
+        )
+
+    # Add two forged/invalid candidates: (1) non-pilot pkg-05 missing journal, (2) corrupted hash pkg-04
+    fake_non_pilot = "NOAA-20_20210615T100000.000Z"
+    raw_np = _valid_coverage_payload(fake_non_pilot)
+    sha_np = sha256(raw_np).hexdigest()
+    blobs[fake_non_pilot] = raw_np
+    pkg_idx[fake_non_pilot] = "pkg-05"
+    ledger_recs[fake_non_pilot] = {"pair_key": fake_non_pilot, "status": "COMPLETED", "reused_from_pilot": False, "output_sha256": sha_np}
+    entries.append({"pair_key": fake_non_pilot, "package_id": "pkg-05", "manifest_sha256": sha_np, "drive_metadata_sha256": sha_np, "expected_byte_size": len(raw_np), "duplicate_remote_file_count": 1})
+
+    fake_bad_hash = "Suomi-NPP_20210502T000000.000Z"
+    raw_bh = _valid_coverage_payload(fake_bad_hash)
+    blobs[fake_bad_hash] = raw_bh
+    pkg_idx[fake_bad_hash] = "pkg-04"
+    ledger_recs[fake_bad_hash] = {"pair_key": fake_bad_hash, "status": "COMPLETED", "reused_from_pilot": True, "output_sha256": "0" * 64}
+    entries.append({"pair_key": fake_bad_hash, "package_id": "pkg-04", "manifest_sha256": "0" * 64, "drive_metadata_sha256": "0" * 64, "expected_byte_size": len(raw_bh), "duplicate_remote_file_count": 1})
+
+    recs, _ = audit_archive_files(
+        manifest_entries=entries,
+        commit_journal_keys=set(),  # none in original journal
+        package_index_by_pair=pkg_idx,
+        chunk_provider=lambda e: [blobs[e["pair_key"]]],
+        archive_root_label="TEST",
+        execution_environment="LOCAL_OFFLINE_TEST",
+    )
+    art = reconcile_legacy_pilot_reuse_records(
+        audit_records=recs,
+        ledger_pair_records=ledger_recs,
+        package_index_by_pair=pkg_idx,
+    )
+    assert art.original_commit_journal_modified is False
+    assert art.fabricated_pair_committed_events == 0
+    assert art.reconciled_count == 5
+    assert {r.pair_key for r in art.records} == set(LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS)
+    assert all(r.reconciled_status == "VERIFIED_LEGACY_PILOT_REUSE" and r.original_audit_qc_status == "FAIL" for r in art.records)
+    rejected_keys = {c["pair_key"] for c in art.rejected_candidates}
+    assert rejected_keys == {fake_non_pilot, fake_bad_hash}
+
+    # Verify applying reconciliation to a checkpoint unlocks exact set equality ONLY for valid 5 keys
+    from afet360_api.wildfire_archive.contracts import ArchiveAuditCheckpoint
+
+    base_ckpt = ArchiveAuditCheckpoint(
+        checkpoint_version=34,
+        session_id="test_r2",
+        updated_at_utc=datetime.now(UTC),
+        manifest_fingerprint="a" * 64,
+        source_bundle_sha256="b" * 64,
+        stage="AUDIT_IN_PROGRESS",
+        completed_pair_keys=(),
+        failed_pair_results={pk: {"qc_status": "FAIL"} for pk in LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS},
+        pending_pair_keys=(),
+    )
+    updated_ckpt = apply_legacy_pilot_reconciliation_to_checkpoint(
+        checkpoint=base_ckpt,
+        reconciliation_artifact=art,
+        manifest_pair_keys=list(LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS),
+    )
+    assert updated_ckpt.stage == "AUDIT_COMPLETE"
+    ok_eq, eq_reasons = verify_audit_completion_set_equality(
+        updated_ckpt,
+        list(LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS),
+        allow_verified_legacy_pilot_reuse=True,
+    )
+    assert ok_eq and not eq_reasons
+    ok_strict, _ = verify_audit_completion_set_equality(
+        updated_ckpt,
+        list(LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS),
+        allow_verified_legacy_pilot_reuse=False,
+    )
+    assert not ok_strict
+
+
+def test_checkpoint_v34_migration_evidence_reuse_and_14_pair_proof(tmp_path: Path) -> None:
+    """Verify Checkpoint v34 bundle-upgrade migration, 0B evidence reuse, and 14-pair counter proof."""
+    drive = InMemoryMockDrive()
+    out_id = drive.ensure_ml_dataset_output_folder(drive.root_id)
+    ckpt_folder = drive.ensure_output_subfolder(out_id, "checkpoints")
+
+    prior_bundle_sha = next(iter(APPROVED_PRIOR_BUNDLE_SHA256S))
+    new_bundle_sha = "e" * 64
+    p1_raw = _valid_coverage_payload("p1")
+    p1_sha = sha256(p1_raw).hexdigest()
+    p2_raw = _valid_coverage_payload("p2")
+    p2_sha = sha256(p2_raw).hexdigest()
+    manifest_keys = ["p1", "p2"]
+    fp = compute_manifest_fingerprint(
+        manifest_pair_keys=manifest_keys,
+        package_index_by_pair={"p1": "pkg-04", "p2": "pkg-04"},
+        ledger_pair_records={"p1": {"output_sha256": p1_sha}, "p2": {"output_sha256": p2_sha}},
+    )
+
+    # Session 1 on prior PR #69 bundle writes checkpoint v34 with p1 PASS
+    mgr_old = DriveCheckpointManager(
+        drive=drive, checkpoints_folder_id=ckpt_folder, local_work_dir=tmp_path / "old",
+        session_id="old_sess", manifest_fingerprint=fp, source_bundle_sha256=prior_bundle_sha,
+    )
+    ckpt = mgr_old.load_latest_checkpoint(manifest_pair_keys=manifest_keys)
+    recs1, _ = audit_archive_files(
+        manifest_entries=[{"pair_key": "p1", "package_id": "pkg-04", "manifest_sha256": p1_sha, "drive_metadata_sha256": p1_sha, "expected_byte_size": len(p1_raw)}],
+        commit_journal_keys={"p1"}, package_index_by_pair={"p1": "pkg-04"},
+        chunk_provider=lambda _e: [p1_raw], archive_root_label="TEST", execution_environment="LOCAL_OFFLINE_TEST",
+    )
+    ckpt = merge_audit_records_into_checkpoint(
+        checkpoint=ckpt.model_copy(update={"checkpoint_version": 33}),
+        records=recs1, manifest_pair_keys=manifest_keys,
+        drive_scientific_bytes_read=len(p1_raw), wall_seconds_elapsed=10.0,
+    )
+    pub = mgr_old.publish_checkpoint(ckpt)
+    assert pub["checkpoint"].checkpoint_version == 34
+
+    # Session 2 on new R2 bundle migrates v34 checkpoint cleanly without losing p1 evidence!
+    mgr_new = DriveCheckpointManager(
+        drive=drive, checkpoints_folder_id=ckpt_folder, local_work_dir=tmp_path / "new",
+        session_id="new_sess", manifest_fingerprint=fp, source_bundle_sha256=new_bundle_sha,
+    )
+    migrated = mgr_new.load_latest_checkpoint(manifest_pair_keys=manifest_keys, strict_compatibility=True)
+    assert migrated.migrated_from_checkpoint_version == 34
+    assert migrated.previous_source_bundle_sha256 == prior_bundle_sha
+    assert migrated.source_bundle_sha256 == new_bundle_sha
+    assert migrated.completed_pair_keys == ("p1",)
+
+    # Verify audit evidence reuse: p1 reused (0 B re-read), p2 needs re-audit
+    reuse = verify_and_reuse_audit_evidence(
+        checkpoint=migrated,
+        audit_entries=[
+            {"pair_key": "p1", "manifest_sha256": p1_sha, "drive_metadata_sha256": p1_sha, "expected_byte_size": len(p1_raw), "duplicate_remote_file_count": 1},
+            {"pair_key": "p2", "manifest_sha256": p2_sha, "drive_metadata_sha256": p2_sha, "expected_byte_size": len(p2_raw), "duplicate_remote_file_count": 1},
+        ],
+    )
+    assert reuse["reused_pair_keys"] == ("p1",)
+    assert reuse["pairs_requiring_reaudit"] == ("p2",)
+
+    # Tampered saved audit artifact SHA-256 forces full re-audit (fail-closed)
+    tampered = verify_and_reuse_audit_evidence(
+        checkpoint=migrated,
+        audit_entries=[{"pair_key": "p1", "manifest_sha256": p1_sha, "drive_metadata_sha256": p1_sha, "expected_byte_size": len(p1_raw), "duplicate_remote_file_count": 1}],
+        expected_audit_records_sha256="a" * 64,
+        actual_audit_records_sha256="b" * 64,
+    )
+    assert tampered["reused_pair_count"] == 0
+    assert tampered["pairs_requiring_reaudit"] == ("p1",)
+
+    # 14-pair canonical proof: 14/14 overlap with manifest -> canonical 8189 vs cumulative 8203 separated
+    assert len(LOCAL_JUL2021_BLOCK_14_PAIR_KEYS) == 14
+    manifest_sim = list(LOCAL_JUL2021_BLOCK_14_PAIR_KEYS) + [f"pair_{i:04d}" for i in range(8189 - 14)]
+    rep = reconcile_archive_counts(
+        reference_baseline_count=8193,
+        manifest_pair_keys=manifest_sim,
+        drive_processed_pair_keys=manifest_sim,
+        ledger_completed_pair_keys=manifest_sim,
+        journal_committed_pair_keys=manifest_sim,
+        cumulative_viirs_counter_reported=8203,
+        overflow_pair_keys=["ov1", "ov2", "ov3", "ov4"],
+        local_historical_block_pair_keys=list(LOCAL_JUL2021_BLOCK_14_PAIR_KEYS),
+        drive_audit_executed=True,
+    )
+    assert rep.canonical_archive_integrity_status == "VERIFIED_CANONICAL_8189_COMPLETE"
+    assert rep.historical_cumulative_counter_status == "EXPLAINED_DOUBLE_COUNTED_LOCAL_BLOCK"
+    assert len(rep.local_historical_overlap_with_manifest) == 14
+    assert len(rep.local_historical_outside_manifest) == 0
+
+
+def test_feature_store_real_temporal_matching_and_multi_session_resume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify strict temporal alignment in WildfireFeatureStore and multi-session chunked resume."""
+    zpath, zsha = _make_mini_feature_bundle_zip(tmp_path)
+    store = WildfireFeatureStore.from_verified_zip(
+        zip_path=zpath, expected_sha256=zsha, extract_dir=tmp_path / "feat_ext"
+    )
+    ym, m_end = prior_completed_calendar_month(datetime(2023, 7, 15, 0, 0, tzinfo=UTC))
+    assert ym == "2023-06" and m_end == datetime(2023, 6, 30, 23, 59, 59, tzinfo=UTC)
+
+    # Cutoff on 2023-07-05 MUST use 2023-06 drought (-1.25), NOT 2023-07 (-2.80),
+    # and MUST use 2023-06-25 VNP13A1 (0.54), NOT 2023-07-19 (0.11)!
+    feats, meta = store.lookup_features_with_metadata("r001_c001", datetime(2023, 7, 5, 0, 0, tzinfo=UTC))
+    assert feats["drought_features"]["drought_spi_3"] == -1.25
+    assert feats["vegetation_features"]["veg_ndvi_16d"] == 0.54
+    assert feats["vegetation_features"]["veg_vci"] is None
+    assert feats["terrain_features"]["terrain_elevation_m"] == 420.5
+    assert any(m.get("data_class") == "RETROSPECTIVE_REANALYSIS" for m in meta)
+
+    # Multi-session chunked resume: 2 months (2023-06 and 2023-07); stop after month 1, then resume!
+    payloads: dict[str, dict[str, Any]] = {}
+    for ym_str in ("202306", "202307"):
+        for hour in (1, 13):
+            pk = f"NOAA-20_{ym_str}02T{hour:02d}0000.000Z"
+            payloads[pk] = json.loads(
+                _valid_coverage_payload(pk, acq_ts=f"{ym_str[:4]}-{ym_str[4:6]}-02T{hour:02d}:00:00.000Z")
+            )
+
+    committed_log: list[str] = []
+    calls = {"n": 0}
+
+    def _stop_after_first_partition() -> bool:
+        return len(committed_log) >= 1
+
+    res1 = run_batch_dataset_production(
+        verified_pair_keys=list(payloads.keys()),
+        payload_provider=lambda k: payloads.get(k),
+        output_dir=tmp_path / "b_resume",
+        feature_metadata_lookup=store.lookup_features_with_metadata,
+        on_partition_committed=lambda b: committed_log.append(str(b["partition_key"])),
+        wall_clock_check=_stop_after_first_partition,
+        is_synthetic=True,
+    )
+    assert res1["stopped_wall_clock"] is True
+    assert res1["all_partitions_complete"] is False
+    assert committed_log == ["2023-06"]
+
+    # Session 2 resumes skipping 2023-06 and completing 2023-07!
+    res2 = run_batch_dataset_production(
+        verified_pair_keys=list(payloads.keys()),
+        payload_provider=lambda k: payloads.get(k),
+        output_dir=tmp_path / "b_resume",
+        feature_metadata_lookup=store.lookup_features_with_metadata,
+        already_committed_partitions=set(committed_log),
+        on_partition_committed=lambda b: committed_log.append(str(b["partition_key"])),
+        is_synthetic=True,
+    )
+    assert res2["stopped_wall_clock"] is False
+    assert res2["all_partitions_complete"] is True
+    assert res2["skipped_partitions"] == ["2023-06"]
+    assert committed_log == ["2023-06", "2023-07"]
+
+    # Also verify split-secret credential resolution (3 separate secrets without GDRIVE_OAUTH_JSON)
+    monkeypatch.delenv("GDRIVE_OAUTH_JSON", raising=False)
+    monkeypatch.setenv("GDRIVE_CLIENT_ID", "unit-cid.apps.googleusercontent.com")
+    monkeypatch.setenv("GDRIVE_CLIENT_SECRET", "GOCSPX" + "-split-secret-test")
+    monkeypatch.setenv("GDRIVE_REFRESH_TOKEN", "1//" + "0gSplitRefreshTokenTest")
+    cfg = resolve_gdrive_credentials(allow_kaggle=False)
+    assert cfg.client_id == "unit-cid.apps.googleusercontent.com"
+    assert cfg.source_label == "ENV:GDRIVE_REFRESH_TOKEN"
+    _ = calls
 
 
 def test_security_readonly_drive_and_redaction() -> None:

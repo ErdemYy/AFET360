@@ -20,11 +20,22 @@ import json
 from pathlib import Path
 from typing import Any, Final, Protocol
 
-from .contracts import ArchiveAuditCheckpoint, ArchiveFileAuditRecord
+from .contracts import (
+    ArchiveAuditCheckpoint,
+    ArchiveFileAuditRecord,
+    LegacyPilotReconciliationArtifact,
+)
 
 CHECKPOINT_LATEST_FILENAME: Final = "checkpoint_latest.json"
 SESSION_LEASE_FILENAME: Final = "active_session_lease.json"
 DEFAULT_LEASE_TTL_SECONDS: Final = 14_400  # 4 hours, renewed per batch
+
+# Prior approved PR #69 source bundle SHA-256 whose verified v34 audit evidence can be migrated
+APPROVED_PRIOR_BUNDLE_SHA256S: Final[frozenset[str]] = frozenset(
+    {
+        "49678f5a3af1e9c08f582e2a7f9f73ff9c524107ff0c3a8f456b3ea75f80a67a",
+    }
+)
 
 
 class CheckpointCompatibilityError(RuntimeError):
@@ -76,41 +87,197 @@ def _write_local_atomic(path: Path, payload: bytes) -> None:
 def verify_audit_completion_set_equality(
     checkpoint: ArchiveAuditCheckpoint,
     manifest_pair_keys: list[str] | tuple[str, ...],
+    *,
+    allow_verified_legacy_pilot_reuse: bool = True,
 ) -> tuple[bool, tuple[str, ...]]:
-    """Verify exact pair_key set equality (not merely count equality) for audit completion."""
+    """Verify exact pair_key set equality (not merely count equality) for audit completion.
+
+    When `allow_verified_legacy_pilot_reuse=True`, reconciled pkg-04 legacy pilot records
+    carrying `reconciled_status == 'VERIFIED_LEGACY_PILOT_REUSE'` and valid 64-hex
+    independent streaming SHA-256 are counted alongside strict PASS records, while keeping
+    their original audit FAIL status intact inside `reconciled_legacy_pilot_results`.
+    """
     reasons: list[str] = []
     manifest_set = set(manifest_pair_keys)
     if not manifest_set:
         return False, ("empty_manifest_pair_set",)
 
     completed_set = set(checkpoint.completed_pair_keys)
-    if completed_set != manifest_set:
-        missing = sorted(manifest_set - completed_set)
-        extra = sorted(completed_set - manifest_set)
+    reconciled_map = (
+        checkpoint.reconciled_legacy_pilot_results
+        if allow_verified_legacy_pilot_reuse
+        else {}
+    )
+    reconciled_set = set(reconciled_map.keys())
+    effective_verified_set = completed_set | reconciled_set
+
+    if effective_verified_set != manifest_set:
+        missing = sorted(manifest_set - effective_verified_set)
+        extra = sorted(effective_verified_set - manifest_set)
         if missing:
             reasons.append(f"missing_completed_pair_keys:{len(missing)}")
         if extra:
             reasons.append(f"unexpected_completed_pair_keys:{len(extra)}")
 
-    if checkpoint.failed_pair_results:
-        reasons.append(f"failed_pairs_present:{len(checkpoint.failed_pair_results)}")
+    unresolved_failed = set(checkpoint.failed_pair_results.keys()) - reconciled_set
+    if unresolved_failed:
+        reasons.append(f"failed_pairs_present:{len(unresolved_failed)}")
     if checkpoint.pending_pair_keys:
         reasons.append(f"pending_pairs_present:{len(checkpoint.pending_pair_keys)}")
 
     for pk in sorted(manifest_set):
-        rec = checkpoint.completed_pair_results.get(pk)
-        if not isinstance(rec, dict):
-            reasons.append(f"missing_pair_audit_record:{pk}")
-            break
-        if rec.get("qc_status") != "PASS":
-            reasons.append(f"non_pass_completed_pair:{pk}:{rec.get('qc_status')}")
-            break
-        csha = str(rec.get("computed_streaming_sha256") or "")
-        if len(csha) != 64:
-            reasons.append(f"missing_computed_sha256:{pk}")
-            break
+        if pk in completed_set:
+            rec = checkpoint.completed_pair_results.get(pk)
+            if not isinstance(rec, dict):
+                reasons.append(f"missing_pair_audit_record:{pk}")
+                break
+            if rec.get("qc_status") != "PASS":
+                reasons.append(f"non_pass_completed_pair:{pk}:{rec.get('qc_status')}")
+                break
+            csha = str(rec.get("computed_streaming_sha256") or "")
+            if len(csha) != 64:
+                reasons.append(f"missing_computed_sha256:{pk}")
+                break
+        elif pk in reconciled_set:
+            rrec = reconciled_map.get(pk)
+            if not isinstance(rrec, dict):
+                reasons.append(f"missing_reconciled_pilot_record:{pk}")
+                break
+            if rrec.get("reconciled_status") != "VERIFIED_LEGACY_PILOT_REUSE":
+                reasons.append(f"invalid_reconciled_status:{pk}:{rrec.get('reconciled_status')}")
+                break
+            if rrec.get("package_id") != "pkg-04":
+                reasons.append(f"reconciled_non_pkg04:{pk}:{rrec.get('package_id')}")
+                break
+            if list(rrec.get("original_failure_reasons") or []) != ["missing_in_commit_journal"]:
+                reasons.append(f"reconciled_non_exclusive_journal_failure:{pk}")
+                break
+            csha = str(rrec.get("computed_streaming_sha256") or "")
+            if len(csha) != 64:
+                reasons.append(f"missing_reconciled_sha256:{pk}")
+                break
 
     return (len(reasons) == 0), tuple(reasons)
+
+
+def verify_and_reuse_audit_evidence(
+    *,
+    checkpoint: ArchiveAuditCheckpoint,
+    audit_entries: list[dict[str, Any]],
+    expected_audit_records_sha256: str | None = None,
+    actual_audit_records_sha256: str | None = None,
+) -> dict[str, Any]:
+    """Verify saved checkpoint audit evidence against current Drive metadata before reusing.
+
+    Guarantees:
+    - Never blindly trusts stale evidence if Drive file size, Drive metadata SHA-256,
+      manifest SHA-256, duplicate remote count, or saved audit artifact SHA-256 drifted.
+    - Returns exact sets of `reused_pair_keys` (0 B re-read needed) vs `pairs_requiring_reaudit`.
+    """
+    tamper_or_drift: list[str] = []
+    if expected_audit_records_sha256 is not None:
+        if (
+            not actual_audit_records_sha256
+            or actual_audit_records_sha256.lower() != expected_audit_records_sha256.lower()
+        ):
+            tamper_or_drift.append(
+                f"audit_records_artifact_sha256_mismatch:actual={actual_audit_records_sha256}!=expected={expected_audit_records_sha256}"
+            )
+
+    reused_keys: list[str] = []
+    reaudit_keys: list[str] = []
+    reaudit_reasons: dict[str, list[str]] = {}
+
+    # If the saved audit records artifact itself was tampered with, force full re-audit
+    artifact_tampered = len(tamper_or_drift) > 0
+
+    for entry in audit_entries:
+        pk = str(entry["pair_key"])
+        if artifact_tampered:
+            reaudit_keys.append(pk)
+            reaudit_reasons[pk] = ["audit_records_artifact_tampered"]
+            continue
+
+        reasons: list[str] = []
+        dup_cnt = int(entry.get("duplicate_remote_file_count", 1))
+        if dup_cnt != 1:
+            reasons.append(f"remote_duplicate_or_missing:{dup_cnt}")
+
+        prev_pass = checkpoint.completed_pair_results.get(pk)
+        prev_rec = checkpoint.reconciled_legacy_pilot_results.get(pk)
+        rec = prev_pass if isinstance(prev_pass, dict) else (prev_rec if isinstance(prev_rec, dict) else None)
+
+        if rec is None:
+            reasons.append("no_verified_evidence_in_checkpoint")
+        else:
+            prev_sha = str(rec.get("computed_streaming_sha256") or "").lower()
+            prev_size = rec.get("real_byte_size")
+            manifest_sha = str(entry.get("manifest_sha256") or "").lower()
+            drive_sha = str(entry.get("drive_metadata_sha256") or "").lower()
+            exp_size = entry.get("expected_byte_size")
+
+            if len(prev_sha) != 64:
+                reasons.append("missing_computed_sha256")
+            if manifest_sha and prev_sha != manifest_sha:
+                reasons.append("manifest_sha256_drifted")
+            if drive_sha and prev_sha != drive_sha:
+                reasons.append("drive_metadata_sha256_drifted")
+            if exp_size is not None and prev_size is not None and int(prev_size) != int(exp_size):
+                reasons.append(f"byte_size_drifted:{prev_size}!={exp_size}")
+
+        if reasons:
+            reaudit_keys.append(pk)
+            reaudit_reasons[pk] = reasons
+        else:
+            reused_keys.append(pk)
+
+    return {
+        "checkpoint_version": checkpoint.checkpoint_version,
+        "manifest_fingerprint": checkpoint.manifest_fingerprint,
+        "source_bundle_sha256": checkpoint.source_bundle_sha256,
+        "migrated_from_checkpoint_version": checkpoint.migrated_from_checkpoint_version,
+        "previous_source_bundle_sha256": checkpoint.previous_source_bundle_sha256,
+        "artifact_tamper_or_drift": tamper_or_drift,
+        "reused_pair_count": len(reused_keys),
+        "reaudit_pair_count": len(reaudit_keys),
+        "reused_pair_keys": tuple(sorted(reused_keys)),
+        "pairs_requiring_reaudit": tuple(sorted(reaudit_keys)),
+        "reaudit_reasons": reaudit_reasons,
+    }
+
+
+def apply_legacy_pilot_reconciliation_to_checkpoint(
+    *,
+    checkpoint: ArchiveAuditCheckpoint,
+    reconciliation_artifact: LegacyPilotReconciliationArtifact,
+    manifest_pair_keys: list[str] | tuple[str, ...],
+) -> ArchiveAuditCheckpoint:
+    """Apply evidenced VERIFIED_LEGACY_PILOT_REUSE records to checkpoint without mutating PASS set."""
+    reconciled_map = dict(checkpoint.reconciled_legacy_pilot_results)
+    failed_map = dict(checkpoint.failed_pair_results)
+
+    for rec in reconciliation_artifact.records:
+        reconciled_map[rec.pair_key] = rec.model_dump(mode="json")
+        failed_map.pop(rec.pair_key, None)
+
+    manifest_set = set(manifest_pair_keys)
+    effective_verified = set(checkpoint.completed_pair_keys) | set(reconciled_map.keys())
+    pending_keys = tuple(sorted(manifest_set - effective_verified - set(failed_map.keys())))
+
+    stage: Any = checkpoint.stage
+    if not pending_keys and not failed_map and effective_verified == manifest_set:
+        if stage in ("INIT", "AUDIT_IN_PROGRESS", "STOPPED_WALL_CLOCK_LIMIT"):
+            stage = "AUDIT_COMPLETE"
+
+    return checkpoint.model_copy(
+        update={
+            "updated_at_utc": datetime.now(UTC),
+            "stage": stage,
+            "reconciled_legacy_pilot_results": reconciled_map,
+            "failed_pair_results": failed_map,
+            "pending_pair_keys": pending_keys,
+        }
+    )
 
 
 class DriveCheckpointManager:
@@ -210,8 +377,14 @@ class DriveCheckpointManager:
         *,
         manifest_pair_keys: list[str] | tuple[str, ...],
         strict_compatibility: bool = True,
+        allowed_prior_bundle_sha256s: frozenset[str] | set[str] | None = None,
     ) -> ArchiveAuditCheckpoint:
-        """Load and verify the latest Drive checkpoint, or initialize a fresh v1 checkpoint."""
+        """Load and verify the latest Drive checkpoint, or initialize a fresh v1 checkpoint.
+
+        Supports explicit, audited migration from an approved prior source bundle SHA-256
+        (e.g., PR #69 v34 checkpoint) when `manifest_fingerprint` matches identically,
+        so verified streaming SHA-256 evidence is never wiped on bundle upgrades.
+        """
         ptr_meta = self.drive.find_child(
             self.checkpoints_folder_id, CHECKPOINT_LATEST_FILENAME, fail_on_duplicate=True
         )
@@ -225,8 +398,10 @@ class DriveCheckpointManager:
                 stage="INIT",
                 completed_pair_keys=(),
                 completed_pair_results={},
+                reconciled_legacy_pilot_results={},
                 failed_pair_results={},
                 pending_pair_keys=tuple(sorted(set(manifest_pair_keys))),
+                spatial_coverage_state={},
                 batch_commit_journal=(),
                 drive_scientific_bytes_read=0,
                 raw_viirs_bytes_downloaded=0,
@@ -270,17 +445,37 @@ class DriveCheckpointManager:
             )
             if strict_compatibility:
                 raise CheckpointCompatibilityError(msg)
-        if ckpt.source_bundle_sha256 != self.source_bundle_sha256:
-            msg = (
-                f"Checkpoint source_bundle_sha256 mismatch: "
-                f"remote={ckpt.source_bundle_sha256} != current={self.source_bundle_sha256}"
-            )
-            if strict_compatibility:
-                raise CheckpointCompatibilityError(msg)
 
-        # Verify completed keys are a subset of current manifest
+        allowed_prior = (
+            {s.lower() for s in allowed_prior_bundle_sha256s}
+            if allowed_prior_bundle_sha256s is not None
+            else set(APPROVED_PRIOR_BUNDLE_SHA256S)
+        )
+        if ckpt.source_bundle_sha256.lower() != self.source_bundle_sha256.lower():
+            if ckpt.source_bundle_sha256.lower() in allowed_prior:
+                ckpt = ckpt.model_copy(
+                    update={
+                        "schema_version": "afet360.wildfire.archive_audit_checkpoint.v3",
+                        "previous_source_bundle_sha256": ckpt.source_bundle_sha256,
+                        "source_bundle_sha256": self.source_bundle_sha256,
+                        "migrated_from_checkpoint_version": ckpt.checkpoint_version,
+                        "migration_reason": (
+                            f"APPROVED_BUNDLE_UPGRADE_MIGRATION_FROM_V{ckpt.checkpoint_version}"
+                        ),
+                        "updated_at_utc": datetime.now(UTC),
+                    }
+                )
+            elif strict_compatibility:
+                raise CheckpointCompatibilityError(
+                    f"Checkpoint source_bundle_sha256 mismatch: "
+                    f"remote={ckpt.source_bundle_sha256} != current={self.source_bundle_sha256}"
+                )
+
+        # Verify completed + reconciled keys are a subset of current manifest
         manifest_set = set(manifest_pair_keys)
-        unknown_completed = set(ckpt.completed_pair_keys) - manifest_set
+        unknown_completed = (
+            set(ckpt.completed_pair_keys) | set(ckpt.reconciled_legacy_pilot_results.keys())
+        ) - manifest_set
         if unknown_completed and strict_compatibility:
             raise CheckpointCompatibilityError(
                 f"Checkpoint contains {len(unknown_completed)} pair_keys absent from current manifest."
@@ -354,10 +549,12 @@ def merge_audit_records_into_checkpoint(
     drive_scientific_bytes_read: int,
     wall_seconds_elapsed: float,
     stopped_wall_clock: bool = False,
+    spatial_coverage_state: dict[str, Any] | None = None,
 ) -> ArchiveAuditCheckpoint:
     """Merge newly audited batch records into checkpoint state with exact set tracking."""
     completed_results = dict(checkpoint.completed_pair_results)
     failed_results = dict(checkpoint.failed_pair_results)
+    reconciled_results = dict(checkpoint.reconciled_legacy_pilot_results)
 
     for rec in records:
         summary_rec: dict[str, Any] = {
@@ -375,19 +572,22 @@ def merge_audit_records_into_checkpoint(
         if rec.qc_status == "PASS":
             completed_results[rec.pair_key] = summary_rec
             failed_results.pop(rec.pair_key, None)
+            reconciled_results.pop(rec.pair_key, None)
         else:
             failed_results[rec.pair_key] = summary_rec
             completed_results.pop(rec.pair_key, None)
 
     manifest_set = set(manifest_pair_keys)
     completed_keys = tuple(sorted(set(completed_results.keys()) & manifest_set))
+    effective_verified = set(completed_keys) | (set(reconciled_results.keys()) & manifest_set)
+    unresolved_failed = set(failed_results.keys()) - set(reconciled_results.keys())
     pending_keys = tuple(
-        sorted(manifest_set - set(completed_keys) - set(failed_results.keys()))
+        sorted(manifest_set - effective_verified - unresolved_failed)
     )
 
     if stopped_wall_clock:
         stage: Any = "STOPPED_WALL_CLOCK_LIMIT"
-    elif not pending_keys and not failed_results and set(completed_keys) == manifest_set:
+    elif not pending_keys and not unresolved_failed and effective_verified == manifest_set:
         stage = "AUDIT_COMPLETE"
     else:
         stage = "AUDIT_IN_PROGRESS"
@@ -398,8 +598,14 @@ def merge_audit_records_into_checkpoint(
             "stage": stage,
             "completed_pair_keys": completed_keys,
             "completed_pair_results": completed_results,
+            "reconciled_legacy_pilot_results": reconciled_results,
             "failed_pair_results": failed_results,
             "pending_pair_keys": pending_keys,
+            "spatial_coverage_state": (
+                spatial_coverage_state
+                if spatial_coverage_state is not None
+                else checkpoint.spatial_coverage_state
+            ),
             "drive_scientific_bytes_read": max(
                 checkpoint.drive_scientific_bytes_read, drive_scientific_bytes_read
             ),

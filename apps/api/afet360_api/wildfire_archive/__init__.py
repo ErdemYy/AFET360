@@ -5,12 +5,15 @@ from .bundle_security import (
     safe_extract_source_bundle_zip,
 )
 from .checkpoint_store import (
+    APPROVED_PRIOR_BUNDLE_SHA256S,
     CHECKPOINT_LATEST_FILENAME,
     SESSION_LEASE_FILENAME,
     CheckpointCompatibilityError,
     DriveCheckpointManager,
     SessionLeaseConflictError,
+    apply_legacy_pilot_reconciliation_to_checkpoint,
     merge_audit_records_into_checkpoint,
+    verify_and_reuse_audit_evidence,
     verify_audit_completion_set_equality,
 )
 from .contracts import (
@@ -24,6 +27,8 @@ from .contracts import (
     DatasetReadinessStatus,
     DatasetSampleRecord,
     LabelQualityGrade,
+    LegacyPilotReconciliationArtifact,
+    LegacyPilotReconciliationRecord,
     ProductContractDefinition,
     SpatialCoverageSummary,
     VariableAvailabilityStatus,
@@ -62,6 +67,11 @@ from .drive_readonly import (
     resolve_gdrive_credentials,
     validate_oauth_token_uri,
 )
+from .feature_store import (
+    FEATURE_BUNDLE_SCHEMA_VERSION,
+    WildfireFeatureStore,
+    prior_completed_calendar_month,
+)
 from .integrity_audit import (
     ARCHIVE_AUDIT_SCHEMA_VERSION,
     DEFAULT_MAX_JSON_PAYLOAD_BYTES,
@@ -73,8 +83,12 @@ from .integrity_audit import (
     write_audit_artifacts,
 )
 from .reconciliation import (
+    LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS,
+    LOCAL_JUL2021_BLOCK_14_PAIR_KEYS,
     RECONCILIATION_SCHEMA_VERSION,
+    SEASONAL_OVERFLOW_4_PAIR_KEYS,
     reconcile_archive_counts,
+    reconcile_legacy_pilot_reuse_records,
 )
 from .schema_adapters import (
     COMMITTED_JOURNAL_EVENTS,
@@ -93,15 +107,20 @@ from .schema_adapters import (
 
 __all__ = [
     "ALLOWED_OAUTH_TOKEN_URIS",
+    "APPROVED_PRIOR_BUNDLE_SHA256S",
     "ARCHIVE_AUDIT_SCHEMA_VERSION",
     "CHECKPOINT_LATEST_FILENAME",
     "COMMITTED_JOURNAL_EVENTS",
     "DEFAULT_MAX_JSON_PAYLOAD_BYTES",
+    "FEATURE_BUNDLE_SCHEMA_VERSION",
+    "LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS",
+    "LOCAL_JUL2021_BLOCK_14_PAIR_KEYS",
     "ML_DATASET_OUTPUT_SUBPATH",
     "MUGLA_AOI_REFERENCE_SHA256",
     "PRODUCT_CONTRACTS",
     "RAW_VIIRS_DOWNLOAD_FORBIDDEN_ERROR",
     "RECONCILIATION_SCHEMA_VERSION",
+    "SEASONAL_OVERFLOW_4_PAIR_KEYS",
     "SESSION_LEASE_FILENAME",
     "STREAM_CHUNK_BYTES",
     "ArchiveAuditCheckpoint",
@@ -120,6 +139,8 @@ __all__ = [
     "DriveIntegrityError",
     "FireObservationPoint",
     "LabelQualityGrade",
+    "LegacyPilotReconciliationArtifact",
+    "LegacyPilotReconciliationRecord",
     "ParsedCommitJournal",
     "ParsedPackageInventories",
     "ParsedProductionLedger",
@@ -131,8 +152,10 @@ __all__ = [
     "SpatialCoverageAccumulator",
     "SpatialCoverageSummary",
     "VariableAvailabilityStatus",
+    "WildfireFeatureStore",
     "WildfireObservationStatus",
     "WildfireProductType",
+    "apply_legacy_pilot_reconciliation_to_checkpoint",
     "assert_zero_raw_viirs_download",
     "audit_archive_files",
     "audit_split_leakage",
@@ -152,8 +175,10 @@ __all__ = [
     "parse_package_inventories",
     "parse_production_ledger",
     "parse_retry_after_seconds",
+    "prior_completed_calendar_month",
     "read_dataset_batch_samples",
     "reconcile_archive_counts",
+    "reconcile_legacy_pilot_reuse_records",
     "redact_secret_text",
     "resolve_gdrive_credentials",
     "run_batch_dataset_production",
@@ -163,6 +188,7 @@ __all__ = [
     "validate_processed_coverage_payload",
     "validate_progress_summary",
     "validate_sample_temporal_leakage",
+    "verify_and_reuse_audit_evidence",
     "verify_audit_completion_set_equality",
     "write_audit_artifacts",
     "write_dataset_batch",

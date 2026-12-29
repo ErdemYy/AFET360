@@ -693,6 +693,9 @@ def build_dataset_quality_report(
     status_counts: Counter[str] = Counter()
     yearly: Counter[str] = Counter()
     monthly: Counter[str] = Counter()
+    satellites: Counter[str] = Counter()
+    seasons: Counter[str] = Counter()
+    sample_temporal_leaks = 0
 
     all_feature_keys: set[str] = set()
     for s in samples:
@@ -717,6 +720,20 @@ def build_dataset_quality_report(
             event_ids.add(s.independent_event_id)
         yearly[s.observation_time.strftime("%Y")] += 1
         monthly[s.observation_time.strftime("%Y-%m")] += 1
+        m_num = s.observation_time.month
+        season_lbl = (
+            "DJF_WINTER"
+            if m_num in (12, 1, 2)
+            else "MAM_SPRING"
+            if m_num in (3, 4, 5)
+            else "JJA_SUMMER"
+            if m_num in (6, 7, 8)
+            else "SON_AUTUMN"
+        )
+        seasons[season_lbl] += 1
+        for plat in s.provenance.get("platforms", []) or []:
+            satellites[str(plat)] += 1
+        sample_temporal_leaks += int(s.provenance.get("temporal_leakage_violations", 0) or 0)
         for group_dict in (
             s.meteorological_features,
             s.drought_features,
@@ -729,7 +746,11 @@ def build_dataset_quality_report(
     split_audit = audit_split_leakage(samples=samples, split_manifest=split_manifest)
     eff_event_leak = event_group_leakage_violations + split_audit["event_group_leakage_violations"]
     eff_spatial_leak = spatial_leakage_violations + split_audit["spatial_leakage_violations"]
-    eff_temporal_leak = temporal_leakage_violations + split_audit["temporal_leakage_violations"]
+    eff_temporal_leak = (
+        temporal_leakage_violations
+        + sample_temporal_leaks
+        + split_audit["temporal_leakage_violations"]
+    )
 
     total = len(seen_ids)
     missingness: dict[str, float] = {}
@@ -807,7 +828,16 @@ def build_dataset_quality_report(
         temporal_span_end_utc=max(obs_times) if obs_times else None,
         yearly_counts=dict(sorted(yearly.items())),
         monthly_counts=dict(sorted(monthly.items())),
+        satellite_counts=dict(sorted(satellites.items())),
+        seasonal_counts=dict(sorted(seasons.items())),
         feature_missingness=missingness,
+        feature_temporal_support={
+            "meteorology_era5": "HOURLY_PRIOR_24H_TO_30D_RETROSPECTIVE_REANALYSIS",
+            "drought_v2": "MONTHLY_COMPLETED_PRIOR_CALENDAR_MONTH_ONLY",
+            "vegetation_vnp13a1": "16_DAY_COMPOSITE_END_STRICTLY_BEFORE_CUTOFF",
+            "land_cover_worldcover": "STATIC_2021_PROXY",
+            "terrain_dem": "STATIC_COPERNICUS_GLO30",
+        },
         qc_rejected_count=qc_rejected,
         duplicate_sample_count=dupes,
         split_sizes=split_sizes,
@@ -1029,6 +1059,14 @@ def make_deterministic_sample_id(
     return f"wf_{grid_id}_{information_cutoff_time.strftime('%Y%m%d')}_{forecast_horizon}h_{digest}"
 
 
+def _extract_ym_from_pair_key(pair_key: str) -> str:
+    """Extract YYYY-MM partition key from canonical pair_key (e.g. NOAA-20_20230715T103000.000Z)."""
+    parts = pair_key.split("_", 1)
+    if len(parts) == 2 and len(parts[1]) >= 6 and parts[1][:6].isdigit():
+        return f"{parts[1][:4]}-{parts[1][4:6]}"
+    return "unknown"
+
+
 def run_batch_dataset_production(
     *,
     verified_pair_keys: list[str] | tuple[str, ...],
@@ -1036,6 +1074,13 @@ def run_batch_dataset_production(
     output_dir: Path,
     upload_fn: Callable[[str, bytes, str], dict[str, Any]] | None = None,
     feature_lookup: Callable[[str, datetime], dict[str, dict[str, float | None]]] | None = None,
+    feature_metadata_lookup: Callable[
+        [str, datetime],
+        tuple[dict[str, dict[str, float | None]], list[dict[str, Any]]],
+    ]
+    | None = None,
+    already_committed_partitions: set[str] | frozenset[str] | None = None,
+    on_partition_committed: Callable[[dict[str, Any]], None] | None = None,
     horizons_hours: tuple[int, ...] = (24,),
     min_passes_for_complete_window: int = 2,
     min_valid_pixels: int = DEFAULT_MIN_VALID_PIXELS,
@@ -1046,21 +1091,26 @@ def run_batch_dataset_production(
     is_synthetic: bool = False,
     wall_clock_check: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
-    """Execute real streaming batch dataset production from verified VIIRS coverage payloads.
+    """Execute bounded-RAM, partition-resumable batch dataset production from verified VIIRS coverage.
 
+    - Groups verified pairs by YYYY-MM partition and processes ONE partition at a time (bounded RAM).
+    - Skips partitions already present in `already_committed_partitions` (idempotent cross-session resume).
     - Validates canonical grid and observation identities on every coverage JSON.
-    - Aggregates real cell-level pixel counts per (grid_id, observation_date_utc).
     - Classifies each cell-window via the 7-state taxonomy (never coercing UNKNOWN/NOT_OBSERVED to 0).
-    - Matches real feature archives via `feature_lookup` without fabricating missing values.
+    - Records explicit 24h target window [t_cutoff, t_cutoff + H) and continuing-fire vs unverified-onset flags.
+    - Audits 6-timestamp temporal leakage per sample when `feature_metadata_lookup` is provided.
     - Writes year-month partitioned Parquet + JSONL.gz batches, verifies SHA-256 on upload,
-      and cleans up local temporary files after verified upload.
-    - Returns `status='MODEL_DATA_INSUFFICIENT'` if no scientifically valid dataset can be produced.
+      cleans up local temporary files after verified upload, and calls `on_partition_committed`.
+    - NEVER marks `all_partitions_complete=True` if stopped at wall-clock limit.
     """
     if not verified_pair_keys:
         return {
             "status": DatasetReadinessStatus.MODEL_DATA_INSUFFICIENT.value,
             "blocking_reasons": ["no_verified_coverage_pairs"],
             "batches": [],
+            "skipped_partitions": [],
+            "planned_partitions": [],
+            "all_partitions_complete": False,
             "total_samples": 0,
             "positive_samples": 0,
             "valid_negative_samples": 0,
@@ -1068,166 +1118,195 @@ def run_batch_dataset_production(
             "stopped_wall_clock": False,
         }
 
-    # Aggregate verified overpasses by (partition_ym, day_date_str, grid_id)
-    cell_day_buckets: dict[tuple[str, str, str], dict[str, Any]] = {}
-    day_pass_counts: Counter[str] = Counter()
+    # Partition verified pair_keys by YYYY-MM to guarantee bounded RAM (one month at a time)
+    pairs_by_partition: dict[str, list[str]] = {}
+    for pk in sorted(set(verified_pair_keys)):
+        ym_key = _extract_ym_from_pair_key(pk)
+        pairs_by_partition.setdefault(ym_key, []).append(pk)
+
+    committed_set = set(already_committed_partitions or set())
+    planned_partitions = sorted(pairs_by_partition.keys())
+    skipped_partitions: list[str] = []
+    committed_batches: list[dict[str, Any]] = []
     rejected_payloads: list[dict[str, Any]] = []
     stopped_wall_clock = False
 
-    for pk in sorted(set(verified_pair_keys)):
-        if wall_clock_check is not None and wall_clock_check():
-            stopped_wall_clock = True
-            break
-        payload = payload_provider(pk)
-        if payload is None:
-            rejected_payloads.append({"pair_key": pk, "reason": "missing_payload"})
-            continue
-
-        schema_ok, errs = validate_processed_coverage_payload(
-            payload, expected_pair_key=pk
-        )
-        if not schema_ok:
-            rejected_payloads.append({"pair_key": pk, "reason": ",".join(errs)})
-            continue
-
-        acq_raw = str(payload["acquisition_timestamp_utc"])
-        acq_dt = datetime.fromisoformat(acq_raw.replace("Z", "+00:00")).astimezone(UTC)
-        ym = acq_dt.strftime("%Y-%m")
-        day_str = acq_dt.strftime("%Y-%m-%d")
-        day_pass_counts[day_str] += 1
-        platform = str(payload.get("platform", "UNKNOWN"))
-        src_rev = str(payload.get("source_revision") or "viirs_coverage_v1")
-
-        for rec in payload.get("primary_cell_records", []) or []:
-            if not isinstance(rec, dict):
-                continue
-            grid_id = str(rec.get("cell_key") or rec.get("grid_id") or "").strip()
-            if not grid_id:
-                continue
-            counts = rec.get("class_counts")
-            if not isinstance(counts, dict):
-                counts = {}
-            clear_land = int(counts.get("clear_land", 0) or 0)
-            clouds = int(counts.get("clouds", 0) or 0)
-            fire_px = (
-                int(counts.get("low_confidence_fire", 0) or 0)
-                + int(counts.get("nominal_confidence_fire", 0) or 0)
-                + int(counts.get("high_confidence_fire", 0) or 0)
-            )
-            valid_px = clear_land + fire_px
-            bkey = (ym, day_str, grid_id)
-            bucket = cell_day_buckets.setdefault(
-                bkey,
-                {
-                    "ym": ym,
-                    "day_str": day_str,
-                    "grid_id": grid_id,
-                    "pass_count": 0,
-                    "fire_pixel_count": 0,
-                    "clear_land_pixels": 0,
-                    "cloud_pixels": 0,
-                    "valid_pixel_count": 0,
-                    "pair_keys": [],
-                    "platforms": set(),
-                    "source_revisions": set(),
-                    "latest_acq_dt": acq_dt,
-                },
-            )
-            bucket["pass_count"] += 1
-            bucket["fire_pixel_count"] += fire_px
-            bucket["clear_land_pixels"] += clear_land
-            bucket["cloud_pixels"] += clouds
-            bucket["valid_pixel_count"] += valid_px
-            bucket["pair_keys"].append(pk)
-            bucket["platforms"].add(platform)
-            bucket["source_revisions"].add(src_rev)
-            if acq_dt > bucket["latest_acq_dt"]:
-                bucket["latest_acq_dt"] = acq_dt
-
-    if not cell_day_buckets:
-        return {
-            "status": DatasetReadinessStatus.MODEL_DATA_INSUFFICIENT.value,
-            "blocking_reasons": ["zero_cell_observations_extracted"],
-            "rejected_payload_count": len(rejected_payloads),
-            "batches": [],
-            "total_samples": 0,
-            "positive_samples": 0,
-            "valid_negative_samples": 0,
-            "unknown_or_excluded_samples": 0,
-            "stopped_wall_clock": stopped_wall_clock,
-        }
-
-    # Build FireObservationPoints first for deterministic independent event clustering
-    fire_points: list[FireObservationPoint] = []
-    for (ym, day_str, grid_id), b in sorted(cell_day_buckets.items()):
-        if b["fire_pixel_count"] > 0:
-            obs_id = f"{day_str}|{grid_id}"
-            fire_points.append(
-                FireObservationPoint(
-                    observation_id=obs_id,
-                    grid_id=grid_id,
-                    observed_at_utc=b["latest_acq_dt"],
-                    platform=",".join(sorted(b["platforms"])),
-                )
-            )
-    event_map = cluster_independent_fire_events(fire_points)
-
-    # Group produced DatasetSampleRecord objects by year-month partition
-    samples_by_partition: dict[str, list[DatasetSampleRecord]] = {}
-    seen_sample_ids: set[str] = set()
+    total_samples = 0
     total_pos = 0
     total_neg = 0
     total_unk = 0
+    total_events: set[str] = set()
+    total_leakage_violations = 0
+    last_fire_date_by_grid: dict[str, datetime] = {}
 
-    for (ym, day_str, grid_id), b in sorted(cell_day_buckets.items()):
-        day_start_utc = datetime.fromisoformat(f"{day_str}T00:00:00+00:00")
-        obs_time = day_start_utc + timedelta(hours=24)
-        land_sky = b["clear_land_pixels"] + b["fire_pixel_count"] + b["cloud_pixels"]
-        cloud_frac = round(b["cloud_pixels"] / land_sky, 6) if land_sky > 0 else None
-        spatial_cov = round(b["valid_pixel_count"] / land_sky, 6) if land_sky > 0 else None
-        temporal_complete = (
-            b["pass_count"] >= min_passes_for_complete_window
-            and not stopped_wall_clock
-        )
-        acq_complete = len(rejected_payloads) == 0 and not stopped_wall_clock
+    for ym in planned_partitions:
+        if ym in committed_set:
+            skipped_partitions.append(ym)
+            continue
+        if wall_clock_check is not None and wall_clock_check():
+            stopped_wall_clock = True
+            break
 
-        obs_status, label_grade, fire_target, qual_reasons = (
-            classify_cell_observation_status(
-                fire_pixel_count=b["fire_pixel_count"],
-                pass_count=b["pass_count"],
-                valid_pixel_count=b["valid_pixel_count"],
-                fire_mask_valid=True,
-                cloud_fraction=cloud_frac,
-                spatial_coverage_fraction=spatial_cov,
-                temporal_completeness_verified=temporal_complete,
-                acquisition_complete=acq_complete,
-                min_valid_pixels=min_valid_pixels,
-                min_spatial_coverage=min_spatial_coverage,
-                max_cloud_fraction=max_cloud_fraction,
-            )
-        )
-        ind_event_id = (
-            event_map.get(f"{day_str}|{grid_id}")
-            if obs_status == WildfireObservationStatus.FIRE_DETECTED
-            else None
-        )
-        source_rev = "+".join(sorted(b["source_revisions"]))[:128]
+        cell_day_buckets: dict[tuple[str, str], dict[str, Any]] = {}
+        partition_rejected = 0
+        partition_interrupted = False
 
-        for horizon in horizons_hours:
-            cutoff_time = obs_time - timedelta(hours=horizon)
-            sample_id = make_deterministic_sample_id(
-                grid_id=grid_id,
-                information_cutoff_time=cutoff_time,
-                forecast_horizon=horizon,
-                source_revision=source_rev,
-            )
-            if sample_id in seen_sample_ids:
+        for pk in pairs_by_partition[ym]:
+            if wall_clock_check is not None and wall_clock_check():
+                stopped_wall_clock = True
+                partition_interrupted = True
+                break
+            payload = payload_provider(pk)
+            if payload is None:
+                rejected_payloads.append({"pair_key": pk, "reason": "missing_payload"})
+                partition_rejected += 1
                 continue
-            seen_sample_ids.add(sample_id)
 
-            feats = _empty_canonical_features()
-            if feature_lookup is not None:
-                matched = feature_lookup(grid_id, cutoff_time)
+            schema_ok, errs = validate_processed_coverage_payload(
+                payload, expected_pair_key=pk
+            )
+            if not schema_ok:
+                rejected_payloads.append({"pair_key": pk, "reason": ",".join(errs)})
+                partition_rejected += 1
+                continue
+
+            acq_raw = str(payload["acquisition_timestamp_utc"])
+            acq_dt = datetime.fromisoformat(acq_raw.replace("Z", "+00:00")).astimezone(UTC)
+            day_str = acq_dt.strftime("%Y-%m-%d")
+            platform = str(payload.get("platform", "UNKNOWN"))
+            src_rev = str(payload.get("source_revision") or "viirs_coverage_v1")
+
+            for rec in payload.get("primary_cell_records", []) or []:
+                if not isinstance(rec, dict):
+                    continue
+                grid_id = str(rec.get("cell_key") or rec.get("grid_id") or "").strip()
+                if not grid_id:
+                    continue
+                counts = rec.get("class_counts")
+                if not isinstance(counts, dict):
+                    counts = {}
+                clear_land = int(counts.get("clear_land", 0) or 0)
+                clouds = int(counts.get("clouds", 0) or 0)
+                fire_px = (
+                    int(counts.get("low_confidence_fire", 0) or 0)
+                    + int(counts.get("nominal_confidence_fire", 0) or 0)
+                    + int(counts.get("high_confidence_fire", 0) or 0)
+                )
+                valid_px = clear_land + fire_px
+                bkey = (day_str, grid_id)
+                bucket = cell_day_buckets.setdefault(
+                    bkey,
+                    {
+                        "day_str": day_str,
+                        "grid_id": grid_id,
+                        "pass_count": 0,
+                        "fire_pixel_count": 0,
+                        "clear_land_pixels": 0,
+                        "cloud_pixels": 0,
+                        "valid_pixel_count": 0,
+                        "pair_keys": [],
+                        "platforms": set(),
+                        "source_revisions": set(),
+                        "latest_acq_dt": acq_dt,
+                    },
+                )
+                bucket["pass_count"] += 1
+                bucket["fire_pixel_count"] += fire_px
+                bucket["clear_land_pixels"] += clear_land
+                bucket["cloud_pixels"] += clouds
+                bucket["valid_pixel_count"] += valid_px
+                bucket["pair_keys"].append(pk)
+                bucket["platforms"].add(platform)
+                bucket["source_revisions"].add(src_rev)
+                if acq_dt > bucket["latest_acq_dt"]:
+                    bucket["latest_acq_dt"] = acq_dt
+
+        if partition_interrupted:
+            # Do NOT commit a partially-read month partition when stopped by wall-clock limit
+            break
+        if not cell_day_buckets:
+            continue
+
+        # Cluster independent fire events within this partition
+        fire_points: list[FireObservationPoint] = []
+        for (day_str, grid_id), b in sorted(cell_day_buckets.items()):
+            if b["fire_pixel_count"] > 0:
+                obs_id = f"{day_str}|{grid_id}"
+                fire_points.append(
+                    FireObservationPoint(
+                        observation_id=obs_id,
+                        grid_id=grid_id,
+                        observed_at_utc=b["latest_acq_dt"],
+                        platform=",".join(sorted(b["platforms"])),
+                    )
+                )
+        event_map = cluster_independent_fire_events(fire_points)
+        total_events.update(event_map.values())
+
+        part_samples: list[DatasetSampleRecord] = []
+        seen_part_ids: set[str] = set()
+
+        for (day_str, grid_id), b in sorted(cell_day_buckets.items()):
+            day_start_utc = datetime.fromisoformat(f"{day_str}T00:00:00+00:00")
+            obs_time = day_start_utc + timedelta(hours=24)
+            land_sky = b["clear_land_pixels"] + b["fire_pixel_count"] + b["cloud_pixels"]
+            cloud_frac = round(b["cloud_pixels"] / land_sky, 6) if land_sky > 0 else None
+            spatial_cov = round(b["valid_pixel_count"] / land_sky, 6) if land_sky > 0 else None
+            temporal_complete = b["pass_count"] >= min_passes_for_complete_window
+            acq_complete = partition_rejected == 0
+
+            obs_status, label_grade, fire_target, qual_reasons = (
+                classify_cell_observation_status(
+                    fire_pixel_count=b["fire_pixel_count"],
+                    pass_count=b["pass_count"],
+                    valid_pixel_count=b["valid_pixel_count"],
+                    fire_mask_valid=True,
+                    cloud_fraction=cloud_frac,
+                    spatial_coverage_fraction=spatial_cov,
+                    temporal_completeness_verified=temporal_complete,
+                    acquisition_complete=acq_complete,
+                    min_valid_pixels=min_valid_pixels,
+                    min_spatial_coverage=min_spatial_coverage,
+                    max_cloud_fraction=max_cloud_fraction,
+                )
+            )
+            ind_event_id = (
+                event_map.get(f"{day_str}|{grid_id}")
+                if obs_status == WildfireObservationStatus.FIRE_DETECTED
+                else None
+            )
+            source_rev = "+".join(sorted(b["source_revisions"]))[:128]
+
+            # Continuing fire vs unverified new-ignition distinction (Section 10)
+            prev_fire_dt = last_fire_date_by_grid.get(grid_id)
+            prior_48h_fire = (
+                prev_fire_dt is not None
+                and timedelta(0) < (day_start_utc - prev_fire_dt) <= timedelta(hours=48)
+            )
+            if obs_status == WildfireObservationStatus.FIRE_DETECTED:
+                last_fire_date_by_grid[grid_id] = day_start_utc
+
+            for horizon in horizons_hours:
+                cutoff_time = obs_time - timedelta(hours=horizon)
+                sample_id = make_deterministic_sample_id(
+                    grid_id=grid_id,
+                    information_cutoff_time=cutoff_time,
+                    forecast_horizon=horizon,
+                    source_revision=source_rev,
+                )
+                if sample_id in seen_part_ids:
+                    continue
+                seen_part_ids.add(sample_id)
+
+                feats = _empty_canonical_features()
+                feat_meta: list[dict[str, Any]] = []
+                if feature_metadata_lookup is not None:
+                    matched, feat_meta = feature_metadata_lookup(grid_id, cutoff_time)
+                elif feature_lookup is not None:
+                    matched = feature_lookup(grid_id, cutoff_time)
+                else:
+                    matched = {}
+
                 for group_name in (
                     "meteorological_features",
                     "drought_features",
@@ -1238,51 +1317,78 @@ def run_batch_dataset_production(
                         for fk, fv in matched[group_name].items():
                             feats[group_name][fk] = fv
 
-            record = DatasetSampleRecord(
-                sample_id=sample_id,
-                grid_id=grid_id,
-                spatial_support={
-                    "crs": "EPSG:32635",
-                    "resolution_m": 10000,
-                    "aoi_reference_sha256": MUGLA_AOI_REFERENCE_SHA256,
-                },
-                observation_time=obs_time,
-                information_cutoff_time=cutoff_time,
-                forecast_horizon=horizon,
-                meteorological_features=feats["meteorological_features"],
-                drought_features=feats["drought_features"],
-                vegetation_features=feats["vegetation_features"],
-                terrain_features=feats["terrain_features"],
-                fire_target=fire_target,  # type: ignore[arg-type]
-                observation_status=obs_status,
-                label_quality=label_grade,
-                independent_event_id=ind_event_id,
-                source_revision=source_rev,
-                provenance={
-                    "pair_keys": sorted(set(b["pair_keys"])),
-                    "platforms": sorted(b["platforms"]),
-                    "pass_count": b["pass_count"],
-                    "valid_pixel_count": b["valid_pixel_count"],
-                    "fire_pixel_count": b["fire_pixel_count"],
-                    "cloud_fraction": cloud_frac,
-                    "spatial_coverage_fraction": spatial_cov,
-                    "temporal_completeness_verified": temporal_complete,
-                    "acquisition_complete": acq_complete,
-                    "quality_reasons": list(qual_reasons),
-                },
-                is_synthetic=is_synthetic,
-            )
-            samples_by_partition.setdefault(ym, []).append(record)
-            if fire_target == 1:
-                total_pos += 1
-            elif fire_target == 0:
-                total_neg += 1
-            else:
-                total_unk += 1
+                record = DatasetSampleRecord(
+                    sample_id=sample_id,
+                    grid_id=grid_id,
+                    spatial_support={
+                        "crs": "EPSG:32635",
+                        "resolution_m": 10000,
+                        "aoi_reference_sha256": MUGLA_AOI_REFERENCE_SHA256,
+                    },
+                    observation_time=obs_time,
+                    information_cutoff_time=cutoff_time,
+                    forecast_horizon=horizon,
+                    meteorological_features=feats["meteorological_features"],
+                    drought_features=feats["drought_features"],
+                    vegetation_features=feats["vegetation_features"],
+                    terrain_features=feats["terrain_features"],
+                    fire_target=fire_target,  # type: ignore[arg-type]
+                    observation_status=obs_status,
+                    label_quality=label_grade,
+                    independent_event_id=ind_event_id,
+                    source_revision=source_rev,
+                    provenance={
+                        "pair_keys": sorted(set(b["pair_keys"])),
+                        "platforms": sorted(b["platforms"]),
+                        "pass_count": b["pass_count"],
+                        "valid_pixel_count": b["valid_pixel_count"],
+                        "fire_pixel_count": b["fire_pixel_count"],
+                        "cloud_fraction": cloud_frac,
+                        "spatial_coverage_fraction": spatial_cov,
+                        "temporal_completeness_verified": temporal_complete,
+                        "acquisition_complete": acq_complete,
+                        "quality_reasons": list(qual_reasons),
+                        "target_window_start_utc": cutoff_time.isoformat(),
+                        "target_window_end_utc": obs_time.isoformat(),
+                        "prior_48h_fire_detected_in_cell": prior_48h_fire,
+                        "new_ignition_onset_verified": False,
+                        "target_event_type": (
+                            "CONTINUING_FIRE_CANDIDATE"
+                            if (fire_target == 1 and prior_48h_fire)
+                            else "VIIRS_ACTIVE_FIRE_DETECTION_WINDOW"
+                        ),
+                    },
+                    is_synthetic=is_synthetic,
+                )
 
-    committed_batches: list[dict[str, Any]] = []
-    for ym in sorted(samples_by_partition.keys()):
-        part_samples = samples_by_partition[ym]
+                # Audit 6-timestamp temporal leakage on every sample when feature metadata exists
+                if feat_meta:
+                    leaks = validate_sample_temporal_leakage(
+                        record,
+                        feature_metadata=feat_meta,
+                        claim_operational_forecast=False,
+                    )
+                    if leaks:
+                        total_leakage_violations += len(leaks)
+                        record = record.model_copy(
+                            update={
+                                "provenance": {
+                                    **record.provenance,
+                                    "temporal_leakage_violations": len(leaks),
+                                    "temporal_leakage_details": leaks,
+                                }
+                            }
+                        )
+
+                part_samples.append(record)
+                total_samples += 1
+                if fire_target == 1:
+                    total_pos += 1
+                elif fire_target == 0:
+                    total_neg += 1
+                else:
+                    total_unk += 1
+
         batch_info = write_dataset_batch(
             part_samples,
             output_dir=output_dir,
@@ -1315,16 +1421,32 @@ def run_batch_dataset_production(
         batch_info["remote_uploads"] = remote_uploads
         batch_info["committed_at_utc"] = datetime.now(UTC).isoformat()
         committed_batches.append(batch_info)
+        committed_set.add(ym)
+        if on_partition_committed is not None:
+            on_partition_committed(batch_info)
+
+        # Explicitly release partition RAM before next month
+        del cell_day_buckets, part_samples
+
+    all_partitions_complete = (
+        not stopped_wall_clock
+        and len(planned_partitions) > 0
+        and set(planned_partitions).issubset(committed_set)
+    )
 
     blocking: list[str] = []
     if is_synthetic:
         blocking.append("synthetic_test_fixture_only")
-    if total_pos == 0:
+    if total_samples == 0 and not skipped_partitions:
+        blocking.append("zero_samples_produced")
+    if total_pos == 0 and not skipped_partitions:
         blocking.append("zero_positive_fire_samples")
-    if total_neg == 0:
+    if total_neg == 0 and not skipped_partitions:
         blocking.append("zero_valid_negative_samples")
-    if stopped_wall_clock:
-        blocking.append("stopped_wall_clock_limit")
+    if total_leakage_violations > 0:
+        blocking.append(f"temporal_leakage_violations:{total_leakage_violations}")
+    if stopped_wall_clock or not all_partitions_complete:
+        blocking.append("stopped_wall_clock_or_incomplete_partitions")
 
     status = (
         DatasetReadinessStatus.MODEL_DATA_INSUFFICIENT.value
@@ -1335,11 +1457,15 @@ def run_batch_dataset_production(
         "status": status,
         "blocking_reasons": blocking,
         "batches": committed_batches,
-        "total_samples": len(seen_sample_ids),
+        "skipped_partitions": skipped_partitions,
+        "planned_partitions": planned_partitions,
+        "all_partitions_complete": all_partitions_complete,
+        "total_samples": total_samples,
         "positive_samples": total_pos,
         "valid_negative_samples": total_neg,
         "unknown_or_excluded_samples": total_unk,
-        "independent_fire_events": len(set(event_map.values())),
+        "independent_fire_events": len(total_events),
+        "temporal_leakage_violations": total_leakage_violations,
         "rejected_payload_count": len(rejected_payloads),
         "stopped_wall_clock": stopped_wall_clock,
     }
