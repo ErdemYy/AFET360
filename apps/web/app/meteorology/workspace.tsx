@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, ArrowLeft, ArrowUpRight, ChevronDown, CloudSun, CloudRainWind, Database, FlaskConical, Globe, Layers3, Moon, ShieldCheck, Snowflake, Sun, Thermometer, Wind } from "lucide-react";
+import { Activity, ArrowLeft, ArrowUpRight, ChevronDown, CloudSun, CloudRainWind, Database, FlaskConical, Globe, Layers3, Moon, Radio, ShieldCheck, Snowflake, Sun, Thermometer, Wind } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
@@ -10,6 +10,7 @@ import { translator } from "../workspace/strings";
 import { BrandMark } from "../workspace/ui";
 import { DataPanel } from "./data-panel";
 import { screenHref, screens, type ScreenId } from "./screens";
+import { MeteorologyLiveForecastSection } from "../live/hazard-live-strip";
 
 const Atlas = dynamic(() => import("./atlas"), { ssr: false });
 const storageKey = "afet360-workspace-preferences-v1";
@@ -59,6 +60,7 @@ export function WeatherWorkspace({ screen }: { screen: ScreenId }) {
       <span className="eq-platform">{t("Coğrafi Afet İstihbaratı", "Geospatial Disaster Intelligence")}</span>
       <nav className="eq-global" aria-label="AFET360">
         <Link href="/"><Layers3 size={16}/>{t("Ana Harita", "Main Map")}</Link>
+        <Link href="/live"><Radio size={16}/>{t("Canlı", "Live")}</Link>
         <Link href="/meteorology" aria-current={screen === "overview" ? "page" : undefined}><CloudSun size={16}/>{t("Meteoroloji", "Meteorology")}</Link>
       </nav>
       <div className="eq-actions">
@@ -99,6 +101,7 @@ export function WeatherWorkspace({ screen }: { screen: ScreenId }) {
               </select>
             </label>
             <DataPanel key={endpoint} endpoint={endpoint} t={t} title={t(tr, en)}/>
+            {(screen === "overview" || screen === "forecasts") && <MeteorologyLiveForecastSection t={t} locale={preferences.locale} />}
             {screen === "overview" && <section className="met-links" aria-label={navigation}>
               {screenIds.slice(1).map((item) => {
                 const ItemIcon = icons[item];

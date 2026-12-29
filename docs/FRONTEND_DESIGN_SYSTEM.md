@@ -19,3 +19,12 @@ Görsel kabul `USER_VISUAL_ACCEPTED`. Bilimsel ve teknik durum `REVIEW_REQUIRED_
 Proje sahibi 28 Aralık 2026 tarihinde [PR #67](https://github.com/ErdemYy/AFET360/pull/67) üzerindeki birleşik arayüzü görsel olarak kabul etti (**USER_VISUAL_ACCEPTED**). Görsel kabul HEAD’i `468746b89e12e06c48a39b3094c77d0cf441e18a`. Aynı SHA için [Full CI 52335665976](https://github.com/ErdemYy/AFET360/actions/runs/52335665976) **SUCCESS**, 19/19 kalite kontrolü geçti. Playwright sonuçları 23 geçti, 33 atlandı.
 
 Kabul Türkiye ana haritasını, 81 il referansını, ortak navigasyonu, yedi modülü ve 68 afet ekranının mevcut tasarımını kapsar. Bilimsel ve teknik durum **REVIEW_REQUIRED_WITH_LIMITATIONS** olarak kalır. Ana haritadaki Afetler menüsü, ulusal referans ile Muğla pilotunun ayrımı, modül içi araçlar, grafikler, filtreler, TR/EN ve tema davranışı korunur. [Görsel inceleme](reports/INTEGRATION_02_VISUAL_QA_REPORT.md)
+
+## LIVE-2 · Ortak canlı veri tasarım sözleşmeleri
+
+`/live` Canlı İzleme ve Veri Kontrol Merkezi ile mevcut yedi afet modülündeki gömülü canlı veri şeritleri yeni bir tasarım sistemi oluşturmaz; mevcut `.eq` / `.workspace` renk, tipografi, odak halkası, TR/EN ve açık/koyu tema kurallarını (`afet360-workspace-preferences-v1`) doğrudan devralır:
+
+- **Üç eksenli durum rozetleri:** `source_availability_status`, `data_freshness_status` ve `data_coverage_status` ayrı rozetlerde okunabilir TR/EN etiketlerle gösterilir (`good` yeşil, `limited` kehribar, `danger` kırmızı, `research` turkuaz).
+- **Bilimsel sınır şeridi:** `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false` ve zamanlayıcı `runtime_state` bilgisi üst şeritte şeffaf tutulur.
+- **Zaman serisi erişilebilirliği:** Her canlı SVG grafiği boşluk-duyarlı çizilir (eksik aralıklarda interpolasyon/sıfır doldurma yapılmaz), büyük serilerde gerçek min/max değerleri korunur ve her grafiğin erişilebilir tablo karşılığı bulunur.
+- **Dürüst veri ayrımı:** 5 meteoroloji pilot noktası haritada ayrık nokta olarak gösterilir; UNESCO IOC istasyon kataloğu ile gerçek deniz seviyesi ölçümleri ayrı rozet ve sembollerle ayrılır; gerçek verisi edinilmemiş kaynaklarda sahte canlı grafik üretilmez. [LIVE-2 Görsel QA](reports/LIVE_2_VISUAL_QA_REPORT.md)

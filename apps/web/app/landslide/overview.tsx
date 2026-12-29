@@ -2,6 +2,7 @@
 import {Blocks,Feed,value,type Props} from "./data";
 import {Panel,Metrics,Boundaries} from "./ui";
 import {Associations,Distribution,Readiness} from "./analysis";
+import {HazardLiveReadinessBanner} from "../live/hazard-live-strip";
 
 export function Overview({model}:Props){
   const {t}=model;
@@ -15,5 +16,6 @@ export function Overview({model}:Props){
       <Feed model={model} path="events/statistics">{d=><Metrics rows={[[t("Kanonik aday","Canonical candidates"),value(model,d.candidate_event_count)]]}/>}</Feed>
       <Feed model={model} path="inventory/statistics">{d=><Metrics rows={[[t("Kaynak kaydı","Source records"),value(model,d.persisted_inventory_records)]]}/>}</Feed>
     </Panel></div><Associations model={model}/>
+    <div style={{gridColumn:"1 / -1"}}><HazardLiveReadinessBanner hazard="landslide" t={t} locale={model.locale}/></div>
     </div><div className="ls-stack"><Boundaries t={t}/><Panel title={t("Açık engeller","Open blockers")}><Blocks model={model}/></Panel></div></div>;
 }

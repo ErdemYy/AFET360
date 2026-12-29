@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, CloudSun, Compass, Crosshair, Database, Flame, Globe2, Grid3X3, HelpCircle, Layers3, Map as MapIcon, MapPin, Maximize, Minimize, Minus, Moon, Mountain, PanelLeft, PanelRight, Plus, Radar, RefreshCw, Route, Search, Settings2, ShieldCheck, Sun, X } from "lucide-react";
+import { Activity, CloudSun, Compass, Crosshair, Database, Flame, Globe2, Grid3X3, HelpCircle, Layers3, Map as MapIcon, MapPin, Maximize, Minimize, Minus, Moon, Mountain, PanelLeft, PanelRight, Plus, Radar, Radio, RefreshCw, Route, Search, Settings2, ShieldCheck, Sun, X } from "lucide-react";
 import { ApiError, collection, defaults, empty, enabledIn, get, layers, modes, object, parseMode, preferenceStorageKey as storage, readPreferences, string, type Collection, type Layer, type Mode, type Preferences, type Selection } from "./catalog";
 import { noFilters, useGeography, useObservations, useSampling, withRequested, type Filters, type Range } from "./data";
 import { LayerPanel, hiddenCounts, icons } from "./filters";
@@ -322,6 +322,7 @@ export default function Workspace() {
       })}<button aria-haspopup="dialog" onClick={() => setDialog("hazards")}><Layers3 size={17}/><span>{t("Afetler","Hazards")}</span></button></nav>
       <div className="top-actions">
         <IconButton label={t("Ara","Search")} onClick={() => setDialog("search")}><Search size={18}/></IconButton>
+        <Link className="icon-button" href="/live" title={t("Canlı İzleme Merkezi","Live Monitoring Center")} aria-label={t("Canlı İzleme Merkezi","Live Monitoring Center")}><Radio size={17}/></Link>
         <Link className="system-link" href="/system" title={t("Sistem bağlantısı","System connection")} aria-label={t("Sistem bağlantısı","System connection")}><i data-state={inventory.status.status}/></Link>
         <button className="locale-button" aria-label={t("Dili değiştir","Switch language")} onClick={() => change({ locale: preferences.locale === "tr" ? "en" : "tr" })}>{preferences.locale.toUpperCase()}</button>
         <IconButton label={dark ? t("Açık tema","Light theme") : t("Koyu tema","Dark theme")} onClick={toggleTheme}>{dark ? <Sun size={18}/> : <Moon size={18}/>}</IconButton>

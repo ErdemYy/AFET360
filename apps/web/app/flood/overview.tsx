@@ -3,6 +3,7 @@ import Link from "next/link";
 import { floodUrl, row, statistics } from "../../lib/flood";
 import { Boundaries, Feed, Metrics, numeric, Panel, Tag, type View } from "./ui";
 import { Fields } from "../workspace/ui";
+import { HazardLiveReadinessBanner } from "../live/hazard-live-strip";
 
 export function Overview({ model }: { model: View }) {
   const { t, locale } = model;
@@ -61,6 +62,7 @@ export function Overview({ model }: { model: View }) {
         })}
       </div>}</Feed>
     </Panel></div>
+    <HazardLiveReadinessBanner hazard="flood" t={t} locale={locale} />
   </div><div className="eq-context">
     <Boundaries t={t}/>
     <div className="eq-context-note"><Feed model={model} schema={row} url={floodUrl("analysis/model-status")}>{(data) => <>

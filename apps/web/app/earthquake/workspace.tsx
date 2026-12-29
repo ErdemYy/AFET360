@@ -11,6 +11,7 @@ import { useIntegration } from "./labs/use-research-read";
 import { useAftershock } from "./aftershocks/use-aftershocks";
 import { researchHref, ResearchHeader, ResearchRail, useResearchView } from "./research-nav";
 import { useOverview } from "./use-overview";
+import { EarthquakeLiveSection } from "../live/hazard-live-strip";
 
 export function EarthquakeWorkspace() {
   const products = useIntegration("products");
@@ -105,6 +106,7 @@ export function EarthquakeWorkspace() {
             </>}
             {!data && <section className="eq-section" id="sources"><h2>{t("Kaynak merkezi", "Source centre")}</h2>
               <p>{remote.state === "loading" ? t("Veri yükleniyor.", "Loading data.") : t("Kaynak siciline erişilemiyor.", "The source registry is unavailable.")}</p></section>}
+            <EarthquakeLiveSection t={t} locale={locale} />
           </div>
         </div>
         <ScientificNotes data={data} t={t} locale={locale}/>

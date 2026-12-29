@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, ArrowLeft, Boxes, ChevronDown, Database, FlaskConical, Gauge, Globe, Layers3, Moon, Sun, Waves } from "lucide-react";
+import { Activity, ArrowLeft, Boxes, ChevronDown, Database, FlaskConical, Gauge, Globe, Layers3, Moon, Radio, Sun, Waves } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { defaults, preferenceStorageKey, readPreferences, type Preferences } from "../workspace/catalog";
@@ -71,6 +71,7 @@ export function ResearchHeader({ model, target, snapshot }: { model: View; targe
       <span className="eq-platform">{t("Coğrafi Afet İstihbaratı", "Geospatial Disaster Intelligence")}</span>
       <nav aria-label={t("Platform", "Platform")} className="eq-global">
         <Link href="/"><Layers3 size={16} aria-hidden="true"/>{t("Ana Harita", "Main Map")}</Link>
+        <Link href="/live"><Radio size={16} aria-hidden="true"/>{t("Canlı", "Live")}</Link>
         <Link href={researchHref("overview", snapshot)} aria-current="page"><Activity size={16} aria-hidden="true"/>{t("Deprem", "Earthquake")}</Link>
       </nav>
       <div className="eq-actions">
