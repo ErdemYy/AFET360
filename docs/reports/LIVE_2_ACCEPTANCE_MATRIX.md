@@ -2,7 +2,8 @@
 
 **Tarih:** 29 Aralık 2026  
 **Dal:** `antigravity/live2-unified-live-integration`  
-**Nihai Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (Proje sahibi görsel/teknik onayı olmadan `USER_VISUAL_ACCEPTED`, `PRODUCTION_READY` veya `CLOSED` ilan edilmez)
+**Görsel Kabul Durumu:** **`USER_VISUAL_ACCEPTED`** (29 Aralık 2026 — Proje sahibi görsel onayı; kabul edilen görsel HEAD: `f12f621a716967b1579eb4273db01ab12b5ace3c`, Exact-Head Full CI: `52511986791` — SUCCESS, 19/19 PASS)  
+**Bilimsel ve Teknik Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`PRODUCTION_READY` veya `CLOSED` ilan edilmez; `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `live_scheduler_active=false`)
 
 ---
 
@@ -22,4 +23,5 @@
 | Responsive & Görsel QA | `320/390/768/1024/1440 px` `0 px` taşma, 0 `pageerror`, gerçek ekran görüntüleri alındı | **PASS** |
 | Wildfire izolasyonu | Kaggle oturumu, Drive arşivi, PR #69 ve VIIRS denetimine `0` temas | **PASS** |
 | MODEL-00 devir hazırlığı | `docs/reports/MODEL_00_DATA_READINESS_HANDOFF.md` oluşturuldu (8 afet envanteri; yeni model eğitimi başlatılmadı) | **PASS** |
-| Graphify & kapsam dışı kontroller | Graphify `NOT_RUN` (tek-graf politikası); kullanıcı görsel kabulü beklenir | **LIMITATION** |
+| Kullanıcı görsel kabulü (PR #71) | Proje sahibi 29 Aralık 2026'da `f12f621a716967b1579eb4273db01ab12b5ace3c` (Full CI `52511986791`, 19/19 PASS) görsel teslimini onayladı (`USER_VISUAL_ACCEPTED`); bilimsel/teknik durum `REVIEW_REQUIRED_WITH_LIMITATIONS` | **PASS** |
+| Graphify & kapsam dışı kontroller | Graphify `NOT_RUN` (tek-graf politikası); kalıcı canlı zamanlayıcı ve model eğitimi kapalı | **LIMITATION** |

@@ -690,7 +690,7 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 ## LIVE_2_UNIFIED_LIVE_INTEGRATION_HANDOFF (2026-12-29)
 
 - **Tarih ve ajan:** 29 Aralık 2026 · Google Antigravity · Dal `antigravity/live2-unified-live-integration` (Worktree `AFET360-Live-2`, taban PR #70 `657ec5f23f1b05d04533b265d8cddf153c39eaff`, PR #67 `468746b` atasal doğrulamalı).
-- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`live_scheduler_active=false`, `runtime_state=STOPPED_CONFIG_DISABLED`, `forecast_active=false`, `official_warning=false`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, kullanıcı görsel onayı beklenir).
+- **Durum:** Görsel kabul **`USER_VISUAL_ACCEPTED`** (29 Aralık 2026 · Kabul edilen görsel HEAD: `f12f621a716967b1579eb4273db01ab12b5ace3c`, Exact-Head Full CI `52511986791` — SUCCESS, 19/19 PASS) · Bilimsel ve teknik durum: **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`live_scheduler_active=false`, `runtime_state=STOPPED_CONFIG_DISABLED`, `forecast_active=false`, `official_warning=false`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`).
 - **Teslimatlar:**
   - Same-origin Next.js BFF proxy (`apps/web/app/api/live/[...path]/route.ts`, 14 GET allowlist, `404`/`422`/`503`, özel alan temizliği) + `apps/web/lib/live.ts` (`downsampleMinMax`, TTL önbellek, tekilleştirme, görünürlük-duyarlı polling) + `apps/web/lib/live.test.ts` (`5/5 PASS`).
   - Ortak `/live` Canlı İzleme ve Veri Kontrol Merkezi (`apps/web/app/live/*`: Türkiye haritası, 6 gerçek USGS deprem + revizyon geçmişi, 5 ayrık Open-Meteo pilot noktası 48s grafikleri + tablo, UNESCO IOC 60 katalog vs 1.425 gerçek ölçüm serisi, 30 kaynak 3-eksenli sağlık & 8-zamanlı tazelik matrisi, 7-boyutlu zamanlayıcı çalışma zamanı & edinim günlüğü).
@@ -699,4 +699,4 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - 8 zorunlu `LIVE_2_*` raporu + `MODEL_00_DATA_READINESS_HANDOFF.md` + `PROJECT_STATUS.md`, `AGENT_HANDOFF.md`, `FRONTEND_DESIGN_SYSTEM.md` güncellendi.
 - **Doğrulama:** `tsc=0`, `eslint=0`, Vitest `75/75 PASS`, `next build` PASS, Pytest `11/11 PASS`, `ruff=0`, `mypy=0`, `14/14` FastAPI & BFF HTTP 200, canlı önizleme (`http://127.0.0.1:3184`) 9/9 rota HTTP 200, `0` pageerror, `320/390/768/1024/1440 px` `0 px` taşma.
 - **Korunan Sınırlar:** `main`, PR #67/#68/#69/#70 ve tüm afet worktree'leri dokunulmadı; Wildfire Kaggle/Drive tam izole; Graphify `NOT_RUN`.
-- **Sonraki Adım (Kullanıcı Açık Onayıyla):** Proje sahibi görsel incelemesi ve açık onayı sonrası **`MODEL-00`** ([MODEL_00_DATA_READINESS_HANDOFF.md](reports/MODEL_00_DATA_READINESS_HANDOFF.md)); onay olmadan başlatılmaz.
+- **Sonraki Adım:** Proje sahibi görsel kabulü sonrası ayrı worktree (`AFET360-Model-00`, dal `antigravity/model00-national-data-readiness`) üzerinde **`MODEL-00`** (Genel Bilimsel Veri ve Model Yeterlilik Denetimi — [MODEL_00_DATA_READINESS_HANDOFF.md](reports/MODEL_00_DATA_READINESS_HANDOFF.md)); `main` merge yapılmadı.

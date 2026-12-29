@@ -482,7 +482,8 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 
 ## LIVE-2: Birleşik Çoklu Afet Canlı Veri Entegrasyonu ve Kontrol Merkezi (29 Aralık 2026)
 
-- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (Kullanıcı görsel onayı beklenir; `USER_VISUAL_ACCEPTED`, `PRODUCTION_READY` veya `CLOSED` ilan edilmez)
+- **Görsel Kabul:** **`USER_VISUAL_ACCEPTED`** (29 Aralık 2026 · Kabul edilen görsel HEAD: `f12f621a716967b1579eb4273db01ab12b5ace3c`, Exact-Head Full CI `52511986791` — SUCCESS, 19/19 PASS)
+- **Bilimsel ve Teknik Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`PRODUCTION_READY` veya `CLOSED` ilan edilmez)
 - **Dal / Worktree:** `antigravity/live2-unified-live-integration` · `AFET360-Live-2` (Taban: PR #70 `657ec5f23f1b05d04533b265d8cddf153c39eaff`, PR #67 `468746b` atasal doğrulamalı)
 - **Teslimat:** Same-origin `/api/live/*` BFF proxy (14 GET allowlist), `/live` Canlı İzleme Merkezi (Türkiye haritası, 6 gerçek USGS deprem + revizyon, 5 ayrık Open-Meteo pilot noktası 48s grafikleri, UNESCO IOC 60 katalog vs 1.425 gerçek ölçüm serisi, 30 kaynak sağlık/tazelik matrisi, 7-boyutlu zamanlayıcı çalışma zamanı), mevcut 68 afet ekranı korunarak 7 afet modülüne canlı bağlantılar, minimal salt okunur `scheduler_runtime` / `measurement_stations` / `location_key` backend iyileştirmesi (`756` GET, `0` yeni migration, `0 B` yeni dış transfer).
 - **Bilimsel Sınırlar:** `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `live_scheduler_active=false` (`STOPPED_CONFIG_DISABLED`), Wildfire Kaggle/PR #69 tam izole, Graphify `NOT_RUN`.

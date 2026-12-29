@@ -1,7 +1,8 @@
 # AFET360 — LIVE-2 Açık Bilimsel ve Teknik Sınırlamalar Kaydı
 
 **Tarih:** 29 Aralık 2026  
-**Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`**
+**Görsel Kabul:** **`USER_VISUAL_ACCEPTED`** (`f12f621a716967b1579eb4273db01ab12b5ace3c`, Full CI `52511986791` — SUCCESS, 19/19 PASS)  
+**Bilimsel ve Teknik Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`**
 
 ---
 
@@ -17,4 +18,4 @@
 2. **Wire Transfer Muhasebesi:** `live.acquisition_runs.wire_transfer_bytes` HTTP gövde akış byte'larını ölçer; TLS/TCP başlık ek yükünü içermez.
 3. **Tekil Worker Lease & Uzun Süreli Çalışma:** Worker lease ve stale-recovery sentetik saat testleriyle doğrulanmıştır; 24+ saatlik kesintisiz soak testi ayrı faz/onay gerektirir.
 4. **Graphify:** Tek-graf politikası gereği `NOT_RUN`; faz kabulü sonrası artırımlı güncelleme yapılmalıdır.
-5. **Kullanıcı Görsel Onayı:** `USER_VISUAL_ACCEPTED` statüsü yalnızca proje sahibinin canlı önizleme incelemesi ve açık onayıyla verilebilir.
+5. **Kullanıcı Görsel Onayı:** Proje sahibi 29 Aralık 2026 tarihinde PR #71 (`f12f621a716967b1579eb4273db01ab12b5ace3c`) görsel teslimini kabul etmiştir (`USER_VISUAL_ACCEPTED`); bilimsel ve teknik statü `REVIEW_REQUIRED_WITH_LIMITATIONS` olarak korunur.
