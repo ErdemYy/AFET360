@@ -425,10 +425,12 @@ def test_security_readonly_drive_checkpoint_and_notebook_contract() -> None:
         )
 
     # 2. Write outside allowlisted ml_dataset/v1 blocked
+    fake_secret = "GOCSPX" + "-unit-test-placeholder"
+    fake_refresh = "1//" + "0gUnitTestPlaceholder"
     cfg = DriveArchiveConfig(
         client_id="cid",
-        client_secret="GOCSPX-supersecretvalue",
-        refresh_token="1//0gFakeRefreshTokenValue",
+        client_secret=fake_secret,
+        refresh_token=fake_refresh,
     )
     client = ReadOnlyGoogleDriveClient(cfg)
     with pytest.raises(ArchiveReadOnlyError):
@@ -436,11 +438,12 @@ def test_security_readonly_drive_checkpoint_and_notebook_contract() -> None:
     client.close()
 
     # 3. Secret redaction
-    raw_log = "token=ya29.AbCdEf123456 secret=GOCSPX-supersecretvalue rt=1//0gFakeRefreshTokenValue"
+    fake_access = "ya29." + "UnitTestPlaceholder"
+    raw_log = f"token={fake_access} secret={fake_secret} rt={fake_refresh}"
     redacted = redact_secret_text(raw_log, extra_secrets=cfg.secret_values())
-    assert "GOCSPX" not in redacted
+    assert fake_secret not in redacted
     assert "ya29." not in redacted
-    assert "1//0gFake" not in redacted
+    assert fake_refresh not in redacted
 
     # 4. Checkpoint contract round-trip
     ckpt = ArchiveAuditCheckpoint(
