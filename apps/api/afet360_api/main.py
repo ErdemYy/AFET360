@@ -17,6 +17,7 @@ from .flood.routes import router as flood_router
 from .geospatial_routes import router as geospatial_router
 from .integration.routes import router as integration_router
 from .landslide.routes import router as landslide_router
+from .live.routes import router as live_router
 from .meteorology.routes import router as meteorology_router
 from .operational.earthquake_routes import router as earthquake_router
 from .operational.historical_routes import router as historical_router
@@ -76,6 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(avalanche_router)
     app.include_router(tsunami_router)
     app.include_router(integration_router)
+    app.include_router(live_router)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(
