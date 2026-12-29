@@ -717,3 +717,18 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - Diskte bağımsız yakalanan tutarsızlık: `drought_spi_national_v2_params_npz` kayıt yolu hatalı (`ARTIFACT_NOT_FOUND`), gerçek aktif dosya `era5_land_prcp_1991_2020_v2_fitted_parameters.npz` (`8,75 MiB`).
 - **Korunan Sınırlar:** `apps/web/` = `0`, `apps/api/` = `0`, migration = `0`, `main` merge yapılmadı, Wildfire PR #69/Kaggle/Drive ve tüm worktree/DB'ler korundu, Graphify `NOT_RUN`.
 - **Sonraki Adım (Kullanıcı Açık Onayıyla):** **`MODEL-01`** ([MODEL_01_IMPLEMENTATION_HANDOFF.md](reports/MODEL_01_IMPLEMENTATION_HANDOFF.md)); onay olmadan başlatılmaz.
+
+
+
+## MODEL_01_NATIONAL_SHARED_DATA_HANDOFF (2026-12-29)
+
+- **Tarih ve ajan:** 29 Aralık 2026 · Google Antigravity · Dal `antigravity/model01-national-shared-data` (Worktree `AFET360-Model-01`, taban PR #72 `d890435fa91e06f42359e23f402a275be5c5b186`, Full CI `52537249978` SUCCESS).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`MODEL_NOT_TRAINED`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `MODEL-02 NOT_STARTED`).
+- **Teslimatlar:**
+  - `scripts/model01_shared_data_prep.py` (CPU-only `<=2` thread, Peak RSS `200,15 MiB`, `12,037 sn`, boş disk `65,68 GiB`) + `tests/integration/test_model01_shared_data.py`.
+  - **MODEL-01A (ERA5):** `3/3` smoke `VERIFIED_COMPLETE` (`0 B` tekrar); `0/105` ulusal tamamlandı, `1/105` (`era5_tr_tmax_1991`, CDS ID `8b078231-32d7-40c8-ab24-217fd84a32e9`) ECMWF CDS sunucusunda `RUNNING` (`MAX_CONCURRENT_CDS_REQUESTS=1`, `verify=True`, `PARTIAL / IN_PROGRESS_PROVIDER_QUEUE`). Kalan MET-3 bütçesi: `1,180 GiB` toplam / `1.023,92 MiB` `era5_core`. `3/3` pakette 13/13 QA PASS (`Tmax>=Tmin` `1.085/1.085`, `0` ihlal); `DROUGHT-2R` aylık provenance (`2a6ab492...`) izole korundu.
+  - **MODEL-01B (Ulusal DEM Planı — `0 B` indirme):** `63/118` (`%53,39`) benzersiz GLO-30 paftası mevcut (`18` tam, `50` kısmi, `13` paftasız il; `4` duplicate = `120,06 MiB` fazlalık); `55` eksik pafta (`~1,44 GiB` GLO-30) için 4 bölgesel paketlik onay bekleyen plan oluşturuldu (`DSM` vs `DTM`, `EGM2008`).
+  - **MODEL-01C (Referans Model Hazırlığı — `0 B` transfer, `0` yeni ML eğitimi):** `DR-P1`, `EQ-P1/P2`, `LS-P1`, `AV-P1`, `TS-P1/P2` için `16/16` aktif artifact SHA-256 doğrulandı; `WF-P1` (`PENDING_WILDFIRE_DATASET`, PR #69 / Drive / VIIRS `0 B`) tam izole korundu.
+  - 9 zorunlu teslim belgesi (`MODEL_01_ERA5_ACQUISITION_REPORT.md` .. `MODEL_02_TRAINING_HANDOFF.md`) + `PROJECT_STATUS.md` & `AGENT_HANDOFF.md` güncellendi.
+- **Korunan Sınırlar:** `apps/web/` = `0`, migration = `0`, `main` merge = `0`, Wildfire PR #69/Kaggle/Drive dokunulmadı, Graphify `NOT_RUN`.
+- **Sonraki Adım (Kullanıcı Açık Onayıyla):** ERA5 CDS `8b078231-32d7-40c8-ab24-217fd84a32e9` resume / Colab seri çekim + **`MODEL-02`** ([MODEL_02_TRAINING_HANDOFF.md](reports/MODEL_02_TRAINING_HANDOFF.md)); kullanıcı açık onayı olmadan model eğitimi veya yeni büyük veri indirmesi başlatılmaz.
