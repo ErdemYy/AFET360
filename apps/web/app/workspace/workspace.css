@@ -289,6 +289,15 @@
   .inventory { padding:12px; }
   .inventory-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+@media (max-width:420px) {
+  .topbar { gap:0 4px; padding-inline:4px; }
+  .workspace-brand { gap:4px; }
+  .workspace-brand b { font-size:18px; }
+  .workspace-brand svg { width:24px; height:24px; }
+  .top-actions .icon-button { width:26px; height:26px; }
+  .top-actions .locale-button { height:25px; margin:0 1px; padding:0 5px; }
+  .system-link { width:20px; }
+}
 @media (prefers-reduced-motion:reduce) {
   .workspace *, .workspace *::before, .workspace *::after { animation-duration:0s !important; transition-duration:0s !important; scroll-behavior:auto !important; }
 }

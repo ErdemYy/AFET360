@@ -24,26 +24,26 @@ test("live monitoring control center renders all views, enforces scientific boun
 
     await expect(page.getByTestId("live-workspace")).toBeVisible();
     await expect(page.locator("h1")).toContainText("Canlı İzleme");
-    await expect(page.getByText("MODEL_NOT_TRAINED")).toBeVisible();
-    await expect(page.getByText(/official_warning=false/)).toBeVisible();
+    await expect(page.getByText("MODEL_NOT_TRAINED").first()).toBeVisible();
+    await expect(page.getByText(/official_warning=false/).first()).toBeVisible();
 
     // Switch through key tabs (scoped to left rail navigation)
     const rail = page.locator(".eq-rail");
     await rail.getByRole("button", { name: "Canlı Depremler (USGS)" }).click();
-    await expect(page.getByText(/earthquake_prediction_active=false/)).toBeVisible();
+    await expect(page.getByText(/earthquake_prediction_active=false/).first()).toBeVisible();
 
     await rail.getByRole("button", { name: "Meteoroloji (5 Pilot)" }).click();
-    await expect(page.getByText(/strict_as_of_eligible=false/)).toBeVisible();
+    await expect(page.getByText(/strict_as_of_eligible=false/).first()).toBeVisible();
 
     await rail.getByRole("button", { name: "Deniz Seviyesi (IOC)" }).click();
-    await expect(page.getByText(/İstasyon kataloğu gerçek deniz seviyesi ölçümü değildir/)).toBeVisible();
+    await expect(page.getByText(/İstasyon kataloğu gerçek deniz seviyesi ölçümü değildir/).first()).toBeVisible();
 
     await rail.getByRole("button", { name: "Kaynak Sağlığı & Tazelik (30)" }).click();
     await expect(page.locator("table.live-table tbody tr").first()).toBeVisible();
 
     await rail.getByRole("button", { name: "Zamanlayıcı & Edinim Geçmişi" }).click();
-    await expect(page.getByText("1. Zamanlayıcı Yazılımı Mevcut")).toBeVisible();
-    await expect(page.getByText("2. Yapılandırma Etkin (Varsayılan Kapalı)")).toBeVisible();
+    await expect(page.getByText("1. Zamanlayıcı Yazılımı Mevcut").first()).toBeVisible();
+    await expect(page.getByText("2. Yapılandırma Etkin (Varsayılan Kapalı)").first()).toBeVisible();
 
     // Theme & language toggle
     await page.getByRole("button", { name: "Dili değiştir" }).click();

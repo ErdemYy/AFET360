@@ -36,6 +36,11 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+.live-center .eq-main {
+  min-width: 0;
+  overflow-x: clip;
+}
+
 .live-banner {
   display: flex;
   flex-wrap: wrap;
