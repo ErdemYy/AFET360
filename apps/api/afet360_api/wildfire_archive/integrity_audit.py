@@ -130,37 +130,86 @@ def _extract_cell_fire_and_valid(cell_rec: dict[str, Any]) -> tuple[bool, bool]:
     return has_valid, has_fire
 
 
+SPATIAL_STATE_SCHEMA_V2: Final = "afet360.wildfire.spatial_accumulator_state.v2"
+SpatialReconstructionSource = Literal[
+    "AUDIT_STREAM_FULL",
+    "DATASET_PRODUCTION_STREAM",
+    "PARTIAL_CHECKPOINT_RESUME",
+    "NONE",
+]
+
+
+def _parse_utc_iso(raw: Any) -> datetime | None:
+    if isinstance(raw, str) and raw.strip():
+        try:
+            return datetime.fromisoformat(raw.replace("Z", "+00:00")).astimezone(UTC)
+        except ValueError:
+            return None
+    return None
+
+
 class SpatialCoverageAccumulator:
-    """Streaming accumulator computing real cell-level geographic support without hardcoding."""
+    """Bounded-memory, idempotent streaming accumulator for cell-level geographic support.
+
+    Guarantees:
+    - Never fabricates cell IDs from aggregate counters.
+    - Tracks exact accumulated observation IDs (`accumulated_pair_keys`) so repeated
+      reads on resume never double-count `overpass_count` and completeness is set-proven.
+    - Tracks `min_timestamp_utc` / `max_timestamp_utc` in O(1) memory.
+    - Preserves prior fire cells, valid cells, temporal span, and observation IDs on merge/resume.
+    - Refuses to report incomplete or legacy untracked state as complete.
+    """
 
     def __init__(self) -> None:
         self.primary_valid_cells: set[str] = set()
         self.primary_fire_cells: set[str] = set()
         self.sensitivity_valid_cells: set[str] = set()
         self.sensitivity_fire_cells: set[str] = set()
-        self.timestamps: list[datetime] = []
+        self.accumulated_pair_keys: set[str] = set()
+        self.min_timestamp_utc: datetime | None = None
+        self.max_timestamp_utc: datetime | None = None
         self.overpass_count: int = 0
+        self.state_has_exact_pair_tracking: bool = True
+        self.reconstruction_source: SpatialReconstructionSource = "NONE"
+
+    def _update_time_bounds(self, dt: datetime | None) -> None:
+        if dt is None:
+            return
+        if self.min_timestamp_utc is None or dt < self.min_timestamp_utc:
+            self.min_timestamp_utc = dt
+        if self.max_timestamp_utc is None or dt > self.max_timestamp_utc:
+            self.max_timestamp_utc = dt
 
     def to_state_dict(self) -> dict[str, Any]:
-        """Serialize accumulator sets into JSON-safe checkpoint state so resume never loses cells."""
+        """Serialize accumulator sets and observation IDs into JSON-safe checkpoint state."""
         return {
-            "schema_version": "afet360.wildfire.spatial_accumulator_state.v1",
-            "overpass_count": self.overpass_count,
+            "schema_version": SPATIAL_STATE_SCHEMA_V2,
+            "overpass_count": (
+                len(self.accumulated_pair_keys)
+                if self.state_has_exact_pair_tracking
+                else self.overpass_count
+            ),
+            "state_has_exact_pair_tracking": self.state_has_exact_pair_tracking,
+            "reconstruction_source": self.reconstruction_source,
+            "accumulated_pair_keys": sorted(self.accumulated_pair_keys),
             "primary_valid_cells": sorted(self.primary_valid_cells),
             "primary_fire_cells": sorted(self.primary_fire_cells),
             "sensitivity_valid_cells": sorted(self.sensitivity_valid_cells),
             "sensitivity_fire_cells": sorted(self.sensitivity_fire_cells),
-            "min_timestamp_utc": min(self.timestamps).isoformat() if self.timestamps else None,
-            "max_timestamp_utc": max(self.timestamps).isoformat() if self.timestamps else None,
+            "min_timestamp_utc": (
+                self.min_timestamp_utc.isoformat() if self.min_timestamp_utc else None
+            ),
+            "max_timestamp_utc": (
+                self.max_timestamp_utc.isoformat() if self.max_timestamp_utc else None
+            ),
         }
 
     @classmethod
     def from_state_dict(cls, state: dict[str, Any] | None) -> SpatialCoverageAccumulator:
-        """Hydrate accumulator from persisted checkpoint state."""
+        """Hydrate accumulator from persisted checkpoint state (supports legacy v1 and v2)."""
         acc = cls()
         if not isinstance(state, dict) or not state:
             return acc
-        acc.overpass_count = int(state.get("overpass_count", 0) or 0)
         acc.primary_valid_cells = {str(x) for x in state.get("primary_valid_cells", []) or []}
         acc.primary_fire_cells = {str(x) for x in state.get("primary_fire_cells", []) or []}
         acc.sensitivity_valid_cells = {
@@ -169,27 +218,92 @@ class SpatialCoverageAccumulator:
         acc.sensitivity_fire_cells = {
             str(x) for x in state.get("sensitivity_fire_cells", []) or []
         }
-        for key in ("min_timestamp_utc", "max_timestamp_utc"):
-            raw = state.get(key)
-            if isinstance(raw, str) and raw.strip():
-                try:
-                    acc.timestamps.append(
-                        datetime.fromisoformat(raw.replace("Z", "+00:00")).astimezone(UTC)
-                    )
-                except ValueError:
-                    pass
+        acc._update_time_bounds(_parse_utc_iso(state.get("min_timestamp_utc")))
+        acc._update_time_bounds(_parse_utc_iso(state.get("max_timestamp_utc")))
+
+        has_pair_keys_field = "accumulated_pair_keys" in state
+        if has_pair_keys_field:
+            acc.accumulated_pair_keys = {
+                str(x).strip()
+                for x in (state.get("accumulated_pair_keys") or [])
+                if str(x).strip()
+            }
+            acc.state_has_exact_pair_tracking = bool(
+                state.get("state_has_exact_pair_tracking", True)
+            )
+            if acc.state_has_exact_pair_tracking:
+                acc.overpass_count = len(acc.accumulated_pair_keys)
+            else:
+                acc.overpass_count = max(
+                    int(state.get("overpass_count", 0) or 0), len(acc.accumulated_pair_keys)
+                )
+        else:
+            # Legacy v1 spatial state (e.g. R2 pre-hotfix) lacks exact pair_key tracking
+            acc.state_has_exact_pair_tracking = False
+            acc.overpass_count = int(state.get("overpass_count", 0) or 0)
+
+        raw_src = str(state.get("reconstruction_source") or "")
+        if raw_src in (
+            "AUDIT_STREAM_FULL",
+            "DATASET_PRODUCTION_STREAM",
+            "PARTIAL_CHECKPOINT_RESUME",
+            "NONE",
+        ):
+            acc.reconstruction_source = raw_src  # type: ignore[assignment]
+        elif acc.overpass_count > 0:
+            acc.reconstruction_source = "PARTIAL_CHECKPOINT_RESUME"
         return acc
 
-    def update_from_payload(self, payload: dict[str, Any]) -> None:
-        self.overpass_count += 1
-        ts_raw = payload.get("acquisition_timestamp_utc")
-        if isinstance(ts_raw, str) and ts_raw.strip():
-            try:
-                self.timestamps.append(
-                    datetime.fromisoformat(ts_raw.replace("Z", "+00:00")).astimezone(UTC)
-                )
-            except ValueError:
-                pass
+    def merge_from(self, other: SpatialCoverageAccumulator) -> None:
+        """Monotonically union another accumulator into this one without losing prior state."""
+        self.primary_valid_cells.update(other.primary_valid_cells)
+        self.primary_fire_cells.update(other.primary_fire_cells)
+        self.sensitivity_valid_cells.update(other.sensitivity_valid_cells)
+        self.sensitivity_fire_cells.update(other.sensitivity_fire_cells)
+        self.accumulated_pair_keys.update(other.accumulated_pair_keys)
+        self._update_time_bounds(other.min_timestamp_utc)
+        self._update_time_bounds(other.max_timestamp_utc)
+
+        if self.state_has_exact_pair_tracking and other.state_has_exact_pair_tracking:
+            self.overpass_count = len(self.accumulated_pair_keys)
+        else:
+            self.state_has_exact_pair_tracking = False
+            self.overpass_count = max(
+                self.overpass_count, other.overpass_count, len(self.accumulated_pair_keys)
+            )
+
+        if other.reconstruction_source != "NONE":
+            if self.reconstruction_source == "NONE":
+                self.reconstruction_source = other.reconstruction_source
+            elif other.reconstruction_source == "DATASET_PRODUCTION_STREAM":
+                self.reconstruction_source = "DATASET_PRODUCTION_STREAM"
+
+    def update_from_payload(
+        self,
+        payload: dict[str, Any],
+        *,
+        source: SpatialReconstructionSource | None = None,
+    ) -> bool:
+        """Accumulate one coverage payload idempotently; returns False if pair_key already seen."""
+        pair_key = str(payload.get("pair_key") or "").strip()
+        if pair_key:
+            if pair_key in self.accumulated_pair_keys:
+                return False
+            self.accumulated_pair_keys.add(pair_key)
+            if self.state_has_exact_pair_tracking:
+                self.overpass_count = len(self.accumulated_pair_keys)
+            else:
+                self.overpass_count += 1
+        else:
+            self.state_has_exact_pair_tracking = False
+            self.overpass_count += 1
+
+        if source is not None:
+            self.reconstruction_source = source
+        elif self.reconstruction_source == "NONE":
+            self.reconstruction_source = "AUDIT_STREAM_FULL"
+
+        self._update_time_bounds(_parse_utc_iso(payload.get("acquisition_timestamp_utc")))
 
         for rec in payload.get("primary_cell_records", []) or []:
             if not isinstance(rec, dict):
@@ -214,11 +328,29 @@ class SpatialCoverageAccumulator:
                 self.sensitivity_valid_cells.add(cid)
             if has_fire:
                 self.sensitivity_fire_cells.add(cid)
+        return True
+
+    def assess_completeness(
+        self, expected_pair_keys: Iterable[str]
+    ) -> tuple[bool, int, int, int]:
+        """Return (is_complete, matched_count, expected_total, missing_count) by exact set proof."""
+        expected_set = {str(k).strip() for k in expected_pair_keys if str(k).strip()}
+        expected_total = len(expected_set)
+        if expected_total == 0:
+            return False, 0, 0, 0
+        if not self.state_has_exact_pair_tracking:
+            approx_count = min(self.overpass_count, expected_total)
+            missing = max(1, expected_total - approx_count)
+            return False, approx_count, expected_total, missing
+        matched = len(expected_set & self.accumulated_pair_keys)
+        missing = len(expected_set - self.accumulated_pair_keys)
+        return (missing == 0 and matched == expected_total), matched, expected_total, missing
 
     def build_summary(
         self,
         *,
         aoi_name: str = "Mugla Pilot AOI v1 (OSM TR-48 rel 223136 v78)",
+        expected_pair_keys: Iterable[str] | None = None,
     ) -> SpatialCoverageSummary:
         prim_valid = min(len(self.primary_valid_cells), EXPECTED_PRIMARY_TOTAL)
         prim_fire = min(len(self.primary_fire_cells & self.primary_valid_cells), prim_valid)
@@ -232,10 +364,72 @@ class SpatialCoverageAccumulator:
         sens_valid_no_fire = max(0, sens_valid - sens_fire)
         sens_missing = max(0, EXPECTED_SENSITIVITY_TOTAL - sens_valid)
 
-        t_start = min(self.timestamps) if self.timestamps else None
-        t_end = max(self.timestamps) if self.timestamps else None
+        t_start = self.min_timestamp_utc
+        t_end = self.max_timestamp_utc
+
+        notes: list[str] = []
+        expected_total: int | None = None
+        missing_pairs = 0
+        is_complete = False
+        completeness_status: Literal[
+            "COMPLETE_ALL_VERIFIED_PAIRS",
+            "PARTIAL_RESUMED_STATE_INCOMPLETE",
+            "EMPTY_NOT_COMPUTED",
+        ]
+        recon_source: SpatialReconstructionSource = self.reconstruction_source
+
+        if expected_pair_keys is not None:
+            is_complete, matched_cnt, expected_total, missing_pairs = (
+                self.assess_completeness(expected_pair_keys)
+            )
+            acc_count = matched_cnt
+            if is_complete:
+                completeness_status = "COMPLETE_ALL_VERIFIED_PAIRS"
+                if recon_source == "NONE":
+                    recon_source = "AUDIT_STREAM_FULL"
+            elif acc_count == 0 and self.overpass_count == 0:
+                completeness_status = "EMPTY_NOT_COMPUTED"
+                recon_source = "NONE"
+                notes.append(
+                    f"No coverage payloads accumulated yet (0/{expected_total}). "
+                    "Prior checkpoint lacked per-cell IDs; cell IDs are never fabricated from aggregate counters."
+                )
+                notes.append(
+                    "Full bounded-memory spatial coverage will be reconstructed automatically "
+                    "during APPROVED_DATASET_PRODUCTION with 0 extra Drive reads."
+                )
+            else:
+                completeness_status = "PARTIAL_RESUMED_STATE_INCOMPLETE"
+                recon_source = "PARTIAL_CHECKPOINT_RESUME"
+                notes.append(
+                    f"Spatial coverage reflects only {acc_count}/{expected_total} verified pairs "
+                    f"({missing_pairs} pairs missing from spatial_coverage_state); NOT complete."
+                )
+                if not self.state_has_exact_pair_tracking:
+                    notes.append(
+                        "Legacy v1 spatial_coverage_state lacks exact accumulated_pair_keys tracking; "
+                        "cannot prove completeness without full stream reconstruction."
+                    )
+                notes.append(
+                    "Prior v34/legacy checkpoints and audit records do not store per-cell IDs; "
+                    "full bounded-memory spatial coverage is reconstructed automatically during "
+                    "APPROVED_DATASET_PRODUCTION with 0 extra Drive reads."
+                )
+        else:
+            acc_count = (
+                len(self.accumulated_pair_keys)
+                if self.state_has_exact_pair_tracking
+                else self.overpass_count
+            )
+            is_complete = acc_count > 0
+            completeness_status = (
+                "COMPLETE_ALL_VERIFIED_PAIRS" if is_complete else "EMPTY_NOT_COMPUTED"
+            )
+            if is_complete and recon_source == "NONE":
+                recon_source = "AUDIT_STREAM_FULL"
+
         mean_per_day: float | None = None
-        if t_start and t_end and self.overpass_count > 0:
+        if is_complete and t_start and t_end and self.overpass_count > 0:
             span_days = max(1.0, (t_end - t_start).total_seconds() / 86400.0)
             mean_per_day = round(self.overpass_count / span_days, 4)
 
@@ -255,7 +449,30 @@ class SpatialCoverageAccumulator:
             temporal_span_start_utc=t_start,
             temporal_span_end_utc=t_end,
             mean_overpasses_per_day=mean_per_day,
+            coverage_completeness_status=completeness_status,
+            spatial_coverage_complete=is_complete,
+            accumulated_pair_count=acc_count,
+            expected_total_pairs=expected_total,
+            missing_spatial_pair_count=missing_pairs,
+            reconstruction_source=recon_source,
+            completeness_notes=tuple(notes),
         )
+
+
+def merge_spatial_coverage_states(
+    prior_state: dict[str, Any] | None,
+    new_state: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Monotonically union two serialized spatial coverage states without losing cells or time span."""
+    if not prior_state and not new_state:
+        return {}
+    if not prior_state:
+        return SpatialCoverageAccumulator.from_state_dict(new_state).to_state_dict()
+    if not new_state:
+        return SpatialCoverageAccumulator.from_state_dict(prior_state).to_state_dict()
+    acc = SpatialCoverageAccumulator.from_state_dict(prior_state)
+    acc.merge_from(SpatialCoverageAccumulator.from_state_dict(new_state))
+    return acc.to_state_dict()
 
 
 def audit_archive_files(

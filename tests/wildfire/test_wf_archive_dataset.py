@@ -26,6 +26,7 @@ from afet360_api.wildfire_archive.checkpoint_store import (
     DriveCheckpointManager,
     SessionLeaseConflictError,
     apply_legacy_pilot_reconciliation_to_checkpoint,
+    assess_checkpoint_spatial_completeness,
     merge_audit_records_into_checkpoint,
     verify_and_reuse_audit_evidence,
     verify_audit_completion_set_equality,
@@ -67,6 +68,7 @@ from afet360_api.wildfire_archive.feature_store import (
 from afet360_api.wildfire_archive.integrity_audit import (
     SpatialCoverageAccumulator,
     audit_archive_files,
+    merge_spatial_coverage_states,
 )
 from afet360_api.wildfire_archive.reconciliation import (
     LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS,
@@ -1349,3 +1351,353 @@ def test_security_readonly_drive_and_redaction() -> None:
     assert fake_secret not in redacted
     assert "ya29." not in redacted
     assert fake_refresh not in redacted
+
+
+def test_spatial_resume_regression_v34_and_prehotfix_r2_never_reports_complete_or_fabricates(
+    tmp_path: Path,
+) -> None:
+    """Verify v34 empty spatial state and R2 pre-hotfix 5-pair v1 state are NEVER reported complete."""
+    from afet360_api.wildfire_archive.contracts import ArchiveAuditCheckpoint
+
+    # Both PR #69 v34 and R2 pre-hotfix bundle hashes must be approved for safe migration
+    assert "49678f5a3af1e9c08f582e2a7f9f73ff9c524107ff0c3a8f456b3ea75f80a67a" in APPROVED_PRIOR_BUNDLE_SHA256S
+    assert "dd807c95dd8092223e0ef36fd73af6a4ac34f4eb638ced998cb688bb9ec73cb7" in APPROVED_PRIOR_BUNDLE_SHA256S
+
+    manifest_keys = [f"NOAA-20_202107{d:02d}T100000.000Z" for d in range(1, 11)] + list(
+        LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS
+    )
+
+    # Case A: v34 checkpoint with empty spatial_coverage_state (only aggregate counts in completed_pair_results)
+    ckpt_v34 = ArchiveAuditCheckpoint(
+        schema_version="afet360.wildfire.archive_audit_checkpoint.v2",
+        checkpoint_version=34,
+        session_id="v34_sess",
+        updated_at_utc=datetime.now(UTC),
+        manifest_fingerprint="a" * 64,
+        source_bundle_sha256="49678f5a3af1e9c08f582e2a7f9f73ff9c524107ff0c3a8f456b3ea75f80a67a",
+        stage="AUDIT_IN_PROGRESS",
+        completed_pair_keys=tuple(manifest_keys[:10]),
+        completed_pair_results={
+            pk: {
+                "pair_key": pk,
+                "qc_status": "PASS",
+                "computed_streaming_sha256": "c" * 64,
+                "primary_cells_observed": 199,
+                "sensitivity_cells_observed": 651,
+            }
+            for pk in manifest_keys[:10]
+        },
+        spatial_coverage_state={},
+    )
+    assess_v34 = assess_checkpoint_spatial_completeness(
+        checkpoint=ckpt_v34, manifest_pair_keys=manifest_keys
+    )
+    assert assess_v34["spatial_coverage_complete"] is False
+    assert assess_v34["can_reconstruct_from_audit_artifacts"] is False
+    assert assess_v34["requires_dataset_stream_reconstruction"] is True
+    assert assess_v34["missing_spatial_pair_count"] == len(manifest_keys)
+
+    acc_v34 = SpatialCoverageAccumulator.from_state_dict(ckpt_v34.spatial_coverage_state)
+    sum_v34 = acc_v34.build_summary(expected_pair_keys=manifest_keys)
+    assert sum_v34.spatial_coverage_complete is False
+    assert sum_v34.coverage_completeness_status == "EMPTY_NOT_COMPUTED"
+    assert sum_v34.observed_primary_cells_with_valid_passes == 0  # NEVER fabricated from aggregate 199!
+    assert sum_v34.primary_cells_with_fire_detected == 0
+    assert sum_v34.mean_overpasses_per_day is None
+
+    # Case B: R2 pre-hotfix checkpoint with legacy v1 spatial state containing ONLY 5 legacy pilot pairs
+    legacy_v1_state = {
+        "schema_version": "afet360.wildfire.spatial_accumulator_state.v1",
+        "overpass_count": 5,
+        "primary_valid_cells": ["r001_c001", "r001_c002"],
+        "primary_fire_cells": [],
+        "sensitivity_valid_cells": ["s001_c001"],
+        "sensitivity_fire_cells": [],
+        "min_timestamp_utc": "2021-05-01T00:30:00+00:00",
+        "max_timestamp_utc": "2021-05-01T23:18:00+00:00",
+    }
+    ckpt_r2_pre = ckpt_v34.model_copy(
+        update={
+            "schema_version": "afet360.wildfire.archive_audit_checkpoint.v3",
+            "checkpoint_version": 35,
+            "source_bundle_sha256": "dd807c95dd8092223e0ef36fd73af6a4ac34f4eb638ced998cb688bb9ec73cb7",
+            "spatial_coverage_state": legacy_v1_state,
+        }
+    )
+    assess_r2 = assess_checkpoint_spatial_completeness(
+        checkpoint=ckpt_r2_pre, manifest_pair_keys=manifest_keys
+    )
+    assert assess_r2["spatial_coverage_complete"] is False
+    assert assess_r2["state_has_exact_pair_tracking"] is False
+    assert assess_r2["accumulated_pair_count"] == 5
+    assert assess_r2["missing_spatial_pair_count"] == len(manifest_keys) - 5
+
+    acc_r2 = SpatialCoverageAccumulator.from_state_dict(ckpt_r2_pre.spatial_coverage_state)
+    sum_r2 = acc_r2.build_summary(expected_pair_keys=manifest_keys)
+    assert sum_r2.spatial_coverage_complete is False
+    assert sum_r2.coverage_completeness_status == "PARTIAL_RESUMED_STATE_INCOMPLETE"
+    assert sum_r2.accumulated_pair_count == 5
+    assert sum_r2.expected_total_pairs == len(manifest_keys)
+    assert sum_r2.missing_spatial_pair_count == len(manifest_keys) - 5
+    assert sum_r2.mean_overpasses_per_day is None  # Never report misleading 5.0 from 1-day subset!
+
+    # Contract fail-closed guard: incomplete spatial summary can NEVER be marked complete
+    with pytest.raises(ValueError, match="can NEVER be marked as complete"):
+        SpatialCoverageSummary(
+            aoi_name="Mugla Pilot AOI v1",
+            aoi_reference_sha256=MUGLA_AOI_REFERENCE_SHA256,
+            provinces_covered_count=1,
+            is_national_coverage=False,
+            observed_primary_cells_with_valid_passes=2,
+            observed_sensitivity_cells_with_valid_passes=1,
+            spatial_coverage_complete=True,
+            coverage_completeness_status="COMPLETE_ALL_VERIFIED_PAIRS",
+            accumulated_pair_count=5,
+            expected_total_pairs=8189,
+            missing_spatial_pair_count=8184,
+        )
+    _ = tmp_path
+
+
+def test_spatial_resume_preserves_fire_cells_time_span_and_pair_ids_across_sessions() -> None:
+    """Verify monotonic union preserves fire cells, temporal span, and observation IDs on resume."""
+    from afet360_api.wildfire_archive.contracts import ArchiveAuditCheckpoint
+
+    # Session 1: prior PASS pairs with fire detections spanning 2021-02-15 .. 2025-10-31
+    acc1 = SpatialCoverageAccumulator()
+    p_early = json.loads(
+        _valid_coverage_payload(
+            "NOAA-20_20210215T100000.000Z",
+            acq_ts="2021-02-15T10:00:00.000Z",
+            primary_cell_records=[
+                {"cell_key": "r010_c010", "class_counts": {"clear_land": 90, "high_confidence_fire": 3}},
+            ],
+            sensitivity_cell_records=[
+                {"cell_key": "s010_c010", "class_counts": {"clear_land": 40, "high_confidence_fire": 2}},
+            ],
+        )
+    )
+    p_late = json.loads(
+        _valid_coverage_payload(
+            "NOAA-20_20251031T220000.000Z",
+            acq_ts="2025-10-31T22:00:00.000Z",
+            primary_cell_records=[
+                {"cell_key": "r011_c011", "class_counts": {"clear_land": 100, "nominal_confidence_fire": 0}},
+            ],
+            sensitivity_cell_records=[
+                {"cell_key": "s011_c011", "class_counts": {"clear_land": 50, "nominal_confidence_fire": 0}},
+            ],
+        )
+    )
+    assert acc1.update_from_payload(p_early, source="AUDIT_STREAM_FULL") is True
+    assert acc1.update_from_payload(p_late, source="AUDIT_STREAM_FULL") is True
+    # Idempotency: re-adding p_early must NOT double-count overpass_count
+    assert acc1.update_from_payload(p_early, source="AUDIT_STREAM_FULL") is False
+    assert acc1.overpass_count == 2
+
+    state1 = acc1.to_state_dict()
+
+    # Session 2: resumes and processes ONLY 5 legacy pilot pairs from 2021-05-01 (0 fire)
+    acc2_only_pilot = SpatialCoverageAccumulator()
+    pilot_keys = list(LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS)
+    for i, pk in enumerate(pilot_keys):
+        p_pilot = json.loads(
+            _valid_coverage_payload(
+                pk,
+                platform=pk.split("_")[0],
+                acq_ts=f"2021-05-01T0{i}:30:00.000Z",
+                primary_cell_records=[
+                    {"cell_key": "r012_c012", "class_counts": {"clear_land": 80, "nominal_confidence_fire": 0}},
+                ],
+                sensitivity_cell_records=[
+                    {"cell_key": "s012_c012", "class_counts": {"clear_land": 45, "nominal_confidence_fire": 0}},
+                ],
+            )
+        )
+        acc2_only_pilot.update_from_payload(p_pilot, source="AUDIT_STREAM_FULL")
+
+    # Monotonic merge via merge_spatial_coverage_states AND merge_audit_records_into_checkpoint
+    merged_state = merge_spatial_coverage_states(state1, acc2_only_pilot.to_state_dict())
+    merged_acc = SpatialCoverageAccumulator.from_state_dict(merged_state)
+
+    all_keys = ["NOAA-20_20210215T100000.000Z", "NOAA-20_20251031T220000.000Z", *pilot_keys]
+    summary = merged_acc.build_summary(expected_pair_keys=all_keys)
+    assert summary.spatial_coverage_complete is True
+    assert summary.coverage_completeness_status == "COMPLETE_ALL_VERIFIED_PAIRS"
+    assert summary.accumulated_pair_count == 7
+    assert summary.missing_spatial_pair_count == 0
+    # Prior fire cells preserved!
+    assert summary.primary_cells_with_fire_detected == 1
+    assert summary.sensitivity_cells_with_fire_detected == 1
+    # Union of valid cells preserved (r010_c010, r011_c011, r012_c012)
+    assert summary.observed_primary_cells_with_valid_passes == 3
+    assert summary.observed_sensitivity_cells_with_valid_passes == 3
+    # Full 2021-02-15 .. 2025-10-31 temporal span preserved (NOT collapsed to 2021-05-01)!
+    assert summary.temporal_span_start_utc == datetime(2021, 2, 15, 10, 0, tzinfo=UTC)
+    assert summary.temporal_span_end_utc == datetime(2025, 10, 31, 22, 0, tzinfo=UTC)
+    assert merged_acc.accumulated_pair_keys == set(all_keys)
+
+    # Also verify merge_audit_records_into_checkpoint never overwrites prior spatial state
+    ckpt = ArchiveAuditCheckpoint(
+        checkpoint_version=1,
+        session_id="s1",
+        updated_at_utc=datetime.now(UTC),
+        manifest_fingerprint="a" * 64,
+        source_bundle_sha256="b" * 64,
+        stage="AUDIT_IN_PROGRESS",
+        spatial_coverage_state=state1,
+    )
+    ckpt2 = merge_audit_records_into_checkpoint(
+        checkpoint=ckpt,
+        records=[],
+        manifest_pair_keys=all_keys,
+        drive_scientific_bytes_read=100,
+        wall_seconds_elapsed=1.0,
+        spatial_coverage_state=acc2_only_pilot.to_state_dict(),
+    )
+    restored = SpatialCoverageAccumulator.from_state_dict(ckpt2.spatial_coverage_state)
+    assert "r010_c010" in restored.primary_fire_cells
+    assert restored.accumulated_pair_keys == set(all_keys)
+
+
+def test_dataset_production_labeling_immune_to_spatial_resume_bug_and_reconstructs_full_spatial(
+    tmp_path: Path,
+) -> None:
+    """Verify model labeling is immune to partial spatial state AND dataset streaming reconstructs full spatial coverage."""
+    # Build 2 months: 2021-05 (2 legacy pilot passes without fire + 2 PASS passes with fire)
+    # and 2023-07 (2 PASS passes with fire on a different cell).
+    payloads: dict[str, dict[str, Any]] = {}
+    may_keys = [
+        "Suomi-NPP_20210501T003000.000Z",  # legacy pilot (no fire)
+        "NOAA-20_20210501T110000.000Z",    # legacy pilot (no fire)
+        "NOAA-20_20210515T010000.000Z",    # PASS (fire on r001_c001)
+        "NOAA-20_20210515T130000.000Z",    # PASS (no fire)
+    ]
+    jul_keys = [
+        "NOAA-20_20230702T010000.000Z",    # PASS (fire on r001_c002)
+        "NOAA-20_20230702T130000.000Z",    # PASS (no fire)
+    ]
+    for pk in may_keys:
+        day = pk.split("_")[1][:8]
+        hh = pk.split("T")[1][:2]
+        has_fire_c1 = pk == "NOAA-20_20210515T010000.000Z"
+        payloads[pk] = json.loads(
+            _valid_coverage_payload(
+                pk,
+                platform=pk.split("_")[0],
+                acq_ts=f"{day[:4]}-{day[4:6]}-{day[6:8]}T{hh}:00:00.000Z",
+                primary_cell_records=[
+                    {
+                        "cell_key": "r001_c001",
+                        "class_counts": {"clear_land": 100, "clouds": 5, "high_confidence_fire": 3 if has_fire_c1 else 0},
+                    },
+                    {
+                        "cell_key": "r001_c002",
+                        "class_counts": {"clear_land": 110, "clouds": 4, "nominal_confidence_fire": 0},
+                    },
+                ],
+                sensitivity_cell_records=[
+                    {
+                        "cell_key": "s001_c001",
+                        "class_counts": {"clear_land": 50, "high_confidence_fire": 2 if has_fire_c1 else 0},
+                    },
+                ],
+            )
+        )
+    for pk in jul_keys:
+        hh = pk.split("T")[1][:2]
+        has_fire_c2 = pk == "NOAA-20_20230702T010000.000Z"
+        payloads[pk] = json.loads(
+            _valid_coverage_payload(
+                pk,
+                acq_ts=f"2023-07-02T{hh}:00:00.000Z",
+                primary_cell_records=[
+                    {
+                        "cell_key": "r001_c001",
+                        "class_counts": {"clear_land": 100, "clouds": 5, "nominal_confidence_fire": 0},
+                    },
+                    {
+                        "cell_key": "r001_c002",
+                        "class_counts": {"clear_land": 110, "clouds": 4, "high_confidence_fire": 4 if has_fire_c2 else 0},
+                    },
+                ],
+                sensitivity_cell_records=[
+                    {
+                        "cell_key": "s001_c002",
+                        "class_counts": {"clear_land": 60, "high_confidence_fire": 3 if has_fire_c2 else 0},
+                    },
+                ],
+            )
+        )
+
+    all_verified_keys = may_keys + jul_keys
+    read_counter = {"reads": 0}
+
+    def _provider(pk: str) -> dict[str, Any] | None:
+        read_counter["reads"] += 1
+        return payloads.get(pk)
+
+    # Session 1: starts clean spatial accumulator, commits 2021-05, stops at wall-clock limit
+    committed_batches: list[dict[str, Any]] = []
+    acc_sess1 = SpatialCoverageAccumulator()
+    res1 = run_batch_dataset_production(
+        verified_pair_keys=all_verified_keys,
+        payload_provider=_provider,
+        output_dir=tmp_path / "ds_hotfix",
+        on_partition_committed=lambda b: committed_batches.append(b),
+        spatial_accumulator=acc_sess1,
+        wall_clock_check=lambda: len(committed_batches) >= 1,
+        is_synthetic=True,
+    )
+    assert res1["stopped_wall_clock"] is True
+    assert res1["all_partitions_complete"] is False
+    assert [b["partition_key"] for b in committed_batches] == ["2021-05"]
+    # Session 1 checkpoint spatial state is partial (4/6 pairs) and NOT marked complete!
+    s1_summary = acc_sess1.build_summary(expected_pair_keys=all_verified_keys)
+    assert s1_summary.spatial_coverage_complete is False
+    assert s1_summary.accumulated_pair_count == 4
+    assert s1_summary.primary_cells_with_fire_detected == 1
+
+    # Session 2: resumes from serialized Session 1 spatial_coverage_state, commits 2023-07
+    acc_sess2 = SpatialCoverageAccumulator.from_state_dict(res1["spatial_coverage_state"])
+    res2 = run_batch_dataset_production(
+        verified_pair_keys=all_verified_keys,
+        payload_provider=_provider,
+        output_dir=tmp_path / "ds_hotfix",
+        already_committed_partitions={str(b["partition_key"]) for b in committed_batches},
+        on_partition_committed=lambda b: committed_batches.append(b),
+        spatial_accumulator=acc_sess2,
+        is_synthetic=True,
+    )
+    assert res2["stopped_wall_clock"] is False
+    assert res2["all_partitions_complete"] is True
+    # Zero extra reads: each of the 6 verified pairs was read EXACTLY ONCE across both sessions!
+    assert read_counter["reads"] == len(all_verified_keys)
+
+    # Full spatial coverage reconstructed across all 6 pairs (both months, both fire cells, full span)!
+    final_spatial = acc_sess2.build_summary(expected_pair_keys=all_verified_keys)
+    assert final_spatial.spatial_coverage_complete is True
+    assert final_spatial.coverage_completeness_status == "COMPLETE_ALL_VERIFIED_PAIRS"
+    assert final_spatial.reconstruction_source == "DATASET_PRODUCTION_STREAM"
+    assert final_spatial.accumulated_pair_count == 6
+    assert final_spatial.missing_spatial_pair_count == 0
+    assert final_spatial.primary_cells_with_fire_detected == 2  # r001_c001 + r001_c002
+    assert final_spatial.sensitivity_cells_with_fire_detected == 2  # s001_c001 + s001_c002
+    assert final_spatial.observed_primary_cells_with_valid_passes == 2
+    assert final_spatial.temporal_span_start_utc == datetime(2021, 5, 1, 0, 0, tzinfo=UTC)
+    assert final_spatial.temporal_span_end_utc == datetime(2023, 7, 2, 13, 0, tzinfo=UTC)
+
+    # Aggregate Dataset QA over BOTH sessions proves model labels are 100% intact (2 positives + 4 negatives)
+    qa, _split = run_dataset_qa_and_split(
+        batch_files=committed_batches,
+        aoi_coverage_label="Mugla Pilot AOI v1 (TEST)",
+        is_synthetic=True,
+    )
+    assert qa.total_unique_samples == 6
+    assert qa.positive_labels == 2
+    assert qa.valid_negative_labels == 4
+    assert qa.unknown_or_excluded_labels == 0
+    assert qa.independent_fire_events == 2
+    assert qa.observed_unique_grid_cells == 2
+    assert qa.temporal_span_start_utc == datetime(2021, 5, 2, 0, 0, tzinfo=UTC)
+    assert qa.temporal_span_end_utc == datetime(2023, 7, 3, 0, 0, tzinfo=UTC)

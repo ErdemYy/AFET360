@@ -236,6 +236,22 @@ class SpatialCoverageSummary(Contract):
     temporal_span_start_utc: UtcTime | None = None
     temporal_span_end_utc: UtcTime | None = None
     mean_overpasses_per_day: ScientificNumber | None = None
+    coverage_completeness_status: Literal[
+        "COMPLETE_ALL_VERIFIED_PAIRS",
+        "PARTIAL_RESUMED_STATE_INCOMPLETE",
+        "EMPTY_NOT_COMPUTED",
+    ] = "COMPLETE_ALL_VERIFIED_PAIRS"
+    spatial_coverage_complete: bool = True
+    accumulated_pair_count: Annotated[StrictInt, Field(ge=0)] = 0
+    expected_total_pairs: Annotated[StrictInt, Field(ge=0)] | None = None
+    missing_spatial_pair_count: Annotated[StrictInt, Field(ge=0)] = 0
+    reconstruction_source: Literal[
+        "AUDIT_STREAM_FULL",
+        "DATASET_PRODUCTION_STREAM",
+        "PARTIAL_CHECKPOINT_RESUME",
+        "NONE",
+    ] = "NONE"
+    completeness_notes: tuple[Text, ...] = ()
 
     @model_validator(mode="after")
     def verify_pilot_vs_national_honesty(self) -> Self:
@@ -254,6 +270,22 @@ class SpatialCoverageSummary(Contract):
             raise ValueError(
                 "sensitivity_cells_with_fire_detected cannot exceed observed_sensitivity_cells_with_valid_passes."
             )
+        if (
+            self.expected_total_pairs is not None
+            and self.expected_total_pairs > 0
+            and (
+                self.accumulated_pair_count < self.expected_total_pairs
+                or self.missing_spatial_pair_count > 0
+            )
+        ):
+            if (
+                self.spatial_coverage_complete
+                or self.coverage_completeness_status == "COMPLETE_ALL_VERIFIED_PAIRS"
+            ):
+                raise ValueError(
+                    "Incomplete spatial coverage (accumulated_pair_count < expected_total_pairs or "
+                    "missing_spatial_pair_count > 0) can NEVER be marked as complete."
+                )
         return self
 
 

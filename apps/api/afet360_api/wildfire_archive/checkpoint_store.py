@@ -14,6 +14,7 @@ Guarantees cross-session resumability on ephemeral Kaggle runtimes:
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 import json
@@ -25,15 +26,20 @@ from .contracts import (
     ArchiveFileAuditRecord,
     LegacyPilotReconciliationArtifact,
 )
+from .integrity_audit import (
+    SpatialCoverageAccumulator,
+    merge_spatial_coverage_states,
+)
 
 CHECKPOINT_LATEST_FILENAME: Final = "checkpoint_latest.json"
 SESSION_LEASE_FILENAME: Final = "active_session_lease.json"
 DEFAULT_LEASE_TTL_SECONDS: Final = 14_400  # 4 hours, renewed per batch
 
-# Prior approved PR #69 source bundle SHA-256 whose verified v34 audit evidence can be migrated
+# Prior approved PR #69 and R2 pre-hotfix source bundle SHA-256s whose verified audit evidence can be migrated
 APPROVED_PRIOR_BUNDLE_SHA256S: Final[frozenset[str]] = frozenset(
     {
-        "49678f5a3af1e9c08f582e2a7f9f73ff9c524107ff0c3a8f456b3ea75f80a67a",
+        "49678f5a3af1e9c08f582e2a7f9f73ff9c524107ff0c3a8f456b3ea75f80a67a",  # PR #69 v34
+        "dd807c95dd8092223e0ef36fd73af6a4ac34f4eb638ced998cb688bb9ec73cb7",  # R2 pre-hotfix
     }
 )
 
@@ -592,6 +598,14 @@ def merge_audit_records_into_checkpoint(
     else:
         stage = "AUDIT_IN_PROGRESS"
 
+    merged_spatial = (
+        merge_spatial_coverage_states(
+            checkpoint.spatial_coverage_state, spatial_coverage_state
+        )
+        if spatial_coverage_state is not None
+        else checkpoint.spatial_coverage_state
+    )
+
     return checkpoint.model_copy(
         update={
             "updated_at_utc": datetime.now(UTC),
@@ -601,14 +615,38 @@ def merge_audit_records_into_checkpoint(
             "reconciled_legacy_pilot_results": reconciled_results,
             "failed_pair_results": failed_results,
             "pending_pair_keys": pending_keys,
-            "spatial_coverage_state": (
-                spatial_coverage_state
-                if spatial_coverage_state is not None
-                else checkpoint.spatial_coverage_state
-            ),
+            "spatial_coverage_state": merged_spatial,
             "drive_scientific_bytes_read": max(
                 checkpoint.drive_scientific_bytes_read, drive_scientific_bytes_read
             ),
             "wall_seconds_elapsed": wall_seconds_elapsed,
         }
     )
+
+
+def assess_checkpoint_spatial_completeness(
+    *,
+    checkpoint: ArchiveAuditCheckpoint,
+    manifest_pair_keys: Iterable[str],
+) -> dict[str, Any]:
+    """Check whether checkpoint.spatial_coverage_state covers all verified manifest pairs.
+
+    Explicitly documents that prior v34 checkpoints and saved `archive_audit_records.jsonl.gz`
+    only retain aggregate cell counts (not per-cell IDs), so cell-level coverage cannot be
+    safely reconstructed from audit artifacts and must be rebuilt during dataset production
+    streaming when incomplete.
+    """
+    acc = SpatialCoverageAccumulator.from_state_dict(checkpoint.spatial_coverage_state)
+    is_complete, matched_cnt, expected_total, missing_cnt = acc.assess_completeness(
+        manifest_pair_keys
+    )
+    return {
+        "spatial_coverage_complete": is_complete,
+        "state_has_exact_pair_tracking": acc.state_has_exact_pair_tracking,
+        "accumulated_pair_count": matched_cnt,
+        "expected_total_pairs": expected_total,
+        "missing_spatial_pair_count": missing_cnt,
+        "can_reconstruct_from_audit_artifacts": False,
+        "requires_dataset_stream_reconstruction": not is_complete,
+        "reconstruction_source": acc.reconstruction_source,
+    }

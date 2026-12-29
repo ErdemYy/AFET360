@@ -37,7 +37,10 @@ from .contracts import (
     WildfireObservationStatus,
     WildfireProductType,
 )
-from .integrity_audit import validate_processed_coverage_payload
+from .integrity_audit import (
+    SpatialCoverageAccumulator,
+    validate_processed_coverage_payload,
+)
 
 DEFAULT_MIN_VALID_PIXELS: Final = 50
 DEFAULT_MIN_COVERAGE_FRACTION: Final = 0.70
@@ -1081,6 +1084,7 @@ def run_batch_dataset_production(
     | None = None,
     already_committed_partitions: set[str] | frozenset[str] | None = None,
     on_partition_committed: Callable[[dict[str, Any]], None] | None = None,
+    spatial_accumulator: SpatialCoverageAccumulator | None = None,
     horizons_hours: tuple[int, ...] = (24,),
     min_passes_for_complete_window: int = 2,
     min_valid_pixels: int = DEFAULT_MIN_VALID_PIXELS,
@@ -1148,6 +1152,7 @@ def run_batch_dataset_production(
             break
 
         cell_day_buckets: dict[tuple[str, str], dict[str, Any]] = {}
+        part_spatial = SpatialCoverageAccumulator() if spatial_accumulator is not None else None
         partition_rejected = 0
         partition_interrupted = False
 
@@ -1169,6 +1174,11 @@ def run_batch_dataset_production(
                 rejected_payloads.append({"pair_key": pk, "reason": ",".join(errs)})
                 partition_rejected += 1
                 continue
+
+            if part_spatial is not None:
+                part_spatial.update_from_payload(
+                    payload, source="DATASET_PRODUCTION_STREAM"
+                )
 
             acq_raw = str(payload["acquisition_timestamp_utc"])
             acq_dt = datetime.fromisoformat(acq_raw.replace("Z", "+00:00")).astimezone(UTC)
@@ -1420,13 +1430,15 @@ def run_batch_dataset_production(
 
         batch_info["remote_uploads"] = remote_uploads
         batch_info["committed_at_utc"] = datetime.now(UTC).isoformat()
+        if spatial_accumulator is not None and part_spatial is not None:
+            spatial_accumulator.merge_from(part_spatial)
         committed_batches.append(batch_info)
         committed_set.add(ym)
         if on_partition_committed is not None:
             on_partition_committed(batch_info)
 
         # Explicitly release partition RAM before next month
-        del cell_day_buckets, part_samples
+        del cell_day_buckets, part_samples, part_spatial
 
     all_partitions_complete = (
         not stopped_wall_clock
@@ -1468,6 +1480,9 @@ def run_batch_dataset_production(
         "temporal_leakage_violations": total_leakage_violations,
         "rejected_payload_count": len(rejected_payloads),
         "stopped_wall_clock": stopped_wall_clock,
+        "spatial_coverage_state": (
+            spatial_accumulator.to_state_dict() if spatial_accumulator is not None else None
+        ),
     }
 
 
