@@ -61,7 +61,11 @@ def test_unified_openapi_all_seven_hazards_no_duplicates() -> None:
         count = sum(1 for p in paths if p.startswith(prefix))
         assert count > 0, f"Missing routes for prefix {prefix}"
 
-    assert len(paths) == 742
+    non_live_paths = [p for p in paths if not p.startswith("/api/v1/live/")]
+    live_paths = [p for p in paths if p.startswith("/api/v1/live/")]
+    assert len(non_live_paths) == 742
+    assert len(live_paths) == 6
+    assert len(paths) == 748
 
 
 def test_artifact_registry_integrity_and_quarantine_gates(tmp_path: Path) -> None:

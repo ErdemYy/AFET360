@@ -1,0 +1,29 @@
+# AFET360 — Isolated Persistent Research PostGIS Compose (INTEGRATION-03)
+# Strictly isolated from any user or production database:
+# - Loopback-only binding (127.0.0.1:55495)
+# - Dedicated named volume `afet360_research_pgdata`
+# - Database name `afet360_test_research` (enforces `afet360_test_*` safety lock)
+# - Zero contact with default compose.yaml or existing local databases.
+
+services:
+  research-postgis:
+    image: postgis/postgis:17-3.6
+    container_name: afet360_research_postgis
+    restart: "no"
+    ports:
+      - "127.0.0.1:${AFET360_RESEARCH_PORT:-54329}:5432"
+    environment:
+      POSTGRES_USER: ${AFET360_RESEARCH_ADMIN_USER:-afet360_admin}
+      POSTGRES_PASSWORD: ${AFET360_RESEARCH_ADMIN_PASSWORD:-afet360_research_local_only}
+      POSTGRES_DB: ${AFET360_RESEARCH_DB:-afet360_test_research}
+    volumes:
+      - afet360_research_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AFET360_RESEARCH_ADMIN_USER:-afet360_admin} -d ${AFET360_RESEARCH_DB:-afet360_test_research}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+volumes:
+  afet360_research_pgdata:
+    name: afet360_research_pgdata

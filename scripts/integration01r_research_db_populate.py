@@ -34,6 +34,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "apps" / "api"))
 sys.path.insert(0, str(REPO_ROOT))
 
+from afet360_api.earthquake.eshm20 import persist_eshm20_numerical_bundle  # noqa: E402
 from afet360_api.integration.artifact_registry import (  # noqa: E402
     ArtifactSpec,
     VerifiedArtifactRecord,
@@ -49,6 +50,8 @@ from afet360_api.integration.importer import (  # noqa: E402
 from scripts.avalanche_av9_artifact_importer import run_av9_artifact_importer  # noqa: E402
 from scripts.drought_dr10_artifact_importer import prepare_bounded_wb_agri_slice  # noqa: E402
 from scripts.import_earthquake_archives import run_import as run_earthquake_import  # noqa: E402
+from scripts.populate_eq_be2 import populate_eq_be2  # noqa: E402
+from scripts.run_eq_be4_studies import run_all_eq_be4_studies  # noqa: E402
 from scripts.tsunami_ts1_import_isolated import import_ts1_artifacts_to_isolated_db  # noqa: E402
 from scripts.tsunami_ts9_final_audit import _import_ts2_to_ts8  # noqa: E402
 
@@ -1373,7 +1376,7 @@ def run_full_isolated_population(
     results["modules"]["tsunami_ts1_ts8"] = {"ts1": ts1_counts, "ts2_to_ts8": ts2_8_counts}
     checkpoint["completed_steps"]["tsunami_ts1_ts8"] = "IMPORTED"
 
-    # 6. Modular Earthquake EQ-7R Archive Importer
+    # 6. Modular Earthquake EQ-7R + EQ-BE2 + EQ-BE3 (ESHM20 252 curves & 8 COGs) + EQ-BE4 (STAI/Omori/Sensitivity)
     if not skip_earthquake:
         eq_dir = DOCS_ROOT / "AFET360-Earthquake/.local/research/earthquake"
         eq_res = run_earthquake_import(db_url, eq_dir)
@@ -1384,6 +1387,28 @@ def run_full_isolated_population(
             "sample_ids": eq_res.get("sample_ids"),
         }
         checkpoint["completed_steps"]["earthquake_eq7r"] = "IMPORTED"
+
+        # EQ-BE2: Approximate Sparse kNN MST HDBSCAN + 5 sequences' observed series & members
+        eq_be2_res = populate_eq_be2(db_url, eq_dir)
+        results["modules"]["earthquake_eq_be2"] = eq_be2_res
+        checkpoint["completed_steps"]["earthquake_eq_be2"] = "IMPORTED"
+
+        # EQ-BE3: ESHM20 252 numerical hazard curves + 8 native-grid COG raster metadata
+        eshm_dir = eq_dir / "hazard" / "eshm20-v2021"
+        eshm_bundle_path = eshm_dir / "eshm20_numerical_bundle.json"
+        if eshm_bundle_path.is_file():
+            eshm_bundle = json.loads(eshm_bundle_path.read_text(encoding="utf-8"))
+            with engine.begin() as conn:
+                eshm_res = persist_eshm20_numerical_bundle(
+                    conn, eshm_bundle, bundle_dir=eshm_dir
+                )
+            results["modules"]["earthquake_eq_be3_eshm20"] = eshm_res
+            checkpoint["completed_steps"]["earthquake_eq_be3_eshm20"] = "IMPORTED"
+
+        # EQ-BE4: 5 STAI + 5 Omori joint uncertainty + 5 sensitivity grids = 15 persisted studies
+        eq_be4_res = run_all_eq_be4_studies(db_url)
+        results["modules"]["earthquake_eq_be4"] = eq_be4_res
+        checkpoint["completed_steps"]["earthquake_eq_be4"] = "IMPORTED"
 
     # 7. Collect exact per-schema row totals & DB size
     schema_totals: dict[str, dict[str, int]] = {}
