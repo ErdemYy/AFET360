@@ -55,3 +55,19 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
 [Muğla pilot referansı kabulü](MUGLA_PILOT_BOUNDARY.md). Phase 2 kapanış kayıtları PR #1 merge ve main kalite koşusunun başarısıyla yürürlüğe girer.
 
 [Phase 3A teslimi](reports/PHASE_3A_REPORT.md) · [90 maddelik kabul kaydı](reports/PHASE_3A_ACCEPTANCE.md) · [Phase 3B nihai kabulü](reports/PHASE_3B_FINAL_ACCEPTANCE.md) · [Phase 3C hazırlığı](PHASE_3_READINESS.md)
+
+
+---
+
+## WF-ARCHIVE-R + WF-DATASET-R + WF-DATASET-R2 Güncellemesi (2026-12-29)
+
+- **Branch / Worktree:** `antigravity/wildfire-wf-archive-dataset` (PR `#69`, baz: `antigravity/wf-4b-prep-dataset-foundation` `b1e6f27`)
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · **`MODEL_DATA_INSUFFICIENT`** (önceki canlı Kaggle v34 denetimi `8.184 PASS / 5 FAIL` ile tamamlandı; R2 uzlaştırma ve gerçek batch dataset üretimi henüz canlı Kaggle'da çalıştırılmadı: **`NOT_RUN`**)
+- **WF-DATASET-R2 Teslimatları:**
+  - Beş `pkg-04` legacy pilot kaydı için append-only `VERIFIED_LEGACY_PILOT_REUSE` uzlaştırma motoru (orijinal `commit_journal.jsonl` değiştirilmez, sahte `PAIR_COMMITTED` üretilmez).
+  - `8.193 / 8.189 / 8.203` kesin küme kanıtı: 4 taşma çifti + `block_2021_fire_season_jul15_18` 14 çiftinin `14/14` `pkg-05` kesişimi kanıtlandı (`canonical_archive_integrity_status` vs `historical_cumulative_counter_status` ayrı raporlanır).
+  - Checkpoint v34 güvenli geçiş (`APPROVED_PRIOR_BUNDLE_SHA256S`) + `verify_and_reuse_audit_evidence()` (`8.184` çift için `0 B` yeniden okuma) + `SpatialCoverageAccumulator` kalıcı state.
+  - Gerçek `WildfireFeatureStore` (`feature_store.py`) + kompakt SHA-256 doğrulamalı Muğla Feature Bundle v1 (`4,316 MiB`, SHA-256 `bb25a4d859ce5b0a5501452ebbe39c6542ed16bd5d79b7ed46f0f0b1ece12952`) + güncellenmiş R2 Source Bundle (`68.710 B`, SHA-256 `dd807c95dd8092223e0ef36fd73af6a4ac34f4eb638ced998cb688bb9ec73cb7`).
+  - Sınırlı RAM yıl-ay bölümlü çok oturumlu resumable `run_batch_dataset_production`, tüm oturumlar üzerinden toplu QA ve 3 çalışma modlu (`AUDIT_RECONCILIATION_ONLY`, `FEATURE_PREFLIGHT_ONLY`, `APPROVED_DATASET_PRODUCTION`), 3 ayrı Secret + `GDRIVE_OAUTH_JSON` destekli Private CPU-only Kaggle notebook.
+  - Doğrulama: `15/15` WF-DATASET-R2 pytest PASS, `85/85` tüm wildfire pytest PASS, `ruff` `0`, strict `mypy` `0` (10 dosya), 9 Türkçe R2 raporu.
+- **Korunan Sınırlar & Açık Güvenlik:** `raw_viirs_bytes_downloaded = 0 B`, `production/` salt okunur, `is_national_coverage = false`, `apps/web/` = `0` değişiklik, model eğitimi = `NOT_STARTED`, `lightgbm==4.7.0` (`CVE-2026-92786`, fix yok) eğitimde bloke, `main` merge = yapılmadı.
