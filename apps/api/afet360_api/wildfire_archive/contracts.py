@@ -1,0 +1,332 @@
+"""Strict Pydantic scientific contracts for WF-ARCHIVE + WF-DATASET."""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from typing import Annotated, Any, Literal, Self
+
+from pydantic import Field, StrictInt, model_validator
+
+from afet360_api.science.common import (
+    Contract,
+    Digest,
+    Fraction,
+    ScientificNumber,
+    Text,
+    UtcTime,
+)
+
+
+class WildfireObservationStatus(StrEnum):
+    """Seven-state scientific observation taxonomy separating detection from absence."""
+
+    FIRE_DETECTED = "FIRE_DETECTED"
+    VALID_OBSERVATION_NO_FIRE_DETECTED = "VALID_OBSERVATION_NO_FIRE_DETECTED"
+    NOT_OBSERVED = "NOT_OBSERVED"
+    CLOUD_OBSCURED = "CLOUD_OBSCURED"
+    INVALID_OBSERVATION = "INVALID_OBSERVATION"
+    INSUFFICIENT_COVERAGE = "INSUFFICIENT_COVERAGE"
+    UNKNOWN = "UNKNOWN"
+
+
+class WildfireProductType(StrEnum):
+    """Strictly separated wildfire product contracts (never interchangeable)."""
+
+    STATIC_WILDFIRE_SUSCEPTIBILITY = "STATIC_WILDFIRE_SUSCEPTIBILITY"
+    DYNAMIC_WILDFIRE_OCCURRENCE_FORECAST_RESEARCH = (
+        "DYNAMIC_WILDFIRE_OCCURRENCE_FORECAST_RESEARCH"
+    )
+    ACTIVE_FIRE_DETECTION = "ACTIVE_FIRE_DETECTION"
+
+
+class LabelQualityGrade(StrEnum):
+    HIGH_VERIFIED = "HIGH_VERIFIED"
+    MODERATE_VERIFIED = "MODERATE_VERIFIED"
+    CENSORED_OR_PARTIAL = "CENSORED_OR_PARTIAL"
+    REJECTED_INSUFFICIENT = "REJECTED_INSUFFICIENT"
+
+
+class VariableAvailabilityStatus(StrEnum):
+    AVAILABLE_PILOT_AOI = "AVAILABLE_PILOT_AOI"
+    AVAILABLE_NATIONAL_MONTHLY = "AVAILABLE_NATIONAL_MONTHLY"
+    AVAILABLE_PARTIAL = "AVAILABLE_PARTIAL"
+    INSUFFICIENT_INPUTS = "INSUFFICIENT_INPUTS"
+    NOT_AVAILABLE = "NOT_AVAILABLE"
+
+
+class DatasetReadinessStatus(StrEnum):
+    MODEL_DATA_INSUFFICIENT = "MODEL_DATA_INSUFFICIENT"
+    REVIEW_REQUIRED_WITH_LIMITATIONS = "REVIEW_REQUIRED_WITH_LIMITATIONS"
+    CANDIDATE_READY_FOR_USER_APPROVAL = "CANDIDATE_READY_FOR_USER_APPROVAL"
+
+
+class ProductContractDefinition(Contract):
+    """Immutable scientific definition of one wildfire modeling/detection product."""
+
+    product_type: WildfireProductType
+    title_tr: Text
+    target_definition: Text
+    horizons_hours: tuple[StrictInt, ...]
+    spatial_support_required: Text
+    temporal_semantics: Text
+    forbidden_substitutions: tuple[WildfireProductType, ...]
+    operational_warning_claim: Literal[False] = False
+
+
+class ArchiveFileAuditRecord(Contract):
+    """Per-pair independent audit record computed from real streaming bytes."""
+
+    pair_key: Text
+    package_id: Text
+    relative_path: Text
+    file_exists: bool
+    real_byte_size: Annotated[StrictInt, Field(ge=0)]
+    manifest_sha256: Text | None = None
+    drive_metadata_sha256: Text | None = None
+    computed_streaming_sha256: Digest | None = None
+    hash_verified_independently: bool
+    hash_matches_manifest: bool
+    commit_journal_parity: bool
+    package_parity: bool
+    fire_granule_id: Text | None = None
+    geo_granule_id: Text | None = None
+    platform: Text | None = None
+    acquisition_timestamp_utc: Text | None = None
+    grid_crs: Text | None = None
+    primary_cells_observed: Annotated[StrictInt, Field(ge=0)] = 0
+    sensitivity_cells_observed: Annotated[StrictInt, Field(ge=0)] = 0
+    schema_valid: bool
+    qc_status: Literal["PASS", "FAIL", "MISSING", "HASH_MISMATCH", "SCHEMA_INVALID"]
+    failure_reasons: tuple[Text, ...] = ()
+
+    @model_validator(mode="after")
+    def verify_pass_requirements(self) -> Self:
+        if self.qc_status == "PASS" and not (
+            self.file_exists
+            and self.hash_verified_independently
+            and self.hash_matches_manifest
+            and self.schema_valid
+        ):
+            raise ValueError(
+                "qc_status='PASS' requires file existence, independent SHA-256 verification, "
+                "manifest hash parity, and valid processed schema."
+            )
+        return self
+
+
+class ArchiveIntegritySummary(Contract):
+    """Aggregate independent archive integrity audit report."""
+
+    schema_version: Literal["afet360.wildfire.archive_integrity_audit.v1"] = (
+        "afet360.wildfire.archive_integrity_audit.v1"
+    )
+    audited_at_utc: UtcTime
+    execution_environment: Literal["LOCAL_OFFLINE_TEST", "KAGGLE_CPU_DRIVE_READONLY"]
+    archive_root_label: Text
+    raw_viirs_bytes_downloaded: Literal[0] = 0
+    drive_scientific_bytes_read: Annotated[StrictInt, Field(ge=0)]
+    total_manifest_pairs: Annotated[StrictInt, Field(ge=0)]
+    audited_pairs: Annotated[StrictInt, Field(ge=0)]
+    passed_pairs: Annotated[StrictInt, Field(ge=0)]
+    missing_files: Annotated[StrictInt, Field(ge=0)]
+    hash_mismatches: Annotated[StrictInt, Field(ge=0)]
+    schema_failures: Annotated[StrictInt, Field(ge=0)]
+    journal_parity_failures: Annotated[StrictInt, Field(ge=0)]
+    package_parity_failures: Annotated[StrictInt, Field(ge=0)]
+    duplicate_pair_keys: Annotated[StrictInt, Field(ge=0)]
+    unique_fire_granule_ids: Annotated[StrictInt, Field(ge=0)]
+    unique_geo_granule_ids: Annotated[StrictInt, Field(ge=0)]
+    platform_counts: dict[Text, StrictInt]
+    independent_sha256_completed: bool
+    verdict: Literal[
+        "VERIFIED_PASS",
+        "PARTIAL_CHECKPOINTED",
+        "INTEGRITY_DEFECTS_FOUND",
+        "NOT_RUN_NO_DRIVE_ACCESS",
+    ]
+
+
+class CountReconciliationReport(Contract):
+    """Exact set-difference reconciliation across 8193, 8189, and 8203 counters."""
+
+    schema_version: Literal["afet360.wildfire.count_reconciliation.v1"] = (
+        "afet360.wildfire.count_reconciliation.v1"
+    )
+    reconciled_at_utc: UtcTime
+    reference_baseline_count: Annotated[StrictInt, Field(ge=0)]
+    final_manifest_unique_count: Annotated[StrictInt, Field(ge=0)]
+    cumulative_viirs_counter_reported: Annotated[StrictInt, Field(ge=0)]
+    drive_processed_unique_count: Annotated[StrictInt, Field(ge=0)]
+    ledger_completed_unique_count: Annotated[StrictInt, Field(ge=0)]
+    journal_committed_unique_count: Annotated[StrictInt, Field(ge=0)]
+    delta_baseline_minus_manifest: StrictInt
+    delta_cumulative_minus_manifest: StrictInt
+    overflow_pairs_verified: tuple[Text, ...]
+    pilot_reused_pairs_verified: tuple[Text, ...]
+    local_historical_block_pairs_verified: tuple[Text, ...]
+    local_historical_overlap_with_manifest: tuple[Text, ...]
+    local_historical_outside_manifest: tuple[Text, ...]
+    out_of_manifest_drive_files: tuple[Text, ...]
+    missing_from_drive_files: tuple[Text, ...]
+    duplicate_pair_keys_in_manifest: tuple[Text, ...]
+    duplicate_pair_keys_in_drive: tuple[Text, ...]
+    unexplained_baseline_delta_count: Annotated[StrictInt, Field(ge=0)]
+    unexplained_cumulative_delta_count: Annotated[StrictInt, Field(ge=0)]
+    reconciliation_status: Literal[
+        "FULLY_RECONCILED_BY_SET_PROOF",
+        "PARTIALLY_RECONCILED_PENDING_DRIVE_AUDIT",
+        "UNEXPLAINED_DISCREPANCY_BLOCKED",
+    ]
+    notes: tuple[Text, ...] = ()
+
+
+class SpatialCoverageSummary(Contract):
+    """Verified geographic support summary separating pilot AOI from national scope."""
+
+    schema_version: Literal["afet360.wildfire.spatial_coverage_summary.v1"] = (
+        "afet360.wildfire.spatial_coverage_summary.v1"
+    )
+    aoi_name: Text
+    aoi_reference_sha256: Digest
+    grid_crs: Literal["EPSG:32635"] = "EPSG:32635"
+    primary_resolution_m: Literal[10000] = 10000
+    sensitivity_resolution_m: Literal[5000] = 5000
+    primary_cell_count: Literal[229] = 229
+    sensitivity_cell_count: Literal[813] = 813
+    provinces_covered_count: Annotated[StrictInt, Field(ge=1, le=81)]
+    provinces_total_turkiye: Literal[81] = 81
+    is_national_coverage: bool
+    national_expansion_requires_user_approval: Literal[True] = True
+    observed_primary_cells_with_valid_passes: Annotated[StrictInt, Field(ge=0)]
+    observed_sensitivity_cells_with_valid_passes: Annotated[StrictInt, Field(ge=0)]
+    temporal_span_start_utc: UtcTime | None = None
+    temporal_span_end_utc: UtcTime | None = None
+    mean_overpasses_per_day: ScientificNumber | None = None
+    missing_or_invalid_primary_cells: Annotated[StrictInt, Field(ge=0)] = 0
+    missing_or_invalid_sensitivity_cells: Annotated[StrictInt, Field(ge=0)] = 0
+
+    @model_validator(mode="after")
+    def verify_pilot_vs_national_honesty(self) -> Self:
+        if self.provinces_covered_count < 81 and self.is_national_coverage:
+            raise ValueError(
+                "Pilot AOI with fewer than 81 provinces can NEVER be marked as national coverage."
+            )
+        return self
+
+
+class CrossHazardVariableStatus(Contract):
+    """Availability and scientific contract entry for one candidate ML variable."""
+
+    variable_id: Text
+    domain: Literal["METEOROLOGY", "DROUGHT", "VEGETATION", "TERRAIN", "FIRE_OBSERVATIONS"]
+    source_module: Text
+    source_dataset: Text
+    native_spatial_resolution: Text
+    native_temporal_cadence: Text
+    availability_status: VariableAvailabilityStatus
+    reused_without_redownload: bool
+    monthly_duplication_prohibited: Literal[True] = True
+    publication_lag_rule: Text
+    scientific_notes: Text
+
+
+class DatasetSampleRecord(Contract):
+    """Canonical versioned training sample record with explicit leakage & provenance metadata."""
+
+    sample_id: Text
+    grid_id: Text
+    spatial_support: dict[Text, Any]
+    observation_time: UtcTime
+    information_cutoff_time: UtcTime
+    forecast_horizon: Annotated[StrictInt, Field(ge=0)]
+    meteorological_features: dict[Text, ScientificNumber | None]
+    drought_features: dict[Text, ScientificNumber | None]
+    vegetation_features: dict[Text, ScientificNumber | None]
+    terrain_features: dict[Text, ScientificNumber | None]
+    fire_target: Literal[0, 1] | None
+    observation_status: WildfireObservationStatus
+    label_quality: LabelQualityGrade
+    independent_event_id: Text | None = None
+    source_revision: Text
+    provenance: dict[Text, Any]
+    is_synthetic: bool
+
+    @model_validator(mode="after")
+    def enforce_scientific_label_invariants(self) -> Self:
+        if self.observation_status == WildfireObservationStatus.FIRE_DETECTED:
+            if self.fire_target != 1:
+                raise ValueError("FIRE_DETECTED must have fire_target=1")
+        elif (
+            self.observation_status
+            == WildfireObservationStatus.VALID_OBSERVATION_NO_FIRE_DETECTED
+        ):
+            if self.fire_target != 0:
+                raise ValueError(
+                    "VALID_OBSERVATION_NO_FIRE_DETECTED must have fire_target=0"
+                )
+            if self.label_quality == LabelQualityGrade.REJECTED_INSUFFICIENT:
+                raise ValueError(
+                    "REJECTED_INSUFFICIENT sample cannot carry a negative fire_target=0"
+                )
+        else:
+            if self.fire_target is not None:
+                raise ValueError(
+                    f"Observation status {self.observation_status.value} cannot be coerced "
+                    "into a binary fire_target (0 or 1); must remain None."
+                )
+        if self.information_cutoff_time > self.observation_time:
+            raise ValueError(
+                "information_cutoff_time cannot be later than observation_time."
+            )
+        return self
+
+
+class DatasetQualityReport(Contract):
+    """Empirical dataset quality report computed from real produced samples."""
+
+    schema_version: Literal["afet360.wildfire.dataset_quality_report.v1"] = (
+        "afet360.wildfire.dataset_quality_report.v1"
+    )
+    generated_at_utc: UtcTime
+    is_synthetic: bool
+    total_unique_samples: Annotated[StrictInt, Field(ge=0)]
+    positive_labels: Annotated[StrictInt, Field(ge=0)]
+    valid_negative_labels: Annotated[StrictInt, Field(ge=0)]
+    unknown_or_excluded_labels: Annotated[StrictInt, Field(ge=0)]
+    independent_fire_events: Annotated[StrictInt, Field(ge=0)]
+    class_imbalance_ratio: ScientificNumber | None = None
+    aoi_coverage_label: Text
+    yearly_counts: dict[Text, StrictInt]
+    monthly_counts: dict[Text, StrictInt]
+    feature_missingness: dict[Text, Fraction]
+    qc_rejected_count: Annotated[StrictInt, Field(ge=0)]
+    duplicate_sample_count: Annotated[StrictInt, Field(ge=0)]
+    split_sizes: dict[Text, StrictInt]
+    spatial_leakage_violations: Annotated[StrictInt, Field(ge=0)]
+    temporal_leakage_violations: Annotated[StrictInt, Field(ge=0)]
+    top_feature_correlations: dict[Text, ScientificNumber]
+    readiness_status: DatasetReadinessStatus
+    blocking_reasons: tuple[Text, ...] = ()
+
+
+class ArchiveAuditCheckpoint(Contract):
+    """Resumable checkpoint state for 11-hour Kaggle CPU archive audit & dataset build."""
+
+    schema_version: Literal["afet360.wildfire.archive_audit_checkpoint.v1"] = (
+        "afet360.wildfire.archive_audit_checkpoint.v1"
+    )
+    session_id: Text
+    updated_at_utc: UtcTime
+    stage: Literal[
+        "INIT",
+        "AUDIT_IN_PROGRESS",
+        "AUDIT_COMPLETE",
+        "DATASET_IN_PROGRESS",
+        "DATASET_COMPLETE",
+        "STOPPED_WALL_CLOCK_LIMIT",
+    ]
+    completed_pair_keys: tuple[Text, ...] = ()
+    drive_scientific_bytes_read: Annotated[StrictInt, Field(ge=0)] = 0
+    raw_viirs_bytes_downloaded: Literal[0] = 0
+    wall_seconds_elapsed: Annotated[ScientificNumber, Field(ge=0)] = 0.0
+    notes: Text | None = None

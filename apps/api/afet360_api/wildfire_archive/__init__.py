@@ -1,0 +1,81 @@
+"""AFET360 WF-ARCHIVE + WF-DATASET: Scientific archive audit & ML dataset preparation."""
+
+from .contracts import (
+    ArchiveAuditCheckpoint,
+    ArchiveFileAuditRecord,
+    ArchiveIntegritySummary,
+    CountReconciliationReport,
+    CrossHazardVariableStatus,
+    DatasetQualityReport,
+    DatasetSampleRecord,
+    ProductContractDefinition,
+    SpatialCoverageSummary,
+    WildfireObservationStatus,
+    WildfireProductType,
+)
+from .dataset_pipeline import (
+    PRODUCT_CONTRACTS,
+    build_cross_hazard_variable_inventory,
+    build_dataset_quality_report,
+    build_event_grouped_chronological_split,
+    classify_cell_observation_status,
+    cluster_independent_fire_events,
+    validate_sample_temporal_leakage,
+    write_dataset_batch,
+)
+from .drive_readonly import (
+    ML_DATASET_OUTPUT_SUBPATH,
+    RAW_VIIRS_DOWNLOAD_FORBIDDEN_ERROR,
+    ArchiveReadOnlyError,
+    DriveArchiveConfig,
+    ReadOnlyGoogleDriveClient,
+    redact_secret_text,
+    resolve_gdrive_credentials,
+)
+from .integrity_audit import (
+    ARCHIVE_AUDIT_SCHEMA_VERSION,
+    STREAM_CHUNK_BYTES,
+    audit_archive_files,
+    compute_streaming_sha256,
+    validate_processed_coverage_payload,
+)
+from .reconciliation import (
+    RECONCILIATION_SCHEMA_VERSION,
+    reconcile_archive_counts,
+)
+
+__all__ = [
+    "ARCHIVE_AUDIT_SCHEMA_VERSION",
+    "ArchiveAuditCheckpoint",
+    "ArchiveFileAuditRecord",
+    "ArchiveIntegritySummary",
+    "ArchiveReadOnlyError",
+    "CountReconciliationReport",
+    "CrossHazardVariableStatus",
+    "DatasetQualityReport",
+    "DatasetSampleRecord",
+    "DriveArchiveConfig",
+    "ML_DATASET_OUTPUT_SUBPATH",
+    "PRODUCT_CONTRACTS",
+    "ProductContractDefinition",
+    "RAW_VIIRS_DOWNLOAD_FORBIDDEN_ERROR",
+    "RECONCILIATION_SCHEMA_VERSION",
+    "ReadOnlyGoogleDriveClient",
+    "STREAM_CHUNK_BYTES",
+    "SpatialCoverageSummary",
+    "WildfireObservationStatus",
+    "WildfireProductType",
+    "audit_archive_files",
+    "build_cross_hazard_variable_inventory",
+    "build_dataset_quality_report",
+    "build_event_grouped_chronological_split",
+    "classify_cell_observation_status",
+    "cluster_independent_fire_events",
+    "compute_streaming_sha256",
+    "reconcile_archive_counts",
+    "redact_secret_text",
+    "resolve_gdrive_credentials",
+    "validate_processed_coverage_payload",
+    "validate_sample_temporal_leakage",
+    "write_dataset_batch",
+]

@@ -149,3 +149,14 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
 - **Durum:** **`WF-4B-PREP = ACCEPTED/CLOSED`**, **`WF-4C-PREP = ACCEPTED/CLOSED`**, **`WF-4D-PREP = ACCEPTED/CLOSED`**, **`ML_PREPARATION_FREEZE`** ([WILDFIRE_ML_PREPARATION_FREEZE.md](wildfire/WILDFIRE_ML_PREPARATION_FREEZE.md)).
 - **Kapanış doğrulamaları:** Madde 44 gerçek CI `46171695834` (`19/19 PASS`, `246/246 pytest`, strict `mypy PASS`) işlendi; 3 belgede hatalı `1 km` ifadesi onaylı Muğla AOI v1 (`EPSG:32635`, `229` 10 km primary / `813` 5 km sensitivity, `24/48/72h`) kapsamına düzeltildi; `TestFreezeRegistry` atomik kalıcı defter (`ledger_path`), çapraz-süreç kilit (`O_CREAT|O_EXCL`), snapshot kilidi ve kesintili koşu tespitiyle sertleştirildi.
 - **Sonraki adım:** PR `#8` dondurulmuş kalır; bulut tabanlı taşınabilir veri edinim hazırlığı (`WF-4A-CLOUD-PREP`) ayrı worktree (`AFET360-CloudAcquisition`) ve ayrı Draft PR üzerinden yürütülür.
+
+
+## WF_ARCHIVE_AND_DATASET_HANDOFF
+
+- **Tarih ve ajan:** 29 Aralık 2026 · Google Antigravity · İzole worktree (`C:/Users/Erdem/Documents/AFET360-Wildfire-Dataset`) · Branch `antigravity/wildfire-wf-archive-dataset` (baz: `b1e6f27`).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · **`MODEL_DATA_INSUFFICIENT`** · Canlı Google Drive bağımsız streaming SHA-256 denetimi ve Kaggle batch veri seti üretimi: **`NOT_RUN`** · Model eğitimi / tahmin aktivasyonu: **`NOT_STARTED`** · Frontend (`apps/web/`): **`0` değişiklik** · Ham VIIRS yeniden indirme: **`0 B`**.
+- **Tamamlanan teknik ve bilimsel kapsam:**
+  - `apps/api/afet360_api/wildfire_archive/` (5 modül): 7-durumlu yangın gözlem taksonomisi, 3 ayrı ürün sözleşmesi, salt okunur Google Drive API istemcisi (`ml_dataset/v1/` yazma allowlist + `0 B` Earthdata engeli), 1 MiB streaming bağımsız SHA-256 audit motoru, kesin `pair_key` küme farkı sayaç uzlaştırması (`8193` vs `8189` vs `8203`: 4 sezonluk taşma çifti `inventory_overflow_plan.json` ile kanıtlandı, `+14` `compute_remaining_inventory` kaynağı saptandı, canlı Drive küme farkı Kaggle Hücre 5'te doğrulanacak), 6-zaman-damgalı sızıntı denetleyicisi, kronolojik+embargo+olay-gruplu+mekânsal split üretici ve 15 metrikli `DatasetQualityReport`.
+  - 11 hücreli Private CPU-only Kaggle notebook: `notebooks/AFET360_Wildfire_Scientific_Archive_And_Dataset_Kaggle.ipynb` + `scripts/wildfire_archive_dataset.py` kaynak paket üreticisi.
+  - 12 zorunlu Türkçe belge (`docs/wildfire/WILDFIRE_ARCHIVE_INTEGRITY_REPORT.md` .. `WILDFIRE_ARCHIVE_DATASET_ACCEPTANCE_MATRIX.md`).
+- **Sonraki adım:** Kullanıcı `AFET360_Wildfire_Archive_Dataset_Source_Bundle.zip` + `.sha256` dosyalarını `MyDrive/AFET360_Cloud_Outputs/source_bundle/` klasörüne yükleyip Kaggle notebook'u çalıştırır; gerçek bağımsız SHA-256, sayaç uzlaştırması ve Dataset QA sonuçları onaylanmadan model eğitimi başlatılmaz.

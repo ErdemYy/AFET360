@@ -55,3 +55,13 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
 [Muğla pilot referansı kabulü](MUGLA_PILOT_BOUNDARY.md). Phase 2 kapanış kayıtları PR #1 merge ve main kalite koşusunun başarısıyla yürürlüğe girer.
 
 [Phase 3A teslimi](reports/PHASE_3A_REPORT.md) · [90 maddelik kabul kaydı](reports/PHASE_3A_ACCEPTANCE.md) · [Phase 3B nihai kabulü](reports/PHASE_3B_FINAL_ACCEPTANCE.md) · [Phase 3C hazırlığı](PHASE_3_READINESS.md)
+
+
+---
+
+## WF-ARCHIVE + WF-DATASET Güncellemesi (2026-12-29)
+
+- **Branch / Worktree:** `antigravity/wildfire-wf-archive-dataset` (`C:/Users/Erdem/Documents/AFET360-Wildfire-Dataset`, baz: `antigravity/wf-4b-prep-dataset-foundation` `b1e6f27`)
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · **`MODEL_DATA_INSUFFICIENT`** (canlı Google Drive bağımsız SHA-256 denetimi ve batch dataset üretimi Kaggle üzerinde çalıştırılmayı bekler: `NOT_RUN`)
+- **Teslimatlar:** `apps/api/afet360_api/wildfire_archive/` (`contracts.py`, `drive_readonly.py`, `integrity_audit.py`, `reconciliation.py`, `dataset_pipeline.py`), `scripts/wildfire_archive_dataset.py`, 11 hücreli Private CPU-only Kaggle notebook (`notebooks/AFET360_Wildfire_Scientific_Archive_And_Dataset_Kaggle.ipynb`), yerel kaynak paketi (`AFET360_Wildfire_Archive_Dataset_Source_Bundle.zip` + `.sha256`), `tests/wildfire/test_wf_archive_dataset.py` ve 12 zorunlu Türkçe bilimsel belge (`docs/wildfire/WILDFIRE_*.md`).
+- **Korunan Sınırlar:** `raw_viirs_bytes_downloaded = 0 B`, orijinal `MyDrive/AFET360_Cloud_Outputs/production/` arşivi salt okunur (yeni çıktılar yalnızca `ml_dataset/v1/` altında), Muğla Pilot AOI v1 (1/81 il, `EPSG:32635`, `229`/`813` hücre) ulusal kapsam olarak sunulmaz, `apps/web/` = `0` değişiklik, model eğitimi = `NOT_STARTED`.
