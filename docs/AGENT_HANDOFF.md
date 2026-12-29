@@ -207,3 +207,17 @@ Kalıcı rol paylaşımı AGENTS.md'dedir. Antigravity backend, veri ve altyapı
   - **Repo-geneli açık bağımlılık bulguları:** `uv audit` -> `lightgbm==4.7.0` (`CVE-2026-92786` / `GHSA-fhjh-xqqj-cjf5`, fix yok — model eğitimi bloke); `pnpm audit` -> `cross-spawn` (`GHSA-ghv9-86vm-4v8m`, `GHSA-m6qr-m48x-3xhh`, `GHSA-w3gc-668g-rf8f`) ve `minimatch` (`GHSA-3924-r96c-gp9w`, `apps/web/` freeze altında dokunulmadı).
   - **Gitleaks tarihçe bulguları:** Çalışma ağacı (`mode: dir`) `0` bulgu; Git tarihçesinde (`mode: git`) önceki `148` bulgunun tamamı doğrulanmış fixture / non-secret yanlış pozitifidir (`0` gerçek credential): `1` adet PR `#69` commit `50cae40` birim testi dummy OAuth fixture'ı (`c00d644` ile giderildi) + `147` adet repo-geneli mevcut geçmiş yanlış pozitifi (`pair_key`, `source_key`, `layer_slug` vb.).
   - **PR `#69` Final Checkpoint:** Hotfix commit'i yalnız `antigravity/wildfire-wf-archive-dataset` (PR `#69`) dalına push edilerek exact-head CI tetiklenir; `main` merge yapılmaz.
+
+
+## WF_DATASET_R3_KAGGLE_DEPENDENCY_HARDENING_HANDOFF
+
+- **Tarih ve ajan:** 29 Aralık 2026 · Google Antigravity · Branch `antigravity/wildfire-wf-archive-dataset` · PR `#69` (başlangıç checkpoint: `40e7f2fb7294e2ddd7a85b844501fed23009811b`).
+- **Amaç ve Yapılan Değişiklik:**
+  - Kaggle CPU-only Source Bundle bağımlılığı `pyarrow==19.0.1` (`PYSEC-2026-113` / `CVE-2026-25087`, IPC pre-buffering use-after-free) -> **`pyarrow==27.0.0`** (CPython 3.11/3.12 `manylinux_2_28_x86_64` & `win_amd64` wheel doğrulamalı) olarak güncellendi (`scripts/wildfire_archive_dataset.py`, Kaggle Notebook Hücre 2 `PINNED_DEPS` + `importlib.metadata` sürüm doğrulamalı `--upgrade` ve fail-closed `pyarrow==27.0.0` kontrolü).
+  - `APPROVED_PRIOR_BUNDLE_SHA256S` (`checkpoint_store.py` & Notebook Hücre 2) listesine `c5bc9307f1ee6d314448ad78650e430b10214d0381747f0b5db2ccb958a31e4f` eklendi; böylece önceki doğrulanmış `8.189` audit kanıtı (`49678f5a...`, `dd807c95...`, `c5bc9307...`) yeniden çalıştırılmadan R3 bundle sürümüne güvenle geçer.
+  - **Yeni R3 Source Bundle:** `.local/wildfire_dataset_release/AFET360_Wildfire_Archive_Dataset_Source_Bundle.zip` (`71.826 B`, SHA-256 `4c7016ec10d867894e244195f5362230c9bf7892a8bb57977cc7816299030160`) ve `.sha256` üretildi; Notebook `EXPECTED_RELEASE_BUNDLE_SHA256` güncellendi.
+  - **Feature Bundle v1 korundu:** `AFET360_Wildfire_Mugla_Feature_Bundle_v1.zip` (`4.525.882 B`, SHA-256 `bb25a4d859ce5b0a5501452ebbe39c6542ed16bd5d79b7ed46f0f0b1ece12952`) değiştirilmedi.
+- **Bağımlılık Güvenlik Denetimi (`uv audit`):**
+  - **Kaggle Source Bundle (`httpx==0.28.1`, `pydantic==2.12.5`, `pyarrow==27.0.0`):** **`0` zafiyet** (`12` çözümlenen paket temiz, exit `0`).
+  - **Açık repo-geneli sınırlamalar (kurallar gevşetilmeden korunur):** `lightgbm==4.7.0` (`GHSA-fhjh-xqqj-cjf5` / `CVE-2026-92786`, fix yok — eğitim bloke), `pnpm audit` `cross-spawn` (`3` bulgu) + `minimatch` (`1` bulgu, `apps/web/` freeze), `gitleaks` (`mode: dir` = `0`, `mode: git` = `148` doğrulanmış fixture/non-secret yanlış pozitifi, `0` gerçek credential).
+- **Korunan Sınırlar:** Ham VIIRS `0 B`, Drive `production/` dokunulmadı, model eğitimi `NOT_STARTED`, `apps/web/` `0` değişiklik, `main` merge yok, Kaggle üretimi kendiliğinden başlatılmadı.

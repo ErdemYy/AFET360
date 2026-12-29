@@ -35,11 +35,13 @@ CHECKPOINT_LATEST_FILENAME: Final = "checkpoint_latest.json"
 SESSION_LEASE_FILENAME: Final = "active_session_lease.json"
 DEFAULT_LEASE_TTL_SECONDS: Final = 14_400  # 4 hours, renewed per batch
 
-# Prior approved PR #69 and R2 pre-hotfix source bundle SHA-256s whose verified audit evidence can be migrated
+# Prior approved PR #69, R2 pre-hotfix, and R2 spatial-resume hotfix source bundle SHA-256s
+# whose verified 8,189 audit evidence can be safely migrated without re-running audit
 APPROVED_PRIOR_BUNDLE_SHA256S: Final[frozenset[str]] = frozenset(
     {
         "49678f5a3af1e9c08f582e2a7f9f73ff9c524107ff0c3a8f456b3ea75f80a67a",  # PR #69 v34
         "dd807c95dd8092223e0ef36fd73af6a4ac34f4eb638ced998cb688bb9ec73cb7",  # R2 pre-hotfix
+        "c5bc9307f1ee6d314448ad78650e430b10214d0381747f0b5db2ccb958a31e4f",  # R2 spatial-resume hotfix
     }
 )
 
@@ -150,12 +152,16 @@ def verify_audit_completion_set_equality(
                 reasons.append(f"missing_reconciled_pilot_record:{pk}")
                 break
             if rrec.get("reconciled_status") != "VERIFIED_LEGACY_PILOT_REUSE":
-                reasons.append(f"invalid_reconciled_status:{pk}:{rrec.get('reconciled_status')}")
+                reasons.append(
+                    f"invalid_reconciled_status:{pk}:{rrec.get('reconciled_status')}"
+                )
                 break
             if rrec.get("package_id") != "pkg-04":
                 reasons.append(f"reconciled_non_pkg04:{pk}:{rrec.get('package_id')}")
                 break
-            if list(rrec.get("original_failure_reasons") or []) != ["missing_in_commit_journal"]:
+            if list(rrec.get("original_failure_reasons") or []) != [
+                "missing_in_commit_journal"
+            ]:
                 reasons.append(f"reconciled_non_exclusive_journal_failure:{pk}")
                 break
             csha = str(rrec.get("computed_streaming_sha256") or "")
@@ -184,7 +190,8 @@ def verify_and_reuse_audit_evidence(
     if expected_audit_records_sha256 is not None:
         if (
             not actual_audit_records_sha256
-            or actual_audit_records_sha256.lower() != expected_audit_records_sha256.lower()
+            or actual_audit_records_sha256.lower()
+            != expected_audit_records_sha256.lower()
         ):
             tamper_or_drift.append(
                 f"audit_records_artifact_sha256_mismatch:actual={actual_audit_records_sha256}!=expected={expected_audit_records_sha256}"
@@ -211,7 +218,11 @@ def verify_and_reuse_audit_evidence(
 
         prev_pass = checkpoint.completed_pair_results.get(pk)
         prev_rec = checkpoint.reconciled_legacy_pilot_results.get(pk)
-        rec = prev_pass if isinstance(prev_pass, dict) else (prev_rec if isinstance(prev_rec, dict) else None)
+        rec = (
+            prev_pass
+            if isinstance(prev_pass, dict)
+            else (prev_rec if isinstance(prev_rec, dict) else None)
+        )
 
         if rec is None:
             reasons.append("no_verified_evidence_in_checkpoint")
@@ -228,7 +239,11 @@ def verify_and_reuse_audit_evidence(
                 reasons.append("manifest_sha256_drifted")
             if drive_sha and prev_sha != drive_sha:
                 reasons.append("drive_metadata_sha256_drifted")
-            if exp_size is not None and prev_size is not None and int(prev_size) != int(exp_size):
+            if (
+                exp_size is not None
+                and prev_size is not None
+                and int(prev_size) != int(exp_size)
+            ):
                 reasons.append(f"byte_size_drifted:{prev_size}!={exp_size}")
 
         if reasons:
@@ -267,8 +282,12 @@ def apply_legacy_pilot_reconciliation_to_checkpoint(
         failed_map.pop(rec.pair_key, None)
 
     manifest_set = set(manifest_pair_keys)
-    effective_verified = set(checkpoint.completed_pair_keys) | set(reconciled_map.keys())
-    pending_keys = tuple(sorted(manifest_set - effective_verified - set(failed_map.keys())))
+    effective_verified = set(checkpoint.completed_pair_keys) | set(
+        reconciled_map.keys()
+    )
+    pending_keys = tuple(
+        sorted(manifest_set - effective_verified - set(failed_map.keys()))
+    )
 
     stage: Any = checkpoint.stage
     if not pending_keys and not failed_map and effective_verified == manifest_set:
@@ -340,9 +359,13 @@ class DriveCheckpointManager:
             "manifest_fingerprint": self.manifest_fingerprint,
             "source_bundle_sha256": self.source_bundle_sha256,
             "acquired_at_utc": now.isoformat(),
-            "expires_at_utc": (now + timedelta(seconds=self.lease_ttl_seconds)).isoformat(),
+            "expires_at_utc": (
+                now + timedelta(seconds=self.lease_ttl_seconds)
+            ).isoformat(),
         }
-        payload = (json.dumps(new_lease, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        payload = (json.dumps(new_lease, indent=2, sort_keys=True) + "\n").encode(
+            "utf-8"
+        )
         _write_local_atomic(self.local_work_dir / SESSION_LEASE_FILENAME, payload)
         self.drive.upload_output_bytes(
             self.checkpoints_folder_id,
@@ -368,7 +391,9 @@ class DriveCheckpointManager:
             "released_at_utc": now.isoformat(),
             "expires_at_utc": now.isoformat(),
         }
-        payload = (json.dumps(released, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        payload = (json.dumps(released, indent=2, sort_keys=True) + "\n").encode(
+            "utf-8"
+        )
         _write_local_atomic(self.local_work_dir / SESSION_LEASE_FILENAME, payload)
         self.drive.upload_output_bytes(
             self.checkpoints_folder_id,
@@ -392,7 +417,9 @@ class DriveCheckpointManager:
         so verified streaming SHA-256 evidence is never wiped on bundle upgrades.
         """
         ptr_meta = self.drive.find_child(
-            self.checkpoints_folder_id, CHECKPOINT_LATEST_FILENAME, fail_on_duplicate=True
+            self.checkpoints_folder_id,
+            CHECKPOINT_LATEST_FILENAME,
+            fail_on_duplicate=True,
         )
         if ptr_meta is None:
             return ArchiveAuditCheckpoint(
@@ -417,7 +444,9 @@ class DriveCheckpointManager:
         ptr_txt = self.drive.read_text_file(str(ptr_meta["id"]))
         pointer = json.loads(ptr_txt)
         if not isinstance(pointer, dict):
-            raise CheckpointCompatibilityError("checkpoint_latest.json is not a JSON object.")
+            raise CheckpointCompatibilityError(
+                "checkpoint_latest.json is not a JSON object."
+            )
 
         ckpt_filename = str(pointer.get("checkpoint_filename", "")).strip()
         expected_sha = str(pointer.get("checkpoint_sha256", "")).strip().lower()
@@ -480,7 +509,8 @@ class DriveCheckpointManager:
         # Verify completed + reconciled keys are a subset of current manifest
         manifest_set = set(manifest_pair_keys)
         unknown_completed = (
-            set(ckpt.completed_pair_keys) | set(ckpt.reconciled_legacy_pilot_results.keys())
+            set(ckpt.completed_pair_keys)
+            | set(ckpt.reconciled_legacy_pilot_results.keys())
         ) - manifest_set
         if unknown_completed and strict_compatibility:
             raise CheckpointCompatibilityError(
@@ -530,7 +560,9 @@ class DriveCheckpointManager:
             "pending_count": len(updated.pending_pair_keys),
             "updated_at_utc": updated.updated_at_utc.isoformat(),
         }
-        ptr_bytes = (json.dumps(pointer, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        ptr_bytes = (json.dumps(pointer, indent=2, sort_keys=True) + "\n").encode(
+            "utf-8"
+        )
         _write_local_atomic(self.local_work_dir / CHECKPOINT_LATEST_FILENAME, ptr_bytes)
         ptr_upload = self.drive.upload_output_bytes(
             self.checkpoints_folder_id,
@@ -585,15 +617,19 @@ def merge_audit_records_into_checkpoint(
 
     manifest_set = set(manifest_pair_keys)
     completed_keys = tuple(sorted(set(completed_results.keys()) & manifest_set))
-    effective_verified = set(completed_keys) | (set(reconciled_results.keys()) & manifest_set)
-    unresolved_failed = set(failed_results.keys()) - set(reconciled_results.keys())
-    pending_keys = tuple(
-        sorted(manifest_set - effective_verified - unresolved_failed)
+    effective_verified = set(completed_keys) | (
+        set(reconciled_results.keys()) & manifest_set
     )
+    unresolved_failed = set(failed_results.keys()) - set(reconciled_results.keys())
+    pending_keys = tuple(sorted(manifest_set - effective_verified - unresolved_failed))
 
     if stopped_wall_clock:
         stage: Any = "STOPPED_WALL_CLOCK_LIMIT"
-    elif not pending_keys and not unresolved_failed and effective_verified == manifest_set:
+    elif (
+        not pending_keys
+        and not unresolved_failed
+        and effective_verified == manifest_set
+    ):
         stage = "AUDIT_COMPLETE"
     else:
         stage = "AUDIT_IN_PROGRESS"

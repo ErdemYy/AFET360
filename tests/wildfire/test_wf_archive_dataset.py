@@ -95,25 +95,45 @@ def _valid_coverage_payload(
     primary_cell_records: list[dict[str, Any]] | None = None,
     sensitivity_cell_records: list[dict[str, Any]] | None = None,
 ) -> bytes:
-    prim_recs = primary_cell_records if primary_cell_records is not None else [
-        {
-            "cell_key": "r001_c001",
-            "class_counts": {"clear_land": 100, "clouds": 5, "nominal_confidence_fire": 2},
-            "metrics": {"land_observation_opportunity": 0.953},
-        },
-        {
-            "cell_key": "r001_c002",
-            "class_counts": {"clear_land": 120, "clouds": 5, "nominal_confidence_fire": 0},
-            "metrics": {"land_observation_opportunity": 0.96},
-        },
-    ]
-    sens_recs = sensitivity_cell_records if sensitivity_cell_records is not None else [
-        {
-            "cell_key": "s001_c001",
-            "class_counts": {"clear_land": 60, "clouds": 0, "high_confidence_fire": 1},
-            "metrics": {"land_observation_opportunity": 1.0},
-        }
-    ]
+    prim_recs = (
+        primary_cell_records
+        if primary_cell_records is not None
+        else [
+            {
+                "cell_key": "r001_c001",
+                "class_counts": {
+                    "clear_land": 100,
+                    "clouds": 5,
+                    "nominal_confidence_fire": 2,
+                },
+                "metrics": {"land_observation_opportunity": 0.953},
+            },
+            {
+                "cell_key": "r001_c002",
+                "class_counts": {
+                    "clear_land": 120,
+                    "clouds": 5,
+                    "nominal_confidence_fire": 0,
+                },
+                "metrics": {"land_observation_opportunity": 0.96},
+            },
+        ]
+    )
+    sens_recs = (
+        sensitivity_cell_records
+        if sensitivity_cell_records is not None
+        else [
+            {
+                "cell_key": "s001_c001",
+                "class_counts": {
+                    "clear_land": 60,
+                    "clouds": 0,
+                    "high_confidence_fire": 1,
+                },
+                "metrics": {"land_observation_opportunity": 1.0},
+            }
+        ]
+    )
     obj = {
         "schema_version": "afet360.wildfire.viirs_pair_coverage.v1",
         "data_origin": "OBSERVED",
@@ -214,7 +234,9 @@ class InMemoryMockDrive:
         if expected_size is not None and len(data) != expected_size:
             raise DriveIntegrityError("size mismatch")
         self.scientific_bytes_read += len(data)
-        return [data[i : i + chunk_size] for i in range(0, len(data), chunk_size)] or [b""]
+        return [data[i : i + chunk_size] for i in range(0, len(data), chunk_size)] or [
+            b""
+        ]
 
     def read_json_file(
         self,
@@ -291,9 +313,13 @@ def test_mugla_reference_sha256_parity() -> None:
     assert MUGLA_AOI_REFERENCE_SHA256 == MUGLA_REFERENCE_SHA256
 
 
-def test_drive_streaming_401_refresh_429_retry_range_resume_and_upload_integrity() -> None:
+def test_drive_streaming_401_refresh_429_retry_range_resume_and_upload_integrity() -> (
+    None
+):
     # 1. OAuth token URI allowlist
-    assert validate_oauth_token_uri("https://oauth2.googleapis.com/token").startswith("https://")
+    assert validate_oauth_token_uri("https://oauth2.googleapis.com/token").startswith(
+        "https://"
+    )
     with pytest.raises(ArchiveReadOnlyError):
         validate_oauth_token_uri("https://evil.example.com/token")
     with pytest.raises(ArchiveReadOnlyError):
@@ -318,13 +344,17 @@ def test_drive_streaming_401_refresh_429_retry_range_resume_and_upload_integrity
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "oauth2.googleapis.com":
             calls["token"] += 1
-            return httpx.Response(200, json={"access_token": f"ya29.tok_{calls['token']}"})
+            return httpx.Response(
+                200, json={"access_token": f"ya29.tok_{calls['token']}"}
+            )
         if request.url.path == "/drive/v3/files/file_stream_1":
             calls["stream"] += 1
             if calls["stream"] == 1:
                 return httpx.Response(401, text="expired")
             if calls["stream"] == 2:
-                return httpx.Response(429, headers={"Retry-After": "2"}, text="rate limited")
+                return httpx.Response(
+                    429, headers={"Retry-After": "2"}, text="rate limited"
+                )
             if calls["stream"] == 3:
                 return httpx.Response(
                     200,
@@ -358,7 +388,9 @@ def test_drive_streaming_401_refresh_429_retry_range_resume_and_upload_integrity
 
     fake_secret = "GOCSPX" + "-unit-test-placeholder"
     fake_refresh = "1//" + "0gUnitTestPlaceholder"
-    cfg = DriveArchiveConfig(client_id="cid", client_secret=fake_secret, refresh_token=fake_refresh)
+    cfg = DriveArchiveConfig(
+        client_id="cid", client_secret=fake_secret, refresh_token=fake_refresh
+    )
     http_client = httpx.Client(transport=httpx.MockTransport(handler))
     drive = ReadOnlyGoogleDriveClient(
         cfg, http_client=http_client, sleep_fn=lambda s: slept.append(s)
@@ -382,7 +414,11 @@ def test_drive_streaming_401_refresh_429_retry_range_resume_and_upload_integrity
 
     # 4. Duplicate filename detection helper
     dupes = detect_duplicate_drive_names(
-        [{"id": "1", "name": "a.json"}, {"id": "2", "name": "a.json"}, {"id": "3", "name": "b.json"}]
+        [
+            {"id": "1", "name": "a.json"},
+            {"id": "2", "name": "a.json"},
+            {"id": "3", "name": "b.json"},
+        ]
     )
     assert list(dupes.keys()) == ["a.json"]
     http_client.close()
@@ -392,10 +428,30 @@ def test_pr9_schema_adapters_and_audit_defects_never_pass() -> None:
     # PR #9 commit journal uses PAIR_COMMITTED
     journal_txt = "\n".join(
         [
-            json.dumps({"event": "PAIR_COMMITTED", "pair_key": "K_OK", "package_id": "pkg-04"}),
-            json.dumps({"event": "PAIR_COMMITTED", "pair_key": "K_DRIVE_HASH_BAD", "package_id": "pkg-04"}),
-            json.dumps({"event": "PAIR_COMMITTED", "pair_key": "K_SIZE_BAD", "package_id": "pkg-04"}),
-            json.dumps({"event": "PAIR_COMMITTED", "pair_key": "K_REMOTE_DUP", "package_id": "pkg-04"}),
+            json.dumps(
+                {"event": "PAIR_COMMITTED", "pair_key": "K_OK", "package_id": "pkg-04"}
+            ),
+            json.dumps(
+                {
+                    "event": "PAIR_COMMITTED",
+                    "pair_key": "K_DRIVE_HASH_BAD",
+                    "package_id": "pkg-04",
+                }
+            ),
+            json.dumps(
+                {
+                    "event": "PAIR_COMMITTED",
+                    "pair_key": "K_SIZE_BAD",
+                    "package_id": "pkg-04",
+                }
+            ),
+            json.dumps(
+                {
+                    "event": "PAIR_COMMITTED",
+                    "pair_key": "K_REMOTE_DUP",
+                    "package_id": "pkg-04",
+                }
+            ),
             "NOT_VALID_JSON",
         ]
     )
@@ -415,11 +471,36 @@ def test_pr9_schema_adapters_and_audit_defects_never_pass() -> None:
     remote_idx = index_remote_processed_files(
         {
             "pkg-04": [
-                {"id": "f1", "name": "K_OK.coverage.json", "size": str(len(p_ok)), "sha256Checksum": p_ok_sha},
-                {"id": "f2", "name": "K_DRIVE_HASH_BAD.coverage.json", "size": str(len(p_drv)), "sha256Checksum": "f" * 64},
-                {"id": "f3", "name": "K_SIZE_BAD.coverage.json", "size": str(len(p_sz) + 10), "sha256Checksum": p_sz_sha},
-                {"id": "f4a", "name": "K_REMOTE_DUP.coverage.json", "size": str(len(p_dup)), "sha256Checksum": p_dup_sha},
-                {"id": "f4b", "name": "K_REMOTE_DUP.coverage.json", "size": str(len(p_dup)), "sha256Checksum": p_dup_sha},
+                {
+                    "id": "f1",
+                    "name": "K_OK.coverage.json",
+                    "size": str(len(p_ok)),
+                    "sha256Checksum": p_ok_sha,
+                },
+                {
+                    "id": "f2",
+                    "name": "K_DRIVE_HASH_BAD.coverage.json",
+                    "size": str(len(p_drv)),
+                    "sha256Checksum": "f" * 64,
+                },
+                {
+                    "id": "f3",
+                    "name": "K_SIZE_BAD.coverage.json",
+                    "size": str(len(p_sz) + 10),
+                    "sha256Checksum": p_sz_sha,
+                },
+                {
+                    "id": "f4a",
+                    "name": "K_REMOTE_DUP.coverage.json",
+                    "size": str(len(p_dup)),
+                    "sha256Checksum": p_dup_sha,
+                },
+                {
+                    "id": "f4b",
+                    "name": "K_REMOTE_DUP.coverage.json",
+                    "size": str(len(p_dup)),
+                    "sha256Checksum": p_dup_sha,
+                },
             ]
         }
     )
@@ -450,10 +531,26 @@ def test_pr9_schema_adapters_and_audit_defects_never_pass() -> None:
             "packages": {
                 "pkg-04": {
                     "pair_records": {
-                        "K_OK": {"pair_key": "K_OK", "status": "COMPLETED", "output_sha256": p_ok_sha},
-                        "K_DRIVE_HASH_BAD": {"pair_key": "K_DRIVE_HASH_BAD", "status": "COMPLETED", "output_sha256": p_drv_sha},
-                        "K_SIZE_BAD": {"pair_key": "K_SIZE_BAD", "status": "COMPLETED", "output_sha256": p_sz_sha},
-                        "K_REMOTE_DUP": {"pair_key": "K_REMOTE_DUP", "status": "COMPLETED", "output_sha256": p_dup_sha},
+                        "K_OK": {
+                            "pair_key": "K_OK",
+                            "status": "COMPLETED",
+                            "output_sha256": p_ok_sha,
+                        },
+                        "K_DRIVE_HASH_BAD": {
+                            "pair_key": "K_DRIVE_HASH_BAD",
+                            "status": "COMPLETED",
+                            "output_sha256": p_drv_sha,
+                        },
+                        "K_SIZE_BAD": {
+                            "pair_key": "K_SIZE_BAD",
+                            "status": "COMPLETED",
+                            "output_sha256": p_sz_sha,
+                        },
+                        "K_REMOTE_DUP": {
+                            "pair_key": "K_REMOTE_DUP",
+                            "status": "COMPLETED",
+                            "output_sha256": p_dup_sha,
+                        },
                     }
                 }
             },
@@ -461,11 +558,16 @@ def test_pr9_schema_adapters_and_audit_defects_never_pass() -> None:
     )
     assert led.schema_valid
     prog_ok, _ = validate_progress_summary(
-        {"schema_version": "afet360.wildfire.production_progress_summary.v1", "completed_granule_count_total_viirs": 4}
+        {
+            "schema_version": "afet360.wildfire.production_progress_summary.v1",
+            "completed_granule_count_total_viirs": 4,
+        }
     )
     assert prog_ok
 
-    entries = build_audit_entries_from_archive(inventories=inv, ledger=led, remote_index=remote_idx)
+    entries = build_audit_entries_from_archive(
+        inventories=inv, ledger=led, remote_index=remote_idx
+    )
     blobs = {"f1": p_ok, "f2": p_drv, "f3": p_sz, "f4a": p_dup}
     acc = SpatialCoverageAccumulator()
     seen_across: set[str] = set()
@@ -473,7 +575,9 @@ def test_pr9_schema_adapters_and_audit_defects_never_pass() -> None:
         manifest_entries=entries,
         commit_journal_keys=pj.committed_pair_keys,
         package_index_by_pair=inv.package_index_by_pair,
-        chunk_provider=lambda e: [blobs[e["file_id"]]] if e.get("file_id") in blobs else None,
+        chunk_provider=lambda e: (
+            [blobs[e["file_id"]]] if e.get("file_id") in blobs else None
+        ),
         archive_root_label="LOCAL_TEST",
         execution_environment="LOCAL_OFFLINE_TEST",
         previously_seen_pair_keys=seen_across,
@@ -517,7 +621,9 @@ def test_pr9_schema_adapters_and_audit_defects_never_pass() -> None:
     assert cov.is_national_coverage is False
 
 
-def test_drive_versioned_checkpoint_cross_session_resume_and_lease(tmp_path: Path) -> None:
+def test_drive_versioned_checkpoint_cross_session_resume_and_lease(
+    tmp_path: Path,
+) -> None:
     drive = InMemoryMockDrive()
     out_id = drive.ensure_ml_dataset_output_folder(drive.root_id)
     ckpt_folder = drive.ensure_output_subfolder(out_id, "checkpoints")
@@ -559,7 +665,9 @@ def test_drive_versioned_checkpoint_cross_session_resume_and_lease(tmp_path: Pat
     p1_bytes = _valid_coverage_payload("p1")
     p1_sha = sha256(p1_bytes).hexdigest()
     recs1, _ = audit_archive_files(
-        manifest_entries=[{"pair_key": "p1", "package_id": "pkg-04", "manifest_sha256": p1_sha}],
+        manifest_entries=[
+            {"pair_key": "p1", "package_id": "pkg-04", "manifest_sha256": p1_sha}
+        ],
         commit_journal_keys={"p1"},
         package_index_by_pair={"p1": "pkg-04"},
         chunk_provider=lambda _e: [p1_bytes],
@@ -645,27 +753,97 @@ def test_spatial_coverage_rejects_pilot_as_national() -> None:
 
 def test_seven_state_label_classification_and_event_clustering() -> None:
     st, gr, tgt, _ = classify_cell_observation_status(
-        fire_pixel_count=3, pass_count=2, valid_pixel_count=120, fire_mask_valid=True,
-        cloud_fraction=0.05, spatial_coverage_fraction=0.95,
-        temporal_completeness_verified=True, acquisition_complete=True,
+        fire_pixel_count=3,
+        pass_count=2,
+        valid_pixel_count=120,
+        fire_mask_valid=True,
+        cloud_fraction=0.05,
+        spatial_coverage_fraction=0.95,
+        temporal_completeness_verified=True,
+        acquisition_complete=True,
     )
-    assert (st, gr, tgt) == (WildfireObservationStatus.FIRE_DETECTED, LabelQualityGrade.HIGH_VERIFIED, 1)
+    assert (st, gr, tgt) == (
+        WildfireObservationStatus.FIRE_DETECTED,
+        LabelQualityGrade.HIGH_VERIFIED,
+        1,
+    )
 
     st, gr, tgt, _ = classify_cell_observation_status(
-        fire_pixel_count=0, pass_count=2, valid_pixel_count=120, fire_mask_valid=True,
-        cloud_fraction=0.10, spatial_coverage_fraction=0.90,
-        temporal_completeness_verified=True, acquisition_complete=True,
+        fire_pixel_count=0,
+        pass_count=2,
+        valid_pixel_count=120,
+        fire_mask_valid=True,
+        cloud_fraction=0.10,
+        spatial_coverage_fraction=0.90,
+        temporal_completeness_verified=True,
+        acquisition_complete=True,
     )
-    assert (st, gr, tgt) == (WildfireObservationStatus.VALID_OBSERVATION_NO_FIRE_DETECTED, LabelQualityGrade.HIGH_VERIFIED, 0)
+    assert (st, gr, tgt) == (
+        WildfireObservationStatus.VALID_OBSERVATION_NO_FIRE_DETECTED,
+        LabelQualityGrade.HIGH_VERIFIED,
+        0,
+    )
 
     for kwargs, exp_status in (
-        ({"pass_count": 0, "valid_pixel_count": 0, "fire_mask_valid": True, "cloud_fraction": 0.0, "spatial_coverage_fraction": 0.0, "temporal_completeness_verified": True}, WildfireObservationStatus.NOT_OBSERVED),
-        ({"pass_count": 2, "valid_pixel_count": 120, "fire_mask_valid": True, "cloud_fraction": 0.60, "spatial_coverage_fraction": 0.90, "temporal_completeness_verified": True}, WildfireObservationStatus.CLOUD_OBSCURED),
-        ({"pass_count": 1, "valid_pixel_count": 120, "fire_mask_valid": False, "cloud_fraction": 0.0, "spatial_coverage_fraction": 0.95, "temporal_completeness_verified": True}, WildfireObservationStatus.INVALID_OBSERVATION),
-        ({"pass_count": 2, "valid_pixel_count": 12, "fire_mask_valid": True, "cloud_fraction": 0.0, "spatial_coverage_fraction": 0.95, "temporal_completeness_verified": True}, WildfireObservationStatus.INSUFFICIENT_COVERAGE),
-        ({"pass_count": 2, "valid_pixel_count": 120, "fire_mask_valid": True, "cloud_fraction": 0.05, "spatial_coverage_fraction": 0.95, "temporal_completeness_verified": False}, WildfireObservationStatus.UNKNOWN),
+        (
+            {
+                "pass_count": 0,
+                "valid_pixel_count": 0,
+                "fire_mask_valid": True,
+                "cloud_fraction": 0.0,
+                "spatial_coverage_fraction": 0.0,
+                "temporal_completeness_verified": True,
+            },
+            WildfireObservationStatus.NOT_OBSERVED,
+        ),
+        (
+            {
+                "pass_count": 2,
+                "valid_pixel_count": 120,
+                "fire_mask_valid": True,
+                "cloud_fraction": 0.60,
+                "spatial_coverage_fraction": 0.90,
+                "temporal_completeness_verified": True,
+            },
+            WildfireObservationStatus.CLOUD_OBSCURED,
+        ),
+        (
+            {
+                "pass_count": 1,
+                "valid_pixel_count": 120,
+                "fire_mask_valid": False,
+                "cloud_fraction": 0.0,
+                "spatial_coverage_fraction": 0.95,
+                "temporal_completeness_verified": True,
+            },
+            WildfireObservationStatus.INVALID_OBSERVATION,
+        ),
+        (
+            {
+                "pass_count": 2,
+                "valid_pixel_count": 12,
+                "fire_mask_valid": True,
+                "cloud_fraction": 0.0,
+                "spatial_coverage_fraction": 0.95,
+                "temporal_completeness_verified": True,
+            },
+            WildfireObservationStatus.INSUFFICIENT_COVERAGE,
+        ),
+        (
+            {
+                "pass_count": 2,
+                "valid_pixel_count": 120,
+                "fire_mask_valid": True,
+                "cloud_fraction": 0.05,
+                "spatial_coverage_fraction": 0.95,
+                "temporal_completeness_verified": False,
+            },
+            WildfireObservationStatus.UNKNOWN,
+        ),
     ):
-        st2, _, tgt2, _ = classify_cell_observation_status(fire_pixel_count=0, acquisition_complete=True, **kwargs)  # type: ignore[arg-type]
+        st2, _, tgt2, _ = classify_cell_observation_status(
+            fire_pixel_count=0, acquisition_complete=True, **kwargs
+        )  # type: ignore[arg-type]
         assert st2 == exp_status and tgt2 is None
 
     t0 = datetime(2023, 7, 15, 10, 0, tzinfo=UTC)
@@ -686,31 +864,49 @@ def test_real_batch_dataset_production_qa_and_leakage_audit(tmp_path: Path) -> N
             prim_recs = [
                 {
                     "cell_key": "r001_c001",
-                    "class_counts": {"clear_land": 100, "clouds": 5, "nominal_confidence_fire": 2 if day_i in (1, 5) else 0},
+                    "class_counts": {
+                        "clear_land": 100,
+                        "clouds": 5,
+                        "nominal_confidence_fire": 2 if day_i in (1, 5) else 0,
+                    },
                     "metrics": {"land_observation_opportunity": 0.95},
                 },
                 {
                     "cell_key": "r001_c002",
-                    "class_counts": {"clear_land": 10, "clouds": 90, "nominal_confidence_fire": 0},
+                    "class_counts": {
+                        "clear_land": 10,
+                        "clouds": 90,
+                        "nominal_confidence_fire": 0,
+                    },
                     "metrics": {"land_observation_opportunity": 0.10},
                 },
             ]
             payloads[pk] = json.loads(
-                _valid_coverage_payload(pk, acq_ts=f"2023-07-0{day_i}T{hour:02d}:00:00.000Z", primary_cell_records=prim_recs)
+                _valid_coverage_payload(
+                    pk,
+                    acq_ts=f"2023-07-0{day_i}T{hour:02d}:00:00.000Z",
+                    primary_cell_records=prim_recs,
+                )
             )
 
     uploaded: dict[str, bytes] = {}
 
     def _upload(fname: str, data: bytes, _mime: str) -> dict[str, Any]:
         uploaded[fname] = data
-        return {"id": f"up_{fname}", "name": fname, "local_sha256": sha256(data).hexdigest()}
+        return {
+            "id": f"up_{fname}",
+            "name": fname,
+            "local_sha256": sha256(data).hexdigest(),
+        }
 
     res = run_batch_dataset_production(
         verified_pair_keys=list(payloads.keys()),
         payload_provider=lambda k: payloads.get(k),
         output_dir=tmp_path / "batches",
         upload_fn=_upload,
-        feature_lookup=lambda gid, _cut: {"terrain_features": {"terrain_elevation_m": 420.0}},
+        feature_lookup=lambda gid, _cut: {
+            "terrain_features": {"terrain_elevation_m": 420.0}
+        },
         require_parquet=False,
         cleanup_local_after_upload=True,
         is_synthetic=True,
@@ -731,7 +927,9 @@ def test_real_batch_dataset_production_qa_and_leakage_audit(tmp_path: Path) -> N
         gz_name = Path(b["jsonl_gz_path"]).name
         p = verify_dir / gz_name
         p.write_bytes(uploaded[gz_name])
-        qa_inputs.append({"jsonl_gz_path": str(p), "jsonl_gz_sha256": b["jsonl_gz_sha256"]})
+        qa_inputs.append(
+            {"jsonl_gz_path": str(p), "jsonl_gz_sha256": b["jsonl_gz_sha256"]}
+        )
 
     qa, split_manifest = run_dataset_qa_and_split(
         batch_files=qa_inputs,
@@ -743,7 +941,9 @@ def test_real_batch_dataset_production_qa_and_leakage_audit(tmp_path: Path) -> N
     assert qa.valid_negative_labels == 4
     assert qa.unknown_or_excluded_labels == 6
     assert qa.feature_missingness["terrain_elevation_m"] == 0.0
-    assert qa.feature_missingness["met_temp_2m_c"] == 1.0  # Missing features NEVER fabricated!
+    assert (
+        qa.feature_missingness["met_temp_2m_c"] == 1.0
+    )  # Missing features NEVER fabricated!
     assert qa.event_group_leakage_violations == 0
     assert qa.spatial_leakage_violations == 0
     assert qa.temporal_leakage_violations == 0
@@ -754,15 +954,31 @@ def test_real_batch_dataset_production_qa_and_leakage_audit(tmp_path: Path) -> N
 def test_leakage_auditor_catches_tampered_split() -> None:
     base = datetime(2023, 7, 1, 0, 0, tzinfo=UTC)
     s1 = DatasetSampleRecord(
-        sample_id="s1", grid_id="g1", spatial_support={"crs": "EPSG:32635"},
-        observation_time=base + timedelta(hours=24), information_cutoff_time=base,
-        forecast_horizon=24, meteorological_features={}, drought_features={},
-        vegetation_features={}, terrain_features={}, fire_target=1,
+        sample_id="s1",
+        grid_id="g1",
+        spatial_support={"crs": "EPSG:32635"},
+        observation_time=base + timedelta(hours=24),
+        information_cutoff_time=base,
+        forecast_horizon=24,
+        meteorological_features={},
+        drought_features={},
+        vegetation_features={},
+        terrain_features={},
+        fire_target=1,
         observation_status=WildfireObservationStatus.FIRE_DETECTED,
-        label_quality=LabelQualityGrade.HIGH_VERIFIED, independent_event_id="evt_leak",
-        source_revision="v1", provenance={}, is_synthetic=True,
+        label_quality=LabelQualityGrade.HIGH_VERIFIED,
+        independent_event_id="evt_leak",
+        source_revision="v1",
+        provenance={},
+        is_synthetic=True,
     )
-    s2 = s1.model_copy(update={"sample_id": "s2", "information_cutoff_time": base + timedelta(days=10), "observation_time": base + timedelta(days=11)})
+    s2 = s1.model_copy(
+        update={
+            "sample_id": "s2",
+            "information_cutoff_time": base + timedelta(days=10),
+            "observation_time": base + timedelta(days=11),
+        }
+    )
     tampered_split = {
         "train_end_utc": (base + timedelta(days=5)).isoformat(),
         "val_end_utc": (base + timedelta(days=20)).isoformat(),
@@ -781,14 +997,18 @@ def test_safe_zip_extraction_and_clean_bundle_import_smoke(tmp_path: Path) -> No
         zf.writestr("../escape.py", "print('evil')")
     bad_sha = sha256(bad_zip.read_bytes()).hexdigest()
     with pytest.raises(SourceBundleSecurityError, match="Unsafe ZIP path"):
-        safe_extract_source_bundle_zip(zip_path=bad_zip, expected_sha256=bad_sha, dest_dir=tmp_path / "out_bad")
+        safe_extract_source_bundle_zip(
+            zip_path=bad_zip, expected_sha256=bad_sha, dest_dir=tmp_path / "out_bad"
+        )
 
     # 2. Build real source bundle, safely extract, and import in clean isolated Python subprocess
     from scripts.wildfire_archive_dataset import build_kaggle_dataset_source_bundle
 
     zpath, _, digest = build_kaggle_dataset_source_bundle(tmp_path / "rel")
     extract_dir = tmp_path / "extracted"
-    res = safe_extract_source_bundle_zip(zip_path=zpath, expected_sha256=digest, dest_dir=extract_dir)
+    res = safe_extract_source_bundle_zip(
+        zip_path=zpath, expected_sha256=digest, dest_dir=extract_dir
+    )
     assert res["verified"] is True
 
     # Clean Python import smoke test with PYTHONPATH strictly limited to extracted bundle
@@ -869,8 +1089,14 @@ def _make_mini_feature_bundle_zip(tmp_path: Path) -> tuple[Path, str]:
         "land_cover_worldcover_2021_229.json": _js(
             {
                 "cells": {
-                    "r001_c001": {"veg_worldcover_forest_frac": 0.72, "veg_worldcover_water_frac": 0.0},
-                    "r001_c002": {"veg_worldcover_forest_frac": 0.45, "veg_worldcover_water_frac": 0.05},
+                    "r001_c001": {
+                        "veg_worldcover_forest_frac": 0.72,
+                        "veg_worldcover_water_frac": 0.0,
+                    },
+                    "r001_c002": {
+                        "veg_worldcover_forest_frac": 0.45,
+                        "veg_worldcover_water_frac": 0.05,
+                    },
                 }
             }
         ),
@@ -931,7 +1157,9 @@ def _make_mini_feature_bundle_zip(tmp_path: Path) -> tuple[Path, str]:
         {
             "schema_version": FEATURE_BUNDLE_SCHEMA_VERSION,
             "built_at_utc": "2026-12-29T00:00:00+00:00",
-            "unavailable_variables": [{"variable_id": "veg_vci_vhi", "status": "INSUFFICIENT_INPUTS"}],
+            "unavailable_variables": [
+                {"variable_id": "veg_vci_vhi", "status": "INSUFFICIENT_INPUTS"}
+            ],
             "files": file_hashes,
         }
     )
@@ -981,16 +1209,28 @@ def test_full_notebook_sequential_offline_execution_with_synthetic_fixtures(
             prim_recs = [
                 {
                     "cell_key": "r001_c001",
-                    "class_counts": {"clear_land": 100, "clouds": 5, "nominal_confidence_fire": 2 if day_i == 2 else 0},
+                    "class_counts": {
+                        "clear_land": 100,
+                        "clouds": 5,
+                        "nominal_confidence_fire": 2 if day_i == 2 else 0,
+                    },
                     "metrics": {"land_observation_opportunity": 0.95},
                 },
                 {
                     "cell_key": "r001_c002",
-                    "class_counts": {"clear_land": 110, "clouds": 4, "nominal_confidence_fire": 0},
+                    "class_counts": {
+                        "clear_land": 110,
+                        "clouds": 4,
+                        "nominal_confidence_fire": 0,
+                    },
                     "metrics": {"land_observation_opportunity": 0.96},
                 },
             ]
-            blob = _valid_coverage_payload(pk, acq_ts=f"2023-07-0{day_i}T{hour:02d}:00:00.000Z", primary_cell_records=prim_recs)
+            blob = _valid_coverage_payload(
+                pk,
+                acq_ts=f"2023-07-0{day_i}T{hour:02d}:00:00.000Z",
+                primary_cell_records=prim_recs,
+            )
             bsha = sha256(blob).hexdigest()
             mock_drive.seed_file(pkg_proc_id, f"{pk}.coverage.json", blob)
             pairs_spec.append({"pair_key": pk, "platform": "NOAA-20"})
@@ -1002,7 +1242,14 @@ def test_full_notebook_sequential_offline_execution_with_synthetic_fixtures(
                 "output_byte_size": len(blob),
             }
             journal_lines.append(
-                json.dumps({"event": "PAIR_COMMITTED", "pair_key": pk, "package_id": "pkg-04", "output_sha256": bsha})
+                json.dumps(
+                    {
+                        "event": "PAIR_COMMITTED",
+                        "pair_key": pk,
+                        "package_id": "pkg-04",
+                        "output_sha256": bsha,
+                    }
+                )
             )
 
     mock_drive.seed_file(
@@ -1028,7 +1275,9 @@ def test_full_notebook_sequential_offline_execution_with_synthetic_fixtures(
             }
         ).encode("utf-8"),
     )
-    mock_drive.seed_file(ck_id, "commit_journal.jsonl", ("\n".join(journal_lines) + "\n").encode("utf-8"))
+    mock_drive.seed_file(
+        ck_id, "commit_journal.jsonl", ("\n".join(journal_lines) + "\n").encode("utf-8")
+    )
     mock_drive.seed_file(
         man_id,
         "progress_summary.json",
@@ -1067,7 +1316,10 @@ def test_full_notebook_sequential_offline_execution_with_synthetic_fixtures(
     assert ns["qa_report"].feature_missingness["met_temp_2m_c"] == 0.0
     assert ns["qa_report"].feature_missingness["drought_spi_3"] == 0.0
     assert ns["qa_report"].feature_missingness["veg_vci"] == 1.0  # Never fabricated!
-    assert ns["qa_report"].readiness_status == DatasetReadinessStatus.MODEL_DATA_INSUFFICIENT
+    assert (
+        ns["qa_report"].readiness_status
+        == DatasetReadinessStatus.MODEL_DATA_INSUFFICIENT
+    )
 
     report_names = {f["name"] for f in mock_drive.list_children(ns["ML_REPORTS_ID"])}
     assert any(n.endswith("legacy_pilot_reconciliation.json") for n in report_names)
@@ -1084,7 +1336,9 @@ def test_legacy_pilot_reconciliation_accepts_valid_and_rejects_fake() -> None:
     pkg_idx: dict[str, str] = {}
 
     for pk in LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS:
-        raw = _valid_coverage_payload(pk, platform=pk.split("_")[0], acq_ts="2021-05-01T11:00:00.000Z")
+        raw = _valid_coverage_payload(
+            pk, platform=pk.split("_")[0], acq_ts="2021-05-01T11:00:00.000Z"
+        )
         bsha = sha256(raw).hexdigest()
         blobs[pk] = raw
         pkg_idx[pk] = "pkg-04"
@@ -1111,15 +1365,43 @@ def test_legacy_pilot_reconciliation_accepts_valid_and_rejects_fake() -> None:
     sha_np = sha256(raw_np).hexdigest()
     blobs[fake_non_pilot] = raw_np
     pkg_idx[fake_non_pilot] = "pkg-05"
-    ledger_recs[fake_non_pilot] = {"pair_key": fake_non_pilot, "status": "COMPLETED", "reused_from_pilot": False, "output_sha256": sha_np}
-    entries.append({"pair_key": fake_non_pilot, "package_id": "pkg-05", "manifest_sha256": sha_np, "drive_metadata_sha256": sha_np, "expected_byte_size": len(raw_np), "duplicate_remote_file_count": 1})
+    ledger_recs[fake_non_pilot] = {
+        "pair_key": fake_non_pilot,
+        "status": "COMPLETED",
+        "reused_from_pilot": False,
+        "output_sha256": sha_np,
+    }
+    entries.append(
+        {
+            "pair_key": fake_non_pilot,
+            "package_id": "pkg-05",
+            "manifest_sha256": sha_np,
+            "drive_metadata_sha256": sha_np,
+            "expected_byte_size": len(raw_np),
+            "duplicate_remote_file_count": 1,
+        }
+    )
 
     fake_bad_hash = "Suomi-NPP_20210502T000000.000Z"
     raw_bh = _valid_coverage_payload(fake_bad_hash)
     blobs[fake_bad_hash] = raw_bh
     pkg_idx[fake_bad_hash] = "pkg-04"
-    ledger_recs[fake_bad_hash] = {"pair_key": fake_bad_hash, "status": "COMPLETED", "reused_from_pilot": True, "output_sha256": "0" * 64}
-    entries.append({"pair_key": fake_bad_hash, "package_id": "pkg-04", "manifest_sha256": "0" * 64, "drive_metadata_sha256": "0" * 64, "expected_byte_size": len(raw_bh), "duplicate_remote_file_count": 1})
+    ledger_recs[fake_bad_hash] = {
+        "pair_key": fake_bad_hash,
+        "status": "COMPLETED",
+        "reused_from_pilot": True,
+        "output_sha256": "0" * 64,
+    }
+    entries.append(
+        {
+            "pair_key": fake_bad_hash,
+            "package_id": "pkg-04",
+            "manifest_sha256": "0" * 64,
+            "drive_metadata_sha256": "0" * 64,
+            "expected_byte_size": len(raw_bh),
+            "duplicate_remote_file_count": 1,
+        }
+    )
 
     recs, _ = audit_archive_files(
         manifest_entries=entries,
@@ -1138,7 +1420,11 @@ def test_legacy_pilot_reconciliation_accepts_valid_and_rejects_fake() -> None:
     assert art.fabricated_pair_committed_events == 0
     assert art.reconciled_count == 5
     assert {r.pair_key for r in art.records} == set(LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS)
-    assert all(r.reconciled_status == "VERIFIED_LEGACY_PILOT_REUSE" and r.original_audit_qc_status == "FAIL" for r in art.records)
+    assert all(
+        r.reconciled_status == "VERIFIED_LEGACY_PILOT_REUSE"
+        and r.original_audit_qc_status == "FAIL"
+        for r in art.records
+    )
     rejected_keys = {c["pair_key"] for c in art.rejected_candidates}
     assert rejected_keys == {fake_non_pilot, fake_bad_hash}
 
@@ -1153,7 +1439,9 @@ def test_legacy_pilot_reconciliation_accepts_valid_and_rejects_fake() -> None:
         source_bundle_sha256="b" * 64,
         stage="AUDIT_IN_PROGRESS",
         completed_pair_keys=(),
-        failed_pair_results={pk: {"qc_status": "FAIL"} for pk in LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS},
+        failed_pair_results={
+            pk: {"qc_status": "FAIL"} for pk in LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS
+        },
         pending_pair_keys=(),
     )
     updated_ckpt = apply_legacy_pilot_reconciliation_to_checkpoint(
@@ -1176,7 +1464,9 @@ def test_legacy_pilot_reconciliation_accepts_valid_and_rejects_fake() -> None:
     assert not ok_strict
 
 
-def test_checkpoint_v34_migration_evidence_reuse_and_14_pair_proof(tmp_path: Path) -> None:
+def test_checkpoint_v34_migration_evidence_reuse_and_14_pair_proof(
+    tmp_path: Path,
+) -> None:
     """Verify Checkpoint v34 bundle-upgrade migration, 0B evidence reuse, and 14-pair counter proof."""
     drive = InMemoryMockDrive()
     out_id = drive.ensure_ml_dataset_output_folder(drive.root_id)
@@ -1192,34 +1482,60 @@ def test_checkpoint_v34_migration_evidence_reuse_and_14_pair_proof(tmp_path: Pat
     fp = compute_manifest_fingerprint(
         manifest_pair_keys=manifest_keys,
         package_index_by_pair={"p1": "pkg-04", "p2": "pkg-04"},
-        ledger_pair_records={"p1": {"output_sha256": p1_sha}, "p2": {"output_sha256": p2_sha}},
+        ledger_pair_records={
+            "p1": {"output_sha256": p1_sha},
+            "p2": {"output_sha256": p2_sha},
+        },
     )
 
     # Session 1 on prior PR #69 bundle writes checkpoint v34 with p1 PASS
     mgr_old = DriveCheckpointManager(
-        drive=drive, checkpoints_folder_id=ckpt_folder, local_work_dir=tmp_path / "old",
-        session_id="old_sess", manifest_fingerprint=fp, source_bundle_sha256=prior_bundle_sha,
+        drive=drive,
+        checkpoints_folder_id=ckpt_folder,
+        local_work_dir=tmp_path / "old",
+        session_id="old_sess",
+        manifest_fingerprint=fp,
+        source_bundle_sha256=prior_bundle_sha,
     )
     ckpt = mgr_old.load_latest_checkpoint(manifest_pair_keys=manifest_keys)
     recs1, _ = audit_archive_files(
-        manifest_entries=[{"pair_key": "p1", "package_id": "pkg-04", "manifest_sha256": p1_sha, "drive_metadata_sha256": p1_sha, "expected_byte_size": len(p1_raw)}],
-        commit_journal_keys={"p1"}, package_index_by_pair={"p1": "pkg-04"},
-        chunk_provider=lambda _e: [p1_raw], archive_root_label="TEST", execution_environment="LOCAL_OFFLINE_TEST",
+        manifest_entries=[
+            {
+                "pair_key": "p1",
+                "package_id": "pkg-04",
+                "manifest_sha256": p1_sha,
+                "drive_metadata_sha256": p1_sha,
+                "expected_byte_size": len(p1_raw),
+            }
+        ],
+        commit_journal_keys={"p1"},
+        package_index_by_pair={"p1": "pkg-04"},
+        chunk_provider=lambda _e: [p1_raw],
+        archive_root_label="TEST",
+        execution_environment="LOCAL_OFFLINE_TEST",
     )
     ckpt = merge_audit_records_into_checkpoint(
         checkpoint=ckpt.model_copy(update={"checkpoint_version": 33}),
-        records=recs1, manifest_pair_keys=manifest_keys,
-        drive_scientific_bytes_read=len(p1_raw), wall_seconds_elapsed=10.0,
+        records=recs1,
+        manifest_pair_keys=manifest_keys,
+        drive_scientific_bytes_read=len(p1_raw),
+        wall_seconds_elapsed=10.0,
     )
     pub = mgr_old.publish_checkpoint(ckpt)
     assert pub["checkpoint"].checkpoint_version == 34
 
     # Session 2 on new R2 bundle migrates v34 checkpoint cleanly without losing p1 evidence!
     mgr_new = DriveCheckpointManager(
-        drive=drive, checkpoints_folder_id=ckpt_folder, local_work_dir=tmp_path / "new",
-        session_id="new_sess", manifest_fingerprint=fp, source_bundle_sha256=new_bundle_sha,
+        drive=drive,
+        checkpoints_folder_id=ckpt_folder,
+        local_work_dir=tmp_path / "new",
+        session_id="new_sess",
+        manifest_fingerprint=fp,
+        source_bundle_sha256=new_bundle_sha,
     )
-    migrated = mgr_new.load_latest_checkpoint(manifest_pair_keys=manifest_keys, strict_compatibility=True)
+    migrated = mgr_new.load_latest_checkpoint(
+        manifest_pair_keys=manifest_keys, strict_compatibility=True
+    )
     assert migrated.migrated_from_checkpoint_version == 34
     assert migrated.previous_source_bundle_sha256 == prior_bundle_sha
     assert migrated.source_bundle_sha256 == new_bundle_sha
@@ -1229,8 +1545,20 @@ def test_checkpoint_v34_migration_evidence_reuse_and_14_pair_proof(tmp_path: Pat
     reuse = verify_and_reuse_audit_evidence(
         checkpoint=migrated,
         audit_entries=[
-            {"pair_key": "p1", "manifest_sha256": p1_sha, "drive_metadata_sha256": p1_sha, "expected_byte_size": len(p1_raw), "duplicate_remote_file_count": 1},
-            {"pair_key": "p2", "manifest_sha256": p2_sha, "drive_metadata_sha256": p2_sha, "expected_byte_size": len(p2_raw), "duplicate_remote_file_count": 1},
+            {
+                "pair_key": "p1",
+                "manifest_sha256": p1_sha,
+                "drive_metadata_sha256": p1_sha,
+                "expected_byte_size": len(p1_raw),
+                "duplicate_remote_file_count": 1,
+            },
+            {
+                "pair_key": "p2",
+                "manifest_sha256": p2_sha,
+                "drive_metadata_sha256": p2_sha,
+                "expected_byte_size": len(p2_raw),
+                "duplicate_remote_file_count": 1,
+            },
         ],
     )
     assert reuse["reused_pair_keys"] == ("p1",)
@@ -1239,7 +1567,15 @@ def test_checkpoint_v34_migration_evidence_reuse_and_14_pair_proof(tmp_path: Pat
     # Tampered saved audit artifact SHA-256 forces full re-audit (fail-closed)
     tampered = verify_and_reuse_audit_evidence(
         checkpoint=migrated,
-        audit_entries=[{"pair_key": "p1", "manifest_sha256": p1_sha, "drive_metadata_sha256": p1_sha, "expected_byte_size": len(p1_raw), "duplicate_remote_file_count": 1}],
+        audit_entries=[
+            {
+                "pair_key": "p1",
+                "manifest_sha256": p1_sha,
+                "drive_metadata_sha256": p1_sha,
+                "expected_byte_size": len(p1_raw),
+                "duplicate_remote_file_count": 1,
+            }
+        ],
         expected_audit_records_sha256="a" * 64,
         actual_audit_records_sha256="b" * 64,
     )
@@ -1248,7 +1584,9 @@ def test_checkpoint_v34_migration_evidence_reuse_and_14_pair_proof(tmp_path: Pat
 
     # 14-pair canonical proof: 14/14 overlap with manifest -> canonical 8189 vs cumulative 8203 separated
     assert len(LOCAL_JUL2021_BLOCK_14_PAIR_KEYS) == 14
-    manifest_sim = list(LOCAL_JUL2021_BLOCK_14_PAIR_KEYS) + [f"pair_{i:04d}" for i in range(8189 - 14)]
+    manifest_sim = list(LOCAL_JUL2021_BLOCK_14_PAIR_KEYS) + [
+        f"pair_{i:04d}" for i in range(8189 - 14)
+    ]
     rep = reconcile_archive_counts(
         reference_baseline_count=8193,
         manifest_pair_keys=manifest_sim,
@@ -1261,12 +1599,17 @@ def test_checkpoint_v34_migration_evidence_reuse_and_14_pair_proof(tmp_path: Pat
         drive_audit_executed=True,
     )
     assert rep.canonical_archive_integrity_status == "VERIFIED_CANONICAL_8189_COMPLETE"
-    assert rep.historical_cumulative_counter_status == "EXPLAINED_DOUBLE_COUNTED_LOCAL_BLOCK"
+    assert (
+        rep.historical_cumulative_counter_status
+        == "EXPLAINED_DOUBLE_COUNTED_LOCAL_BLOCK"
+    )
     assert len(rep.local_historical_overlap_with_manifest) == 14
     assert len(rep.local_historical_outside_manifest) == 0
 
 
-def test_feature_store_real_temporal_matching_and_multi_session_resume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_feature_store_real_temporal_matching_and_multi_session_resume(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Verify strict temporal alignment in WildfireFeatureStore and multi-session chunked resume."""
     zpath, zsha = _make_mini_feature_bundle_zip(tmp_path)
     store = WildfireFeatureStore.from_verified_zip(
@@ -1277,7 +1620,9 @@ def test_feature_store_real_temporal_matching_and_multi_session_resume(tmp_path:
 
     # Cutoff on 2023-07-05 MUST use 2023-06 drought (-1.25), NOT 2023-07 (-2.80),
     # and MUST use 2023-06-25 VNP13A1 (0.54), NOT 2023-07-19 (0.11)!
-    feats, meta = store.lookup_features_with_metadata("r001_c001", datetime(2023, 7, 5, 0, 0, tzinfo=UTC))
+    feats, meta = store.lookup_features_with_metadata(
+        "r001_c001", datetime(2023, 7, 5, 0, 0, tzinfo=UTC)
+    )
     assert feats["drought_features"]["drought_spi_3"] == -1.25
     assert feats["vegetation_features"]["veg_ndvi_16d"] == 0.54
     assert feats["vegetation_features"]["veg_vci"] is None
@@ -1290,7 +1635,9 @@ def test_feature_store_real_temporal_matching_and_multi_session_resume(tmp_path:
         for hour in (1, 13):
             pk = f"NOAA-20_{ym_str}02T{hour:02d}0000.000Z"
             payloads[pk] = json.loads(
-                _valid_coverage_payload(pk, acq_ts=f"{ym_str[:4]}-{ym_str[4:6]}-02T{hour:02d}:00:00.000Z")
+                _valid_coverage_payload(
+                    pk, acq_ts=f"{ym_str[:4]}-{ym_str[4:6]}-02T{hour:02d}:00:00.000Z"
+                )
             )
 
     committed_log: list[str] = []
@@ -1346,7 +1693,9 @@ def test_security_readonly_drive_and_redaction() -> None:
     fake_secret = "GOCSPX" + "-unit-test-placeholder"
     fake_refresh = "1//" + "0gUnitTestPlaceholder"
     fake_access = "ya29." + "UnitTestPlaceholder"
-    raw_log = f"Authorization: Bearer {fake_access} secret={fake_secret} rt={fake_refresh}"
+    raw_log = (
+        f"Authorization: Bearer {fake_access} secret={fake_secret} rt={fake_refresh}"
+    )
     redacted = redact_secret_text(raw_log, extra_secrets=(fake_secret, fake_refresh))
     assert fake_secret not in redacted
     assert "ya29." not in redacted
@@ -1359,9 +1708,19 @@ def test_spatial_resume_regression_v34_and_prehotfix_r2_never_reports_complete_o
     """Verify v34 empty spatial state and R2 pre-hotfix 5-pair v1 state are NEVER reported complete."""
     from afet360_api.wildfire_archive.contracts import ArchiveAuditCheckpoint
 
-    # Both PR #69 v34 and R2 pre-hotfix bundle hashes must be approved for safe migration
-    assert "49678f5a3af1e9c08f582e2a7f9f73ff9c524107ff0c3a8f456b3ea75f80a67a" in APPROVED_PRIOR_BUNDLE_SHA256S
-    assert "dd807c95dd8092223e0ef36fd73af6a4ac34f4eb638ced998cb688bb9ec73cb7" in APPROVED_PRIOR_BUNDLE_SHA256S
+    # PR #69 v34, R2 pre-hotfix, and R2 spatial-resume hotfix bundle hashes must be approved for safe migration
+    assert (
+        "49678f5a3af1e9c08f582e2a7f9f73ff9c524107ff0c3a8f456b3ea75f80a67a"
+        in APPROVED_PRIOR_BUNDLE_SHA256S
+    )
+    assert (
+        "dd807c95dd8092223e0ef36fd73af6a4ac34f4eb638ced998cb688bb9ec73cb7"
+        in APPROVED_PRIOR_BUNDLE_SHA256S
+    )
+    assert (
+        "c5bc9307f1ee6d314448ad78650e430b10214d0381747f0b5db2ccb958a31e4f"
+        in APPROVED_PRIOR_BUNDLE_SHA256S
+    )
 
     manifest_keys = [f"NOAA-20_202107{d:02d}T100000.000Z" for d in range(1, 11)] + list(
         LEGACY_PKG04_PILOT_REUSE_PAIR_KEYS
@@ -1397,11 +1756,15 @@ def test_spatial_resume_regression_v34_and_prehotfix_r2_never_reports_complete_o
     assert assess_v34["requires_dataset_stream_reconstruction"] is True
     assert assess_v34["missing_spatial_pair_count"] == len(manifest_keys)
 
-    acc_v34 = SpatialCoverageAccumulator.from_state_dict(ckpt_v34.spatial_coverage_state)
+    acc_v34 = SpatialCoverageAccumulator.from_state_dict(
+        ckpt_v34.spatial_coverage_state
+    )
     sum_v34 = acc_v34.build_summary(expected_pair_keys=manifest_keys)
     assert sum_v34.spatial_coverage_complete is False
     assert sum_v34.coverage_completeness_status == "EMPTY_NOT_COMPUTED"
-    assert sum_v34.observed_primary_cells_with_valid_passes == 0  # NEVER fabricated from aggregate 199!
+    assert (
+        sum_v34.observed_primary_cells_with_valid_passes == 0
+    )  # NEVER fabricated from aggregate 199!
     assert sum_v34.primary_cells_with_fire_detected == 0
     assert sum_v34.mean_overpasses_per_day is None
 
@@ -1432,14 +1795,18 @@ def test_spatial_resume_regression_v34_and_prehotfix_r2_never_reports_complete_o
     assert assess_r2["accumulated_pair_count"] == 5
     assert assess_r2["missing_spatial_pair_count"] == len(manifest_keys) - 5
 
-    acc_r2 = SpatialCoverageAccumulator.from_state_dict(ckpt_r2_pre.spatial_coverage_state)
+    acc_r2 = SpatialCoverageAccumulator.from_state_dict(
+        ckpt_r2_pre.spatial_coverage_state
+    )
     sum_r2 = acc_r2.build_summary(expected_pair_keys=manifest_keys)
     assert sum_r2.spatial_coverage_complete is False
     assert sum_r2.coverage_completeness_status == "PARTIAL_RESUMED_STATE_INCOMPLETE"
     assert sum_r2.accumulated_pair_count == 5
     assert sum_r2.expected_total_pairs == len(manifest_keys)
     assert sum_r2.missing_spatial_pair_count == len(manifest_keys) - 5
-    assert sum_r2.mean_overpasses_per_day is None  # Never report misleading 5.0 from 1-day subset!
+    assert (
+        sum_r2.mean_overpasses_per_day is None
+    )  # Never report misleading 5.0 from 1-day subset!
 
     # Contract fail-closed guard: incomplete spatial summary can NEVER be marked complete
     with pytest.raises(ValueError, match="can NEVER be marked as complete"):
@@ -1459,7 +1826,9 @@ def test_spatial_resume_regression_v34_and_prehotfix_r2_never_reports_complete_o
     _ = tmp_path
 
 
-def test_spatial_resume_preserves_fire_cells_time_span_and_pair_ids_across_sessions() -> None:
+def test_spatial_resume_preserves_fire_cells_time_span_and_pair_ids_across_sessions() -> (
+    None
+):
     """Verify monotonic union preserves fire cells, temporal span, and observation IDs on resume."""
     from afet360_api.wildfire_archive.contracts import ArchiveAuditCheckpoint
 
@@ -1470,10 +1839,16 @@ def test_spatial_resume_preserves_fire_cells_time_span_and_pair_ids_across_sessi
             "NOAA-20_20210215T100000.000Z",
             acq_ts="2021-02-15T10:00:00.000Z",
             primary_cell_records=[
-                {"cell_key": "r010_c010", "class_counts": {"clear_land": 90, "high_confidence_fire": 3}},
+                {
+                    "cell_key": "r010_c010",
+                    "class_counts": {"clear_land": 90, "high_confidence_fire": 3},
+                },
             ],
             sensitivity_cell_records=[
-                {"cell_key": "s010_c010", "class_counts": {"clear_land": 40, "high_confidence_fire": 2}},
+                {
+                    "cell_key": "s010_c010",
+                    "class_counts": {"clear_land": 40, "high_confidence_fire": 2},
+                },
             ],
         )
     )
@@ -1482,10 +1857,16 @@ def test_spatial_resume_preserves_fire_cells_time_span_and_pair_ids_across_sessi
             "NOAA-20_20251031T220000.000Z",
             acq_ts="2025-10-31T22:00:00.000Z",
             primary_cell_records=[
-                {"cell_key": "r011_c011", "class_counts": {"clear_land": 100, "nominal_confidence_fire": 0}},
+                {
+                    "cell_key": "r011_c011",
+                    "class_counts": {"clear_land": 100, "nominal_confidence_fire": 0},
+                },
             ],
             sensitivity_cell_records=[
-                {"cell_key": "s011_c011", "class_counts": {"clear_land": 50, "nominal_confidence_fire": 0}},
+                {
+                    "cell_key": "s011_c011",
+                    "class_counts": {"clear_land": 50, "nominal_confidence_fire": 0},
+                },
             ],
         )
     )
@@ -1507,20 +1888,38 @@ def test_spatial_resume_preserves_fire_cells_time_span_and_pair_ids_across_sessi
                 platform=pk.split("_")[0],
                 acq_ts=f"2021-05-01T0{i}:30:00.000Z",
                 primary_cell_records=[
-                    {"cell_key": "r012_c012", "class_counts": {"clear_land": 80, "nominal_confidence_fire": 0}},
+                    {
+                        "cell_key": "r012_c012",
+                        "class_counts": {
+                            "clear_land": 80,
+                            "nominal_confidence_fire": 0,
+                        },
+                    },
                 ],
                 sensitivity_cell_records=[
-                    {"cell_key": "s012_c012", "class_counts": {"clear_land": 45, "nominal_confidence_fire": 0}},
+                    {
+                        "cell_key": "s012_c012",
+                        "class_counts": {
+                            "clear_land": 45,
+                            "nominal_confidence_fire": 0,
+                        },
+                    },
                 ],
             )
         )
         acc2_only_pilot.update_from_payload(p_pilot, source="AUDIT_STREAM_FULL")
 
     # Monotonic merge via merge_spatial_coverage_states AND merge_audit_records_into_checkpoint
-    merged_state = merge_spatial_coverage_states(state1, acc2_only_pilot.to_state_dict())
+    merged_state = merge_spatial_coverage_states(
+        state1, acc2_only_pilot.to_state_dict()
+    )
     merged_acc = SpatialCoverageAccumulator.from_state_dict(merged_state)
 
-    all_keys = ["NOAA-20_20210215T100000.000Z", "NOAA-20_20251031T220000.000Z", *pilot_keys]
+    all_keys = [
+        "NOAA-20_20210215T100000.000Z",
+        "NOAA-20_20251031T220000.000Z",
+        *pilot_keys,
+    ]
     summary = merged_acc.build_summary(expected_pair_keys=all_keys)
     assert summary.spatial_coverage_complete is True
     assert summary.coverage_completeness_status == "COMPLETE_ALL_VERIFIED_PAIRS"
@@ -1569,13 +1968,13 @@ def test_dataset_production_labeling_immune_to_spatial_resume_bug_and_reconstruc
     payloads: dict[str, dict[str, Any]] = {}
     may_keys = [
         "Suomi-NPP_20210501T003000.000Z",  # legacy pilot (no fire)
-        "NOAA-20_20210501T110000.000Z",    # legacy pilot (no fire)
-        "NOAA-20_20210515T010000.000Z",    # PASS (fire on r001_c001)
-        "NOAA-20_20210515T130000.000Z",    # PASS (no fire)
+        "NOAA-20_20210501T110000.000Z",  # legacy pilot (no fire)
+        "NOAA-20_20210515T010000.000Z",  # PASS (fire on r001_c001)
+        "NOAA-20_20210515T130000.000Z",  # PASS (no fire)
     ]
     jul_keys = [
-        "NOAA-20_20230702T010000.000Z",    # PASS (fire on r001_c002)
-        "NOAA-20_20230702T130000.000Z",    # PASS (no fire)
+        "NOAA-20_20230702T010000.000Z",  # PASS (fire on r001_c002)
+        "NOAA-20_20230702T130000.000Z",  # PASS (no fire)
     ]
     for pk in may_keys:
         day = pk.split("_")[1][:8]
@@ -1589,17 +1988,28 @@ def test_dataset_production_labeling_immune_to_spatial_resume_bug_and_reconstruc
                 primary_cell_records=[
                     {
                         "cell_key": "r001_c001",
-                        "class_counts": {"clear_land": 100, "clouds": 5, "high_confidence_fire": 3 if has_fire_c1 else 0},
+                        "class_counts": {
+                            "clear_land": 100,
+                            "clouds": 5,
+                            "high_confidence_fire": 3 if has_fire_c1 else 0,
+                        },
                     },
                     {
                         "cell_key": "r001_c002",
-                        "class_counts": {"clear_land": 110, "clouds": 4, "nominal_confidence_fire": 0},
+                        "class_counts": {
+                            "clear_land": 110,
+                            "clouds": 4,
+                            "nominal_confidence_fire": 0,
+                        },
                     },
                 ],
                 sensitivity_cell_records=[
                     {
                         "cell_key": "s001_c001",
-                        "class_counts": {"clear_land": 50, "high_confidence_fire": 2 if has_fire_c1 else 0},
+                        "class_counts": {
+                            "clear_land": 50,
+                            "high_confidence_fire": 2 if has_fire_c1 else 0,
+                        },
                     },
                 ],
             )
@@ -1614,17 +2024,28 @@ def test_dataset_production_labeling_immune_to_spatial_resume_bug_and_reconstruc
                 primary_cell_records=[
                     {
                         "cell_key": "r001_c001",
-                        "class_counts": {"clear_land": 100, "clouds": 5, "nominal_confidence_fire": 0},
+                        "class_counts": {
+                            "clear_land": 100,
+                            "clouds": 5,
+                            "nominal_confidence_fire": 0,
+                        },
                     },
                     {
                         "cell_key": "r001_c002",
-                        "class_counts": {"clear_land": 110, "clouds": 4, "high_confidence_fire": 4 if has_fire_c2 else 0},
+                        "class_counts": {
+                            "clear_land": 110,
+                            "clouds": 4,
+                            "high_confidence_fire": 4 if has_fire_c2 else 0,
+                        },
                     },
                 ],
                 sensitivity_cell_records=[
                     {
                         "cell_key": "s001_c002",
-                        "class_counts": {"clear_land": 60, "high_confidence_fire": 3 if has_fire_c2 else 0},
+                        "class_counts": {
+                            "clear_land": 60,
+                            "high_confidence_fire": 3 if has_fire_c2 else 0,
+                        },
                     },
                 ],
             )
@@ -1659,12 +2080,16 @@ def test_dataset_production_labeling_immune_to_spatial_resume_bug_and_reconstruc
     assert s1_summary.primary_cells_with_fire_detected == 1
 
     # Session 2: resumes from serialized Session 1 spatial_coverage_state, commits 2023-07
-    acc_sess2 = SpatialCoverageAccumulator.from_state_dict(res1["spatial_coverage_state"])
+    acc_sess2 = SpatialCoverageAccumulator.from_state_dict(
+        res1["spatial_coverage_state"]
+    )
     res2 = run_batch_dataset_production(
         verified_pair_keys=all_verified_keys,
         payload_provider=_provider,
         output_dir=tmp_path / "ds_hotfix",
-        already_committed_partitions={str(b["partition_key"]) for b in committed_batches},
+        already_committed_partitions={
+            str(b["partition_key"]) for b in committed_batches
+        },
         on_partition_committed=lambda b: committed_batches.append(b),
         spatial_accumulator=acc_sess2,
         is_synthetic=True,
@@ -1682,10 +2107,16 @@ def test_dataset_production_labeling_immune_to_spatial_resume_bug_and_reconstruc
     assert final_spatial.accumulated_pair_count == 6
     assert final_spatial.missing_spatial_pair_count == 0
     assert final_spatial.primary_cells_with_fire_detected == 2  # r001_c001 + r001_c002
-    assert final_spatial.sensitivity_cells_with_fire_detected == 2  # s001_c001 + s001_c002
+    assert (
+        final_spatial.sensitivity_cells_with_fire_detected == 2
+    )  # s001_c001 + s001_c002
     assert final_spatial.observed_primary_cells_with_valid_passes == 2
-    assert final_spatial.temporal_span_start_utc == datetime(2021, 5, 1, 0, 0, tzinfo=UTC)
-    assert final_spatial.temporal_span_end_utc == datetime(2023, 7, 2, 13, 0, tzinfo=UTC)
+    assert final_spatial.temporal_span_start_utc == datetime(
+        2021, 5, 1, 0, 0, tzinfo=UTC
+    )
+    assert final_spatial.temporal_span_end_utc == datetime(
+        2023, 7, 2, 13, 0, tzinfo=UTC
+    )
 
     # Aggregate Dataset QA over BOTH sessions proves model labels are 100% intact (2 positives + 4 negatives)
     qa, _split = run_dataset_qa_and_split(
@@ -1701,3 +2132,32 @@ def test_dataset_production_labeling_immune_to_spatial_resume_bug_and_reconstruc
     assert qa.observed_unique_grid_cells == 2
     assert qa.temporal_span_start_utc == datetime(2021, 5, 2, 0, 0, tzinfo=UTC)
     assert qa.temporal_span_end_utc == datetime(2023, 7, 3, 0, 0, tzinfo=UTC)
+
+
+def test_r3_kaggle_dependency_hardening_and_bundle_alignment() -> None:
+    """Verify WF-DATASET-R3 pins patched pyarrow==27.0.0 consistently across builder & notebook."""
+    from scripts.wildfire_archive_dataset import KAGGLE_REQUIREMENTS
+
+    assert "httpx==0.28.1" in KAGGLE_REQUIREMENTS
+    assert "pydantic==2.12.5" in KAGGLE_REQUIREMENTS
+    assert "pyarrow==27.0.0" in KAGGLE_REQUIREMENTS
+    assert "pyarrow==19.0.1" not in KAGGLE_REQUIREMENTS
+
+    nb_path = (
+        Path(__file__).resolve().parents[2]
+        / "notebooks"
+        / "AFET360_Wildfire_Scientific_Archive_And_Dataset_Kaggle.ipynb"
+    )
+    nb_text = nb_path.read_text(encoding="utf-8")
+    assert (
+        'PINNED_DEPS = (\\"httpx==0.28.1\\", \\"pydantic==2.12.5\\", \\"pyarrow==27.0.0\\")'
+        in nb_text
+    )
+    assert "pyarrow==19.0.1" not in nb_text
+    assert "4c7016ec10d867894e244195f5362230c9bf7892a8bb57977cc7816299030160" in nb_text
+    assert "bb25a4d859ce5b0a5501452ebbe39c6542ed16bd5d79b7ed46f0f0b1ece12952" in nb_text
+    assert "c5bc9307f1ee6d314448ad78650e430b10214d0381747f0b5db2ccb958a31e4f" in nb_text
+    assert (
+        "c5bc9307f1ee6d314448ad78650e430b10214d0381747f0b5db2ccb958a31e4f"
+        in APPROVED_PRIOR_BUNDLE_SHA256S
+    )

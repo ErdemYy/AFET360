@@ -53,11 +53,11 @@ BUNDLE_REQUIRED_FILES: tuple[str, ...] = (
     "scripts/wildfire_archive_dataset.py",
 )
 
-# Pinned, compatible CPU-only requirements for Kaggle WF-ARCHIVE-R + WF-DATASET-R
-KAGGLE_REQUIREMENTS = """# Pinned minimal Kaggle CPU-only requirements for AFET360 WF-ARCHIVE-R + WF-DATASET-R
+# Pinned, audited CPU-only requirements for Kaggle WF-ARCHIVE-R + WF-DATASET-R3
+KAGGLE_REQUIREMENTS = """# Pinned minimal Kaggle CPU-only requirements for AFET360 WF-ARCHIVE-R + WF-DATASET-R3
 httpx==0.28.1
 pydantic==2.12.5
-pyarrow==19.0.1
+pyarrow==27.0.0
 """
 
 
@@ -72,7 +72,9 @@ def build_kaggle_dataset_source_bundle(output_dir: Path) -> tuple[Path, Path, st
         raw = fpath.read_bytes()
         text = raw.decode("utf-8")
         if redact_secret_text(text) != text:
-            raise ValueError(f"Secret-like pattern detected in {rel}; aborting bundle build.")
+            raise ValueError(
+                f"Secret-like pattern detected in {rel}; aborting bundle build."
+            )
         members[rel] = raw
 
     members["requirements_kaggle_dataset.txt"] = KAGGLE_REQUIREMENTS.encode("utf-8")
@@ -106,27 +108,49 @@ def main(argv: list[str] | None = None) -> int:
         description="AFET360 WF-ARCHIVE-R + WF-DATASET-R CLI"
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("inventory", help="Print cross-hazard scientific variable inventory JSON")
+    sub.add_parser(
+        "inventory", help="Print cross-hazard scientific variable inventory JSON"
+    )
     sub.add_parser("products", help="Print separated wildfire product contracts JSON")
-    b_cmd = sub.add_parser("build-bundle", help="Build Kaggle WF-ARCHIVE-R + WF-DATASET-R source bundle")
+    b_cmd = sub.add_parser(
+        "build-bundle", help="Build Kaggle WF-ARCHIVE-R + WF-DATASET-R source bundle"
+    )
     b_cmd.add_argument(
         "--output-dir",
         type=Path,
         default=REPO_ROOT / ".local" / "wildfire_dataset_release",
     )
-    v_cmd = sub.add_parser("verify-bundle", help="Safely extract and verify a source bundle ZIP")
+    v_cmd = sub.add_parser(
+        "verify-bundle", help="Safely extract and verify a source bundle ZIP"
+    )
     v_cmd.add_argument("--zip-path", type=Path, required=True)
     v_cmd.add_argument("--sha256", type=str, required=True)
     v_cmd.add_argument("--dest-dir", type=Path, required=True)
 
     args = parser.parse_args(argv)
     if args.cmd == "inventory":
-        items = [v.model_dump(mode="json") for v in build_cross_hazard_variable_inventory()]
-        print(json.dumps({"variable_count": len(items), "variables": items}, indent=2, ensure_ascii=False))
+        items = [
+            v.model_dump(mode="json") for v in build_cross_hazard_variable_inventory()
+        ]
+        print(
+            json.dumps(
+                {"variable_count": len(items), "variables": items},
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
         return 0
     if args.cmd == "products":
-        prods = {k.value: v.model_dump(mode="json") for k, v in PRODUCT_CONTRACTS.items()}
-        print(json.dumps({"product_count": len(prods), "products": prods}, indent=2, ensure_ascii=False))
+        prods = {
+            k.value: v.model_dump(mode="json") for k, v in PRODUCT_CONTRACTS.items()
+        }
+        print(
+            json.dumps(
+                {"product_count": len(prods), "products": prods},
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
         return 0
     if args.cmd == "build-bundle":
         zpath, spath, digest = build_kaggle_dataset_source_bundle(args.output_dir)

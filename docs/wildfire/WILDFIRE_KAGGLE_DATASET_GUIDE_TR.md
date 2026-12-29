@@ -1,4 +1,4 @@
-# AFET360 — Kaggle CPU-Only Bilimsel Arşiv Uzlaştırma ve ML Veri Seti Üretim Kılavuzu (TR — WF-DATASET-R2)
+# AFET360 — Kaggle CPU-Only Bilimsel Arşiv Uzlaştırma ve ML Veri Seti Üretim Kılavuzu (TR — WF-DATASET-R3)
 
 Bu kılavuz, önceki canlı Kaggle v34 oturumunda tamamlanan `8.189` dosyalık bağımsız SHA-256 denetimini **sıfırdan tekrar okumadan** (değişmemiş `8.184` dosya için `0 B` yeniden okuma) sürdürmek, beş `pkg-04` legacy pilot kaydını append-only `VERIFIED_LEGACY_PILOT_REUSE` ile uzlaştırmak, gerçek Muğla Feature Bundle v1 ile bağlamak ve kullanıcı onayıyla yıl-ay bölümlü resumable Parquet ML veri setini üretmek için hazırlanmıştır.
 
@@ -6,11 +6,11 @@ Bu kılavuz, önceki canlı Kaggle v34 oturumunda tamamlanan `8.189` dosyalık b
 
 | Dosya | Gerçek Yerel Yol | Google Drive Hedef Klasörü | Boyut | SHA-256 |
 | --- | --- | --- | --- | --- |
-| **Source Bundle ZIP** | `.local/wildfire_dataset_release/AFET360_Wildfire_Archive_Dataset_Source_Bundle.zip` | `MyDrive/AFET360_Cloud_Outputs/source_bundle/` | `68.710 B` (`67,1 KiB`) | `dd807c95dd8092223e0ef36fd73af6a4ac34f4eb638ced998cb688bb9ec73cb7` |
-| **Source Bundle `.sha256`** | `.local/wildfire_dataset_release/AFET360_Wildfire_Archive_Dataset_Source_Bundle.zip.sha256` | `MyDrive/AFET360_Cloud_Outputs/source_bundle/` | `117 B` | — |
+| **Source Bundle ZIP** | `.local/wildfire_dataset_release/AFET360_Wildfire_Archive_Dataset_Source_Bundle.zip` | `MyDrive/AFET360_Cloud_Outputs/source_bundle/` | `71.826 B` (`70,1 KiB`) | `4c7016ec10d867894e244195f5362230c9bf7892a8bb57977cc7816299030160` |
+| **Source Bundle `.sha256`** | `.local/wildfire_dataset_release/AFET360_Wildfire_Archive_Dataset_Source_Bundle.zip.sha256` | `MyDrive/AFET360_Cloud_Outputs/source_bundle/` | `118 B` | — |
 | **Feature Bundle v1 ZIP** | `.local/wildfire_dataset_release/AFET360_Wildfire_Mugla_Feature_Bundle_v1.zip` | `MyDrive/AFET360_Cloud_Outputs/feature_bundle/` *(veya `source_bundle/`)* | `4.525.882 B` (`4,316 MiB`) | `bb25a4d859ce5b0a5501452ebbe39c6542ed16bd5d79b7ed46f0f0b1ece12952` |
-| **Feature Bundle `.sha256`** | `.local/wildfire_dataset_release/AFET360_Wildfire_Mugla_Feature_Bundle_v1.zip.sha256` | `MyDrive/AFET360_Cloud_Outputs/feature_bundle/` *(veya `source_bundle/`)* | `111 B` | — |
-| **Kaggle Notebook** | `notebooks/AFET360_Wildfire_Scientific_Archive_And_Dataset_Kaggle.ipynb` | Kaggle → Import Notebook | `48.951 B` (11 kod hücresi) | — |
+| **Feature Bundle `.sha256`** | `.local/wildfire_dataset_release/AFET360_Wildfire_Mugla_Feature_Bundle_v1.zip.sha256` | `MyDrive/AFET360_Cloud_Outputs/feature_bundle/` *(veya `source_bundle/`)* | `112 B` | — |
+| **Kaggle Notebook** | `notebooks/AFET360_Wildfire_Scientific_Archive_And_Dataset_Kaggle.ipynb` | Kaggle → Import Notebook | `51.859 B` (11 kod hücresi) | — |
 
 ## 2. Kaggle Notebook Ayarları ve Gizli Anahtarlar (Secrets)
 
@@ -19,7 +19,7 @@ Bu kılavuz, önceki canlı Kaggle v34 oturumunda tamamlanan `8.189` dosyalık b
    - **Önerilen (3 ayrı Secret):** `GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN` (+ opsiyonel `GDRIVE_ROOT_FOLDER_ID`)
    - **Geriye Uyumlu:** `GDRIVE_OAUTH_JSON` (+ opsiyonel `GDRIVE_ROOT_FOLDER_ID`)
 3. **`EARTHDATA_TOKEN` gerekmez** (ekli olsa bile ham VIIRS indirmesi kalıcı olarak `0 B` engellidir).
-4. **Sabit Sürüm Bağımlılıklar:** `httpx==0.28.1`, `pydantic==2.12.5`, `pyarrow==19.0.1` (Hücre 2 otomatik kurar; önbellekten yüklenen bundle'larda dahi SHA-256 doğrulaması atlanmaz).
+4. **Sabit Sürüm Bağımlılıklar:** `httpx==0.28.1`, `pydantic==2.12.5`, `pyarrow==27.0.0` (Hücre 2 yüklü sürümleri `importlib.metadata` ile denetler, eski/zafiyetli sürümü günceller ve `pyarrow==27.0.0` doğrulamasını fail-closed yapar; önbellekten yüklenen bundle'larda dahi SHA-256 doğrulaması atlanmaz).
 
 ## 3. Üç Güvenli Çalışma Modu (`EXECUTION_MODE` — Hücre 1)
 
