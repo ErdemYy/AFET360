@@ -5,7 +5,6 @@ test.use({ launchOptions: { args: ["--enable-unsafe-swiftshader"] } });
 
 test("live monitoring control center renders all views, enforces scientific boundaries, and passes responsive checks", async ({
   page,
-  request,
 }) => {
   const stack = await isolatedStack();
   try {
@@ -63,13 +62,13 @@ test("live monitoring control center renders all views, enforces scientific boun
     }
 
     // BFF security and error contracts
-    expect((await request.get(stack.baseWeb + "/api/live/not-a-route")).status()).toBe(404);
-    expect((await request.get(stack.baseWeb + "/api/live/status?bad=1")).status()).toBe(422);
-    expect((await request.get(stack.baseWeb + "/api/live/status")).status()).toBe(200);
+    expect((await page.request.get(stack.baseWeb + "/api/live/not-a-route")).status()).toBe(404);
+    expect((await page.request.get(stack.baseWeb + "/api/live/status?bad=1")).status()).toBe(422);
+    expect((await page.request.get(stack.baseWeb + "/api/live/status")).status()).toBe(200);
 
     // Offline DB returns honest 503 on DB-backed live endpoint
     await stack.dbRelay.setEnabled(false);
-    expect((await request.get(stack.baseWeb + "/api/live/earthquakes")).status()).toBe(503);
+    expect((await page.request.get(stack.baseWeb + "/api/live/earthquakes")).status()).toBe(503);
 
     expect(errors).toEqual([]);
   } finally {

@@ -17,6 +17,7 @@
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 13px;
   line-height: 1.5;
+  overflow-x: clip;
 }
 
 .live-center[data-theme="light"] {
@@ -72,6 +73,8 @@
   border: 1px solid var(--live-border);
   background: var(--live-surface-alt);
   color: var(--live-text);
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .live-badge[data-tone="good"] {
@@ -310,8 +313,9 @@
 
 .live-detail-dl > div {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 10px;
+  gap: 4px 10px;
   padding-bottom: 6px;
   border-bottom: 1px dashed var(--live-border);
   font-size: 12px;
