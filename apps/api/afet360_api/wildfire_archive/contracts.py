@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Final, Literal, Self
 
 from pydantic import Field, StrictInt, model_validator
 
@@ -14,6 +14,12 @@ from afet360_api.science.common import (
     ScientificNumber,
     Text,
     UtcTime,
+)
+
+# Canonical Muğla AOI v1 reference SHA-256 (identical to afet360_api.wildfire.grid.MUGLA_REFERENCE_SHA256;
+# defined here to keep wildfire_archive free of heavy GIS C-extension imports in minimal Kaggle runtimes).
+MUGLA_AOI_REFERENCE_SHA256: Final = (
+    "5db83beccb27d3b9a368a432ff847c501de94133d833cae4af6a3aa063adc693"
 )
 
 
@@ -81,13 +87,17 @@ class ArchiveFileAuditRecord(Contract):
     relative_path: Text
     file_exists: bool
     real_byte_size: Annotated[StrictInt, Field(ge=0)]
+    expected_byte_size: Annotated[StrictInt, Field(ge=0)] | None = None
+    byte_size_matches: bool = True
     manifest_sha256: Text | None = None
     drive_metadata_sha256: Text | None = None
     computed_streaming_sha256: Digest | None = None
     hash_verified_independently: bool
     hash_matches_manifest: bool
+    drive_metadata_hash_matches: bool = True
     commit_journal_parity: bool
     package_parity: bool
+    duplicate_remote_file_count: Annotated[StrictInt, Field(ge=0)] = 1
     fire_granule_id: Text | None = None
     geo_granule_id: Text | None = None
     platform: Text | None = None
@@ -105,11 +115,17 @@ class ArchiveFileAuditRecord(Contract):
             self.file_exists
             and self.hash_verified_independently
             and self.hash_matches_manifest
+            and self.drive_metadata_hash_matches
+            and self.byte_size_matches
             and self.schema_valid
+            and self.commit_journal_parity
+            and self.package_parity
+            and self.duplicate_remote_file_count == 1
         ):
             raise ValueError(
                 "qc_status='PASS' requires file existence, independent SHA-256 verification, "
-                "manifest hash parity, and valid processed schema."
+                "manifest & Drive metadata hash parity, byte-size parity, valid schema, "
+                "commit journal parity, package parity, and zero remote file duplicates."
             )
         return self
 
@@ -130,10 +146,12 @@ class ArchiveIntegritySummary(Contract):
     passed_pairs: Annotated[StrictInt, Field(ge=0)]
     missing_files: Annotated[StrictInt, Field(ge=0)]
     hash_mismatches: Annotated[StrictInt, Field(ge=0)]
+    byte_size_mismatches: Annotated[StrictInt, Field(ge=0)] = 0
     schema_failures: Annotated[StrictInt, Field(ge=0)]
     journal_parity_failures: Annotated[StrictInt, Field(ge=0)]
     package_parity_failures: Annotated[StrictInt, Field(ge=0)]
     duplicate_pair_keys: Annotated[StrictInt, Field(ge=0)]
+    remote_conflict_pairs: Annotated[StrictInt, Field(ge=0)] = 0
     unique_fire_granule_ids: Annotated[StrictInt, Field(ge=0)]
     unique_geo_granule_ids: Annotated[StrictInt, Field(ge=0)]
     platform_counts: dict[Text, StrictInt]
@@ -197,19 +215,34 @@ class SpatialCoverageSummary(Contract):
     provinces_total_turkiye: Literal[81] = 81
     is_national_coverage: bool
     national_expansion_requires_user_approval: Literal[True] = True
-    observed_primary_cells_with_valid_passes: Annotated[StrictInt, Field(ge=0)]
-    observed_sensitivity_cells_with_valid_passes: Annotated[StrictInt, Field(ge=0)]
+    observed_primary_cells_with_valid_passes: Annotated[StrictInt, Field(ge=0, le=229)]
+    observed_sensitivity_cells_with_valid_passes: Annotated[StrictInt, Field(ge=0, le=813)]
+    primary_cells_with_fire_detected: Annotated[StrictInt, Field(ge=0, le=229)] = 0
+    sensitivity_cells_with_fire_detected: Annotated[StrictInt, Field(ge=0, le=813)] = 0
+    primary_cells_valid_no_fire: Annotated[StrictInt, Field(ge=0, le=229)] = 0
+    sensitivity_cells_valid_no_fire: Annotated[StrictInt, Field(ge=0, le=813)] = 0
+    missing_or_invalid_primary_cells: Annotated[StrictInt, Field(ge=0, le=229)] = 0
+    missing_or_invalid_sensitivity_cells: Annotated[StrictInt, Field(ge=0, le=813)] = 0
     temporal_span_start_utc: UtcTime | None = None
     temporal_span_end_utc: UtcTime | None = None
     mean_overpasses_per_day: ScientificNumber | None = None
-    missing_or_invalid_primary_cells: Annotated[StrictInt, Field(ge=0)] = 0
-    missing_or_invalid_sensitivity_cells: Annotated[StrictInt, Field(ge=0)] = 0
 
     @model_validator(mode="after")
     def verify_pilot_vs_national_honesty(self) -> Self:
         if self.provinces_covered_count < 81 and self.is_national_coverage:
             raise ValueError(
                 "Pilot AOI with fewer than 81 provinces can NEVER be marked as national coverage."
+            )
+        if self.primary_cells_with_fire_detected > self.observed_primary_cells_with_valid_passes:
+            raise ValueError(
+                "primary_cells_with_fire_detected cannot exceed observed_primary_cells_with_valid_passes."
+            )
+        if (
+            self.sensitivity_cells_with_fire_detected
+            > self.observed_sensitivity_cells_with_valid_passes
+        ):
+            raise ValueError(
+                "sensitivity_cells_with_fire_detected cannot exceed observed_sensitivity_cells_with_valid_passes."
             )
         return self
 
@@ -282,7 +315,7 @@ class DatasetSampleRecord(Contract):
 
 
 class DatasetQualityReport(Contract):
-    """Empirical dataset quality report computed from real produced samples."""
+    """Empirical dataset quality report computed from real produced Parquet samples."""
 
     schema_version: Literal["afet360.wildfire.dataset_quality_report.v1"] = (
         "afet360.wildfire.dataset_quality_report.v1"
@@ -293,15 +326,21 @@ class DatasetQualityReport(Contract):
     positive_labels: Annotated[StrictInt, Field(ge=0)]
     valid_negative_labels: Annotated[StrictInt, Field(ge=0)]
     unknown_or_excluded_labels: Annotated[StrictInt, Field(ge=0)]
+    observation_status_counts: dict[Text, StrictInt] = Field(default_factory=dict)
     independent_fire_events: Annotated[StrictInt, Field(ge=0)]
     class_imbalance_ratio: ScientificNumber | None = None
     aoi_coverage_label: Text
+    observed_unique_grid_cells: Annotated[StrictInt, Field(ge=0)] = 0
+    temporal_span_start_utc: UtcTime | None = None
+    temporal_span_end_utc: UtcTime | None = None
     yearly_counts: dict[Text, StrictInt]
     monthly_counts: dict[Text, StrictInt]
     feature_missingness: dict[Text, Fraction]
     qc_rejected_count: Annotated[StrictInt, Field(ge=0)]
     duplicate_sample_count: Annotated[StrictInt, Field(ge=0)]
     split_sizes: dict[Text, StrictInt]
+    split_manifest_sha256: Digest | None = None
+    event_group_leakage_violations: Annotated[StrictInt, Field(ge=0)] = 0
     spatial_leakage_violations: Annotated[StrictInt, Field(ge=0)]
     temporal_leakage_violations: Annotated[StrictInt, Field(ge=0)]
     top_feature_correlations: dict[Text, ScientificNumber]
@@ -310,13 +349,16 @@ class DatasetQualityReport(Contract):
 
 
 class ArchiveAuditCheckpoint(Contract):
-    """Resumable checkpoint state for 11-hour Kaggle CPU archive audit & dataset build."""
+    """Resumable Drive-backed versioned checkpoint for 11-hour Kaggle CPU runs."""
 
-    schema_version: Literal["afet360.wildfire.archive_audit_checkpoint.v1"] = (
-        "afet360.wildfire.archive_audit_checkpoint.v1"
+    schema_version: Literal["afet360.wildfire.archive_audit_checkpoint.v2"] = (
+        "afet360.wildfire.archive_audit_checkpoint.v2"
     )
+    checkpoint_version: Annotated[StrictInt, Field(ge=1)] = 1
     session_id: Text
     updated_at_utc: UtcTime
+    manifest_fingerprint: Digest
+    source_bundle_sha256: Digest
     stage: Literal[
         "INIT",
         "AUDIT_IN_PROGRESS",
@@ -326,6 +368,10 @@ class ArchiveAuditCheckpoint(Contract):
         "STOPPED_WALL_CLOCK_LIMIT",
     ]
     completed_pair_keys: tuple[Text, ...] = ()
+    completed_pair_results: dict[Text, dict[Text, Any]] = Field(default_factory=dict)
+    failed_pair_results: dict[Text, dict[Text, Any]] = Field(default_factory=dict)
+    pending_pair_keys: tuple[Text, ...] = ()
+    batch_commit_journal: tuple[dict[Text, Any], ...] = ()
     drive_scientific_bytes_read: Annotated[StrictInt, Field(ge=0)] = 0
     raw_viirs_bytes_downloaded: Literal[0] = 0
     wall_seconds_elapsed: Annotated[ScientificNumber, Field(ge=0)] = 0.0

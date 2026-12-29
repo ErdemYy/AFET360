@@ -1,9 +1,10 @@
-"""CLI for WF-ARCHIVE + WF-DATASET offline verification and Kaggle source bundle creation.
+"""CLI for WF-ARCHIVE-R + WF-DATASET-R offline verification and Kaggle source bundle creation.
 
 All operations enforce:
 - 0 B raw VIIRS re-download.
 - Read-only inspection of existing archive artifacts.
 - Zero secret emission.
+- Compatible, pinned Kaggle runtime dependencies with zero heavy GIS C-extension imports.
 """
 
 from __future__ import annotations
@@ -20,6 +21,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT / "apps" / "api") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "apps" / "api"))
 
+from afet360_api.wildfire_archive.bundle_security import (  # noqa: E402
+    safe_extract_source_bundle_zip,
+)
 from afet360_api.wildfire_archive.dataset_pipeline import (  # noqa: E402
     PRODUCT_CONTRACTS,
     build_cross_hazard_variable_inventory,
@@ -36,27 +40,28 @@ BUNDLE_REQUIRED_FILES: tuple[str, ...] = (
     "apps/api/afet360_api/science/forecasts.py",
     "apps/api/afet360_api/science/observations.py",
     "apps/api/afet360_api/science/research.py",
-    "apps/api/afet360_api/wildfire/__init__.py",
-    "apps/api/afet360_api/wildfire/grid.py",
-    "apps/api/afet360_api/wildfire/manifests.py",
     "apps/api/afet360_api/wildfire_archive/__init__.py",
+    "apps/api/afet360_api/wildfire_archive/bundle_security.py",
+    "apps/api/afet360_api/wildfire_archive/checkpoint_store.py",
     "apps/api/afet360_api/wildfire_archive/contracts.py",
+    "apps/api/afet360_api/wildfire_archive/dataset_pipeline.py",
     "apps/api/afet360_api/wildfire_archive/drive_readonly.py",
     "apps/api/afet360_api/wildfire_archive/integrity_audit.py",
     "apps/api/afet360_api/wildfire_archive/reconciliation.py",
-    "apps/api/afet360_api/wildfire_archive/dataset_pipeline.py",
+    "apps/api/afet360_api/wildfire_archive/schema_adapters.py",
     "scripts/wildfire_archive_dataset.py",
 )
 
-KAGGLE_REQUIREMENTS = """# Minimal Kaggle CPU-only requirements for AFET360 WF-ARCHIVE + WF-DATASET
-httpx>=0.27.0,<1.0.0
-pydantic>=2.10.0,<3.0.0
-pyarrow>=14.0.0
+# Pinned, compatible CPU-only requirements for Kaggle WF-ARCHIVE-R + WF-DATASET-R
+KAGGLE_REQUIREMENTS = """# Pinned minimal Kaggle CPU-only requirements for AFET360 WF-ARCHIVE-R + WF-DATASET-R
+httpx==0.28.1
+pydantic==2.12.5
+pyarrow==19.0.1
 """
 
 
 def build_kaggle_dataset_source_bundle(output_dir: Path) -> tuple[Path, Path, str]:
-    """Package minimal WF-ARCHIVE + WF-DATASET Python modules into a verified ZIP bundle."""
+    """Package all WF-ARCHIVE-R + WF-DATASET-R executable modules into a verified ZIP bundle."""
     output_dir.mkdir(parents=True, exist_ok=True)
     members: dict[str, bytes] = {}
     for rel in BUNDLE_REQUIRED_FILES:
@@ -72,7 +77,7 @@ def build_kaggle_dataset_source_bundle(output_dir: Path) -> tuple[Path, Path, st
     members["requirements_kaggle_dataset.txt"] = KAGGLE_REQUIREMENTS.encode("utf-8")
     file_hashes = {k: sha256(v).hexdigest() for k, v in sorted(members.items())}
     manifest = {
-        "schema_version": "afet360.wildfire.archive_dataset_bundle.v1",
+        "schema_version": "afet360.wildfire.archive_dataset_bundle.v2",
         "built_at_utc": datetime.now(UTC).isoformat(),
         "output_drive_subpath": "/".join(ML_DATASET_OUTPUT_SUBPATH),
         "raw_viirs_download_allowed": False,
@@ -97,17 +102,21 @@ def build_kaggle_dataset_source_bundle(output_dir: Path) -> tuple[Path, Path, st
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="AFET360 WF-ARCHIVE + WF-DATASET CLI"
+        description="AFET360 WF-ARCHIVE-R + WF-DATASET-R CLI"
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("inventory", help="Print cross-hazard scientific variable inventory JSON")
     sub.add_parser("products", help="Print separated wildfire product contracts JSON")
-    b_cmd = sub.add_parser("build-bundle", help="Build Kaggle WF-ARCHIVE + WF-DATASET source bundle")
+    b_cmd = sub.add_parser("build-bundle", help="Build Kaggle WF-ARCHIVE-R + WF-DATASET-R source bundle")
     b_cmd.add_argument(
         "--output-dir",
         type=Path,
         default=REPO_ROOT / ".local" / "wildfire_dataset_release",
     )
+    v_cmd = sub.add_parser("verify-bundle", help="Safely extract and verify a source bundle ZIP")
+    v_cmd.add_argument("--zip-path", type=Path, required=True)
+    v_cmd.add_argument("--sha256", type=str, required=True)
+    v_cmd.add_argument("--dest-dir", type=Path, required=True)
 
     args = parser.parse_args(argv)
     if args.cmd == "inventory":
@@ -131,6 +140,14 @@ def main(argv: list[str] | None = None) -> int:
                 indent=2,
             )
         )
+        return 0
+    if args.cmd == "verify-bundle":
+        res = safe_extract_source_bundle_zip(
+            zip_path=args.zip_path,
+            expected_sha256=args.sha256,
+            dest_dir=args.dest_dir,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0
     return 1
 

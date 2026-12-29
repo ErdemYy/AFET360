@@ -59,9 +59,9 @@ Onaylanan kapsam Muğla pilotu ve orman yangını tehlikesi, Next.js/TypeScript,
 
 ---
 
-## WF-ARCHIVE + WF-DATASET Güncellemesi (2026-12-29)
+## WF-ARCHIVE-R + WF-DATASET-R Güncellemesi (2026-12-29)
 
-- **Branch / Worktree:** `antigravity/wildfire-wf-archive-dataset` (`C:/Users/Erdem/Documents/AFET360-Wildfire-Dataset`, baz: `antigravity/wf-4b-prep-dataset-foundation` `b1e6f27`)
-- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · **`MODEL_DATA_INSUFFICIENT`** (canlı Google Drive bağımsız SHA-256 denetimi ve batch dataset üretimi Kaggle üzerinde çalıştırılmayı bekler: `NOT_RUN`)
-- **Teslimatlar:** `apps/api/afet360_api/wildfire_archive/` (`contracts.py`, `drive_readonly.py`, `integrity_audit.py`, `reconciliation.py`, `dataset_pipeline.py`), `scripts/wildfire_archive_dataset.py`, 11 hücreli Private CPU-only Kaggle notebook (`notebooks/AFET360_Wildfire_Scientific_Archive_And_Dataset_Kaggle.ipynb`), yerel kaynak paketi (`AFET360_Wildfire_Archive_Dataset_Source_Bundle.zip` + `.sha256`), `tests/wildfire/test_wf_archive_dataset.py` ve 12 zorunlu Türkçe bilimsel belge (`docs/wildfire/WILDFIRE_*.md`).
-- **Korunan Sınırlar:** `raw_viirs_bytes_downloaded = 0 B`, orijinal `MyDrive/AFET360_Cloud_Outputs/production/` arşivi salt okunur (yeni çıktılar yalnızca `ml_dataset/v1/` altında), Muğla Pilot AOI v1 (1/81 il, `EPSG:32635`, `229`/`813` hücre) ulusal kapsam olarak sunulmaz, `apps/web/` = `0` değişiklik, model eğitimi = `NOT_STARTED`.
+- **Branch / Worktree:** `antigravity/wildfire-wf-archive-dataset` (PR `#69`, baz: `antigravity/wf-4b-prep-dataset-foundation` `b1e6f27`)
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · **`MODEL_DATA_INSUFFICIENT`** (canlı Google Drive bağımsız SHA-256 denetimi ve gerçek Kaggle batch dataset üretimi henüz çalıştırılmadı: **`NOT_RUN`**)
+- **Teslimatlar:** `apps/api/afet360_api/wildfire_archive/` (`contracts.py`, `drive_readonly.py`, `schema_adapters.py`, `integrity_audit.py`, `checkpoint_store.py`, `reconciliation.py`, `dataset_pipeline.py`, `bundle_security.py`), `scripts/wildfire_archive_dataset.py`, tam çalışır 11 kod hücreli Private CPU-only Kaggle notebook (`notebooks/AFET360_Wildfire_Scientific_Archive_And_Dataset_Kaggle.ipynb`), sabit SHA-256 kaynak paketi (`49678f5a3af1e9c08f582e2a7f9f73ff9c524107ff0c3a8f456b3ea75f80a67a`), `tests/wildfire/test_wf_archive_dataset.py` (12/12 PASS + izole temiz venv `pyarrow` Parquet testi) ve güncellenmiş Türkçe kurulum kılavuzu (`docs/wildfire/WILDFIRE_KAGGLE_DATASET_GUIDE_TR.md`).
+- **Korunan Sınırlar:** `raw_viirs_bytes_downloaded = 0 B`, orijinal `MyDrive/AFET360_Cloud_Outputs/production/` arşivi salt okunur (yeni çıktılar yalnızca `ml_dataset/v1/` altında), Muğla Pilot AOI v1 (1/81 il, `EPSG:32635`, gerçek gözlemlerden hesaplanan hücre sayıları) ulusal kapsam olarak sunulmaz, `apps/web/` = `0` değişiklik, model eğitimi = `NOT_STARTED`, `main` merge = yapılmadı.

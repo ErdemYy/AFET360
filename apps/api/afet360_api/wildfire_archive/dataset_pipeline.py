@@ -15,6 +15,7 @@ Enforces:
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import gzip
@@ -25,6 +26,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from .contracts import (
+    MUGLA_AOI_REFERENCE_SHA256,
     CrossHazardVariableStatus,
     DatasetQualityReport,
     DatasetReadinessStatus,
@@ -35,6 +37,7 @@ from .contracts import (
     WildfireObservationStatus,
     WildfireProductType,
 )
+from .integrity_audit import validate_processed_coverage_payload
 
 DEFAULT_MIN_VALID_PIXELS: Final = 50
 DEFAULT_MIN_COVERAGE_FRACTION: Final = 0.70
@@ -602,6 +605,70 @@ def _pearson_corr(xs: list[float], ys: list[float]) -> float | None:
     return round(num / (dx * dy), 6)
 
 
+def audit_split_leakage(
+    *,
+    samples: list[DatasetSampleRecord],
+    split_manifest: dict[str, Any],
+) -> dict[str, int]:
+    """Empirically verify zero event-group, spatial, and temporal split leakage."""
+    assignments = split_manifest.get("assignments", {})
+    if not isinstance(assignments, dict):
+        assignments = {}
+
+    train_end_raw = split_manifest.get("train_end_utc")
+    val_end_raw = split_manifest.get("val_end_utc")
+    embargo_h = int(split_manifest.get("effective_embargo_hours", 72))
+    embargo_delta = timedelta(hours=embargo_h)
+    train_end = (
+        datetime.fromisoformat(str(train_end_raw).replace("Z", "+00:00"))
+        if train_end_raw
+        else None
+    )
+    val_end = (
+        datetime.fromisoformat(str(val_end_raw).replace("Z", "+00:00"))
+        if val_end_raw
+        else None
+    )
+
+    event_splits: dict[str, set[str]] = {}
+    holdout_grids: set[str] = set()
+    non_holdout_grids: set[str] = set()
+    temporal_violations = 0
+
+    for s in samples:
+        split = str(assignments.get(s.sample_id, ""))
+        if split in ("", "EMBARGO_PURGED"):
+            continue
+        if s.independent_event_id:
+            event_splits.setdefault(s.independent_event_id, set()).add(split)
+        if split == "SPATIAL_HOLDOUT_TEST":
+            holdout_grids.add(s.grid_id)
+        else:
+            non_holdout_grids.add(s.grid_id)
+
+        if s.information_cutoff_time > s.observation_time:
+            temporal_violations += 1
+        if train_end is not None and val_end is not None:
+            t_cut = s.information_cutoff_time
+            t_end = t_cut + timedelta(hours=s.forecast_horizon)
+            if split == "TRAIN" and (t_cut >= train_end or t_end > train_end):
+                temporal_violations += 1
+            elif split == "VALIDATION" and (
+                t_cut < train_end + embargo_delta or t_cut >= val_end or t_end > val_end
+            ):
+                temporal_violations += 1
+            elif split == "TEST" and t_cut < val_end + embargo_delta:
+                temporal_violations += 1
+
+    event_violations = sum(1 for splits in event_splits.values() if len(splits) > 1)
+    spatial_violations = len(holdout_grids & non_holdout_grids)
+    return {
+        "event_group_leakage_violations": event_violations,
+        "spatial_leakage_violations": spatial_violations,
+        "temporal_leakage_violations": temporal_violations,
+    }
+
+
 def build_dataset_quality_report(
     *,
     samples: list[DatasetSampleRecord],
@@ -609,6 +676,7 @@ def build_dataset_quality_report(
     aoi_coverage_label: str,
     temporal_leakage_violations: int = 0,
     spatial_leakage_violations: int = 0,
+    event_group_leakage_violations: int = 0,
     is_synthetic: bool = False,
     min_positive_events_for_training: int = 30,
 ) -> DatasetQualityReport:
@@ -620,6 +688,9 @@ def build_dataset_quality_report(
     unknown = 0
     qc_rejected = 0
     event_ids: set[str] = set()
+    grid_ids: set[str] = set()
+    obs_times: list[datetime] = []
+    status_counts: Counter[str] = Counter()
     yearly: Counter[str] = Counter()
     monthly: Counter[str] = Counter()
 
@@ -628,6 +699,9 @@ def build_dataset_quality_report(
         if s.sample_id in seen_ids:
             dupes += 1
         seen_ids.add(s.sample_id)
+        grid_ids.add(s.grid_id)
+        obs_times.append(s.observation_time)
+        status_counts[s.observation_status.value] += 1
         if s.observation_status == WildfireObservationStatus.FIRE_DETECTED:
             pos += 1
         elif (
@@ -650,6 +724,12 @@ def build_dataset_quality_report(
             s.terrain_features,
         ):
             all_feature_keys.update(group_dict.keys())
+
+    # Always merge empirical split-leakage audit with any externally detected violations
+    split_audit = audit_split_leakage(samples=samples, split_manifest=split_manifest)
+    eff_event_leak = event_group_leakage_violations + split_audit["event_group_leakage_violations"]
+    eff_spatial_leak = spatial_leakage_violations + split_audit["spatial_leakage_violations"]
+    eff_temporal_leak = temporal_leakage_violations + split_audit["temporal_leakage_violations"]
 
     total = len(seen_ids)
     missingness: dict[str, float] = {}
@@ -684,16 +764,20 @@ def build_dataset_quality_report(
     blocking: list[str] = []
     if is_synthetic:
         blocking.append("synthetic_only_dataset")
+    if total == 0:
+        blocking.append("zero_samples_produced")
     if len(event_ids) < min_positive_events_for_training:
         blocking.append(
             f"insufficient_independent_fire_events:{len(event_ids)}<{min_positive_events_for_training}"
         )
     if neg == 0:
         blocking.append("zero_verified_negative_labels")
-    if temporal_leakage_violations > 0:
-        blocking.append(f"temporal_leakage_violations:{temporal_leakage_violations}")
-    if spatial_leakage_violations > 0:
-        blocking.append(f"spatial_leakage_violations:{spatial_leakage_violations}")
+    if eff_temporal_leak > 0:
+        blocking.append(f"temporal_leakage_violations:{eff_temporal_leak}")
+    if eff_spatial_leak > 0:
+        blocking.append(f"spatial_leakage_violations:{eff_spatial_leak}")
+    if eff_event_leak > 0:
+        blocking.append(f"event_group_leakage_violations:{eff_event_leak}")
     if dupes > 0:
         blocking.append(f"duplicate_samples:{dupes}")
 
@@ -705,6 +789,7 @@ def build_dataset_quality_report(
 
     raw_counts = split_manifest.get("counts", {})
     split_sizes = {str(k): int(v) for k, v in raw_counts.items()}
+    split_sha = split_manifest.get("manifest_sha256")
 
     return DatasetQualityReport(
         generated_at_utc=datetime.now(UTC),
@@ -713,17 +798,23 @@ def build_dataset_quality_report(
         positive_labels=pos,
         valid_negative_labels=neg,
         unknown_or_excluded_labels=unknown,
+        observation_status_counts=dict(sorted(status_counts.items())),
         independent_fire_events=len(event_ids),
         class_imbalance_ratio=imbalance,
         aoi_coverage_label=aoi_coverage_label,
+        observed_unique_grid_cells=len(grid_ids),
+        temporal_span_start_utc=min(obs_times) if obs_times else None,
+        temporal_span_end_utc=max(obs_times) if obs_times else None,
         yearly_counts=dict(sorted(yearly.items())),
         monthly_counts=dict(sorted(monthly.items())),
         feature_missingness=missingness,
         qc_rejected_count=qc_rejected,
         duplicate_sample_count=dupes,
         split_sizes=split_sizes,
-        spatial_leakage_violations=spatial_leakage_violations,
-        temporal_leakage_violations=temporal_leakage_violations,
+        split_manifest_sha256=str(split_sha) if split_sha else None,
+        event_group_leakage_violations=eff_event_leak,
+        spatial_leakage_violations=eff_spatial_leak,
+        temporal_leakage_violations=eff_temporal_leak,
         top_feature_correlations=correlations,
         readiness_status=readiness,
         blocking_reasons=tuple(blocking),
@@ -735,8 +826,9 @@ def write_dataset_batch(
     *,
     output_dir: Path,
     partition_key: str,
+    require_parquet: bool = False,
 ) -> dict[str, Any]:
-    """Write a partitioned dataset batch to Parquet (if pyarrow is available) and JSONL.gz."""
+    """Write a partitioned dataset batch to Parquet and JSONL.gz with SHA-256."""
     output_dir.mkdir(parents=True, exist_ok=True)
     rows = [s.model_dump(mode="json") for s in samples]
 
@@ -744,10 +836,12 @@ def write_dataset_batch(
     with gzip.open(jsonl_path, "wt", encoding="utf-8") as gz:
         for row in rows:
             gz.write(json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n")
-    jsonl_sha = sha256(jsonl_path.read_bytes()).hexdigest()
+    jsonl_bytes = jsonl_path.read_bytes()
+    jsonl_sha = sha256(jsonl_bytes).hexdigest()
 
     parquet_path: Path | None = None
     parquet_sha: str | None = None
+    parquet_size: int | None = None
     try:
         import pyarrow as pa  # type: ignore[import-not-found]
         import pyarrow.parquet as pq  # type: ignore[import-not-found]
@@ -778,11 +872,38 @@ def write_dataset_batch(
             }
             for r in rows
         ]
-        table = pa.Table.from_pylist(flat_rows)
+        schema = pa.schema(
+            [
+                ("sample_id", pa.string()),
+                ("grid_id", pa.string()),
+                ("observation_time", pa.string()),
+                ("information_cutoff_time", pa.string()),
+                ("forecast_horizon", pa.int64()),
+                ("fire_target", pa.int64()),
+                ("observation_status", pa.string()),
+                ("label_quality", pa.string()),
+                ("independent_event_id", pa.string()),
+                ("source_revision", pa.string()),
+                ("is_synthetic", pa.bool_()),
+                ("spatial_support_json", pa.string()),
+                ("meteorological_features_json", pa.string()),
+                ("drought_features_json", pa.string()),
+                ("vegetation_features_json", pa.string()),
+                ("terrain_features_json", pa.string()),
+                ("provenance_json", pa.string()),
+            ]
+        )
+        table = pa.Table.from_pylist(flat_rows, schema=schema)
         parquet_path = output_dir / f"wildfire_dataset_{partition_key}.parquet"
         pq.write_table(table, parquet_path, compression="snappy")
-        parquet_sha = sha256(parquet_path.read_bytes()).hexdigest()
-    except ImportError:
+        pq_bytes = parquet_path.read_bytes()
+        parquet_sha = sha256(pq_bytes).hexdigest()
+        parquet_size = len(pq_bytes)
+    except ImportError as exc:
+        if require_parquet:
+            raise RuntimeError(
+                "PARQUET_REQUIRED_PYARROW_MISSING: pyarrow is required for Parquet batch production."
+            ) from exc
         parquet_path = None
 
     return {
@@ -790,6 +911,513 @@ def write_dataset_batch(
         "row_count": len(rows),
         "jsonl_gz_path": str(jsonl_path),
         "jsonl_gz_sha256": jsonl_sha,
+        "jsonl_gz_size_bytes": len(jsonl_bytes),
         "parquet_path": str(parquet_path) if parquet_path else None,
         "parquet_sha256": parquet_sha,
+        "parquet_size_bytes": parquet_size,
     }
+
+
+def read_dataset_batch_samples(
+    *,
+    parquet_path: Path | None = None,
+    jsonl_gz_path: Path | None = None,
+    expected_sha256: str | None = None,
+) -> list[DatasetSampleRecord]:
+    """Read and validate DatasetSampleRecord rows from a produced Parquet (or JSONL.gz) batch."""
+    if parquet_path is not None and parquet_path.is_file():
+        raw_bytes = parquet_path.read_bytes()
+        if expected_sha256 and sha256(raw_bytes).hexdigest() != expected_sha256.lower():
+            raise ValueError(f"Parquet SHA-256 mismatch for {parquet_path.name}")
+        import pyarrow.parquet as pq
+
+        table = pq.read_table(parquet_path)
+        samples: list[DatasetSampleRecord] = []
+        for r in table.to_pylist():
+            samples.append(
+                DatasetSampleRecord.model_validate(
+                    {
+                        "sample_id": r["sample_id"],
+                        "grid_id": r["grid_id"],
+                        "observation_time": r["observation_time"],
+                        "information_cutoff_time": r["information_cutoff_time"],
+                        "forecast_horizon": int(r["forecast_horizon"]),
+                        "fire_target": (
+                            int(r["fire_target"]) if r["fire_target"] is not None else None
+                        ),
+                        "observation_status": r["observation_status"],
+                        "label_quality": r["label_quality"],
+                        "independent_event_id": r["independent_event_id"],
+                        "source_revision": r["source_revision"],
+                        "is_synthetic": bool(r["is_synthetic"]),
+                        "spatial_support": json.loads(r["spatial_support_json"]),
+                        "meteorological_features": json.loads(
+                            r["meteorological_features_json"]
+                        ),
+                        "drought_features": json.loads(r["drought_features_json"]),
+                        "vegetation_features": json.loads(r["vegetation_features_json"]),
+                        "terrain_features": json.loads(r["terrain_features_json"]),
+                        "provenance": json.loads(r["provenance_json"]),
+                    }
+                )
+            )
+        return samples
+
+    if jsonl_gz_path is not None and jsonl_gz_path.is_file():
+        raw_bytes = jsonl_gz_path.read_bytes()
+        if expected_sha256 and sha256(raw_bytes).hexdigest() != expected_sha256.lower():
+            raise ValueError(f"JSONL.gz SHA-256 mismatch for {jsonl_gz_path.name}")
+        samples = []
+        with gzip.open(jsonl_gz_path, "rt", encoding="utf-8") as gz:
+            for line in gz:
+                line = line.strip()
+                if not line:
+                    continue
+                samples.append(DatasetSampleRecord.model_validate_json(line))
+        return samples
+
+    raise FileNotFoundError("Neither parquet_path nor jsonl_gz_path exists.")
+
+
+CANONICAL_MET_FEATURES: Final[tuple[str, ...]] = (
+    "met_temp_2m_c",
+    "met_rh_2m_pct",
+    "met_wind_10m_ms",
+    "met_precip_24h_mm",
+)
+CANONICAL_DROUGHT_FEATURES: Final[tuple[str, ...]] = (
+    "drought_spi_3",
+    "drought_spei_3",
+    "drought_ssmi_root",
+)
+CANONICAL_VEG_FEATURES: Final[tuple[str, ...]] = (
+    "veg_ndvi_16d",
+    "veg_evi_16d",
+    "veg_worldcover_forest_frac",
+)
+CANONICAL_TERRAIN_FEATURES: Final[tuple[str, ...]] = (
+    "terrain_elevation_m",
+    "terrain_slope_deg",
+    "terrain_aspect_sin",
+    "terrain_aspect_cos",
+)
+
+
+def _empty_canonical_features() -> dict[str, dict[str, float | None]]:
+    """Return canonical feature slots initialized to None (never fabricated/zero-filled)."""
+    return {
+        "meteorological_features": {k: None for k in CANONICAL_MET_FEATURES},
+        "drought_features": {k: None for k in CANONICAL_DROUGHT_FEATURES},
+        "vegetation_features": {k: None for k in CANONICAL_VEG_FEATURES},
+        "terrain_features": {k: None for k in CANONICAL_TERRAIN_FEATURES},
+    }
+
+
+def make_deterministic_sample_id(
+    *,
+    grid_id: str,
+    information_cutoff_time: datetime,
+    forecast_horizon: int,
+    source_revision: str,
+) -> str:
+    """Create deterministic, collision-resistant sample_id."""
+    digest = sha256(
+        f"{grid_id}|{information_cutoff_time.isoformat()}|{forecast_horizon}|{source_revision}".encode(
+            "utf-8"
+        )
+    ).hexdigest()[:16]
+    return f"wf_{grid_id}_{information_cutoff_time.strftime('%Y%m%d')}_{forecast_horizon}h_{digest}"
+
+
+def run_batch_dataset_production(
+    *,
+    verified_pair_keys: list[str] | tuple[str, ...],
+    payload_provider: Callable[[str], dict[str, Any] | None],
+    output_dir: Path,
+    upload_fn: Callable[[str, bytes, str], dict[str, Any]] | None = None,
+    feature_lookup: Callable[[str, datetime], dict[str, dict[str, float | None]]] | None = None,
+    horizons_hours: tuple[int, ...] = (24,),
+    min_passes_for_complete_window: int = 2,
+    min_valid_pixels: int = DEFAULT_MIN_VALID_PIXELS,
+    min_spatial_coverage: float = DEFAULT_MIN_COVERAGE_FRACTION,
+    max_cloud_fraction: float = DEFAULT_MAX_CLOUD_FRACTION,
+    require_parquet: bool = False,
+    cleanup_local_after_upload: bool = True,
+    is_synthetic: bool = False,
+    wall_clock_check: Callable[[], bool] | None = None,
+) -> dict[str, Any]:
+    """Execute real streaming batch dataset production from verified VIIRS coverage payloads.
+
+    - Validates canonical grid and observation identities on every coverage JSON.
+    - Aggregates real cell-level pixel counts per (grid_id, observation_date_utc).
+    - Classifies each cell-window via the 7-state taxonomy (never coercing UNKNOWN/NOT_OBSERVED to 0).
+    - Matches real feature archives via `feature_lookup` without fabricating missing values.
+    - Writes year-month partitioned Parquet + JSONL.gz batches, verifies SHA-256 on upload,
+      and cleans up local temporary files after verified upload.
+    - Returns `status='MODEL_DATA_INSUFFICIENT'` if no scientifically valid dataset can be produced.
+    """
+    if not verified_pair_keys:
+        return {
+            "status": DatasetReadinessStatus.MODEL_DATA_INSUFFICIENT.value,
+            "blocking_reasons": ["no_verified_coverage_pairs"],
+            "batches": [],
+            "total_samples": 0,
+            "positive_samples": 0,
+            "valid_negative_samples": 0,
+            "unknown_or_excluded_samples": 0,
+            "stopped_wall_clock": False,
+        }
+
+    # Aggregate verified overpasses by (partition_ym, day_date_str, grid_id)
+    cell_day_buckets: dict[tuple[str, str, str], dict[str, Any]] = {}
+    day_pass_counts: Counter[str] = Counter()
+    rejected_payloads: list[dict[str, Any]] = []
+    stopped_wall_clock = False
+
+    for pk in sorted(set(verified_pair_keys)):
+        if wall_clock_check is not None and wall_clock_check():
+            stopped_wall_clock = True
+            break
+        payload = payload_provider(pk)
+        if payload is None:
+            rejected_payloads.append({"pair_key": pk, "reason": "missing_payload"})
+            continue
+
+        schema_ok, errs = validate_processed_coverage_payload(
+            payload, expected_pair_key=pk
+        )
+        if not schema_ok:
+            rejected_payloads.append({"pair_key": pk, "reason": ",".join(errs)})
+            continue
+
+        acq_raw = str(payload["acquisition_timestamp_utc"])
+        acq_dt = datetime.fromisoformat(acq_raw.replace("Z", "+00:00")).astimezone(UTC)
+        ym = acq_dt.strftime("%Y-%m")
+        day_str = acq_dt.strftime("%Y-%m-%d")
+        day_pass_counts[day_str] += 1
+        platform = str(payload.get("platform", "UNKNOWN"))
+        src_rev = str(payload.get("source_revision") or "viirs_coverage_v1")
+
+        for rec in payload.get("primary_cell_records", []) or []:
+            if not isinstance(rec, dict):
+                continue
+            grid_id = str(rec.get("cell_key") or rec.get("grid_id") or "").strip()
+            if not grid_id:
+                continue
+            counts = rec.get("class_counts")
+            if not isinstance(counts, dict):
+                counts = {}
+            clear_land = int(counts.get("clear_land", 0) or 0)
+            clouds = int(counts.get("clouds", 0) or 0)
+            fire_px = (
+                int(counts.get("low_confidence_fire", 0) or 0)
+                + int(counts.get("nominal_confidence_fire", 0) or 0)
+                + int(counts.get("high_confidence_fire", 0) or 0)
+            )
+            valid_px = clear_land + fire_px
+            bkey = (ym, day_str, grid_id)
+            bucket = cell_day_buckets.setdefault(
+                bkey,
+                {
+                    "ym": ym,
+                    "day_str": day_str,
+                    "grid_id": grid_id,
+                    "pass_count": 0,
+                    "fire_pixel_count": 0,
+                    "clear_land_pixels": 0,
+                    "cloud_pixels": 0,
+                    "valid_pixel_count": 0,
+                    "pair_keys": [],
+                    "platforms": set(),
+                    "source_revisions": set(),
+                    "latest_acq_dt": acq_dt,
+                },
+            )
+            bucket["pass_count"] += 1
+            bucket["fire_pixel_count"] += fire_px
+            bucket["clear_land_pixels"] += clear_land
+            bucket["cloud_pixels"] += clouds
+            bucket["valid_pixel_count"] += valid_px
+            bucket["pair_keys"].append(pk)
+            bucket["platforms"].add(platform)
+            bucket["source_revisions"].add(src_rev)
+            if acq_dt > bucket["latest_acq_dt"]:
+                bucket["latest_acq_dt"] = acq_dt
+
+    if not cell_day_buckets:
+        return {
+            "status": DatasetReadinessStatus.MODEL_DATA_INSUFFICIENT.value,
+            "blocking_reasons": ["zero_cell_observations_extracted"],
+            "rejected_payload_count": len(rejected_payloads),
+            "batches": [],
+            "total_samples": 0,
+            "positive_samples": 0,
+            "valid_negative_samples": 0,
+            "unknown_or_excluded_samples": 0,
+            "stopped_wall_clock": stopped_wall_clock,
+        }
+
+    # Build FireObservationPoints first for deterministic independent event clustering
+    fire_points: list[FireObservationPoint] = []
+    for (ym, day_str, grid_id), b in sorted(cell_day_buckets.items()):
+        if b["fire_pixel_count"] > 0:
+            obs_id = f"{day_str}|{grid_id}"
+            fire_points.append(
+                FireObservationPoint(
+                    observation_id=obs_id,
+                    grid_id=grid_id,
+                    observed_at_utc=b["latest_acq_dt"],
+                    platform=",".join(sorted(b["platforms"])),
+                )
+            )
+    event_map = cluster_independent_fire_events(fire_points)
+
+    # Group produced DatasetSampleRecord objects by year-month partition
+    samples_by_partition: dict[str, list[DatasetSampleRecord]] = {}
+    seen_sample_ids: set[str] = set()
+    total_pos = 0
+    total_neg = 0
+    total_unk = 0
+
+    for (ym, day_str, grid_id), b in sorted(cell_day_buckets.items()):
+        day_start_utc = datetime.fromisoformat(f"{day_str}T00:00:00+00:00")
+        obs_time = day_start_utc + timedelta(hours=24)
+        land_sky = b["clear_land_pixels"] + b["fire_pixel_count"] + b["cloud_pixels"]
+        cloud_frac = round(b["cloud_pixels"] / land_sky, 6) if land_sky > 0 else None
+        spatial_cov = round(b["valid_pixel_count"] / land_sky, 6) if land_sky > 0 else None
+        temporal_complete = (
+            b["pass_count"] >= min_passes_for_complete_window
+            and not stopped_wall_clock
+        )
+        acq_complete = len(rejected_payloads) == 0 and not stopped_wall_clock
+
+        obs_status, label_grade, fire_target, qual_reasons = (
+            classify_cell_observation_status(
+                fire_pixel_count=b["fire_pixel_count"],
+                pass_count=b["pass_count"],
+                valid_pixel_count=b["valid_pixel_count"],
+                fire_mask_valid=True,
+                cloud_fraction=cloud_frac,
+                spatial_coverage_fraction=spatial_cov,
+                temporal_completeness_verified=temporal_complete,
+                acquisition_complete=acq_complete,
+                min_valid_pixels=min_valid_pixels,
+                min_spatial_coverage=min_spatial_coverage,
+                max_cloud_fraction=max_cloud_fraction,
+            )
+        )
+        ind_event_id = (
+            event_map.get(f"{day_str}|{grid_id}")
+            if obs_status == WildfireObservationStatus.FIRE_DETECTED
+            else None
+        )
+        source_rev = "+".join(sorted(b["source_revisions"]))[:128]
+
+        for horizon in horizons_hours:
+            cutoff_time = obs_time - timedelta(hours=horizon)
+            sample_id = make_deterministic_sample_id(
+                grid_id=grid_id,
+                information_cutoff_time=cutoff_time,
+                forecast_horizon=horizon,
+                source_revision=source_rev,
+            )
+            if sample_id in seen_sample_ids:
+                continue
+            seen_sample_ids.add(sample_id)
+
+            feats = _empty_canonical_features()
+            if feature_lookup is not None:
+                matched = feature_lookup(grid_id, cutoff_time)
+                for group_name in (
+                    "meteorological_features",
+                    "drought_features",
+                    "vegetation_features",
+                    "terrain_features",
+                ):
+                    if group_name in matched and isinstance(matched[group_name], dict):
+                        for fk, fv in matched[group_name].items():
+                            feats[group_name][fk] = fv
+
+            record = DatasetSampleRecord(
+                sample_id=sample_id,
+                grid_id=grid_id,
+                spatial_support={
+                    "crs": "EPSG:32635",
+                    "resolution_m": 10000,
+                    "aoi_reference_sha256": MUGLA_AOI_REFERENCE_SHA256,
+                },
+                observation_time=obs_time,
+                information_cutoff_time=cutoff_time,
+                forecast_horizon=horizon,
+                meteorological_features=feats["meteorological_features"],
+                drought_features=feats["drought_features"],
+                vegetation_features=feats["vegetation_features"],
+                terrain_features=feats["terrain_features"],
+                fire_target=fire_target,  # type: ignore[arg-type]
+                observation_status=obs_status,
+                label_quality=label_grade,
+                independent_event_id=ind_event_id,
+                source_revision=source_rev,
+                provenance={
+                    "pair_keys": sorted(set(b["pair_keys"])),
+                    "platforms": sorted(b["platforms"]),
+                    "pass_count": b["pass_count"],
+                    "valid_pixel_count": b["valid_pixel_count"],
+                    "fire_pixel_count": b["fire_pixel_count"],
+                    "cloud_fraction": cloud_frac,
+                    "spatial_coverage_fraction": spatial_cov,
+                    "temporal_completeness_verified": temporal_complete,
+                    "acquisition_complete": acq_complete,
+                    "quality_reasons": list(qual_reasons),
+                },
+                is_synthetic=is_synthetic,
+            )
+            samples_by_partition.setdefault(ym, []).append(record)
+            if fire_target == 1:
+                total_pos += 1
+            elif fire_target == 0:
+                total_neg += 1
+            else:
+                total_unk += 1
+
+    committed_batches: list[dict[str, Any]] = []
+    for ym in sorted(samples_by_partition.keys()):
+        part_samples = samples_by_partition[ym]
+        batch_info = write_dataset_batch(
+            part_samples,
+            output_dir=output_dir,
+            partition_key=ym,
+            require_parquet=require_parquet,
+        )
+        remote_uploads: dict[str, Any] = {}
+        if upload_fn is not None:
+            pq_path_str = batch_info.get("parquet_path")
+            if pq_path_str:
+                pq_path = Path(pq_path_str)
+                pq_bytes = pq_path.read_bytes()
+                pq_up = upload_fn(pq_path.name, pq_bytes, "application/octet-stream")
+                if pq_up.get("local_sha256") and pq_up["local_sha256"] != batch_info["parquet_sha256"]:
+                    raise RuntimeError(f"Parquet upload SHA-256 mismatch for {pq_path.name}")
+                remote_uploads["parquet"] = pq_up
+            gz_path = Path(batch_info["jsonl_gz_path"])
+            gz_bytes = gz_path.read_bytes()
+            gz_up = upload_fn(gz_path.name, gz_bytes, "application/gzip")
+            if gz_up.get("local_sha256") and gz_up["local_sha256"] != batch_info["jsonl_gz_sha256"]:
+                raise RuntimeError(f"JSONL.gz upload SHA-256 mismatch for {gz_path.name}")
+            remote_uploads["jsonl_gz"] = gz_up
+
+            if cleanup_local_after_upload:
+                if pq_path_str:
+                    Path(pq_path_str).unlink(missing_ok=True)
+                gz_path.unlink(missing_ok=True)
+                batch_info["local_temp_cleaned"] = True
+
+        batch_info["remote_uploads"] = remote_uploads
+        batch_info["committed_at_utc"] = datetime.now(UTC).isoformat()
+        committed_batches.append(batch_info)
+
+    blocking: list[str] = []
+    if is_synthetic:
+        blocking.append("synthetic_test_fixture_only")
+    if total_pos == 0:
+        blocking.append("zero_positive_fire_samples")
+    if total_neg == 0:
+        blocking.append("zero_valid_negative_samples")
+    if stopped_wall_clock:
+        blocking.append("stopped_wall_clock_limit")
+
+    status = (
+        DatasetReadinessStatus.MODEL_DATA_INSUFFICIENT.value
+        if blocking
+        else DatasetReadinessStatus.REVIEW_REQUIRED_WITH_LIMITATIONS.value
+    )
+    return {
+        "status": status,
+        "blocking_reasons": blocking,
+        "batches": committed_batches,
+        "total_samples": len(seen_sample_ids),
+        "positive_samples": total_pos,
+        "valid_negative_samples": total_neg,
+        "unknown_or_excluded_samples": total_unk,
+        "independent_fire_events": len(set(event_map.values())),
+        "rejected_payload_count": len(rejected_payloads),
+        "stopped_wall_clock": stopped_wall_clock,
+    }
+
+
+def run_dataset_qa_and_split(
+    *,
+    batch_files: list[dict[str, Any]],
+    aoi_coverage_label: str,
+    is_synthetic: bool = False,
+    embargo_hours: int = 72,
+    spatial_holdout_grids: set[str] | None = None,
+    min_positive_events_for_training: int = 30,
+    train_end_utc: datetime | None = None,
+    val_end_utc: datetime | None = None,
+) -> tuple[DatasetQualityReport, dict[str, Any]]:
+    """Load real produced Parquet/JSONL.gz batches, build chronological split, and compute QA."""
+    all_samples: list[DatasetSampleRecord] = []
+    for bf in batch_files:
+        pq_p = Path(bf["parquet_path"]) if bf.get("parquet_path") else None
+        gz_p = Path(bf["jsonl_gz_path"]) if bf.get("jsonl_gz_path") else None
+        exp_sha = bf.get("parquet_sha256") if (pq_p and pq_p.is_file()) else bf.get("jsonl_gz_sha256")
+        all_samples.extend(
+            read_dataset_batch_samples(
+                parquet_path=pq_p,
+                jsonl_gz_path=gz_p,
+                expected_sha256=str(exp_sha) if exp_sha else None,
+            )
+        )
+
+    if not all_samples:
+        empty_split = {
+            "schema_version": "afet360.wildfire.training_split_manifest.v1",
+            "strategy": "CHRONOLOGICAL_EMBARGO_EVENT_GROUPED_WITH_SPATIAL_HOLDOUT",
+            "random_split_prohibited": True,
+            "preprocessing_fit_scope": "TRAINING_FOLD_ONLY",
+            "effective_embargo_hours": embargo_hours,
+            "counts": {},
+            "assignments": {},
+            "manifest_sha256": sha256(b"{}").hexdigest(),
+        }
+        qa = build_dataset_quality_report(
+            samples=[],
+            split_manifest=empty_split,
+            aoi_coverage_label=aoi_coverage_label,
+            is_synthetic=is_synthetic,
+            min_positive_events_for_training=min_positive_events_for_training,
+        )
+        return qa, empty_split
+
+    cutoffs = sorted(s.information_cutoff_time for s in all_samples)
+    if train_end_utc is None or val_end_utc is None:
+        t_min, t_max = cutoffs[0], cutoffs[-1]
+        span = t_max - t_min
+        if span <= timedelta(hours=embargo_hours * 2):
+            train_end_utc = t_min + span * 0.6
+            val_end_utc = t_min + span * 0.8
+        else:
+            train_end_utc = t_min + span * 0.6
+            val_end_utc = t_min + span * 0.8
+
+    if spatial_holdout_grids is None:
+        unique_grids = sorted({s.grid_id for s in all_samples})
+        holdout_n = max(1, len(unique_grids) // 10) if len(unique_grids) >= 5 else 0
+        spatial_holdout_grids = set(unique_grids[-holdout_n:]) if holdout_n > 0 else set()
+
+    split_manifest = build_event_grouped_chronological_split(
+        all_samples,
+        train_end_utc=train_end_utc,
+        val_end_utc=val_end_utc,
+        embargo_hours=embargo_hours,
+        spatial_holdout_grids=spatial_holdout_grids,
+    )
+    qa_report = build_dataset_quality_report(
+        samples=all_samples,
+        split_manifest=split_manifest,
+        aoi_coverage_label=aoi_coverage_label,
+        is_synthetic=is_synthetic,
+        min_positive_events_for_training=min_positive_events_for_training,
+    )
+    return qa_report, split_manifest
