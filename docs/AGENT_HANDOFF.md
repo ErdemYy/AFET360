@@ -670,3 +670,18 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **LIVE-0 Ortak Canlı Veri Temeli:** `apps/api/afet360_api/live/{temporal,source_registry,ingestion,scheduler,routes}.py` (0 yeni bağımlılık, 8 afet / 29 kaynak, 8 zaman alanı, fail-closed lisans/TLS/bütçe/lease) ve 3 izole pilot (USGS `4,48 KiB` Pass 2 `304`, Open-Meteo `3,23 KiB` `48/48` dup, IOC `3,76 MiB` `39/39` dup; toplam `3,77 MiB <= 30 MiB`).
 - **Korunan Sınırlar:** `apps/web/` `0` değişiklik, `main`/PR #66/PR #67 dokunulmadı, Wildfire Kaggle/Drive izole, kalıcı kullanıcı DB'lerine 0 yazma, Graphify `NOT_RUN`.
 - **Sonraki Adım (Kullanıcı Açık Onayıyla):** `LIVE-1` (`PLANNED_NOT_STARTED` — [LIVE_1_ACQUISITION_PLAN.md](reports/LIVE_1_ACQUISITION_PLAN.md)).
+
+
+## LIVE_0R_AND_LIVE_1_HANDOFF (2026-12-29)
+
+- **Tarih ve ajan:** 29 Aralık 2026 · Google Antigravity · Dal `antigravity/live1-continuous-acquisition` (Worktree `AFET360-Live-1`, taban PR #68 `a49d23750ab8bceb8e1f52cad1a56c41d37ff27e`).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`LIVE_SCHEDULER_ACTIVE=False`, `forecast_active=false`, `official_warning=false`, `MODEL_NOT_TRAINED`, `NOT_MODEL_READY`, `NOT_CALIBRATED`, kesintisiz çalışma yok).
+- **LIVE-0R & LIVE-1 Teslimatları:**
+  - `apps/api/afet360_api/live/{ingestion,freshness,repository,scheduler,adapters,routes}.py` + `scripts/live1_controlled_pilot.py` + `tests/integration/test_live1_continuous_acquisition.py`.
+  - Additive migration `live_0001_continuous_acquisition` (`70` toplam revizyon, `live` şeması `10` tablo, `0` `BYTEA`, `afet360_app` SELECT-only, `afet360_live_ingestor` 0 DELETE/TRUNCATE, append-only `observation_revisions` & `acquisition_manifests` tetikleyicileri, `scripts/quality_recovery.py` head güncellendi).
+  - Kontrollü 2 geçişli gerçek pilot (`18/18` başarılı çağrı, `0` hata, `4,7368 MiB <= 100 MiB`, `43,73 sn`, `70,87 GiB` boş disk): USGS `6` deprem olayı, Open-Meteo `240` tahmin (`5` pilot nokta, `strict_as_of_eligible=false`), IOC SLSMF `60` katalog + `1.425` gerçek deniz seviyesi ölçümü; Pass 2 `1.470` mükerrer atlama; `docker restart afet360_research_postgis` 10/10 tablo birebir parite PASS; 304/out-of-order/late-arriving/downgrade-reupgrade DB QA PASS.
+  - Ortak Canlı API: `756` GET (`748` korundu + `8` eklemeli, `0` mutasyon), `14/14` canlı `/api/v1/live/*` HTTP 200 (`afet360_app`).
+  - Deprem regresyon kapanışı: Dolu izole DB (`359.491` bilimsel + `3.352` canlı satır) üzerinde **3/3** gerçek Playwright testi (`earthquake-integration.spec.ts:53`, `earthquake-integration.spec.ts:98`, `earthquake-research.spec.ts:27`) PASS (`16,9 sn`) ve **15/15** artçı ayrıntı HTTP 200 PASS.
+  - 10 zorunlu `LIVE_0R_*` / `LIVE_1_*` / `LIVE_2_FRONTEND_HANDOFF.md` belgesi teslim edildi.
+- **Korunan Sınırlar:** `apps/web/` = `0` değişiklik, `main` ve önceki afet dalları dokunulmadı, Wildfire Kaggle/Drive izole, kalıcı kullanıcı DB'lerine 0 yazma, Graphify `NOT_RUN`.
+- **Sonraki Adım (Kullanıcı Açık Onayıyla):** Codex **`LIVE-2`** (`READY_FOR_LIVE2_FRONTEND_WITH_LIMITATIONS` — [LIVE_2_FRONTEND_HANDOFF.md](reports/LIVE_2_FRONTEND_HANDOFF.md)); onay olmadan başlatılmaz.
