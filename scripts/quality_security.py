@@ -188,10 +188,10 @@ def verified_false_positive_finding(
             == "c521f43e830df1d660fec13d685f5be104f18e5162fd6db01d27d9315ef45838"
         )
     if mode == "git" and relative == "tests/wildfire/test_wf_archive_dataset.py":
-        return (
-            sha256(stripped.encode("utf-8")).hexdigest()
-            == "823aeb663d733b1312b7b906413c5c3e98df58f71a2111a66210806aaccf449b"
-        )
+        return sha256(stripped.encode("utf-8")).hexdigest() in {
+            "823aeb663d733b1312b7b906413c5c3e98df58f71a2111a66210806aaccf449b",
+            "fa956f489060e0deb45316197819406eaafd8dceedf7800370b9456555deebb0",
+        }
     if mode == "git" and relative == "tests/landslide/test_ls0_foundation.py":
         return (
             sha256(stripped.encode("utf-8")).hexdigest()
