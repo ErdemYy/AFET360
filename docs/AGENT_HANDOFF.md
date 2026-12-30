@@ -747,3 +747,13 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - **10 Zorunlu Belge:** `MODEL_01R_ERA5_COMPLETION_REPORT.md`, `MODEL_01R_NATIONAL_DEM_REPORT.md`, `MODEL_01R_TERRAIN_FEATURE_REPORT.md`, `MODEL_01R_SHARED_ARTIFACT_REGISTRY.md`, `MODEL_01R_WILDFIRE_DATASET_EVIDENCE_REPORT.md`, `MODEL_01R_EIGHT_HAZARD_READINESS_MATRIX.md`, `MODEL_01R_REMAINING_DATA_GAPS.md`, `MODEL_01R_RESOURCE_USAGE_REPORT.md`, `MODEL_01R_ACCEPTANCE_MATRIX.md`, `MODEL_02_TRAINING_HANDOFF.md`.
 - **Korunan Sınırlar:** `apps/web/` = `0`, migration = `0`, `main` merge = `0`, Graphify = `NOT_RUN`, kalıcı kullanıcı DB yazımı = `0`.
 - **Sonraki Adım (Kullanıcı Açık Onayıyla):** (1) Kalan `12` DEM paftası (`~0,50 GiB`) ve/veya ERA5 seri devamı (`27df0cb6-...`), (2) **`MODEL-02`** ([MODEL_02_TRAINING_HANDOFF.md](reports/MODEL_02_TRAINING_HANDOFF.md)) başlangıç onayı.
+
+
+## MODEL_01R_FINAL_HANDOFF (2026-12-30)
+
+- **Tarih ve ajan:** 30 Aralık 2026 · Google Antigravity · Dal `antigravity/model01-national-shared-data` (PR #73 · Başlangıç `e31fa066ea9d17a0703faec9717014ef3ee2fb5f`, CI `52723479698` SUCCESS).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`MODEL_NOT_TRAINED`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `MODEL-02 NOT_STARTED`).
+- **Ulusal DEM & Artımlı Arazi:** `8` yeni `DEM-BATCH-4` paftası (`0,3036 GiB <= 0,6000 GiB`, `0 B` retry) + `4` upstream `404` sınır paftası (`N39E044`, `N40E043`, `N40E044`, `N41E043`, GLO-90 fallback yok) → **`114 / 118` (`%96,61`)** = erişilebilir kamu GLO-30 `%100`; 81 il **`76` tam / `5` kısmi / `0` eksik**. Artımlı `20` pafta (`8` yeni + `12` etkilenen komşu halo) üretildi → `114/114` 6-bantlı 30 m yığın (`9,39 GiB` `.local/`, `396/456` halo, Peak RSS `1.687,47 MiB`, boş disk `45,25 GiB`).
+- **ERA5:** `3/3` smoke + `2/105` ulusal korundu; `era5_tr_prcp_1991` (`27df0cb6-2b05-4001-bacf-3d27020e20d7`) CDS `QUEUED`.
+- **MODEL-02 Kaggle Devri:** [MODEL_01R_FINAL_REPORT.md](reports/MODEL_01R_FINAL_REPORT.md) ve [MODEL_02_KAGGLE_TRAINING_HANDOFF.md](reports/MODEL_02_KAGGLE_TRAINING_HANDOFF.md) teslim edildi; `0 B` VIIRS, `0 B` GFS, `apps/web/` = `0`, migration = `0`, main merge = `0`, Graphify = `NOT_RUN`.
+- **Sonraki Adım:** Kullanıcı açık onayıyla **`MODEL-02`** (Kaggle merkezi eğitim oturumları).

@@ -608,6 +608,7 @@ def acquire_missing_glo30_tiles(
     ledger_path: Path = DEFAULT_SHARED_DEM_DIR / "dem_acquisition_ledger.json",
     approve_real_acquisition: bool = False,
     max_new_bytes: int = DEM_NEW_TRANSFER_CAP_BYTES,
+    max_additional_bytes: int | None = None,
 ) -> dict[str, Any]:
     """Controlled acquisition of missing GLO-30 tiles via DEM-BATCH-1..4 with smoke gate & budget cap."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -629,6 +630,14 @@ def acquire_missing_glo30_tiles(
             "smoke_gate": None,
             "tiles": {},
         }
+
+    prior_transfer_bytes = int(ledger.get("total_new_transfer_bytes", 0))
+    if max_additional_bytes is not None:
+        effective_cap_bytes = prior_transfer_bytes + int(max_additional_bytes)
+        ledger["max_new_transfer_bytes"] = effective_cap_bytes
+    else:
+        effective_cap_bytes = max_new_bytes
+    max_new_bytes = effective_cap_bytes
 
     # Order missing tiles by DEM-BATCH-1..4 then tile_id
     ordered = sorted(missing_tiles, key=lambda t: (assign_dem_batch(t), t))
@@ -753,13 +762,20 @@ def acquire_missing_glo30_tiles(
                 break
 
             if not downloaded_ok:
+                is_upstream_404 = bool(tile_err and "404 Not Found" in tile_err)
                 ledger["tiles"][tid] = {
                     "tile_id": tid,
                     "batch_id": batch_id,
-                    "status": "FAILED",
+                    "status": (
+                        "UNAVAILABLE_UPSTREAM_404_GLO30_PUBLIC"
+                        if is_upstream_404
+                        else "FAILED"
+                    ),
                     "error": tile_err,
                 }
                 ledger_path.write_text(json.dumps(ledger, indent=2), encoding="utf-8")
+                if is_upstream_404:
+                    continue
                 stopped_reason = f"DOWNLOAD_FAILED: {tid}: {tile_err}"
                 break
 
@@ -1073,38 +1089,51 @@ def run_shared_terrain_feature_pipeline(
     *,
     output_dir: Path = DEFAULT_SHARED_DEM_DIR / "derived_terrain",
     write_compact_cogs: bool = True,
+    incremental: bool = False,
 ) -> dict[str, Any]:
-    """Generate bounded-memory shared terrain features for all verified national GLO-30 tiles."""
+    """Generate bounded-memory shared terrain features for verified national GLO-30 tiles.
+
+    When incremental=True and an existing shared_terrain_registry.json is present, only
+    newly added tiles and existing immediate N/S/E/W neighbor tiles whose halo edges changed
+    are recomputed; unaffected tiles preserve their existing verified summaries and GeoTIFFs.
+    """
     import rasterio
 
     output_dir.mkdir(parents=True, exist_ok=True)
+    reg_path = output_dir.parent / "shared_terrain_registry.json"
     tile_paths = {tid: Path(info["abs_path"]) for tid, info in canonical_tiles.items()}
 
     tile_summaries: dict[str, Any] = {}
-    written_cogs_bytes = 0
-    written_cogs_count = 0
-    halo_connected_edges = 0
-    total_edges = 0
+    new_tiles: set[str] = set()
+    affected_neighbors: set[str] = set()
+
+    if incremental and reg_path.is_file():
+        prev_reg = json.loads(reg_path.read_text(encoding="utf-8"))
+        prev_tiles: dict[str, Any] = prev_reg.get("tiles", {})
+        for tid, summary in prev_tiles.items():
+            if tid in tile_paths:
+                tile_summaries[tid] = summary
+        new_tiles = set(tile_paths.keys()) - set(tile_summaries.keys())
+        for ntid in new_tiles:
+            for dlat, dlon in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nbr = _neighbor_tile_id(ntid, dlat, dlon)
+                if nbr in tile_summaries and nbr not in new_tiles:
+                    affected_neighbors.add(nbr)
+        tiles_to_compute = sorted(new_tiles | affected_neighbors)
+    else:
+        tiles_to_compute = sorted(tile_paths.keys())
+
     t0 = time.perf_counter()
 
-    for tid in sorted(tile_paths.keys()):
+    for tid in tiles_to_compute:
         padded, meta, neighbors_used = _load_tile_with_1px_halo(tid, tile_paths)
         lat_center = float(meta["lat_south"]) + 0.5
         res = compute_tile_terrain_features(padded, lat_center_deg=lat_center)
         summary = res["summary"]
         summary["neighbors_halo_used"] = neighbors_used
-        halo_connected_edges += sum(1 for v in neighbors_used.values() if v)
-        total_edges += 4
 
         cog_path = output_dir / f"AFET360_TERRAIN_GLO30_{tid}_6BAND.tif"
         if write_compact_cogs:
-            # Write compact 6-band int16 scaled DEFLATE-compressed tiled GeoTIFF
-            # Band 1: slope_deg * 100 (int16, nodata=-32768)
-            # Band 2: aspect_deg * 10 (int16, nodata=-32768)
-            # Band 3: profile_curvature * 100000 (int16 clipped [-32000, 32000], nodata=-32768)
-            # Band 4: plan_curvature * 100000 (int16 clipped [-32000, 32000], nodata=-32768)
-            # Band 5: tri_m * 10 (int16 clipped [0, 32000], nodata=-32768)
-            # Band 6: twi_local * 100 (int16 clipped [-32000, 32000], nodata=-32768)
             arrs = res["arrays"]
 
             def _pack_i16(
@@ -1141,14 +1170,12 @@ def run_shared_terrain_feature_pipeline(
                 dst.set_band_description(5, "tri_m_x10")
                 dst.set_band_description(6, "twi_local_proxy_x100")
                 dst.update_tags(
-                    AFET360_PHASE="MODEL-01R",
+                    AFET360_PHASE="MODEL-01R-FINAL" if incremental else "MODEL-01R",
                     SOURCE_DEM="Copernicus DEM GLO-30 Public (DSM, EGM2008 / EPSG:3855)",
                     BARE_EARTH_DTM="false",
                     HYDRO_METHOD="TILE_LOCAL_HYDRO_PROXY_NOT_WATERSHED_FLOW_ACCUM",
                 )
             sz = cog_path.stat().st_size
-            written_cogs_bytes += sz
-            written_cogs_count += 1
             summary["derived_stack_file"] = str(
                 cog_path.relative_to(REPO_ROOT)
             ).replace("\\", "/")
@@ -1162,9 +1189,25 @@ def run_shared_terrain_feature_pipeline(
     elapsed_s = round(time.perf_counter() - t0, 2)
     peak_rss_mib = round(get_os_peak_rss_bytes() / (1024 * 1024), 2)
 
+    written_cogs_count = sum(
+        1 for s in tile_summaries.values() if s.get("derived_stack_file")
+    )
+    written_cogs_bytes = sum(
+        int(s.get("derived_stack_bytes", 0)) for s in tile_summaries.values()
+    )
+    halo_connected_edges = sum(
+        sum(1 for v in s.get("neighbors_halo_used", {}).values() if v)
+        for s in tile_summaries.values()
+    )
+    total_edges = len(tile_summaries) * 4
+
     registry = {
         "schema_version": "afet360.shared_terrain_registry.v1",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "incremental_mode": incremental,
+        "new_tiles_computed": sorted(new_tiles),
+        "affected_neighbor_tiles_recomputed": sorted(affected_neighbors),
+        "tiles_computed_this_run": len(tiles_to_compute),
         "tiles_processed": len(tile_summaries),
         "derived_stacks_written": written_cogs_count,
         "derived_stacks_total_bytes": written_cogs_bytes,
@@ -1496,14 +1539,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_acq = sub.add_parser(
         "acquire-dem",
-        help="Acquire missing GLO-30 DEM tiles via DEM-BATCH-1..4 (<=1.6 GiB cap)",
+        help="Acquire missing GLO-30 DEM tiles via DEM-BATCH-1..4 (budget-capped)",
     )
     p_acq.add_argument("--approve-real-acquisition", action="store_true")
+    p_acq.add_argument(
+        "--max-additional-gib",
+        type=float,
+        default=None,
+        help="User-approved additional transfer cap in GiB on top of existing ledger",
+    )
     p_feat = sub.add_parser(
         "terrain-features",
-        help="Compute bounded-memory shared terrain features for all verified DEM tiles",
+        help="Compute bounded-memory shared terrain features for verified DEM tiles",
     )
     p_feat.add_argument("--no-write-cogs", action="store_true")
+    p_feat.add_argument("--incremental", action="store_true")
     p_summary = sub.add_parser(
         "full-audit",
         help="Run complete read-only MODEL-01R verification & export summary JSON",
@@ -1527,9 +1577,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "acquire-dem":
         inv = verify_existing_dem_inventory()
+        add_bytes = (
+            int(args.max_additional_gib * 1024 * 1024 * 1024)
+            if args.max_additional_gib is not None
+            else None
+        )
         res = acquire_missing_glo30_tiles(
             inv["missing_tiles"],
             approve_real_acquisition=args.approve_real_acquisition,
+            max_additional_bytes=add_bytes,
         )
         # Re-verify after acquisition
         post_inv = verify_existing_dem_inventory()
@@ -1555,6 +1611,7 @@ def main(argv: list[str] | None = None) -> int:
         reg = run_shared_terrain_feature_pipeline(
             inv["canonical_tiles"],
             write_compact_cogs=not args.no_write_cogs,
+            incremental=args.incremental,
         )
         out = {k: v for k, v in reg.items() if k != "tiles"}
         out["disk_guard"] = check_disk_guard()
