@@ -732,3 +732,18 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - 9 zorunlu teslim belgesi (`MODEL_01_ERA5_ACQUISITION_REPORT.md` .. `MODEL_02_TRAINING_HANDOFF.md`) + `PROJECT_STATUS.md` & `AGENT_HANDOFF.md` güncellendi.
 - **Korunan Sınırlar:** `apps/web/` = `0`, migration = `0`, `main` merge = `0`, Wildfire PR #69/Kaggle/Drive dokunulmadı, Graphify `NOT_RUN`.
 - **Sonraki Adım (Kullanıcı Açık Onayıyla):** ERA5 CDS `8b078231-32d7-40c8-ab24-217fd84a32e9` resume / Colab seri çekim + **`MODEL-02`** ([MODEL_02_TRAINING_HANDOFF.md](reports/MODEL_02_TRAINING_HANDOFF.md)); kullanıcı açık onayı olmadan model eğitimi veya yeni büyük veri indirmesi başlatılmaz.
+
+
+## MODEL_01R_NATIONAL_SHARED_DATA_COMPLETION_HANDOFF (2026-12-30)
+
+- **Tarih ve ajan:** 30 Aralık 2026 · Google Antigravity · Dal `antigravity/model01-national-shared-data` (Worktree `AFET360-Model-01`, PR #73 · Başlangıç HEAD `6c30d2caa5604067d4fa4d00dc45fd38a1a2435c`, Full CI `52543268338` SUCCESS).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`MODEL_NOT_TRAINED`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `MODEL-02 NOT_STARTED`).
+- **Teslimatlar:**
+  - `scripts/model01r_national_completion.py` + `tests/integration/test_model01r_national_completion.py` (`7/7 PASS`).
+  - **ERA5 Günlük Ulusal Arşiv:** `3/3` smoke (`0 B` tekrar) + **`2/105`** ulusal (`era5_tr_tmax_1991` `8b078231-...` + `era5_tr_tmin_1991` `9b960726-...`; `3.061.947 B`, `Tmax>=Tmin` `778.545/778.545` `0` ihlal) `VERIFIED_COMPLETE`; **`1/105`** `QUEUED` (`era5_tr_prcp_1991`, `27df0cb6-2b05-4001-bacf-3d27020e20d7`); `102/105` `NOT_SUBMITTED`; MET-3 defteri `78.390.210 B / 1,25 GiB`.
+  - **Ulusal Copernicus DEM GLO-30:** `63/63` mevcut pafta SHA-256 doğrulandı (`4` duplicate `120,06 MiB` tekrar indirilmedi); `N37E031` smoke kapısı PASS; **`43`** yeni GLO-30 paftası (`1.716.947.903 B` / **`1,5990 GiB <= 1,6000 GiB`**, `0 B` retry, GLO-90 fallback yok) indirildi; toplam **`106 / 118` (`%89,83`)** pafta; 81 il kapsamı **`65` tam / `14` kısmi / `2` eksik** (Ardahan, Iğdır); kalan `12` `DEM-BATCH-4` paftası (`~0,50 GiB`) için kullanıcı onayı beklenir.
+  - **Ortak Ulusal Arazi Özellikleri:** `106/106` pafta 6-bantlı 30 m GeoTIFF (`8,57 GiB` `.local/`, `358/424` halo, `0` kenar NoData, Peak OS RSS `1.686,46 MiB <= 2 GiB`, boş disk `47,38 GiB >= 5 GiB`, `1.883,43 sn`) + `shared_terrain_registry.json` (`8` afet, `DSM != DTM`, `EGM2008`).
+  - **Wildfire `WF-DATASET-R3` & 8 Afet:** Kullanıcı Kaggle kanıtı (`227.168` örnek, `595` pos, `156.835` neg, `69.738` hariç, `439` olay grubu, `0` sızıntı, `0 B` VIIRS) `drive_files_independently_verified=false` notuyla kaydedildi; PR #69 ve LightGBM güvenlik engeli korundu.
+  - **10 Zorunlu Belge:** `MODEL_01R_ERA5_COMPLETION_REPORT.md`, `MODEL_01R_NATIONAL_DEM_REPORT.md`, `MODEL_01R_TERRAIN_FEATURE_REPORT.md`, `MODEL_01R_SHARED_ARTIFACT_REGISTRY.md`, `MODEL_01R_WILDFIRE_DATASET_EVIDENCE_REPORT.md`, `MODEL_01R_EIGHT_HAZARD_READINESS_MATRIX.md`, `MODEL_01R_REMAINING_DATA_GAPS.md`, `MODEL_01R_RESOURCE_USAGE_REPORT.md`, `MODEL_01R_ACCEPTANCE_MATRIX.md`, `MODEL_02_TRAINING_HANDOFF.md`.
+- **Korunan Sınırlar:** `apps/web/` = `0`, migration = `0`, `main` merge = `0`, Graphify = `NOT_RUN`, kalıcı kullanıcı DB yazımı = `0`.
+- **Sonraki Adım (Kullanıcı Açık Onayıyla):** (1) Kalan `12` DEM paftası (`~0,50 GiB`) ve/veya ERA5 seri devamı (`27df0cb6-...`), (2) **`MODEL-02`** ([MODEL_02_TRAINING_HANDOFF.md](reports/MODEL_02_TRAINING_HANDOFF.md)) başlangıç onayı.
