@@ -1,5 +1,11 @@
 """AFET360 MODEL-02R Centralized Multi-Hazard Executable Training Framework."""
 
+from .avalanche_physical import (
+    audit_av6r_v2_runout_scenarios,
+    audit_avalanche_archives,
+    run_av_p1_real_study,
+    run_av_p1_synthetic_pra_benchmark,
+)
 from .contracts import (
     ExecutionMode,
     GoogleDriveLayout,
@@ -105,6 +111,8 @@ __all__ = [
     "WF_R3_REQUIRED_COLUMNS",
     "WFR3AdaptedDataset",
     "adapt_wf_r3_records",
+    "audit_av6r_v2_runout_scenarios",
+    "audit_avalanche_archives",
     "audit_tsunami_archives",
     "build_drought_compact_package",
     "build_ls_spatial_block_folds",
@@ -120,6 +128,8 @@ __all__ = [
     "load_verified_model",
     "measure_peak_rss_mib",
     "run_av_p1_pra_sensitivity",
+    "run_av_p1_real_study",
+    "run_av_p1_synthetic_pra_benchmark",
     "run_drp1_training",
     "run_eq_p1_catalog_analysis",
     "run_eq_p1_p2_real_study",

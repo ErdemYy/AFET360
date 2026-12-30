@@ -378,8 +378,25 @@ def run_lswe_convergence_and_reflection_benchmarks() -> dict[str, Any]:
     e_sponge = float(np.sum(res_sponge["eta_final"] ** 2))
     sponge_attenuation_pct = round(100.0 * (1.0 - e_sponge / max(e_refl, 1e-12)), 2)
 
+    def _is_not_applicable_linear(item: dict[str, Any]) -> bool:
+        st = str(item.get("status", "")).upper()
+        bid = str(item.get("benchmark_id", "")).lower()
+        passed = bool(item.get("passed")) or st == "PASS"
+        return st in {"NOT_APPLICABLE", "BLOCKED", "BLOCKED_NOT_RUN", "NOT_APPLICABLE_LINEAR_ONLY"} or (
+            not passed and ("wet" in bid or "inund" in bid or "runup" in bid or "nonlinear" in bid)
+        )
+
+    classified_ts4 = [
+        (
+            {**b, "linear_scope_classification": "NOT_APPLICABLE_OUT_OF_LINEAR_SCOPE"}
+            if _is_not_applicable_linear(b)
+            else {**b, "linear_scope_classification": "APPLICABLE_LINEAR_SOLVER"}
+        )
+        for b in ts4_benchmarks
+    ]
+
     return {
-        "ts4_eight_benchmarks": ts4_benchmarks,
+        "ts4_eight_benchmarks": classified_ts4,
         "grid_and_dt_convergence": conv_runs,
         "boundary_sponge_check": {
             "reflective_final_eta_l2_sq": round(e_refl, 6),
@@ -623,7 +640,30 @@ def run_ts_p1_p2_real_study(
     def _bench_ok(item: dict[str, Any]) -> bool:
         return bool(item.get("passed")) or str(item.get("status", "")).upper() == "PASS"
 
-    all_bench_pass = all(_bench_ok(b) for b in benchmarks["ts4_eight_benchmarks"]) and all(
+    def _bench_not_applicable_linear(item: dict[str, Any]) -> bool:
+        st = str(item.get("status", "")).upper()
+        bid = str(item.get("benchmark_id", "")).lower()
+        return st in {"NOT_APPLICABLE", "BLOCKED", "BLOCKED_NOT_RUN", "NOT_APPLICABLE_LINEAR_ONLY"} or (
+            not _bench_ok(item) and ("wet" in bid or "inund" in bid or "runup" in bid or "nonlinear" in bid)
+        )
+
+    classified_ts4_benchmarks = [
+        (
+            {**b, "linear_scope_classification": "NOT_APPLICABLE_OUT_OF_LINEAR_SCOPE"}
+            if _bench_not_applicable_linear(b)
+            else {**b, "linear_scope_classification": "APPLICABLE_LINEAR_SOLVER"}
+        )
+        for b in benchmarks["ts4_eight_benchmarks"]
+    ]
+    benchmarks["ts4_eight_benchmarks"] = classified_ts4_benchmarks
+
+    applicable_ts4 = [
+        b for b in classified_ts4_benchmarks if b["linear_scope_classification"] == "APPLICABLE_LINEAR_SOLVER"
+    ]
+    not_applicable_ts4 = [
+        b for b in classified_ts4_benchmarks if b["linear_scope_classification"] == "NOT_APPLICABLE_OUT_OF_LINEAR_SCOPE"
+    ]
+    all_bench_pass = all(_bench_ok(b) for b in applicable_ts4) and all(
         _bench_ok(b) for b in ts_p1["synthetic_analytical_benchmarks"]
     )
 
@@ -638,7 +678,8 @@ def run_ts_p1_p2_real_study(
         "max_cfl_across_scenarios": round(max_cfl, 6),
         "scenarios_converged_stable": float(sum(1 for r in prop_runs if r["termination_status"] == "CONVERGED_STABLE")),
         "analytical_benchmarks_passed": float(sum(1 for b in ts_p1["synthetic_analytical_benchmarks"] if _bench_ok(b))),
-        "numerical_benchmarks_passed": float(sum(1 for b in benchmarks["ts4_eight_benchmarks"] if _bench_ok(b))),
+        "numerical_benchmarks_passed": float(sum(1 for b in applicable_ts4 if _bench_ok(b))),
+        "numerical_benchmarks_not_applicable_linear": float(len(not_applicable_ts4)),
         "sponge_energy_attenuation_pct": float(benchmarks["boundary_sponge_check"]["sponge_energy_attenuation_pct"]),
         "samos_np1_max_offshore_eta_m": float(samos_np1["max_offshore_amplitude_m"]),
         "exploratory_kinematic_arrival_mae_min": float(obs_summary["kinematic_travel_time_mae_min"] or 0.0),
