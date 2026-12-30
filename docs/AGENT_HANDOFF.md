@@ -757,3 +757,15 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **ERA5:** `3/3` smoke + `2/105` ulusal korundu; `era5_tr_prcp_1991` (`27df0cb6-2b05-4001-bacf-3d27020e20d7`) CDS `QUEUED`.
 - **MODEL-02 Kaggle Devri:** [MODEL_01R_FINAL_REPORT.md](reports/MODEL_01R_FINAL_REPORT.md) ve [MODEL_02_KAGGLE_TRAINING_HANDOFF.md](reports/MODEL_02_KAGGLE_TRAINING_HANDOFF.md) teslim edildi; `0 B` VIIRS, `0 B` GFS, `apps/web/` = `0`, migration = `0`, main merge = `0`, Graphify = `NOT_RUN`.
 - **Sonraki Adım:** Kullanıcı açık onayıyla **`MODEL-02`** (Kaggle merkezi eğitim oturumları).
+
+
+## MODEL_02_MULTIHARZARD_KAGGLE_TRAINING_HANDOFF (2026-12-30)
+
+- **Tarih ve ajan:** 30 Aralık 2026 · Google Antigravity · Dal `antigravity/model02-multihazard-kaggle-training` (Worktree `AFET360-Model-02`, taban PR #73 `b9cc592a3a1bd9937bf27bbf260658e50da1acb9`, Full CI `52729416332` SUCCESS).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`MODEL_NOT_TRAINED`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `apps/web=0`, `migration=0`, `main_merge=0`, `Graphify=NOT_RUN`).
+- **Teslimatlar:**
+  - Güncel veri gerçekliği düzeltildi (`GLO-30 114/118`, `76/81` tam, `5/81` kısmi, `0/81` paftasız, `4` upstream `404`; `ERA5 2/105`, CDS `27df0cb6-2b05-4001-bacf-3d27020e20d7`; `VIIRS 8.189`; `WF-DATASET-R3 227.168`).
+  - Merkezi eğitim motoru (`scripts/afet360_training/{contracts,security,registry,splits,metrics,engine}.py`) + deterministik kaynak paketi (`notebooks/model02/afet360_model02_source_bundle.zip`, `16.766 B`, SHA-256 `0ecb7313b4399c1616a5899a4d6bd7e69b9b4ea3d659c91e79ca023409686ab2`).
+  - 8 üretim Kaggle notebook'u (`notebooks/model02/AFET360_M02_*.ipynb` + `.sha256`), varsayılan `PRECHECK_ONLY`, LightGBM güvenlik engeli, pickle-free serileştirme ve Google Drive `model_training/v1/` salt-okunur koruması.
+  - 12 zorunlu `docs/reports/MODEL_02_*.md` raporu ve hedefli pytest + çevrimdışı notebook yürütme smoke testleri (`tests/integration/test_model02_training_framework.py`).
+- **Sonraki Adım:** Kullanıcı tarafından Kaggle'da ilk eğitim oturumlarının (`DR-P1` ve Drive SHA-256 doğrulamalı `WF-P1`) başlatılması; bağımsız doğrulama ve kalibrasyon `MODEL-03`'te devam edecektir.

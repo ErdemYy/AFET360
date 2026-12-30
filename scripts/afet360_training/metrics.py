@@ -1,0 +1,174 @@
+"""Scientific evaluation metrics and Baseline Beat Gate for AFET360 MODEL-02."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+
+
+def rmse(
+    y_true: np.ndarray[Any, np.dtype[np.float64]],
+    y_pred: np.ndarray[Any, np.dtype[np.float64]],
+) -> float:
+    return float(np.sqrt(np.mean((y_true - y_pred) ** 2)))
+
+
+def mae(
+    y_true: np.ndarray[Any, np.dtype[np.float64]],
+    y_pred: np.ndarray[Any, np.dtype[np.float64]],
+) -> float:
+    return float(np.mean(np.abs(y_true - y_pred)))
+
+
+def msess(
+    y_true: np.ndarray[Any, np.dtype[np.float64]],
+    y_pred: np.ndarray[Any, np.dtype[np.float64]],
+    y_ref: np.ndarray[Any, np.dtype[np.float64]],
+) -> float:
+    """Mean Squared Error Skill Score relative to reference baseline."""
+    mse_model = float(np.mean((y_true - y_pred) ** 2))
+    mse_ref = float(np.mean((y_true - y_ref) ** 2))
+    if mse_ref == 0.0:
+        return 0.0
+    return 1.0 - (mse_model / mse_ref)
+
+
+def brier_score(
+    y_true_binary: np.ndarray[Any, np.dtype[np.float64]],
+    y_prob: np.ndarray[Any, np.dtype[np.float64]],
+) -> float:
+    return float(np.mean((y_prob - y_true_binary) ** 2))
+
+
+def crps_gaussian(
+    y_true: np.ndarray[Any, np.dtype[np.float64]],
+    mu: np.ndarray[Any, np.dtype[np.float64]],
+    sigma: np.ndarray[Any, np.dtype[np.float64]],
+) -> float:
+    """Closed-form Continuous Ranked Probability Score for Gaussian predictive distribution."""
+    safe_sigma = np.maximum(sigma, 1e-6)
+    z = (y_true - mu) / safe_sigma
+    inv_sqrt_2pi = 1.0 / math.sqrt(2.0 * math.pi)
+    pdf = inv_sqrt_2pi * np.exp(-0.5 * z * z)
+    cdf = 0.5 * (1.0 + np.vectorize(math.erf)(z / math.sqrt(2.0)))
+    crps_vals = safe_sigma * (z * (2.0 * cdf - 1.0) + 2.0 * pdf - 1.0 / math.sqrt(math.pi))
+    return float(np.mean(crps_vals))
+
+
+def pr_auc(
+    y_true_binary: np.ndarray[Any, np.dtype[np.int64]],
+    y_scores: np.ndarray[Any, np.dtype[np.float64]],
+) -> float:
+    """Average Precision / PR-AUC for imbalanced binary classification."""
+    total_pos = int(np.sum(y_true_binary == 1))
+    if total_pos == 0:
+        return 0.0
+    order = np.argsort(-y_scores, kind="mergesort")
+    y_sorted = y_true_binary[order]
+    tp = np.cumsum(y_sorted == 1)
+    ranks = np.arange(1, len(y_sorted) + 1)
+    precisions = tp / ranks
+    return float(np.sum(precisions[y_sorted == 1]) / total_pos)
+
+
+def roc_auc(
+    y_true_binary: np.ndarray[Any, np.dtype[np.int64]],
+    y_scores: np.ndarray[Any, np.dtype[np.float64]],
+) -> float:
+    """Trapezoidal ROC-AUC (secondary metric for imbalanced hazards)."""
+    n_pos = int(np.sum(y_true_binary == 1))
+    n_neg = int(np.sum(y_true_binary == 0))
+    if n_pos == 0 or n_neg == 0:
+        return 0.0
+    order = np.argsort(-y_scores, kind="mergesort")
+    y_sorted = y_true_binary[order]
+    tps = np.cumsum(y_sorted == 1) / n_pos
+    fps = np.cumsum(y_sorted == 0) / n_neg
+    tps = np.concatenate(([0.0], tps))
+    fps = np.concatenate(([0.0], fps))
+    return float(np.trapezoid(tps, fps))
+
+
+def classification_summary(
+    y_true_binary: np.ndarray[Any, np.dtype[np.int64]],
+    y_prob: np.ndarray[Any, np.dtype[np.float64]],
+    threshold: float = 0.5,
+) -> dict[str, float]:
+    """Compute Precision, Recall, F1, False Alarm Rate, Brier, PR-AUC, and ROC-AUC."""
+    preds = (y_prob >= threshold).astype(np.int64)
+    tp = int(np.sum((preds == 1) & (y_true_binary == 1)))
+    fp = int(np.sum((preds == 1) & (y_true_binary == 0)))
+    fn = int(np.sum((preds == 0) & (y_true_binary == 1)))
+    tn = int(np.sum((preds == 0) & (y_true_binary == 0)))
+
+    precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    f1 = (2.0 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
+    far = fp / (fp + tn) if (fp + tn) > 0 else 0.0
+
+    return {
+        "pr_auc": pr_auc(y_true_binary, y_prob),
+        "roc_auc": roc_auc(y_true_binary, y_prob),
+        "precision": float(precision),
+        "recall": float(recall),
+        "f1": float(f1),
+        "false_alarm_rate": float(far),
+        "brier_score": brier_score(y_true_binary.astype(np.float64), y_prob),
+    }
+
+
+def pu_metrics(
+    y_positive_mask: np.ndarray[Any, np.dtype[np.bool_]],
+    scores: np.ndarray[Any, np.dtype[np.float64]],
+    top_fraction: float = 0.2,
+) -> dict[str, float]:
+    """Positive-Unlabeled metrics (preserves negative_label_count=0)."""
+    n_total = len(scores)
+    n_pos = int(np.sum(y_positive_mask))
+    if n_total == 0 or n_pos == 0:
+        return {"pu_recall": 0.0, "pu_enrichment_factor": 0.0}
+    k = max(1, int(math.ceil(n_total * top_fraction)))
+    top_idx = np.argsort(-scores, kind="mergesort")[:k]
+    pos_in_top = int(np.sum(y_positive_mask[top_idx]))
+    recall = pos_in_top / n_pos
+    enrichment = recall / (k / n_total)
+    return {"pu_recall": float(recall), "pu_enrichment_factor": float(enrichment)}
+
+
+@dataclass(frozen=True)
+class BaselineBeatResult:
+    """Result of comparing a candidate model against a mandatory baseline."""
+
+    metric_name: str
+    higher_is_better: bool
+    baseline_value: float
+    candidate_value: float
+    passed: bool
+    margin: float
+
+
+def evaluate_baseline_beat(
+    metric_name: str,
+    baseline_value: float,
+    candidate_value: float,
+    *,
+    higher_is_better: bool,
+    min_improvement: float = 0.0,
+) -> BaselineBeatResult:
+    """Never silently promote a candidate that fails to beat the baseline."""
+    if higher_is_better:
+        margin = candidate_value - baseline_value
+    else:
+        margin = baseline_value - candidate_value
+    passed = margin > min_improvement
+    return BaselineBeatResult(
+        metric_name=metric_name,
+        higher_is_better=higher_is_better,
+        baseline_value=baseline_value,
+        candidate_value=candidate_value,
+        passed=passed,
+        margin=margin,
+    )

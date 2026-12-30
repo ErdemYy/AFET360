@@ -32,8 +32,8 @@ Kullanıcı açık onayı verildiğinde MODEL-02 aşağıdaki sırayla, türler 
   - **MODEL-02 Eğitim Ön Koşulları:** (1) Drive dosyalarının bağımsız SHA-256 doğrulaması, (2) `%0,378` sınıf dengesizliğine uygun `PR-AUC`/kalibrasyon protokolü, (3) Muğla pilot sınırının, eksik VCI/VHI & çok yıllı NWP notlarının korunması, (4) LightGBM güvenlik engelinin kaldırılmaması (`scikit-learn` / güvenli sürümler).
 - **Meteoroloji `MET-P1` (`PENDING_ERA5_COMPLETION`):**
   - `3/3` smoke + `2/105` ulusal ERA5 (`era5_tr_tmax_1991`, `era5_tr_tmin_1991`, `Tmax>=Tmin` `778.545/778.545` `0` ihlal) doğrulandı; `era5_tr_prcp_1991` (`27df0cb6-2b05-4001-bacf-3d27020e20d7`) CDS kuyruğunda. `105/105` tamamlanmadan `COMPLETE` veya ulusal baseline freeze yapılmaz.
-- **Ulusal DEM Tamamlama (`DEM-BATCH-4` Son `12` Pafta):**
-  - `106/118` (`%89,83`) pafta ve `65/81` tam kapsamlı il tamamlandı (`1,5990 GiB <= 1,6000 GiB`). Son `12` Doğu/Güneydoğu paftası (Ardahan, Iğdır + `14` kısmi il) için kullanıcıdan `~0,50 GiB` ek bütçe onayı beklenir.
+- **Ulusal DEM Durumu (`MODEL-01R-FINAL` Güncel):**
+  - `114/118` (`%96,61`) doğrulanmış kamu GLO-30 paftası (`76/81` tam kapsamlı il, `5/81` kısmi kapsamlı il, `0/81` paftasız il) tamamlandı; `4` sınır paftası (`N39E044`, `N40E043`, `N40E044`, `N41E043`) upstream `404` açık sınırlama olarak kaydedildi (GLO-90 fallback yok).
 - **Diğer Engelli Ürünler:** `FL-P1..P3`, `LS-P2/P3`, `MET-P2`, `DR-P2/P3`, `AV-P2/P3`, `TS-P3`, `WF-P2/P3`.
 
 ---
