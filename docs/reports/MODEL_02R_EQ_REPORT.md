@@ -3,7 +3,7 @@
 - **Tarih:** 30 Aralık 2026
 - **Ajan:** Google Antigravity
 - **Dal / PR:** `antigravity/model02-multihazard-kaggle-training` (PR #74 · mevcut `AFET360-Model-02` worktree'si)
-- **Bilimsel & Operasyonel Sınırlar:** `forecast_active=false` · `official_warning=false` · `calibration_status=NOT_CALIBRATED` · `as_of_eligible=false` · `deterministic_earthquake_prediction=false` · `lightgbm_blocked=true` · `raw_viirs_redownload=0 B` · `new_bulk_acquisition_bytes=0 B` · `apps/web/=0` · `migration=0` · `main_merge=0` · Uzak Kaggle EQ-P1/P2 çalışması: **`NOT_RUN`** (kullanıcı onayı beklenir).
+- **Bilimsel & Operasyonel Sınırlar:** `forecast_active=false` · `official_warning=false` · `calibration_status=NOT_CALIBRATED` · `as_of_eligible=false` · `deterministic_earthquake_prediction=false` · `lightgbm_blocked=true` · `raw_viirs_redownload=0 B` · `new_bulk_acquisition_bytes=0 B` · `apps/web/=0` · `migration=0` · `main_merge=0` · Bulut aktarımı (Google Drive / Kaggle): **`CLOUD_TRANSFER_BLOCKED_LOCAL_RESEARCH_ONLY`** · EQ-P1/P2 Çalışma Ortamı: **Yerel CPU (`COMPLETED_RESEARCH_RUN`)**.
 
 ---
 
@@ -65,19 +65,43 @@ Mevcut deprem backend modülleri (`apps/api/afet360_api/earthquake/{contracts,re
 - **15 Artçı Kaydının Gerçek Kökeni:** Veritabanındaki `15` artçı analiz satırı `5` EQ-6 artçı kohortu × `3` analiz bileşeninden (`observed-series`, `stai`, `uncertainty`) oluşur; fiziksel olarak **`4` anaşok** ve EQ-BE1'de çözülen Sisam `70 km` kohortuyla birlikte **`6` doğrulanmış artçı kohortu** mevcuttur (`2017_Bodrum_Kos_M2.0` [`3.187`], `2017_Bodrum_Kos_M3.0` [`465`], `2020_Samos_Izmir_M3.5_R60km` [`184`], `2020_Samos_Izmir_M3.5_R70km_v2` [`186`], `2017_Lesvos_Midilli_M3.5` [`53`], `2019_Denizli_Bozkurt_M3.5` [`7`]).
 - **Çift Sayım Engeli & Haklar:** Kompakt paket, `eq2-aegean-v1` (`11.026`) ve `eq4-mugla-offshore-lowmag-v2` (`48.934`) kohortlarını ayrı dizilerde tutar; örtüşen `mugla-v1` dışlanmıştır. ISC kayıtları `LOCAL_RESEARCH_ONLY` politikasına tabidir; `as_of_eligible=false` korunur; büyüklük ölçekleri (`MW_FAMILY`, `ML_FAMILY`, `MB_FAMILY`, `MD_FAMILY`, `MS_FAMILY`) deneysel dönüşüm uygulanmadan ayrı izlenir.
 
-### Kompakt Kaggle Deprem Veri Paketi (`allow_pickle=False`, Raster/Ham Arşiv Yok)
+### Kompakt Deprem Veri Paketi — Kaynak Hakları & Bulut Aktarım Denetimi (`CLOUD_TRANSFER_BLOCKED_LOCAL_RESEARCH_ONLY`)
 
-- **Kesin Yerel Yol:** `C:/Users/Erdem/Documents/AFET360-Model-02/.local/model02_packages/eq_p1_p2_compact_catalog_v1.npz`
-- **Dosya Boyutu:** **`881.012` bayt** (`0,840 MiB`)
+`eq_p1_p2_compact_catalog_v1.npz` paketi içindeki sağlayıcı dağılımı ve `docs/earthquake/EARTHQUAKE_BACKEND_FREEZE.md` (Bölüm 3) ile `apps/api/afet360_api/earthquake/contracts.py` sözleşmeleri üzerinden private Google Drive ve private Kaggle aktarım izinleri denetlendi:
+
+| Sağlayıcı | `eq2-aegean-v1` (`11.026`) | `eq4-mugla-v2` (`48.934`) | Toplam Tercihli Kayıt | Hak / Lisans Durumu | Private Drive / Kaggle Aktarım Kararı |
+| --- | ---: | ---: | ---: | --- | --- |
+| **USGS NEIC** (`net=us`) | `2.475` (`%22,4`) | `73` (`%0,15`) | `2.548` | `PUBLIC_DOMAIN_USGS_AUTHORED` | Açık kamu malı (tek başına izinli) |
+| **EMSC-CSEM** | `2.107` (`%19,1`) | `6.965` (`%14,23`) | `9.072` | `OPEN_CC_BY_4_0` *(toplu aynalama yazılı EMSC izni gerektirir)* | Zorunlu atıf; toplu yeniden dağıtım/aynalama kısıtı nedeniyle temkinli yerel tutum |
+| **ISC Bulletin** | **`6.444` (`%58,4`)** | **`41.896` (`%85,62`)** | **`48.340`** | `ACADEMIC_CITATION_REQUIRED` · **`LOCAL_ISOLATED_RESEARCH_ONLY` / `LOCAL_RESEARCH_ONLY`** (`may_persist_isc=False`) | **ENGEL (`CLOUD_TRANSFER_BLOCKED_LOCAL_RESEARCH_ONLY`)** — Üçüncü taraf bulut (private Google Drive / private Kaggle dahil) aktarımı için açık izin yoktur. |
+
+- **Fail-Closed Karar:** Paket `%80,6` oranında (`48.340 / 59.960`) ISC-tercihli kanonik kayıt ve ISC katkılı artçı kohortları içerdiğinden **private Google Drive'a ve private Kaggle'a YÜKLENMEYECEKTİR**. Tüm EQ-P1/P2 bilimsel modelleme çalışması yerel ortamda tamamlanmıştır.
+- **Kesin Yerel Yol (Yalnızca Yerel):** `C:/Users/Erdem/Documents/AFET360-Model-02/.local/model02_packages/eq_p1_p2_compact_catalog_v1.npz`
+- **Dosya Boyutu:** **`881.012` bayt** (`0,840 MiB`, `allow_pickle=False`)
 - **Paket SHA-256:** `f0f10a128392be96bac9bc2daa71195697f9968e7ed7749afeb5d294fef2520d`
 - **Manifest Dosyası:** `C:/Users/Erdem/Documents/AFET360-Model-02/.local/model02_packages/eq_p1_p2_compact_catalog_v1_manifest.json`
-- **Hedef Google Drive Yolu:** `AFET360_Cloud_Outputs/model_training/v1/shared_data/earthquake/eq_p1_p2_compact_catalog_v1.npz`
+- **Bulut Yükleme Durumu:** **`BLOCKED_LOCAL_RESEARCH_ONLY` (`0 B` Drive/Kaggle aktarımı)**
 
 ---
 
-## 3. EQ-P1 & EQ-P2 Gerçek İstatistiksel Yürütme Doğrulaması (Yerel Test Koşusu)
+## 3. EQ-P1 & EQ-P2 Resmi Yerel İstatistiksel Yürütme Sonuçları (`COMPLETED_RESEARCH_RUN`)
 
-Yeni `scripts/afet360_training/earthquake_study.py` motoru (saf NumPy + standart kütüphane, sıfır harici `scipy` bağımlılığı, `allow_pickle=False` round-trip doğrulamalı) kompakt gerçek paket üzerinde doğrulandı (`55,375 s` duvar süresi, round-trip `max_abs_diff = 0.0`, `allow_pickle=False`):
+`CLOUD_TRANSFER_BLOCKED_LOCAL_RESEARCH_ONLY` kararı uyarınca resmi EQ-P1/P2 çalışması (`ExecutionMode.TRAINING_APPROVED`, `is_test_fixture=False`, `bootstrap_replicates=200`, `random_seed=42`) yerel CPU üzerinde tamamlandı ve kalıcı araştırma artifact'ları `.local/model02_work/` altına kaydedildi:
+
+| Alan | Değer |
+| --- | --- |
+| **Run ID** | `eq-p1-p2-20261230T140924Z-7172faa3` |
+| **Durum / Lifecycle** | `COMPLETED_RESEARCH_RUN` · `TRAINED_RESEARCH` (`STATISTICAL_BASELINE`, ML değildir) |
+| **Çalışma Ortamı** | **Yerel CPU (`LOCAL_ONLY_CPU`)** — `0 B` bulut aktarımı, `0 B` yeni indirme |
+| **Duvar Süresi (Wall Time)** | **`93.187` saniye** |
+| **Gerçek OS Peak RSS** | **`74.941 MiB`** (Windows `GetProcessMemoryInfo` PeakWorkingSetSize) |
+| **Baseline Beat (Omori–Utsu vs Poisson Eval LL)** | **`true`** (`-293.616185` vs `-4043.915120`) |
+| **Round-Trip Parity** | **`PASS`** (`max_abs_diff = 0.0`, `allow_pickle = false`) |
+| **Model Artifact (`eq_p1_p2_statistical_models.npz`) SHA-256** | `9c352e85f24224c3a4a3206560c4c63e21c81ce9c5e7c22ee31105d81b0f9a4e` |
+| **Çalışma Raporu (`eq_p1_p2_study_results.json`) SHA-256** | `5c39733e8211e1c52f115e79569d144ca333b491d1fd80ba3988026dcf6d6373` |
+| **Manifest (`artifact_manifest.json`) SHA-256** | `4201fcf05a6fe29683e0baf205077b452505f9317fede8f4400b44ac3e3f21cd` |
+| **Yerel Artifact Dizini** | `.local/model02_work/models/earthquake/eq-p1-p2-20261230T140924Z-7172faa3/` & `.local/model02_work/experiments/eq-p1-p2-20261230T140924Z-7172faa3/` |
+| **Bilimsel & Operasyonel Bayraklar** | `forecast_active=false`, `official_warning=false`, `as_of_eligible=false`, `calibration_status=NOT_CALIBRATED`, `deterministic_earthquake_prediction=false` |
 
 ### 3.1 EQ-P1 — İstatistiksel Katalog Araştırması
 
@@ -126,5 +150,5 @@ Model seçimi yalnızca eğitim penceresi AIC'si ve bilimsel geçerlilik (alt-kr
 | `pytest` (MODEL-02 tüm entegrasyon testleri, yeni `test_model02r_eq_statistical.py` dahil) | **21 PASS, 3 SKIPPED** | Atlanan 3 test yalnızca yerel `.venv`'de `scikit-learn` olmaması nedeniyledir (WF parity; önceki oturumda `sklearn==1.6.1` ile doğrulandı). Tüm EQ-P1/P2 istatistiksel, sıfır-sızıntı, SHA-256, `INSUFFICIENT_SAMPLE`, round-trip ve Peak RSS testleri **PASS**. |
 | `ruff check` | **PASS (`0` hata)** | `scripts/afet360_training/`, `scripts/model02_build_*.py`, `tests/integration/test_model02r_eq_statistical.py` |
 | `mypy --strict` | **PASS (`0` hata, 16 dosya)** | Tam tip güvenliği |
-| Uzak Kaggle EQ-P1/P2 Çalışması | **`NOT_RUN`** | Kullanıcı açık onayı olmadan başlatılmadı |
+| Uzak Kaggle EQ-P1/P2 Çalışması | **`BLOCKED_LOCAL_RESEARCH_ONLY` (`NOT_RUN`)** | ISC `LOCAL_ISOLATED_RESEARCH_ONLY` kısıtı nedeniyle Drive/Kaggle'a aktarılmadı; resmi çalışma yerel ortamda (`eq-p1-p2-20261230T140924Z-7172faa3`) tamamlandı. |
 | Frontend (`apps/web/`) & Migration | **`0` değişiklik** | Korundu |

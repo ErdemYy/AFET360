@@ -566,3 +566,12 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - Saf NumPy EQ-P1 ($M_c$ MAXC/GFT-90/GFT-95/MBS, Aki–Utsu & Tinti–Mulargia $b$-değeri MLE, IID & yıllık blok bootstrap, büyüklük ailesi ve mekânsal/zamansal duyarlılık, dürüst `INSUFFICIENT_SAMPLE`) + EQ-P2 (Homogeneous Poisson, Modified Omori–Utsu, Temporal ETAS, `[0.1, 30]` / `(30, 90]` sıfır-sızıntılı kronolojik değerlendirme, alt-kritik dallanma denetimi, `2019_Denizli_Bozkurt_M3.5` dürüst `INSUFFICIENT_SAMPLE`, gerçek OS `measure_peak_rss_mib()`).
   - Güncel Kaggle teslimatları: `afet360_model02_source_bundle.zip` (`70.844 B`, SHA-256 `f309b5747cbaee2cf56dc700c27f45bc4fc20098b9d0b1d2290bff176dbd74b0`), `model02_bundle_base64.txt` (`94.462 B`, SHA-256 `e482a23376ba3eea6222444220ddf54175cdaa97da5d976a374e614b625cdf93`), `AFET360_M02_Earthquake_EQP12_Statistical.ipynb` (SHA-256 `fed903e76a18b5e3b9d19a69da848c61358f52d8c589a48e4c830f9a0ba1f05e`, varsayılan `PRECHECK_ONLY`). Uzak Kaggle EQ-P1/P2 çalışması başlatılmadı (`NOT_RUN`).
 - **Doğrulama:** `ruff=0`, `mypy --strict=0` (16 dosya), `pytest` `21 PASS, 3 SKIPPED`. [MODEL_02R_EQ_REPORT.md](reports/MODEL_02R_EQ_REPORT.md)
+
+
+### MODEL-02R-EQ Haklar Denetimi ve Resmi Yerel EQ-P1/P2 Tamamlama Kaydı (30 Aralık 2026)
+
+- **Bulut Aktarım Denetimi (`CLOUD_TRANSFER_BLOCKED_LOCAL_RESEARCH_ONLY`):** `eq_p1_p2_compact_catalog_v1.npz` paketindeki `59.960` kanonik kaydın **`48.340`**'ı (`%80,6`: Ege `6.444/11.026`, Muğla v2 `41.896/48.934`) ISC-tercihlidir (`LOCAL_ISOLATED_RESEARCH_ONLY` / `may_persist_isc=False`). Private Google Drive ve private Kaggle'a aktarım açıkça izinli olmadığı için fail-closed engellendi (`0 B` bulut aktarımı).
+- **Resmi Yerel EQ-P1/P2 Çalışması (`COMPLETED_RESEARCH_RUN`):**
+  - Run ID: `eq-p1-p2-20261230T140924Z-7172faa3` · Lifecycle: `TRAINED_RESEARCH` (`STATISTICAL_BASELINE`, ML değildir) · Ortam: Yerel CPU · Duvar süresi: `93.187 s` · Gerçek OS Peak RSS: **`74.941 MiB`** · Round-trip: `PASS` (`max_abs_diff=0.0`, `allow_pickle=false`).
+  - Model artifact SHA-256: `9c352e85f24224c3a4a3206560c4c63e21c81ce9c5e7c22ee31105d81b0f9a4e` · Baseline beat (`Omori–Utsu` vs `Poisson` eval LL `-293.616` vs `-4043.915`): **`true`**.
+  - Mevcut eğitilmiş `DR-P1` ve `WF-P1` çıktıları ile kod/notebook'lar değiştirilmeden korundu; yeni veri indirmesi = `0 B`.
