@@ -193,6 +193,8 @@ class HazardTrainingRunner:
         baseline_beat: BaselineBeatResult,
         resource_usage: ResourceUsageReport,
         is_test_fixture: bool = False,
+        existing_model_path: Path | None = None,
+        existing_model_sha256: str | None = None,
     ) -> tuple[ModelArtifactManifest, ModelCard]:
         """Serialize model safely, enforce Baseline Beat Gate, and write manifest + ModelCard."""
         if is_test_fixture:
@@ -211,8 +213,14 @@ class HazardTrainingRunner:
         lock = RunLock(self.work_dir / "locks", f"{product_id}_{run_id}")
         lock.acquire(run_id)
         try:
-            artifact_path = target_root / f"{algorithm_name}.npz"
-            artifact_sha = SafeArtifactStore.save_npz(model_arrays, artifact_path)
+            if existing_model_path is not None and existing_model_sha256 is not None:
+                artifact_path = existing_model_path
+                artifact_sha = existing_model_sha256
+                artifact_format = "npz_allow_pickle_false_full_model_v1"
+            else:
+                artifact_path = target_root / f"{algorithm_name}.npz"
+                artifact_sha = SafeArtifactStore.save_npz(model_arrays, artifact_path)
+                artifact_format = "npz_allow_pickle_false"
 
             manifest = ModelArtifactManifest(
                 run_id=run_id,
@@ -221,7 +229,7 @@ class HazardTrainingRunner:
                 model_category=spec.model_category,
                 algorithm_name=algorithm_name,
                 lifecycle_status=lifecycle,
-                artifact_format="npz_allow_pickle_false",
+                artifact_format=artifact_format,
                 artifact_path=str(artifact_path),
                 artifact_sha256=artifact_sha,
                 input_manifest_id=input_manifest_id,

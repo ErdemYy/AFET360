@@ -777,3 +777,9 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Yeni Modüller:** `scripts/afet360_training/{drive_client,serialization,drought_trainer,wildfire_trainer,hazard_entrypoints}.py`, `notebooks/model02/requirements-kaggle-model02.txt`, `tests/integration/test_model02r_executable_pipelines.py`, `docs/reports/MODEL_02R_EXECUTABLE_PIPELINES_REPORT.md`.
 - **Doğrulama:** `10/10` pytest PASS, `ruff=0`, `mypy=0` (13 kaynak dosya). Uzak Kaggle eğitimi: `NOT_RUN`.
 - **Korunan Sınırlar:** `apps/web/` = 0, migration = 0, `raw_viirs_redownload_bytes = 0`, `MODEL_NOT_TRAINED`, `NOT_CALIBRATED`, `forecast_active = false`, `official_warning = false`, `lightgbm_blocked = true`.
+
+## Oturum Devri — Antigravity (MODEL-02R-FINAL Real Dataset Compatibility, 30 Aralık 2026)
+
+- **Dal / PR:** `antigravity/model02-multihazard-kaggle-training` (PR #74).
+- **Kapsam:** 17 sütunlu gerçek WF-DATASET-R3 adaptörü (`wf_r3_adapter.py`), kanonik Drive kök çözümleyici (`resolve_archive_root_folder_id`), gerçek DR-P1 kompakt paketi (`.local/model02_packages/drp1_compact_timeseries_v1.npz`, `15.714 B`, `NATIONAL_AGGREGATE_SPI3_BASELINE`), `pyarrow==27.0.0`, fail-closed üretim `scikit-learn` koruması ve tam `.model.npz` manifest bağlantısı.
+- **Doğrulama:** `14/14` pytest PASS, `ruff=0`, `mypy=0`. Uzak Kaggle eğitimi: `NOT_RUN`.

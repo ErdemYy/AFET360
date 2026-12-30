@@ -323,6 +323,40 @@ class Model02DriveClient:
             )
         return matches[0] if matches else None
 
+    def resolve_archive_root_folder_id(self, configured_root_id: str | None = None) -> str:
+        """Canonical resolver for AFET360_Cloud_Outputs root folder ID.
+
+        Prevents duplicate `AFET360_Cloud_Outputs/AFET360_Cloud_Outputs` nesting:
+        - If `configured_root_id` (or `credentials.root_folder_id`) points directly to
+          `AFET360_Cloud_Outputs`, returns it directly.
+        - If it points to MyDrive or a parent folder, resolves the unique child
+          `AFET360_Cloud_Outputs` inside it.
+        - If omitted, auto-discovers `AFET360_Cloud_Outputs` under Drive `'root'`.
+        """
+        candidate_id = (configured_root_id or self._creds.root_folder_id or "").strip()
+        if candidate_id:
+            resp = self._request_with_retry(
+                "GET",
+                f"{DRIVE_API_V3_BASE}/files/{candidate_id}",
+                params={"fields": "id,name,mimeType", "supportsAllDrives": "true"},
+            )
+            meta = resp.json()
+            if str(meta.get("name", "")).strip() == self.layout.root:
+                return str(meta["id"])
+            child = self.resolve_unique_child(candidate_id, self.layout.root)
+            if child is None:
+                raise FileNotFoundError(
+                    f"Folder '{self.layout.root}' not found under configured root '{candidate_id}'."
+                )
+            return child.file_id
+
+        child = self.resolve_unique_child("root", self.layout.root)
+        if child is None:
+            raise FileNotFoundError(
+                f"Auto-discovery failed: '{self.layout.root}' not found in MyDrive root."
+            )
+        return child.file_id
+
     def ensure_folder_path(self, root_id: str, logical_path: str) -> str:
         """Ensure an authorized folder path exists under model_training/v1/."""
         self.assert_write_authorized(logical_path)

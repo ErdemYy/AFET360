@@ -37,6 +37,13 @@ from .serialization import (
     load_verified_model,
     save_and_verify_model_roundtrip,
 )
+from .wf_r3_adapter import (
+    WF_R3_JSON_FEATURE_ALLOWLIST,
+    WF_R3_REQUIRED_COLUMNS,
+    WFR3AdaptedDataset,
+    adapt_wf_r3_records,
+    extract_expected_hashes_from_commit_journal,
+)
 from .wildfire_trainer import (
     EXPECTED_WF_R3_CONTRACT,
     WFDatasetVerificationEvidence,
@@ -69,8 +76,13 @@ __all__ = [
     "ScientificBoundaryGuard",
     "SerializedModelRecord",
     "WFDatasetVerificationEvidence",
+    "WF_R3_JSON_FEATURE_ALLOWLIST",
+    "WF_R3_REQUIRED_COLUMNS",
+    "WFR3AdaptedDataset",
+    "adapt_wf_r3_records",
     "build_drought_compact_package",
     "evaluate_product_readiness",
+    "extract_expected_hashes_from_commit_journal",
     "load_drive_credentials",
     "load_verified_model",
     "run_av_p1_pra_sensitivity",

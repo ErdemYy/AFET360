@@ -71,9 +71,9 @@ import numpy as np
 from afet360_training.drought_trainer import run_drp1_training
 
 DATA_FILE = WORK_DIR / "inputs" / "drp1_compact_timeseries_v1.npz"
-if DRIVE_CLIENT is not None and GDRIVE_ROOT_FOLDER_ID:
+if DRIVE_CLIENT is not None and ARCHIVE_ROOT_ID:
     shared_id = DRIVE_CLIENT.ensure_folder_path(
-        GDRIVE_ROOT_FOLDER_ID, "AFET360_Cloud_Outputs/model_training/v1/shared_data/drought"
+        ARCHIVE_ROOT_ID, "AFET360_Cloud_Outputs/model_training/v1/shared_data/drought"
     )
     remote_pkg = DRIVE_CLIENT.resolve_unique_child(shared_id, DATA_FILE.name)
     if remote_pkg is None:
@@ -109,33 +109,63 @@ else:
         random_seed=RANDOM_SEED,
     )
 print("[DR-P1] Execution status:", RESULT["status"])
-if DRIVE_CLIENT is not None and GDRIVE_ROOT_FOLDER_ID and RESULT["status"] == "COMPLETED_RESEARCH_RUN":
+if DRIVE_CLIENT is not None and ARCHIVE_ROOT_ID and RESULT["status"] == "COMPLETED_RESEARCH_RUN":
     out_folder = f"AFET360_Cloud_Outputs/model_training/v1/models/drought/{RESULT['run_id']}"
-    out_id = DRIVE_CLIENT.ensure_folder_path(GDRIVE_ROOT_FOLDER_ID, out_folder)
+    out_id = DRIVE_CLIENT.ensure_folder_path(ARCHIVE_ROOT_ID, out_folder)
     for local_file in sorted((WORK_DIR / "models" / "drought" / RESULT["run_id"]).rglob("*")):
         if local_file.is_file():
             DRIVE_CLIENT.upload_file_verified(local_file, out_id, f"{out_folder}/{local_file.name}")
 """
     if product_id == "WF-P1":
-        return """# Steps 4-11: WF-P1 Independent 36-Partition Drive Verification, Real Training & Upload
+        return """# Steps 4-11: WF-P1 Real 17-Column WF-DATASET-R3 Verification (batches/ + reports/ + checkpoints/)
+import json
 import numpy as np
+from afet360_training.wf_r3_adapter import (
+    adapt_wf_r3_records,
+    extract_expected_hashes_from_commit_journal,
+)
 from afet360_training.wildfire_trainer import EXPECTED_WF_R3_CONTRACT, run_wfp1_training
 
-PARTITIONS_DIR = WORK_DIR / "wf_dataset_r3_partitions"
+PARTITIONS_DIR = WORK_DIR / "wf_dataset_r3_batches"
 PARTITIONS_DIR.mkdir(parents=True, exist_ok=True)
 partition_files = []
+expected_hashes = {}
+split_manifest = {}
 
-if DRIVE_CLIENT is not None and GDRIVE_ROOT_FOLDER_ID:
-    ml_v1 = DRIVE_CLIENT.resolve_unique_child(GDRIVE_ROOT_FOLDER_ID, "ml_dataset")
-    if ml_v1 is None:
-        raise FileNotFoundError("Read-only ml_dataset folder not found on Drive.")
-    v1_dir = DRIVE_CLIENT.resolve_unique_child(ml_v1.file_id, "v1")
-    if v1_dir is None:
-        raise FileNotFoundError("Read-only ml_dataset/v1 folder not found on Drive.")
-    for child in sorted(DRIVE_CLIENT.list_children(v1_dir.file_id), key=lambda c: c.name):
+if DRIVE_CLIENT is not None and ARCHIVE_ROOT_ID:
+    ml_dir = DRIVE_CLIENT.resolve_unique_child(ARCHIVE_ROOT_ID, "ml_dataset")
+    v1_dir = DRIVE_CLIENT.resolve_unique_child(ml_dir.file_id, "v1") if ml_dir else None
+    batches_dir = DRIVE_CLIENT.resolve_unique_child(v1_dir.file_id, "batches") if v1_dir else None
+    reports_dir = DRIVE_CLIENT.resolve_unique_child(v1_dir.file_id, "reports") if v1_dir else None
+    ckpt_dir = DRIVE_CLIENT.resolve_unique_child(v1_dir.file_id, "checkpoints") if v1_dir else None
+    if not (batches_dir and reports_dir and ckpt_dir):
+        raise FileNotFoundError("Read-only ml_dataset/v1/{batches,reports,checkpoints} not found on Drive.")
+
+    # Load batch commit journal for mandatory expected SHA-256 hashes
+    for child in DRIVE_CLIENT.list_children(ckpt_dir.file_id):
+        if "journal" in child.name.lower() and child.name.endswith(".json"):
+            j_path = WORK_DIR / child.name
+            DRIVE_CLIENT.download_file_verified(child.file_id, j_path)
+            expected_hashes.update(extract_expected_hashes_from_commit_journal(json.loads(j_path.read_text(encoding="utf-8"))))
+
+    # Load training_split_manifest.json
+    sm_file = DRIVE_CLIENT.resolve_unique_child(reports_dir.file_id, "training_split_manifest.json")
+    if sm_file is None:
+        raise FileNotFoundError("ml_dataset/v1/reports/training_split_manifest.json not found on Drive.")
+    sm_path = WORK_DIR / "training_split_manifest.json"
+    DRIVE_CLIENT.download_file_verified(sm_file.file_id, sm_path)
+    split_manifest = json.loads(sm_path.read_text(encoding="utf-8"))
+
+    # Download 36 Parquet partitions from batches/ with expected SHA-256
+    for child in sorted(DRIVE_CLIENT.list_children(batches_dir.file_id), key=lambda c: c.name):
         if child.name.endswith(".parquet"):
             dst = PARTITIONS_DIR / child.name
-            DRIVE_CLIENT.download_file_verified(child.file_id, dst, expected_size_bytes=child.size_bytes)
+            DRIVE_CLIENT.download_file_verified(
+                child.file_id,
+                dst,
+                expected_sha256=expected_hashes.get(child.name),
+                expected_size_bytes=child.size_bytes,
+            )
             partition_files.append(dst)
 else:
     partition_files = sorted(PARTITIONS_DIR.glob("*.parquet"))
@@ -144,35 +174,47 @@ if not partition_files:
     if EXECUTION_MODE == "PRECHECK_ONLY":
         RESULT = {"status": "PRECHECK_ONLY_DRIVE_PARTITIONS_NOT_STAGED", "precheck": PRECHECK, "verification_evidence": {"verified": False}}
     else:
-        raise FileNotFoundError("No WF-DATASET-R3 Parquet partitions found for independent verification.")
+        raise FileNotFoundError("No WF-DATASET-R3 Parquet partitions found under ml_dataset/v1/batches/.")
 else:
     import pyarrow.parquet as pq
-    tables = [pq.read_table(str(p)) for p in partition_files]
-    full_df = pq.read_table(str(partition_files[0])).to_pandas() if len(tables) == 1 else __import__("pandas").concat([t.to_pandas() for t in tables], ignore_index=True)
+    records = []
+    for p in partition_files:
+        records.extend(pq.read_table(str(p)).to_pylist())
 
-    FEATURE_COLS = tuple(c for c in full_df.columns if c not in ("label", "split", "event_group_id", "spatial_block", "cell_id", "date"))
+    adapted = adapt_wf_r3_records(
+        records=records,
+        split_manifest=split_manifest,
+        partition_files=partition_files,
+        expected_partition_sha256=expected_hashes,
+        expected_contract=EXPECTED_WF_R3_CONTRACT,
+    )
+    if not adapted.verified:
+        raise RuntimeError(f"WF-DATASET-R3 fail-closed verification failed: {adapted.reasons}")
+
     RESULT = run_wfp1_training(
         work_dir=WORK_DIR,
-        features=full_df[list(FEATURE_COLS)].to_numpy(dtype=np.float64),
-        feature_names=FEATURE_COLS,
-        labels=full_df["label"].to_numpy(dtype=np.int64),
-        splits=full_df["split"].astype(str).to_numpy(),
-        event_groups=full_df["event_group_id"].astype(str).to_numpy(),
-        spatial_blocks=full_df["spatial_block"].astype(str).to_numpy() if "spatial_block" in full_df.columns else None,
-        input_manifest_id="wf_dataset_r3_drive_verified",
+        features=adapted.features,
+        feature_names=adapted.feature_names,
+        labels=adapted.labels,
+        splits=adapted.splits,
+        event_groups=adapted.event_groups,
+        input_manifest_id="wf_dataset_r3_drive_verified_17col",
         execution_mode=ExecutionMode(EXECUTION_MODE),
         expected_contract=EXPECTED_WF_R3_CONTRACT,
         partition_files=partition_files,
+        expected_partition_sha256=expected_hashes,
         random_seed=RANDOM_SEED,
     )
 print("[WF-P1] Execution status:", RESULT["status"])
-print("[WF-P1] Verification evidence:", RESULT["verification_evidence"])
-if DRIVE_CLIENT is not None and GDRIVE_ROOT_FOLDER_ID and RESULT["status"] == "COMPLETED_RESEARCH_RUN":
-    out_folder = f"AFET360_Cloud_Outputs/model_training/v1/models/wildfire/{RESULT['run_id']}"
-    out_id = DRIVE_CLIENT.ensure_folder_path(GDRIVE_ROOT_FOLDER_ID, out_folder)
-    for local_file in sorted((WORK_DIR / "models" / "wildfire" / RESULT["run_id"]).rglob("*")):
-        if local_file.is_file():
-            DRIVE_CLIENT.upload_file_verified(local_file, out_id, f"{out_folder}/{local_file.name}")
+if DRIVE_CLIENT is not None and ARCHIVE_ROOT_ID and RESULT["status"] == "COMPLETED_RESEARCH_RUN":
+    for sub in ("models", "experiments"):
+        local_root = WORK_DIR / sub / ("wildfire" if sub == "models" else "") / RESULT["run_id"]
+        if local_root.is_dir():
+            out_folder = f"AFET360_Cloud_Outputs/model_training/v1/{sub}/wildfire/{RESULT['run_id']}"
+            out_id = DRIVE_CLIENT.ensure_folder_path(ARCHIVE_ROOT_ID, out_folder)
+            for local_file in sorted(local_root.rglob("*")):
+                if local_file.is_file():
+                    DRIVE_CLIENT.upload_file_verified(local_file, out_id, f"{out_folder}/{local_file.name}")
 """
     if product_id == "EQ-P1_P2":
         return """# Steps 4-11: EQ-P1/P2 Real Statistical Seismology Study (NOT ML)
@@ -370,12 +412,12 @@ try:
 except Exception:
     _secrets_client = None
 
+ARCHIVE_ROOT_ID = ""
 try:
     _creds = load_drive_credentials(kaggle_secrets_client=_secrets_client)
     DRIVE_CLIENT = Model02DriveClient(_creds)
-    if _creds.root_folder_id:
-        GDRIVE_ROOT_FOLDER_ID = _creds.root_folder_id
-    print("[DRIVE] OAuth credentials loaded safely (secrets redacted).")
+    ARCHIVE_ROOT_ID = DRIVE_CLIENT.resolve_archive_root_folder_id(GDRIVE_ROOT_FOLDER_ID or None)
+    print("[DRIVE] OAuth credentials loaded safely; canonical AFET360_Cloud_Outputs root resolved.")
 except Exception as exc:
     if IS_KAGGLE_PROD and EXECUTION_MODE == "TRAINING_APPROVED":
         raise

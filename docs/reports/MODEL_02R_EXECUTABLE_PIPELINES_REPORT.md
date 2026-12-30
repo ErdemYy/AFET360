@@ -60,3 +60,15 @@
 - **Yerel Entegrasyon ve Uçtan Uca Fixture Testleri:** `10/10 PASS` (`test_model02_training_framework.py` + `test_model02r_executable_pipelines.py`), `ruff=0`, `mypy=0` (13 dosya).
 - **Uzak Kaggle Üretim Eğitimi:** `NOT_RUN` (kullanıcı adına uzak oturum başlatılmadı).
 - **Açık Engeller:** `MET-P1` (`2/105` ERA5 günlük), `FL-P1` (doğrulanmış sel etiketleri/hidrometri/DTM eksik), `TS-P3` (kıyı DTM/batimetri eksik).
+
+## 8. MODEL-02R-FINAL Güncellemeleri (Gerçek Veri Seti Uyumluluğu & Kaggle Yürütme Kapısı)
+
+- **17 Sütunlu WF-DATASET-R3 Adaptörü (`wf_r3_adapter.py`):** PR #69 `DatasetSampleRecord` şeması (`sample_id..provenance_json`), gerçek Drive yolları (`ml_dataset/v1/{batches,reports,checkpoints}`), batch commit journal'dan zorunlu beklenen SHA-256 (eksik hash'te fail-closed), `training_split_manifest.json` (`TRAIN`, `VALIDATION`, `TEST`, `SPATIAL_HOLDOUT_TEST`, `EMBARGO_PURGED`), açık sayısal JSON feature allowlist, `NULL fire_target -> -1` koruması ve gerçekten bağımsız `SPATIAL_HOLDOUT_TEST` değerlendirmesi.
+- **Gerçek DR-P1 Kompakt Veri Paketi (`.local/model02_packages/drp1_compact_timeseries_v1.npz`):**
+  - Kaynak: `era5_land_turkiye_spi_v2_repaired_1989_2025.npz` (`76.914.243 B`)
+  - Üretilen Paket: `drp1_compact_timeseries_v1.npz` (`15.714 B`), SHA-256: `b8f70bdb525964a5b409af101b13c0ac0c50639983e44e442ac42fae10ab520c`
+  - Kapsam: `NATIONAL_AGGREGATE_SPI3_BASELINE` (`444` ay, `1989-01..2025-12`; 81 il/115 havza eğitimi iddia edilmez).
+  - Drive Yükleme Hedefi: `AFET360_Cloud_Outputs/model_training/v1/shared_data/drought/drp1_compact_timeseries_v1.npz`
+- **Google Drive Kanonik Kök Çözümleyici:** `resolve_archive_root_folder_id()` — `AFET360_Cloud_Outputs/AFET360_Cloud_Outputs` mükerrer klasörünü engeller ve 3 OAuth Secret ile otomatik kök keşfini destekler.
+- **Güvenlik & Manifest Düzeltmeleri:** `pyarrow==27.0.0` (19.0.1 kaldırıldı), üretimde eksik `scikit-learn` için sessiz fallback yasaklandı (fail-closed), manifest `artifact_path` alanı doğrudan yeniden yüklenebilir tam `.model.npz` dosyasını gösterir.
+- **Doğrulama:** `14/14` pytest PASS, `ruff=0`, `mypy=0` (`14` kaynak dosya). Uzak Kaggle eğitimi: `NOT_RUN`.

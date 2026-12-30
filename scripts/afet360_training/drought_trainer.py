@@ -111,40 +111,66 @@ def _build_lag_matrix(
 
 def build_drought_compact_package(
     *,
-    source_paths: dict[str, Path],
+    spi_v2_npz_path: Path,
     output_npz_path: Path,
     manifest_path: Path,
 ) -> dict[str, Any]:
-    """Build a compact, SHA-256-verified NPZ package from real local drought artifacts."""
-    packed: dict[str, np.ndarray[Any, Any]] = {}
-    provenance: list[dict[str, Any]] = []
+    """Build canonical, SHA-256-verified DR-P1 compact NPZ with exact notebook keys.
 
-    for key, src_path in sorted(source_paths.items()):
-        if not src_path.is_file():
-            raise FileNotFoundError(f"Drought source artifact missing: {src_path}")
-        src_sha = compute_sha256(src_path)
-        src_size = src_path.stat().st_size
-        with np.load(str(src_path), allow_pickle=False) as data:
-            for arr_name in data.files:
-                packed[f"{key}__{arr_name}"] = np.asarray(data[arr_name])
-        provenance.append(
-            {
-                "logical_name": key,
-                "filename": src_path.name,
-                "size_bytes": src_size,
-                "sha256": src_sha,
-            }
-        )
+    Produces:
+    - years (int64), months (int64), ym (str)
+    - spi1_national, spi3_national, spi6_national, spi12_national (float64 national mean across valid land cells)
+    Scope is explicitly recorded as `NATIONAL_AGGREGATE_SPI3_BASELINE` (not 81-province / 115-basin).
+    """
+    if not spi_v2_npz_path.is_file():
+        raise FileNotFoundError(f"Real SPI V2 source artifact missing: {spi_v2_npz_path}")
+
+    src_sha = compute_sha256(spi_v2_npz_path)
+    src_size = spi_v2_npz_path.stat().st_size
+
+    with np.load(str(spi_v2_npz_path), allow_pickle=False) as data:
+        ym = np.asarray(data["ym"], dtype=str)
+        years = np.array([int(s.split("-")[0]) for s in ym], dtype=np.int64)
+        months = np.array([int(s.split("-")[1]) for s in ym], dtype=np.int64)
+        packed: dict[str, np.ndarray[Any, Any]] = {
+            "years": years,
+            "months": months,
+            "ym": ym,
+        }
+        for scale_key, out_key in (
+            ("spi_1", "spi1_national"),
+            ("spi_3", "spi3_national"),
+            ("spi_6", "spi6_national"),
+            ("spi_12", "spi12_national"),
+        ):
+            if scale_key in data.files:
+                mat = np.asarray(data[scale_key], dtype=np.float64)
+                packed[out_key] = np.nanmean(mat, axis=1)
+
+    if "spi3_national" not in packed:
+        raise ValueError(f"Source NPZ {spi_v2_npz_path} does not contain required 'spi_3' array.")
 
     pkg_sha = SafeArtifactStore.save_npz(packed, output_npz_path)
     manifest = {
         "manifest_id": f"drp1_compact_{pkg_sha[:12]}",
         "product_id": "DR-P1",
+        "training_scope": "NATIONAL_AGGREGATE_SPI3_BASELINE",
+        "index_provenance_note": (
+            "Fixed 1991-2020 retrospective SPI V2 national aggregate; "
+            "distinct from fold-specific training-only fitted index."
+        ),
         "package_filename": output_npz_path.name,
         "package_size_bytes": output_npz_path.stat().st_size,
         "package_sha256": pkg_sha,
+        "npz_keys": sorted(packed.keys()),
+        "n_months": int(len(years)),
+        "date_range": f"{ym[0]}..{ym[-1]}",
         "drive_upload_target": f"AFET360_Cloud_Outputs/model_training/v1/shared_data/drought/{output_npz_path.name}",
-        "sources": provenance,
+        "source": {
+            "filename": spi_v2_npz_path.name,
+            "size_bytes": src_size,
+            "sha256": src_sha,
+        },
     }
     SafeArtifactStore.save_json(manifest, manifest_path)
     return manifest
@@ -329,8 +355,13 @@ def run_drp1_training(
                 h_va_pred = hgb.predict(x_va)
                 h_te_pred = hgb.predict(x_te)
                 h_meta, h_arrays = extract_sklearn_hgb_arrays(hgb, is_classifier=False)
+            elif not is_test_fixture:
+                raise RuntimeError(
+                    "scikit-learn is required for production HistGradientBoostingRegressor; "
+                    "silent fallback to a different algorithm is forbidden."
+                )
             else:
-                # Deterministic regularized ridge fallback when sklearn is not installed locally
+                # Deterministic regularized ridge fallback for local minimal-venv test fixtures only
                 w_ridge = np.linalg.solve(
                     design_tr.T @ design_tr + 1.0 * np.eye(design_tr.shape[1]),
                     design_tr.T @ y_tr,
@@ -338,7 +369,7 @@ def run_drp1_training(
                 h_tr_pred = x_tr @ w_ridge[:-1] + w_ridge[-1]
                 h_va_pred = x_va @ w_ridge[:-1] + w_ridge[-1]
                 h_te_pred = x_te @ w_ridge[:-1] + w_ridge[-1]
-                h_meta = {"model_type": "linear_ridge", "fallback_no_sklearn": True}
+                h_meta = {"model_type": "linear_ridge", "fallback_no_sklearn_fixture_only": True}
                 h_arrays = {"coef": w_ridge[:-1], "intercept": np.array([w_ridge[-1]])}
             h_std = float(np.std(y_tr - h_tr_pred))
             h_va_m = regression_metrics(y_va, h_va_pred, baseline_pred=p_va_pred)
@@ -373,17 +404,20 @@ def run_drp1_training(
             cpu_count=os.cpu_count() or 1,
             gpu_used=False,
         )
+        best_rt = algo_reports[best_name]["roundtrip"]
         manifest, _ = runner.register_experiment_result(
             run_id=f"{run_id}_L{lead}",
             product_id="DR-P1",
             algorithm_name=best_name,
             input_manifest_id=input_manifest_id,
             random_seed=random_seed,
-            model_arrays={"lead_months": np.array([lead], dtype=np.int64)},
+            model_arrays={},
             metrics=algo_reports[best_name]["test_metrics"],
             baseline_beat=beat,
             resource_usage=usage,
             is_test_fixture=is_test_fixture,
+            existing_model_path=Path(best_rt["npz_path"]),
+            existing_model_sha256=str(best_rt["npz_sha256"]),
         )
         horizon_results[f"lead_{lead}m"] = {
             "selected_on_val": best_name,

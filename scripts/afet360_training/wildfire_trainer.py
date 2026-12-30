@@ -331,20 +331,30 @@ def run_wfp1_training(
 
     # Strictly exclude uncertain/excluded rows (label not in {0, 1})
     valid_mask = (y_all == 0) | (y_all == 1)
-    tr_m = valid_mask & (sp_all == "train")
-    va_m = valid_mask & (sp_all == "val")
-    te_m = valid_mask & (sp_all == "test")
+    sp_upper = np.char.upper(sp_all)
+    tr_m = valid_mask & (sp_upper == "TRAIN")
+    va_m = valid_mask & ((sp_upper == "VAL") | (sp_upper == "VALIDATION"))
+    te_m = valid_mask & (sp_upper == "TEST")
+    sh_m = valid_mask & (sp_upper == "SPATIAL_HOLDOUT_TEST")
 
     assert_zero_group_leakage(grp_all[tr_m], grp_all[va_m], grp_all[te_m])
 
     x_tr, y_tr = x_all[tr_m], y_all[tr_m]
     x_va, y_va = x_all[va_m], y_all[va_m]
     x_te, y_te, grp_te = x_all[te_m], y_all[te_m], grp_all[te_m]
+    x_sh, y_sh = x_all[sh_m], y_all[sh_m]
+
+    if not is_test_fixture and (_SklearnLR is None or _SklearnRFC is None or _SklearnHGBC is None):
+        raise RuntimeError(
+            "scikit-learn is required for production WF-P1 training; "
+            "silent fallback to non-sklearn algorithms is forbidden."
+        )
 
     medians, mean, scale = _fit_preprocess(x_tr)
     x_tr_s = _apply_preprocess(x_tr, medians, mean, scale)
     x_va_s = _apply_preprocess(x_va, medians, mean, scale)
     x_te_s = _apply_preprocess(x_te, medians, mean, scale)
+    x_sh_s = _apply_preprocess(x_sh, medians, mean, scale) if len(y_sh) > 0 else np.empty((0, x_tr.shape[1]), dtype=np.float64)
 
     prep_arrays = {"imputer_medians": medians, "scaler_mean": mean, "scaler_scale": scale}
     models_root = work_dir / ("test_fixtures" if is_test_fixture else "models") / "wildfire" / run_id
@@ -354,6 +364,7 @@ def run_wfp1_training(
         name: str,
         va_prob: np.ndarray[Any, Any],
         te_prob: np.ndarray[Any, Any],
+        sh_prob: np.ndarray[Any, Any] | None,
         meta: dict[str, Any],
         arrays: dict[str, np.ndarray[Any, Any]],
     ) -> None:
@@ -367,17 +378,14 @@ def run_wfp1_training(
         te_m_dict["event_level_hit_rate"] = (
             float(len(hit_groups) / len(pos_groups)) if pos_groups else 0.0
         )
-        if spatial_blocks is not None:
-            sb_te = np.asarray(spatial_blocks)[te_m]
-            uniq_sb = np.unique(sb_te)
-            sb_pr = []
-            for sb in uniq_sb:
-                sm = sb_te == sb
-                if np.any(y_te[sm] == 1) and np.any(y_te[sm] == 0):
-                    sb_pr.append(binary_classification_metrics(y_te[sm], te_prob[sm])["pr_auc"])
-            te_m_dict["spatial_holdout_pr_auc"] = float(np.mean(sb_pr)) if sb_pr else te_m_dict["pr_auc"]
+        # Truly independent SPATIAL_HOLDOUT_TEST evaluation (never conflate with normal TEST!)
+        if sh_prob is not None and len(y_sh) > 0:
+            sh_metrics = binary_classification_metrics(y_sh, sh_prob)
+            te_m_dict["spatial_holdout_pr_auc"] = sh_metrics["pr_auc"]
+            te_m_dict["spatial_holdout_rows"] = float(len(y_sh))
         else:
-            te_m_dict["spatial_holdout_pr_auc"] = te_m_dict["pr_auc"]
+            te_m_dict["spatial_holdout_pr_auc"] = float("nan")
+            te_m_dict["spatial_holdout_rows"] = 0.0
 
         rec = save_and_verify_model_roundtrip(
             algorithm_name=name,
@@ -399,6 +407,7 @@ def run_wfp1_training(
         "climatological_prevalence",
         np.full(len(y_va), prev, dtype=np.float64),
         np.full(len(y_te), prev, dtype=np.float64),
+        np.full(len(y_sh), prev, dtype=np.float64) if len(y_sh) > 0 else None,
         {"model_type": "prevalence_baseline"},
         {"prevalence": np.array([prev], dtype=np.float64)},
     )
@@ -416,6 +425,7 @@ def run_wfp1_training(
                 best_lr = clf
         lr_va = best_lr.predict_proba(x_va_s)[:, 1]
         lr_te = best_lr.predict_proba(x_te_s)[:, 1]
+        lr_sh = best_lr.predict_proba(x_sh_s)[:, 1] if len(y_sh) > 0 else None
         lr_arrays = {
             **prep_arrays,
             "coef": np.asarray(best_lr.coef_, dtype=np.float64).reshape(-1),
@@ -425,11 +435,13 @@ def run_wfp1_training(
         w, b = _fit_numpy_logistic(x_tr_s, y_tr, c_reg=1.0)
         lr_va = 1.0 / (1.0 + np.exp(-np.clip(x_va_s @ w + b, -500.0, 500.0)))
         lr_te = 1.0 / (1.0 + np.exp(-np.clip(x_te_s @ w + b, -500.0, 500.0)))
+        lr_sh = 1.0 / (1.0 + np.exp(-np.clip(x_sh_s @ w + b, -500.0, 500.0))) if len(y_sh) > 0 else None
         lr_arrays = {**prep_arrays, "coef": w, "intercept": np.array([b], dtype=np.float64)}
     _eval_and_record(
         "logistic_regression",
         lr_va,
         lr_te,
+        lr_sh,
         {"model_type": "logistic_regression", "feature_names": list(feature_names)},
         lr_arrays,
     )
@@ -446,13 +458,15 @@ def run_wfp1_training(
         rf.fit(x_tr_s, y_tr)
         rf_va = rf.predict_proba(x_va_s)[:, 1]
         rf_te = rf.predict_proba(x_te_s)[:, 1]
+        rf_sh = rf.predict_proba(x_sh_s)[:, 1] if len(y_sh) > 0 else None
         rf_meta, rf_arrays = extract_sklearn_cart_arrays(list(rf.estimators_), extra_arrays=prep_arrays)
     else:
         rf_meta, rf_raw_arrays = _fit_numpy_stump_forest(x_tr_s, y_tr, n_trees=15, seed=random_seed)
         rf_arrays = {**prep_arrays, **rf_raw_arrays}
         rf_va = _predict_cart_arrays(x_va_s, rf_raw_arrays, int(rf_meta["n_trees"]))
         rf_te = _predict_cart_arrays(x_te_s, rf_raw_arrays, int(rf_meta["n_trees"]))
-    _eval_and_record("random_forest", rf_va, rf_te, rf_meta, rf_arrays)
+        rf_sh = _predict_cart_arrays(x_sh_s, rf_raw_arrays, int(rf_meta["n_trees"])) if len(y_sh) > 0 else None
+    _eval_and_record("random_forest", rf_va, rf_te, rf_sh, rf_meta, rf_arrays)
 
     # 4. HistGradientBoosting (full boosted tree serialization; LightGBM blocked)
     if _SklearnHGBC is not None:
@@ -466,15 +480,17 @@ def run_wfp1_training(
         hgb.fit(x_tr_s, y_tr)
         hgb_va = hgb.predict_proba(x_va_s)[:, 1]
         hgb_te = hgb.predict_proba(x_te_s)[:, 1]
+        hgb_sh = hgb.predict_proba(x_sh_s)[:, 1] if len(y_sh) > 0 else None
         hgb_meta, hgb_arrays = extract_sklearn_hgb_arrays(hgb, is_classifier=True, extra_arrays=prep_arrays)
     else:
-        # Regularized logistic fallback when sklearn is not installed in local test venv
+        # Regularized logistic fallback for local minimal-venv test fixtures only
         w2, b2 = _fit_numpy_logistic(x_tr_s, y_tr, c_reg=0.5, max_iter=250)
         hgb_va = 1.0 / (1.0 + np.exp(-np.clip(x_va_s @ w2 + b2, -500.0, 500.0)))
         hgb_te = 1.0 / (1.0 + np.exp(-np.clip(x_te_s @ w2 + b2, -500.0, 500.0)))
-        hgb_meta = {"model_type": "logistic_regression", "fallback_no_sklearn": True}
+        hgb_sh = 1.0 / (1.0 + np.exp(-np.clip(x_sh_s @ w2 + b2, -500.0, 500.0))) if len(y_sh) > 0 else None
+        hgb_meta = {"model_type": "logistic_regression", "fallback_no_sklearn_fixture_only": True}
         hgb_arrays = {**prep_arrays, "coef": w2, "intercept": np.array([b2], dtype=np.float64)}
-    _eval_and_record("hist_gradient_boosting", hgb_va, hgb_te, hgb_meta, hgb_arrays)
+    _eval_and_record("hist_gradient_boosting", hgb_va, hgb_te, hgb_sh, hgb_meta, hgb_arrays)
 
     # Model selection strictly on validation PR-AUC (test set untouched)
     best_name = max(algo_reports.keys(), key=lambda k: algo_reports[k]["val_metrics"]["pr_auc"])
@@ -490,17 +506,20 @@ def run_wfp1_training(
         cpu_count=os.cpu_count() or 1,
         gpu_used=False,
     )
+    best_rt = algo_reports[best_name]["roundtrip"]
     manifest, _ = runner.register_experiment_result(
         run_id=run_id,
         product_id="WF-P1",
         algorithm_name=best_name,
         input_manifest_id=input_manifest_id,
         random_seed=random_seed,
-        model_arrays={"selected_val_pr_auc": np.array([algo_reports[best_name]["val_metrics"]["pr_auc"]])},
+        model_arrays={},
         metrics=algo_reports[best_name]["test_metrics"],
         baseline_beat=beat,
         resource_usage=usage,
         is_test_fixture=is_test_fixture,
+        existing_model_path=Path(best_rt["npz_path"]),
+        existing_model_sha256=str(best_rt["npz_sha256"]),
     )
 
     return {
