@@ -48,6 +48,12 @@ from .landslide_pu import (
     evaluate_pu_fold,
     run_ls_p1_rize_study,
 )
+from .tsunami_physical import (
+    audit_tsunami_archives,
+    run_lswe_convergence_and_reflection_benchmarks,
+    run_ts_p1_p2_real_study,
+    run_ts_p1_source_study,
+)
 from .registry import PRODUCT_REGISTRY, evaluate_product_readiness
 from .serialization import (
     ModelParityError,
@@ -99,6 +105,7 @@ __all__ = [
     "WF_R3_REQUIRED_COLUMNS",
     "WFR3AdaptedDataset",
     "adapt_wf_r3_records",
+    "audit_tsunami_archives",
     "build_drought_compact_package",
     "build_ls_spatial_block_folds",
     "estimate_b_value_mle",
@@ -119,7 +126,10 @@ __all__ = [
     "run_eq_p1_p2_study",
     "run_ls_p1_pu_training",
     "run_ls_p1_rize_study",
+    "run_lswe_convergence_and_reflection_benchmarks",
+    "run_ts_p1_p2_real_study",
     "run_ts_p1_p2_simulation",
+    "run_ts_p1_source_study",
     "run_wfp1_training",
     "save_and_verify_model_roundtrip",
     "set_deterministic_seed",

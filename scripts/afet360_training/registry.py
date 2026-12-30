@@ -136,6 +136,7 @@ PRODUCT_REGISTRY: dict[str, ProductSpec] = {
         default_readiness=ModelLifecycleStatus.READY_FOR_TRAINING,
         limitations=(
             "Positive-Unlabeled only (negative_label_count=0); unlabeled units are NEVER true negatives.",
+            "Only 5 positive 5 km spatial blocks exist in Rize pilot (32/43 positive units in one Kaptanpasa block); independent 6th spatial holdout is insufficient (INSUFFICIENT_SPATIAL_SUPPORT_ONLY_5_POSITIVE_5KM_BLOCKS).",
             "No calibrated event probability claimed without known class prevalence or independent validation.",
             "Rize pilot boundary only; national generalization forbidden.",
         ),

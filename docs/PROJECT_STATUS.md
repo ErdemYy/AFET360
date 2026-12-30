@@ -587,3 +587,15 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - `5`-katlı `>= 5 km` mekânsal blok CV (`80` atomik blok, `5` pozitif blok: `32, 6, 2, 2, 1`, `landslide_geometry_leakage_count=0`, ayrı holdout: `INSUFFICIENT_SPATIAL_SUPPORT_ONLY_5_POSITIVE_5KM_BLOCKS`).
   - 4/4 model round-trip parity **`PASS`** (`max_abs_diff=0.0`, `allow_pickle=false`). Seçilen: **`pu_random_forest`** (SHA-256 `ed92a77667813373c08581a531963c710ddd60ef832f2a2b63e0928e13a1198e`, CV top-%20 enrichment `1.4660 ± 1.9825` vs `slope_frequency_ratio` `1.1655 ± 1.9418`, Pooled OOF enrichment `2.2093`, P-vs-U AUC `0.6840`).
 - **Doğrulama:** `ruff=0`, `mypy --strict=0` (16 dosya), `pytest` `23 PASS, 3 SKIPPED`. [MODEL_02R_LS_REPORT.md](reports/MODEL_02R_LS_REPORT.md)
+
+
+## MODEL-02R-TS: Gerçek Tsunami Fiziksel Modelleme ve Bilimsel Doğrulama (30 Aralık 2026)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · **Sınıflandırma:** **`PHYSICAL_MODEL_RESEARCH_ARTIFACT`** *(ML eğitimi değildir)* · `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `official_tsunami_warning=false`, `validated_wave_propagation=false`, `validated_arrival_time_prediction=false`, `validated_inundation_prediction=false`, `ts_p3_inundation_blocked=true`, `new_bulk_acquisition_bytes=0 B`, `new_dem_download_bytes=0 B`, `apps/web=0`, `migration=0`, `main_merge=0`.
+- **Korunan Önceki 4 Afet & LS-P1 Sınırlama Sicili:** `DR-P1`, `WF-P1`, `EQ-P1/P2` ve `LS-P1` (`ls-p1-20261230T143047Z-b8db2e14`) korundu; LS-P1 için yalnızca `5` pozitif `5 km` bloğu bulunduğu ve bağımsız mekânsal holdout'un yetersiz olduğu (`INSUFFICIENT_SPATIAL_SUPPORT_ONLY_5_POSITIVE_5KM_BLOCKS`) `scripts/afet360_training/registry.py` sınırlamalar siciline kaydedildi.
+- **Resmi Yerel CPU TS-P1/P2 Çalışması (`scripts/afet360_training/tsunami_physical.py`):**
+  - Run ID: `ts-p1-p2-20261230T144814Z-9ab282d7` · Duvar süresi: `5.437 s` · Gerçek OS Peak RSS: **`100.973 MiB`** (`<= 2 GiB`, `<= 2` CPU thread) · Round-trip: `PASS` (`0.0`, `allow_pickle=false`).
+  - TS-P1: `5/5` analitik Okada benchmark `PASS`; `4` USGS tarihsel senaryo (`2020 Samos NP1/NP2`, `2017 Bodrum-Kos NP1/NP2`) moment-tutarlı ($\Delta M_w = 0.0$), Kajiura su sütunu filtreli, parametre ve çözünürlük duyarlılığı raporlandı.
+  - TS-P2: `7/8` TS-4 sayısal benchmark `PASS` (8. nonlineer inundation kapsam dışı), 4-grid yakınsama (`relative_mass_error = 0.0`), 8-hücreli sponge `%72,84` yansıma sönümlemesi; gerçek GEBCO 2020 MSL üzerinde `4/4` tarihsel senaryo `CONVERGED_STABLE` (`CFL_max = 0.4085`). `n = 3` keşifsel 2020 Sisam varış karşılaştırması genel doğrulama olarak sunulmaz.
+  - Artifact SHA-256: NPZ `faa0241360823c65252c4965b7fae96ad6f72413607203ebf19155247b72e757` · Study JSON `30123ae5f003ac534aad9e29af0d17ceb9a00c8e28a880981c8381c533bcd9c2` · Manifest `8b4603048b6a8729a1acfc4ea410626260e893dbc5691488bc8a74862f5e571a`.
+- **Doğrulama:** `ruff=0`, `mypy --strict=0` (16 dosya), `pytest` `26 PASS, 3 SKIPPED`. [MODEL_02R_TS_REPORT.md](reports/MODEL_02R_TS_REPORT.md)
