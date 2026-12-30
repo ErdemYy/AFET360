@@ -71,10 +71,13 @@ class ReloadedModel:
 
         if self.model_type == "random_forest_classifier":
             x_proc = self._apply_preprocess(x_arr)
+            default_dtype = "float64" if self.metadata.get("fallback_no_sklearn") else "float32"
+            input_dtype = str(self.metadata.get("input_dtype", default_dtype))
+            x_tree = np.asarray(x_proc, dtype=np.float32) if input_dtype == "float32" else x_proc
             n_trees = int(self.metadata["n_trees"])
-            probs = np.zeros(x_proc.shape[0], dtype=np.float64)
+            probs = np.zeros(x_tree.shape[0], dtype=np.float64)
             for idx in range(n_trees):
-                probs += self._predict_cart_tree(x_proc, idx)
+                probs += self._predict_cart_tree(x_tree, idx)
             return probs / max(1, n_trees)
 
         if self.model_type == "hist_gbdt_classifier":
@@ -148,17 +151,26 @@ class ReloadedModel:
         feat = self.arrays[f"t{tree_idx}_feature"]
         thresh = self.arrays[f"t{tree_idx}_threshold"]
         pos_prob = self.arrays[f"t{tree_idx}_pos_prob"]
+        missing_key = f"t{tree_idx}_missing_left"
+        missing_left = self.arrays.get(missing_key)
         n_samples = x.shape[0]
-        out = np.empty(n_samples, dtype=np.float64)
-        for i in range(n_samples):
-            node = 0
-            while left[node] != -1:
-                if x[i, feat[node]] <= thresh[node]:
-                    node = int(left[node])
-                else:
-                    node = int(right[node])
-            out[i] = pos_prob[node]
-        return out
+        if n_samples == 0:
+            return np.empty(0, dtype=np.float64)
+        nodes = np.zeros(n_samples, dtype=np.int32)
+        while True:
+            active = left[nodes] != -1
+            if not np.any(active):
+                break
+            act_idx = np.flatnonzero(active)
+            act_nodes = nodes[act_idx]
+            vals = x[act_idx, feat[act_nodes]]
+            go_left = vals <= thresh[act_nodes]
+            if missing_left is not None:
+                is_nan = np.isnan(vals)
+                if np.any(is_nan):
+                    go_left = np.where(is_nan, missing_left[act_nodes], go_left)
+            nodes[act_idx] = np.where(go_left, left[act_nodes], right[act_nodes])
+        return np.asarray(pos_prob[nodes], dtype=np.float64)
 
     def _predict_hgb_tree(self, x: np.ndarray[Any, Any], tree_idx: int) -> np.ndarray[Any, Any]:
         left = self.arrays[f"h{tree_idx}_left"]
@@ -169,42 +181,68 @@ class ReloadedModel:
         missing_left = self.arrays[f"h{tree_idx}_missing_left"]
         val = self.arrays[f"h{tree_idx}_value"]
         n_samples = x.shape[0]
-        out = np.empty(n_samples, dtype=np.float64)
-        for i in range(n_samples):
-            node = 0
-            while not bool(is_leaf[node]):
-                v = x[i, feat[node]]
-                if np.isnan(v):
-                    node = int(left[node]) if bool(missing_left[node]) else int(right[node])
-                elif v <= thresh[node]:
-                    node = int(left[node])
-                else:
-                    node = int(right[node])
-            out[i] = val[node]
-        return out
+        if n_samples == 0:
+            return np.empty(0, dtype=np.float64)
+        nodes = np.zeros(n_samples, dtype=np.int32)
+        while True:
+            active = ~is_leaf[nodes]
+            if not np.any(active):
+                break
+            act_idx = np.flatnonzero(active)
+            act_nodes = nodes[act_idx]
+            vals = x[act_idx, feat[act_nodes]]
+            is_nan = np.isnan(vals)
+            go_left = np.where(is_nan, missing_left[act_nodes], vals <= thresh[act_nodes])
+            nodes[act_idx] = np.where(go_left, left[act_nodes], right[act_nodes])
+        return np.asarray(val[nodes], dtype=np.float64)
 
 
 def extract_sklearn_cart_arrays(
     estimators: list[Any],
     *,
     extra_arrays: dict[str, np.ndarray[Any, Any]] | None = None,
+    positive_class_label: int = 1,
 ) -> tuple[dict[str, Any], dict[str, np.ndarray[Any, Any]]]:
-    """Extract every node of every tree in a scikit-learn RandomForestClassifier."""
+    """Extract every node of every tree in a scikit-learn RandomForestClassifier.
+
+    Preserves exact scikit-learn CART semantics:
+    - Input features are cast to `np.float32` (`sklearn.tree._tree.DTYPE`) before `<= threshold`
+      comparisons (`float64` thresholds), eliminating float64/float32 boundary divergence.
+    - Extracts `missing_go_to_left` when available (scikit-learn >= 1.4 native NaN splits).
+    - Resolves positive class column index from `est.classes_` when available.
+    """
     arrays: dict[str, np.ndarray[Any, Any]] = dict(extra_arrays or {})
+    has_missing_go_to_left = False
     for idx, est in enumerate(estimators):
         tree = est.tree_
         arrays[f"t{idx}_children_left"] = np.asarray(tree.children_left, dtype=np.int32)
         arrays[f"t{idx}_children_right"] = np.asarray(tree.children_right, dtype=np.int32)
         arrays[f"t{idx}_feature"] = np.asarray(tree.feature, dtype=np.int32)
         arrays[f"t{idx}_threshold"] = np.asarray(tree.threshold, dtype=np.float64)
+        missing_arr = getattr(tree, "missing_go_to_left", None)
+        if missing_arr is not None:
+            arrays[f"t{idx}_missing_left"] = np.asarray(missing_arr, dtype=np.bool_)
+            has_missing_go_to_left = True
         vals = np.asarray(tree.value, dtype=np.float64)
         if vals.ndim == 3 and vals.shape[2] >= 2:
-            totals = np.maximum(vals[:, 0, 0] + vals[:, 0, 1], 1e-12)
-            pos_prob = vals[:, 0, 1] / totals
+            classes = getattr(est, "classes_", None)
+            pos_col = 1
+            if classes is not None:
+                matches = np.where(np.asarray(classes) == positive_class_label)[0]
+                if len(matches) == 1:
+                    pos_col = int(matches[0])
+            totals = np.sum(vals[:, 0, :], axis=1)
+            safe_totals = np.where(totals > 0.0, totals, 1.0)
+            pos_prob = np.where(totals > 0.0, vals[:, 0, pos_col] / safe_totals, 0.0)
         else:
             pos_prob = vals.reshape(-1)
-        arrays[f"t{idx}_pos_prob"] = pos_prob
-    meta = {"model_type": "random_forest_classifier", "n_trees": len(estimators)}
+        arrays[f"t{idx}_pos_prob"] = np.asarray(pos_prob, dtype=np.float64)
+    meta = {
+        "model_type": "random_forest_classifier",
+        "n_trees": len(estimators),
+        "input_dtype": "float32",
+        "has_missing_go_to_left": has_missing_go_to_left,
+    }
     return meta, arrays
 
 
@@ -215,14 +253,24 @@ def extract_sklearn_hgb_arrays(
     extra_arrays: dict[str, np.ndarray[Any, Any]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, np.ndarray[Any, Any]]]:
     """Extract every node of every boosted tree in a scikit-learn HistGradientBoosting model."""
+    if is_classifier and hasattr(hgb_model, "classes_"):
+        classes = list(np.asarray(hgb_model.classes_).tolist())
+        if len(classes) != 2:
+            raise ValueError(f"Expected binary HistGradientBoostingClassifier, got classes={classes}")
     arrays: dict[str, np.ndarray[Any, Any]] = dict(extra_arrays or {})
     baseline = np.asarray(hgb_model._baseline_prediction, dtype=np.float64).reshape(-1)
     arrays["baseline_prediction"] = baseline
     predictors = hgb_model._predictors
     tree_idx = 0
     for iteration_trees in predictors:
+        if len(iteration_trees) != 1:
+            raise ValueError(
+                f"Expected 1 predictor per boosting iteration for binary/regression HGB, got {len(iteration_trees)}"
+            )
         pred = iteration_trees[0]
         nodes = pred.nodes
+        if "is_categorical" in nodes.dtype.names and bool(np.any(nodes["is_categorical"])):
+            raise ValueError("Categorical HGB splits are not supported by numeric-only pickle-free serializer.")
         arrays[f"h{tree_idx}_left"] = np.asarray(nodes["left"], dtype=np.int32)
         arrays[f"h{tree_idx}_right"] = np.asarray(nodes["right"], dtype=np.int32)
         arrays[f"h{tree_idx}_feature"] = np.asarray(nodes["feature_idx"], dtype=np.int32)
@@ -234,6 +282,7 @@ def extract_sklearn_hgb_arrays(
     meta = {
         "model_type": "hist_gbdt_classifier" if is_classifier else "hist_gbdt_regressor",
         "n_trees": tree_idx,
+        "input_dtype": "float64",
     }
     return meta, arrays
 

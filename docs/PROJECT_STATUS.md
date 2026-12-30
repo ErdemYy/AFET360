@@ -528,3 +528,23 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Artımlı Ortak Arazi Özellikleri:** Yeni `8` pafta + komşu halo etkilenen `12` pafta = `20` pafta yeniden hesaplandı (`114/114` 6-bantlı 30 m GeoTIFF, `9,39 GiB` `.local/`, `396/456` halo kenarı, `452,15 sn`, OS Peak RSS `1.687,47 MiB <= 2 GiB`, boş disk `45,25 GiB`).
 - **ERA5:** `2/105` ulusal + `3/3` smoke korundu; `era5_tr_prcp_1991` (`27df0cb6-2b05-4001-bacf-3d27020e20d7`) CDS kuyruğunda (`QUEUED`), dürüst kısmi statü korundu.
 - **MODEL-02 Kaggle Devri & Sınırlar:** `MODEL_01R_FINAL_REPORT.md` ve `MODEL_02_KAGGLE_TRAINING_HANDOFF.md` teslim edildi; `WF-DATASET-R3` (`227.168` örnek) yeniden üretilmedi (`0 B` VIIRS), Drive doğrulaması ve LightGBM güvenlik engeli korundu; `apps/web/` = `0`, migration = `0`, main merge = `0`, Graphify = `NOT_RUN`.
+
+
+## MODEL-02R-WF: Gerçek Orman Yangını Eğitimi Öncesi Son Doğrulama ve DR-P1 Kaydı (30 Aralık 2026)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `lightgbm_blocked=true`, `raw_viirs_redownload=0 B`, `apps/web=0`, `migration=0`, `main_merge=0`)
+- **Dal / PR:** `antigravity/model02-multihazard-kaggle-training` (PR #74)
+- **Tamamlanan Gerçek Kuraklık Eğitimi (DR-P1 — Korundu, Değiştirilmedi):**
+  - Run ID: `dr-p1-20261230T113914Z-a872cc2f` · Durum: `COMPLETED_RESEARCH_RUN`
+  - Kapsam: `NATIONAL_AGGREGATE_SPI3_BASELINE` (81 il için ayrı model eğitildiğini iddia etmez; Drive artifact bağımsız doğrulaması yapılmamıştır).
+  - `20` model varyantı, `20/20` serialization round-trip PASS; 4 vadede validation üzerinden seçilen model: `AR/ARIMA`.
+  - Test RMSE (Persistence 4 vadede geçildi): 1 ay `0.630393`, 2 ay `0.766904`, 3 ay `0.837766`, 6 ay `0.861767`.
+- **WF-DATASET-R3 (Muğla Pilot AOI) Gerçek Veri & Feature Sözleşmesi:**
+  - PR #69 (`ad8af8675e72368161779b40ad97aacc77e96655`) üreticisiyle 1-1 uyum: 36 Parquet partisyonu, `227.168` toplam örnek (`595` pozitif, `156.835` geçerli negatif, `69.738` hariç, `439` bağımsız olay grubu; ulusal model iddiası yasak).
+  - `wf_r3_adapter.py`: 44 kanonik `met_*`, `drought_*`, `veg_*`, `terrain_*` JSON anahtarı, `checkpoint_latest.json` → sürümlü `checkpoint_vXXXX.json` → `batch_commit_journal` (zorunlu SHA-256 + satır sayısı doğrulaması), `r2_*_training_split_manifest.json` fail-closed tekil çözümleme, provenance zamansal sızıntı denetimi, boş sütun (`veg_vci`, `veg_vhi`) tespiti ve özellik doluluk oranı raporlaması.
+  - `wildfire_trainer.py` & `metrics.py`: Prevalence, Logistic Regression, Random Forest, HistGradientBoosting; sınıf dengesizliği yalnızca eğitim verisinde; karar eşiği yalnızca validation'da; PR-AUC, ROC-AUC, Brier, precision, recall, F1, confusion matrix, ECE kalibrasyon ve ayrı `SPATIAL_HOLDOUT_TEST` raporu; yetersiz sınıfta fail-closed.
+- **Kaggle Dağıtımı (Otomatik Unzip Çözümü):**
+  - `afet360_model02_source_bundle.zip` (`53.822 B`, SHA-256 `3d66078bdb20e533caa9191d1e9afe1d351fc62588192749604c77b72d079911`)
+  - `model02_bundle_base64.txt` (`71.766 B`, SHA-256 `4f35235f248e219d69189da88c17a44b16ad4a7a52f3eed06426434a554dc599`)
+  - `AFET360_M02_Wildfire_WFP1_Mugla_Pilot.ipynb` (SHA-256 `a5cc8db3734407748ba813d45675e3297e245b8077eada8964acc032c1346aa1`, varsayılan `PRECHECK_ONLY`).
+- **Doğrulama:** `15/15` pytest PASS, `ruff=0`, `mypy=0` (14 kaynak dosya). Uzak Kaggle WF-P1 eğitimi kullanıcı onayından önce başlatılmadı (`NOT_RUN`).

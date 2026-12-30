@@ -92,12 +92,64 @@ def roc_auc(
     return float(np.trapezoid(tps, fps))
 
 
+def expected_calibration_error(
+    y_true_binary: np.ndarray[Any, np.dtype[np.int64]],
+    y_prob: np.ndarray[Any, np.dtype[np.float64]],
+    n_bins: int = 10,
+) -> float:
+    """Compute 10-bin Expected Calibration Error (ECE)."""
+    n = len(y_true_binary)
+    if n == 0:
+        return 0.0
+    bins = np.linspace(0.0, 1.0, n_bins + 1)
+    ece = 0.0
+    for i in range(n_bins):
+        lo, hi = bins[i], bins[i + 1]
+        if i == n_bins - 1:
+            mask = (y_prob >= lo) & (y_prob <= hi)
+        else:
+            mask = (y_prob >= lo) & (y_prob < hi)
+        count = int(np.sum(mask))
+        if count == 0:
+            continue
+        avg_conf = float(np.mean(y_prob[mask]))
+        avg_acc = float(np.mean(y_true_binary[mask] == 1))
+        ece += (count / n) * abs(avg_acc - avg_conf)
+    return float(ece)
+
+
+def select_decision_threshold_on_validation(
+    y_val_binary: np.ndarray[Any, Any],
+    y_val_prob: np.ndarray[Any, Any],
+) -> float:
+    """Select F1-maximizing decision threshold strictly on validation predictions (never test)."""
+    y_v = np.asarray(y_val_binary, dtype=np.int64)
+    p_v = np.asarray(y_val_prob, dtype=np.float64)
+    if len(y_v) == 0 or int(np.sum(y_v == 1)) == 0:
+        return 0.5
+    candidates = np.unique(np.concatenate(([0.5], np.quantile(p_v, np.linspace(0.05, 0.99, 39)))))
+    best_thresh = 0.5
+    best_f1 = -1.0
+    for thr in candidates:
+        preds = (p_v >= float(thr)).astype(np.int64)
+        tp = int(np.sum((preds == 1) & (y_v == 1)))
+        fp = int(np.sum((preds == 1) & (y_v == 0)))
+        fn = int(np.sum((preds == 0) & (y_v == 1)))
+        prec = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+        rec = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+        f1 = (2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
+        if f1 > best_f1:
+            best_f1 = f1
+            best_thresh = float(thr)
+    return best_thresh
+
+
 def classification_summary(
     y_true_binary: np.ndarray[Any, np.dtype[np.int64]],
     y_prob: np.ndarray[Any, np.dtype[np.float64]],
     threshold: float = 0.5,
 ) -> dict[str, float]:
-    """Compute Precision, Recall, F1, False Alarm Rate, Brier, PR-AUC, and ROC-AUC."""
+    """Compute PR-AUC, ROC-AUC, Brier, Precision, Recall, F1, confusion matrix, and calibration."""
     preds = (y_prob >= threshold).astype(np.int64)
     tp = int(np.sum((preds == 1) & (y_true_binary == 1)))
     fp = int(np.sum((preds == 1) & (y_true_binary == 0)))
@@ -117,6 +169,14 @@ def classification_summary(
         "f1": float(f1),
         "false_alarm_rate": float(far),
         "brier_score": brier_score(y_true_binary.astype(np.float64), y_prob),
+        "ece": expected_calibration_error(y_true_binary, y_prob),
+        "mean_predicted_prob": float(np.mean(y_prob)) if len(y_prob) > 0 else 0.0,
+        "observed_positive_rate": float(np.mean(y_true_binary == 1)) if len(y_true_binary) > 0 else 0.0,
+        "threshold": float(threshold),
+        "tp": float(tp),
+        "fp": float(fp),
+        "fn": float(fn),
+        "tn": float(tn),
     }
 
 

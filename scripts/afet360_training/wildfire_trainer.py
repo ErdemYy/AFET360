@@ -27,11 +27,17 @@ import numpy as np
 
 from .contracts import ExecutionMode, ResourceUsageReport
 from .engine import HazardTrainingRunner, set_deterministic_seed
-from .metrics import binary_classification_metrics, evaluate_baseline_beat
+from .metrics import (
+    binary_classification_metrics,
+    evaluate_baseline_beat,
+    select_decision_threshold_on_validation,
+)
 from .security import compute_sha256
 from .serialization import (
+    ModelParityError,
     extract_sklearn_cart_arrays,
     extract_sklearn_hgb_arrays,
+    load_verified_model,
     save_and_verify_model_roundtrip,
 )
 from .splits import assert_zero_group_leakage
@@ -72,6 +78,8 @@ class WFDatasetVerificationEvidence:
     leakage_count: int
     split_accounting: dict[str, dict[str, int]]
     feature_missing_rates: dict[str, float]
+    feature_completeness_rates: dict[str, float]
+    empty_feature_columns: tuple[str, ...]
     reasons: tuple[str, ...]
 
 
@@ -92,16 +100,22 @@ def verify_wf_dataset_evidence(
 
     partitions_verified = 0
     if partition_files is not None:
-        for pfile in partition_files:
-            if not pfile.is_file():
-                reasons.append(f"Missing partition file: {pfile.name}")
-                continue
-            actual_sha = compute_sha256(pfile)
-            if expected_partition_sha256 and pfile.name in expected_partition_sha256:
-                if actual_sha.lower() != expected_partition_sha256[pfile.name].strip().lower():
+        if not expected_partition_sha256:
+            reasons.append("Missing expected_partition_sha256 map (fail-closed).")
+        else:
+            for pfile in partition_files:
+                if not pfile.is_file():
+                    reasons.append(f"Missing partition file: {pfile.name}")
+                    continue
+                exp_sha = expected_partition_sha256.get(pfile.name, "").strip().lower()
+                if not exp_sha:
+                    reasons.append(f"No expected SHA-256 provided for partition: {pfile.name}")
+                    continue
+                actual_sha = compute_sha256(pfile).lower()
+                if actual_sha != exp_sha:
                     reasons.append(f"SHA-256 mismatch on partition: {pfile.name}")
                     continue
-            partitions_verified += 1
+                partitions_verified += 1
         if "partitions" in contract and partitions_verified != contract["partitions"]:
             reasons.append(
                 f"Partition count mismatch: got {partitions_verified}, expected {contract['partitions']}"
@@ -134,17 +148,25 @@ def verify_wf_dataset_evidence(
     if event_group_count != contract["event_groups"]:
         reasons.append(f"Event groups mismatch: {event_group_count} != {contract['event_groups']}")
 
-    # Check zero event-group leakage across train / val / test
-    train_g = {g for g, s in zip(grp, sp, strict=True) if s == "train" and g in unique_groups}
-    val_g = {g for g, s in zip(grp, sp, strict=True) if s == "val" and g in unique_groups}
-    test_g = {g for g, s in zip(grp, sp, strict=True) if s == "test" and g in unique_groups}
-    leakage_count = len(train_g & val_g) + len(train_g & test_g) + len(val_g & test_g)
+    # Check zero event-group leakage across TRAIN / VALIDATION / TEST / SPATIAL_HOLDOUT_TEST
+    sp_upper = np.char.upper(sp)
+    sp_norm = np.where(sp_upper == "VAL", "VALIDATION", sp_upper)
+    split_groups: dict[str, set[str]] = {}
+    for sp_name in ("TRAIN", "VALIDATION", "TEST", "SPATIAL_HOLDOUT_TEST"):
+        split_groups[sp_name] = {
+            g for g, s in zip(grp, sp_norm, strict=True) if s == sp_name and g in unique_groups
+        }
+    leakage_count = 0
+    sp_keys = list(split_groups.keys())
+    for i in range(len(sp_keys)):
+        for j in range(i + 1, len(sp_keys)):
+            leakage_count += len(split_groups[sp_keys[i]] & split_groups[sp_keys[j]])
     if leakage_count != 0:
         reasons.append(f"Event-group leakage detected across splits: {leakage_count} overlapping groups")
 
     split_accounting: dict[str, dict[str, int]] = {}
-    for split_name in ("train", "val", "test"):
-        m = sp == split_name
+    for split_name in ("TRAIN", "VALIDATION", "TEST", "SPATIAL_HOLDOUT_TEST", "EMBARGO_PURGED"):
+        m = sp_norm == split_name
         split_accounting[split_name] = {
             "total": int(np.sum(m)),
             "positives": int(np.sum(y[m] == 1)),
@@ -154,9 +176,16 @@ def verify_wf_dataset_evidence(
         }
 
     missing_rates: dict[str, float] = {}
+    completeness_rates: dict[str, float] = {}
+    empty_cols: list[str] = []
     for col_idx, name in enumerate(feature_names):
         col = x[:, col_idx]
-        missing_rates[name] = round(float(np.mean(~np.isfinite(col))), 6) if len(col) > 0 else 1.0
+        miss = round(float(np.mean(~np.isfinite(col))), 6) if len(col) > 0 else 1.0
+        comp = round(1.0 - miss, 6)
+        missing_rates[name] = miss
+        completeness_rates[name] = comp
+        if comp == 0.0:
+            empty_cols.append(name)
 
     return WFDatasetVerificationEvidence(
         verified=len(reasons) == 0,
@@ -169,6 +198,8 @@ def verify_wf_dataset_evidence(
         leakage_count=leakage_count,
         split_accounting=split_accounting,
         feature_missing_rates=missing_rates,
+        feature_completeness_rates=completeness_rates,
+        empty_feature_columns=tuple(empty_cols),
         reasons=tuple(reasons),
     )
 
@@ -261,7 +292,12 @@ def _fit_numpy_stump_forest(
         arrays[f"t{t_idx}_feature"] = np.array([best_feat, -2, -2], dtype=np.int32)
         arrays[f"t{t_idx}_threshold"] = np.array([best_thresh, -2.0, -2.0], dtype=np.float64)
         arrays[f"t{t_idx}_pos_prob"] = np.array([p_root, p_l, p_r], dtype=np.float64)
-    return {"model_type": "random_forest_classifier", "n_trees": n_trees, "fallback_no_sklearn": True}, arrays
+    return {
+        "model_type": "random_forest_classifier",
+        "n_trees": n_trees,
+        "input_dtype": "float64",
+        "fallback_no_sklearn": True,
+    }, arrays
 
 
 def _predict_cart_arrays(
@@ -344,6 +380,31 @@ def run_wfp1_training(
     x_te, y_te, grp_te = x_all[te_m], y_all[te_m], grp_all[te_m]
     x_sh, y_sh = x_all[sh_m], y_all[sh_m]
 
+    # Fail-closed class sufficiency check on TRAIN, VALIDATION, and TEST
+    for split_label, y_split in (("TRAIN", y_tr), ("VALIDATION", y_va), ("TEST", y_te)):
+        n_pos = int(np.sum(y_split == 1))
+        n_neg = int(np.sum(y_split == 0))
+        if n_pos == 0 or n_neg == 0:
+            raise ValueError(
+                f"Fail-closed: {split_label} split has insufficient classes "
+                f"(positives={n_pos}, valid_negatives={n_neg})."
+            )
+
+    # Drop completely empty (100% NaN in TRAIN) feature columns without fabricating values
+    active_col_indices = [
+        idx for idx in range(x_tr.shape[1]) if bool(np.any(np.isfinite(x_tr[:, idx])))
+    ]
+    if not active_col_indices:
+        raise ValueError("Fail-closed: all feature columns are completely empty in TRAIN split.")
+    active_feature_names = tuple(feature_names[idx] for idx in active_col_indices)
+    dropped_empty_features = tuple(
+        feature_names[idx] for idx in range(x_tr.shape[1]) if idx not in set(active_col_indices)
+    )
+    x_tr = x_tr[:, active_col_indices]
+    x_va = x_va[:, active_col_indices]
+    x_te = x_te[:, active_col_indices]
+    x_sh = x_sh[:, active_col_indices] if len(y_sh) > 0 else np.empty((0, len(active_col_indices)), dtype=np.float64)
+
     if not is_test_fixture and (_SklearnLR is None or _SklearnRFC is None or _SklearnHGBC is None):
         raise RuntimeError(
             "scikit-learn is required for production WF-P1 training; "
@@ -368,37 +429,87 @@ def run_wfp1_training(
         meta: dict[str, Any],
         arrays: dict[str, np.ndarray[Any, Any]],
     ) -> None:
-        va_m_dict = binary_classification_metrics(y_va, va_prob)
-        te_m_dict = binary_classification_metrics(y_te, te_prob)
-        # Event-level hit rate on test positives
+        # Decision threshold selected strictly on validation set (never test!)
+        val_threshold = select_decision_threshold_on_validation(y_va, va_prob)
+        va_m_dict = binary_classification_metrics(y_va, va_prob, threshold=val_threshold)
+        te_m_dict = binary_classification_metrics(y_te, te_prob, threshold=val_threshold)
+        # Event-level hit rate on test positives at validation-selected threshold
         pos_groups = {g for g, yv in zip(grp_te, y_te, strict=True) if yv == 1 and g}
         hit_groups = {
-            g for g, yv, pv in zip(grp_te, y_te, te_prob, strict=True) if yv == 1 and pv >= 0.5 and g
+            g for g, yv, pv in zip(grp_te, y_te, te_prob, strict=True) if yv == 1 and pv >= val_threshold and g
         }
         te_m_dict["event_level_hit_rate"] = (
             float(len(hit_groups) / len(pos_groups)) if pos_groups else 0.0
         )
-        # Truly independent SPATIAL_HOLDOUT_TEST evaluation (never conflate with normal TEST!)
-        if sh_prob is not None and len(y_sh) > 0:
-            sh_metrics = binary_classification_metrics(y_sh, sh_prob)
+        # Truly independent SPATIAL_HOLDOUT_TEST evaluation (reported separately, fail-closed on insufficient classes)
+        sh_pos = int(np.sum(y_sh == 1)) if len(y_sh) > 0 else 0
+        sh_neg = int(np.sum(y_sh == 0)) if len(y_sh) > 0 else 0
+        spatial_holdout_report: dict[str, Any]
+        if sh_prob is not None and sh_pos > 0 and sh_neg > 0:
+            sh_metrics = binary_classification_metrics(y_sh, sh_prob, threshold=val_threshold)
             te_m_dict["spatial_holdout_pr_auc"] = sh_metrics["pr_auc"]
             te_m_dict["spatial_holdout_rows"] = float(len(y_sh))
+            spatial_holdout_report = {
+                "status": "EVALUATED",
+                "rows": int(len(y_sh)),
+                "positives": sh_pos,
+                "valid_negatives": sh_neg,
+                "metrics": sh_metrics,
+            }
         else:
             te_m_dict["spatial_holdout_pr_auc"] = float("nan")
-            te_m_dict["spatial_holdout_rows"] = 0.0
+            te_m_dict["spatial_holdout_rows"] = float(len(y_sh))
+            spatial_holdout_report = {
+                "status": "INSUFFICIENT_CLASSES_OR_EMPTY",
+                "rows": int(len(y_sh)),
+                "positives": sh_pos,
+                "valid_negatives": sh_neg,
+                "metrics": {},
+            }
 
         rec = save_and_verify_model_roundtrip(
             algorithm_name=name,
-            metadata=meta,
+            metadata={
+                **meta,
+                "active_feature_names": list(active_feature_names),
+                "dropped_empty_features": list(dropped_empty_features),
+                "validation_selected_threshold": val_threshold,
+            },
             arrays=arrays,
             x_check=x_va,
             original_predictions=va_prob,
             target_dir=models_root,
         )
+        # Also verify round-trip parity on TEST and SPATIAL_HOLDOUT_TEST splits at exact 1e-6 tolerance
+        reloaded_model = load_verified_model(Path(rec.meta_path), expected_meta_sha256=rec.meta_sha256)
+        te_reloaded = np.asarray(reloaded_model.predict(x_te), dtype=np.float64).reshape(-1)
+        te_diff = float(np.max(np.abs(np.asarray(te_prob, dtype=np.float64).reshape(-1) - te_reloaded))) if len(te_reloaded) > 0 else 0.0
+        if not np.isfinite(te_diff) or te_diff > rec.parity_tolerance:
+            raise ModelParityError(
+                f"Round-trip parity check FAILED for {name} (TEST split): "
+                f"max_abs_diff={te_diff:.3e} > tolerance={rec.parity_tolerance:.3e}"
+            )
+        sh_diff: float | None = None
+        if sh_prob is not None and len(y_sh) > 0:
+            sh_reloaded = np.asarray(reloaded_model.predict(x_sh), dtype=np.float64).reshape(-1)
+            sh_diff = float(np.max(np.abs(np.asarray(sh_prob, dtype=np.float64).reshape(-1) - sh_reloaded)))
+            if not np.isfinite(sh_diff) or sh_diff > rec.parity_tolerance:
+                raise ModelParityError(
+                    f"Round-trip parity check FAILED for {name} (SPATIAL_HOLDOUT_TEST split): "
+                    f"max_abs_diff={sh_diff:.3e} > tolerance={rec.parity_tolerance:.3e}"
+                )
+        rt_report = {
+            **rec.__dict__,
+            "val_max_abs_diff": rec.max_abs_diff,
+            "test_max_abs_diff": te_diff,
+            "spatial_holdout_max_abs_diff": sh_diff,
+        }
         algo_reports[name] = {
+            "validation_selected_threshold": val_threshold,
             "val_metrics": va_m_dict,
             "test_metrics": te_m_dict,
-            "roundtrip": rec.__dict__,
+            "spatial_holdout": spatial_holdout_report,
+            "roundtrip": rt_report,
         }
 
     # 1. Prevalence baseline
@@ -527,6 +638,8 @@ def run_wfp1_training(
         "run_id": run_id,
         "precheck": precheck,
         "verification_evidence": evidence.__dict__,
+        "active_feature_names": list(active_feature_names),
+        "dropped_empty_features": list(dropped_empty_features),
         "selected_on_val": best_name,
         "baseline_beat_passed": beat.passed,
         "algorithms": algo_reports,

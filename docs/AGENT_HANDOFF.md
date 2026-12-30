@@ -783,3 +783,30 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Dal / PR:** `antigravity/model02-multihazard-kaggle-training` (PR #74).
 - **Kapsam:** 17 sütunlu gerçek WF-DATASET-R3 adaptörü (`wf_r3_adapter.py`), kanonik Drive kök çözümleyici (`resolve_archive_root_folder_id`), gerçek DR-P1 kompakt paketi (`.local/model02_packages/drp1_compact_timeseries_v1.npz`, `15.714 B`, `NATIONAL_AGGREGATE_SPI3_BASELINE`), `pyarrow==27.0.0`, fail-closed üretim `scikit-learn` koruması ve tam `.model.npz` manifest bağlantısı.
 - **Doğrulama:** `14/14` pytest PASS, `ruff=0`, `mypy=0`. Uzak Kaggle eğitimi: `NOT_RUN`.
+
+
+## Oturum Devri — Antigravity (MODEL-02R-WF Wildfire Pre-Training Final Verification, 30 Aralık 2026)
+
+- **Dal / PR:** `antigravity/model02-multihazard-kaggle-training` (PR #74).
+- **Tamamlanan DR-P1 Kaydı (Korundu):** `dr-p1-20261230T113914Z-a872cc2f` (`COMPLETED_RESEARCH_RUN`, `NATIONAL_AGGREGATE_SPI3_BASELINE`, 20/20 round-trip PASS, AR/ARIMA seçildi, Test RMSE: 1m `0.630393`, 2m `0.766904`, 3m `0.837766`, 6m `0.861767`, Persistence 4 vadede geçildi; 81 il ayrı model iddiası yok; Drive bağımsız doğrulaması yapılmadı).
+- **WF-DATASET-R3 & Kaggle Düzeltmeleri:**
+  - `wf_r3_adapter.py`: PR #69 (`ad8af8675e72368161779b40ad97aacc77e96655`) kanonik 44 `met_*`/`drought_*`/`veg_*`/`terrain_*` feature eşlemesi, `checkpoint_latest.json` → `checkpoint_vXXXX.json` → `batch_commit_journal` (SHA-256 + satır sayısı), `r2_*_training_split_manifest.json` fail-closed tekil çözümleme, provenance zamansal sızıntı denetimi.
+  - `wildfire_trainer.py` + `metrics.py`: Validation-only eşik seçimi, confusion matrix + ECE kalibrasyon, ayrı `SPATIAL_HOLDOUT_TEST` değerlendirmesi, yetersiz sınıf fail-closed.
+  - `model02_build_notebooks_and_bundle.py`: `model02_bundle_base64.txt` (SHA-256 `4f35235f248e219d69189da88c17a44b16ad4a7a52f3eed06426434a554dc599`) + ZIP (SHA-256 `3d66078bdb20e533caa9191d1e9afe1d351fc62588192749604c77b72d079911`) + `AFET360_M02_Wildfire_WFP1_Mugla_Pilot.ipynb` (SHA-256 `a5cc8db3734407748ba813d45675e3297e245b8077eada8964acc032c1346aa1`, varsayılan `PRECHECK_ONLY`, otomatik `/kaggle/input` keşfi).
+- **Doğrulama:** `15/15` pytest PASS, `ruff=0`, `mypy=0`. Uzak Kaggle WF-P1 eğitimi kullanıcı onayı olmadan başlatılmadı.
+- **Korunan Sınırlar:** `raw_viirs_redownload=0 B`, `apps/web/=0`, migration `0`, main merge yok, `lightgbm_blocked=true`, `forecast_active=false`, `official_warning=false`, `NOT_CALIBRATED`.
+
+## Oturum Devri — Antigravity (MODEL-02R-WF-FIX Random Forest Serialization Parity Hotfix, 30 Aralık 2026)
+
+- **Dal / PR:** `antigravity/model02-multihazard-kaggle-training` (PR #74).
+- **Kök Neden (Kanıtlandı):** Gerçek Kaggle WF-P1 koşusunda (`wf-p1-20261230T121422Z-e7cf0d97`, başarısız koşu doğrulanmış model olarak kaydedilmedi) oluşan `ModelParityError` (`max_abs_diff=1.857e-02 > 1.000e-06`), scikit-learn CART ağaçlarının (`sklearn.tree._tree.DTYPE = np.float32`) tahmin sırasında girdi matrisini `float32`'ye dönüştürüp `float64` eşiklerle (`<=`) karşılaştırmasından, `ReloadedModel._predict_cart_tree`'nin ise `float64` girdi kullanmasından kaynaklanmıştır. Eşik sınırındaki `float64`/`float32` yuvarlama farkı 2–3 ağacın dal değiştirmesine yol açmıştır.
+- **Kalıcı Düzeltme & HGB Denetimi:**
+  - `scripts/afet360_training/serialization.py`: `extract_sklearn_cart_arrays` `input_dtype="float32"`, `missing_go_to_left` ve `classes_` pozitif indeks çözümlemesiyle güncellendi; `ReloadedModel` CART/HGB vektörize edildi; `extract_sklearn_hgb_arrays` `input_dtype="float64"` (`X_DTYPE = np.float64`), ikili sınıf ve kategorik bölünme fail-closed denetimleriyle doğrulandı. Tolerans `1e-6` ve pickle-free NPZ/JSON sözleşmesi korundu.
+  - `scripts/afet360_training/wildfire_trainer.py`: Round-trip parity kontrolü `validation`, `test` ve `spatial_holdout` setlerinin tamamında `1e-6` toleransla zorunlu kılındı.
+  - `scripts/afet360_training/wf_r3_adapter.py`: `embargo=0` nedeni doğrulandı (PR #69 `build_event_grouped_chronological_split` yangın sezonları arası kış boşluğunda sınır kesimi yaptığında embargo penceresine düşen satır `0` olur); bağımsız zamansal embargo sınır/boşluk saatleri (`train_to_val_gap_hours`, `val_to_test_gap_hours`) ve mekânsal holdout `grid_id` ayrımı (`spatial_leakage_count`) fail-closed eklendi.
+- **Yeni Kaggle Teslimatları (Varsayılan `PRECHECK_ONLY`):**
+  - `afet360_model02_source_bundle.zip` (`55.649 B`, SHA-256 `b3020fceb49713c85b264903bfe58224af404868f5b3188090a1cdfd9ecf25a4`)
+  - `model02_bundle_base64.txt` (`74.202 B`, SHA-256 `9e03e037857a05f6ed771451f8f52a1247f4de3c0294e5585897dd2979bd853a`)
+  - `AFET360_M02_Wildfire_WFP1_Mugla_Pilot.ipynb` (SHA-256 `859e0635347da15a54b67b70f5a50c7d83504eaacdb97b2e4c7c2c151e0cf898`)
+- **Doğrulama:** `ruff=0`, `mypy --strict=0` (16 dosya), gerçek `scikit-learn==1.6.1` ile `19/19` pytest PASS (4 WF-P1 algoritması uçtan uca dahil), Python 3.13 Linux bağımlılık çözümlemesi PASS.
+- **Korunan Sınırlar:** `raw_viirs_redownload=0 B`, `WF-DATASET-R3` ve `DR-P1` korundu, başarısız WF-P1 koşusu kaydedilmedi, `apps/web/=0`, migration `0`, `lightgbm_blocked=true`, main merge yok, uzak Kaggle eğitimi başlatılmadı.

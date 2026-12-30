@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import zipfile
@@ -14,6 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 TRAINING_PKG_DIR = REPO_ROOT / "scripts" / "afet360_training"
 OUT_DIR = REPO_ROOT / "notebooks" / "model02"
 BUNDLE_NAME = "afet360_model02_source_bundle.zip"
+BUNDLE_B64_NAME = "model02_bundle_base64.txt"
 
 
 def sha256_file(path: Path) -> str:
@@ -24,10 +26,11 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def build_source_bundle() -> tuple[Path, str]:
-    """Create a deterministic ZIP of scripts/afet360_training/ and its SHA-256 file."""
+def build_source_bundle() -> tuple[Path, str, Path, str]:
+    """Create a deterministic ZIP of scripts/afet360_training/, its Base64 transport file, and SHA-256 files."""
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     bundle_path = OUT_DIR / BUNDLE_NAME
+    b64_path = OUT_DIR / BUNDLE_B64_NAME
 
     py_files = sorted(
         p for p in TRAINING_PKG_DIR.rglob("*.py") if "__pycache__" not in p.parts
@@ -39,11 +42,19 @@ def build_source_bundle() -> tuple[Path, str]:
             info.compress_type = zipfile.ZIP_DEFLATED
             zf.writestr(info, py_file.read_bytes())
 
+    zip_bytes = bundle_path.read_bytes()
     digest = sha256_file(bundle_path)
     (OUT_DIR / f"{BUNDLE_NAME}.sha256").write_text(
         f"{digest}  {BUNDLE_NAME}\n", encoding="utf-8"
     )
-    return bundle_path, digest
+
+    b64_text = base64.b64encode(zip_bytes).decode("ascii") + "\n"
+    b64_path.write_text(b64_text, encoding="utf-8")
+    b64_digest = sha256_file(b64_path)
+    (OUT_DIR / f"{BUNDLE_B64_NAME}.sha256").write_text(
+        f"{b64_digest}  {BUNDLE_B64_NAME}\n", encoding="utf-8"
+    )
+    return bundle_path, digest, b64_path, b64_digest
 
 
 def _md_cell(text: str) -> dict[str, Any]:
@@ -122,7 +133,9 @@ import json
 import numpy as np
 from afet360_training.wf_r3_adapter import (
     adapt_wf_r3_records,
-    extract_expected_hashes_from_commit_journal,
+    extract_partition_contracts_from_checkpoint,
+    resolve_latest_checkpoint_pointer,
+    resolve_unique_split_manifest_candidate,
 )
 from afet360_training.wildfire_trainer import EXPECTED_WF_R3_CONTRACT, run_wfp1_training
 
@@ -130,6 +143,7 @@ PARTITIONS_DIR = WORK_DIR / "wf_dataset_r3_batches"
 PARTITIONS_DIR.mkdir(parents=True, exist_ok=True)
 partition_files = []
 expected_hashes = {}
+expected_row_counts = {}
 split_manifest = {}
 
 if DRIVE_CLIENT is not None and ARCHIVE_ROOT_ID:
@@ -141,29 +155,53 @@ if DRIVE_CLIENT is not None and ARCHIVE_ROOT_ID:
     if not (batches_dir and reports_dir and ckpt_dir):
         raise FileNotFoundError("Read-only ml_dataset/v1/{batches,reports,checkpoints} not found on Drive.")
 
-    # Load batch commit journal for mandatory expected SHA-256 hashes
-    for child in DRIVE_CLIENT.list_children(ckpt_dir.file_id):
-        if "journal" in child.name.lower() and child.name.endswith(".json"):
-            j_path = WORK_DIR / child.name
-            DRIVE_CLIENT.download_file_verified(child.file_id, j_path)
-            expected_hashes.update(extract_expected_hashes_from_commit_journal(json.loads(j_path.read_text(encoding="utf-8"))))
+    # 1. Resolve checkpoint_latest.json -> versioned checkpoint_vXXXX.json (verified SHA-256)
+    ptr_file = DRIVE_CLIENT.resolve_unique_child(ckpt_dir.file_id, "checkpoint_latest.json")
+    if ptr_file is None:
+        raise FileNotFoundError("ml_dataset/v1/checkpoints/checkpoint_latest.json not found on Drive.")
+    ptr_path = WORK_DIR / "checkpoint_latest.json"
+    DRIVE_CLIENT.download_file_verified(ptr_file.file_id, ptr_path)
+    ckpt_filename, ckpt_expected_sha = resolve_latest_checkpoint_pointer(
+        json.loads(ptr_path.read_text(encoding="utf-8"))
+    )
+    ckpt_file = DRIVE_CLIENT.resolve_unique_child(ckpt_dir.file_id, ckpt_filename)
+    if ckpt_file is None:
+        raise FileNotFoundError(f"Versioned checkpoint '{ckpt_filename}' referenced by checkpoint_latest.json not found.")
+    ckpt_path = WORK_DIR / ckpt_filename
+    DRIVE_CLIENT.download_file_verified(ckpt_file.file_id, ckpt_path, expected_sha256=ckpt_expected_sha)
+    ckpt_payload = json.loads(ckpt_path.read_text(encoding="utf-8"))
+    partition_contracts = extract_partition_contracts_from_checkpoint(ckpt_payload)
+    if not partition_contracts:
+        raise RuntimeError(f"No batch_commit_journal partition entries found in {ckpt_filename}.")
+    expected_hashes = {name: str(meta["sha256"]) for name, meta in partition_contracts.items()}
+    expected_row_counts = {
+        name: int(meta["row_count"])
+        for name, meta in partition_contracts.items()
+        if meta.get("row_count") is not None
+    }
+    print(f"[WF-P1] Verified {ckpt_filename}: {len(expected_hashes)} partition contracts loaded from batch_commit_journal.")
 
-    # Load training_split_manifest.json
-    sm_file = DRIVE_CLIENT.resolve_unique_child(reports_dir.file_id, "training_split_manifest.json")
+    # 2. Resolve unique session-prefixed r2_*_training_split_manifest.json (fail-closed on ambiguity)
+    report_children = DRIVE_CLIENT.list_children(reports_dir.file_id)
+    sm_name = resolve_unique_split_manifest_candidate([c.name for c in report_children])
+    sm_file = DRIVE_CLIENT.resolve_unique_child(reports_dir.file_id, sm_name)
     if sm_file is None:
-        raise FileNotFoundError("ml_dataset/v1/reports/training_split_manifest.json not found on Drive.")
-    sm_path = WORK_DIR / "training_split_manifest.json"
+        raise FileNotFoundError(f"Resolved split manifest '{sm_name}' could not be opened.")
+    sm_path = WORK_DIR / sm_name
     DRIVE_CLIENT.download_file_verified(sm_file.file_id, sm_path)
     split_manifest = json.loads(sm_path.read_text(encoding="utf-8"))
+    print(f"[WF-P1] Loaded split manifest: {sm_name} (assignments={len(split_manifest.get('assignments', {}))})")
 
-    # Download 36 Parquet partitions from batches/ with expected SHA-256
+    # 3. Download 36 Parquet partitions from batches/ with mandatory expected SHA-256
     for child in sorted(DRIVE_CLIENT.list_children(batches_dir.file_id), key=lambda c: c.name):
         if child.name.endswith(".parquet"):
+            if child.name not in expected_hashes:
+                raise RuntimeError(f"Unexpected Parquet partition not in batch_commit_journal: {child.name}")
             dst = PARTITIONS_DIR / child.name
             DRIVE_CLIENT.download_file_verified(
                 child.file_id,
                 dst,
-                expected_sha256=expected_hashes.get(child.name),
+                expected_sha256=expected_hashes[child.name],
                 expected_size_bytes=child.size_bytes,
             )
             partition_files.append(dst)
@@ -178,18 +216,32 @@ if not partition_files:
 else:
     import pyarrow.parquet as pq
     records = []
+    actual_row_counts = {}
     for p in partition_files:
-        records.extend(pq.read_table(str(p)).to_pylist())
+        tbl = pq.read_table(str(p))
+        actual_row_counts[p.name] = tbl.num_rows
+        records.extend(tbl.to_pylist())
 
     adapted = adapt_wf_r3_records(
         records=records,
         split_manifest=split_manifest,
         partition_files=partition_files,
         expected_partition_sha256=expected_hashes,
+        expected_partition_row_counts=expected_row_counts or None,
+        actual_partition_row_counts=actual_row_counts,
         expected_contract=EXPECTED_WF_R3_CONTRACT,
     )
     if not adapted.verified:
         raise RuntimeError(f"WF-DATASET-R3 fail-closed verification failed: {adapted.reasons}")
+    print(
+        f"[WF-P1] WF-DATASET-R3 VERIFIED: partitions={adapted.partitions_verified}, rows={adapted.total_rows}, "
+        f"pos={adapted.positives}, neg={adapted.valid_negatives}, excl={adapted.excluded_uncertain}, "
+        f"groups={adapted.event_group_count}, spatial_holdout={adapted.spatial_holdout_rows}, "
+        f"embargo_purged={adapted.embargo_purged_rows} (effective_embargo_h={adapted.effective_embargo_hours}, "
+        f"gap_tr_va_h={adapted.train_to_val_gap_hours}, gap_va_te_h={adapted.val_to_test_gap_hours}), "
+        f"leakage(event={adapted.leakage_count}, temporal={adapted.temporal_leakage_count}, "
+        f"spatial={adapted.spatial_leakage_count}), empty_features={list(adapted.empty_feature_columns)}"
+    )
 
     RESULT = run_wfp1_training(
         work_dir=WORK_DIR,
@@ -336,7 +388,7 @@ print("[FL-P1]", RESULT["status"], PRECHECK["readiness_reasons"])
 """
 
 
-def build_notebook(product_id: str, bundle_sha256: str) -> dict[str, Any]:
+def build_notebook(product_id: str, bundle_sha256: str, b64_sha256: str) -> dict[str, Any]:
     """Generate a single executable MODEL-02R Kaggle notebook."""
     spec = PRODUCT_REGISTRY[product_id]
     cells: list[dict[str, Any]] = [
@@ -350,14 +402,15 @@ def build_notebook(product_id: str, bundle_sha256: str) -> dict[str, Any]:
             f"- **Safety Flags:** `forecast_active=false`, `official_warning=false`, `lightgbm_blocked=true`, `raw_viirs_redownload=0 B`\n"
         ),
         _code_cell(
-            f"""# Step 1-2: Runtime Configuration, Pinned Dependencies & Verified Source Bundle Extraction
-import hashlib, os, sys, zipfile
+            f"""# Step 1-2: Runtime Configuration, Auto-Discovery (Base64 or ZIP) & Mandatory SHA-256 Verification
+import base64, hashlib, os, sys, zipfile
 from pathlib import Path
 
 PRODUCT_ID = "{spec.product_id}"
 EXECUTION_MODE = os.environ.get("AFET360_EXECUTION_MODE", "PRECHECK_ONLY")  # PRECHECK_ONLY | TRAINING_APPROVED
 RANDOM_SEED = int(os.environ.get("AFET360_RANDOM_SEED", "42"))
 EXPECTED_BUNDLE_SHA256 = "{bundle_sha256}"
+EXPECTED_B64_SHA256 = "{b64_sha256}"
 EXPECTED_DATA_SHA256 = os.environ.get("AFET360_DATA_SHA256", "")
 ERA5_DAILY_COMPLETED = int(os.environ.get("AFET360_ERA5_DAILY_COMPLETED", "2"))
 GDRIVE_ROOT_FOLDER_ID = os.environ.get("GDRIVE_ROOT_FOLDER_ID", "")
@@ -366,22 +419,45 @@ WORK_DIR = Path("/kaggle/working/afet360_model02") if Path("/kaggle/working").ex
 WORK_DIR.mkdir(parents=True, exist_ok=True)
 IS_KAGGLE_PROD = Path("/kaggle/working").exists()
 
-# Locate verified source bundle ZIP (NO unverified local fallback in Kaggle production mode!)
-BUNDLE_CANDIDATES = [
-    Path("/kaggle/input/afet360-model02-bundle/{BUNDLE_NAME}"),
-    Path("/kaggle/working/{BUNDLE_NAME}"),
-    Path("notebooks/model02/{BUNDLE_NAME}"),
-]
-bundle_path = next((p for p in BUNDLE_CANDIDATES if p.is_file()), None)
-if bundle_path is None:
+# Auto-discover verified source bundle (Base64 transport prevents Kaggle Dataset auto-unzip!)
+def _find_bundle_source() -> tuple[str, Path]:
+    direct_zip_candidates = [
+        Path("/kaggle/working/{BUNDLE_NAME}"),
+        Path("notebooks/model02/{BUNDLE_NAME}"),
+    ]
+    direct_b64_candidates = [
+        Path("/kaggle/working/{BUNDLE_B64_NAME}"),
+        Path("notebooks/model02/{BUNDLE_B64_NAME}"),
+    ]
+    kaggle_input = Path("/kaggle/input")
+    if kaggle_input.is_dir():
+        direct_b64_candidates.extend(sorted(kaggle_input.rglob("{BUNDLE_B64_NAME}")))
+        direct_zip_candidates.extend(sorted(kaggle_input.rglob("{BUNDLE_NAME}")))
+    for p in direct_b64_candidates:
+        if p.is_file():
+            return "b64", p
+    for p in direct_zip_candidates:
+        if p.is_file():
+            return "zip", p
     raise FileNotFoundError(
-        "Mandatory verified source bundle '{BUNDLE_NAME}' not found. "
-        "Unverified local fallback is strictly forbidden."
+        "Mandatory verified source bundle ('{BUNDLE_B64_NAME}' or '{BUNDLE_NAME}') not found "
+        "under /kaggle/input, /kaggle/working, or notebooks/model02/. Unverified fallback is forbidden."
     )
+
+src_kind, src_path = _find_bundle_source()
+if src_kind == "b64":
+    b64_bytes = src_path.read_bytes()
+    actual_b64_sha = hashlib.sha256(b64_bytes).hexdigest()
+    if actual_b64_sha.lower() != EXPECTED_B64_SHA256.lower():
+        raise RuntimeError(f"Base64 bundle SHA-256 mismatch: {{actual_b64_sha}} != {{EXPECTED_B64_SHA256}}")
+    bundle_path = WORK_DIR / "{BUNDLE_NAME}"
+    bundle_path.write_bytes(base64.b64decode(b64_bytes.decode("ascii").strip()))
+else:
+    bundle_path = src_path
 
 actual_sha = hashlib.sha256(bundle_path.read_bytes()).hexdigest()
 if actual_sha.lower() != EXPECTED_BUNDLE_SHA256.lower():
-    raise RuntimeError(f"Source bundle SHA-256 mismatch: {{actual_sha}} != {{EXPECTED_BUNDLE_SHA256}}")
+    raise RuntimeError(f"Source bundle ZIP SHA-256 mismatch: {{actual_sha}} != {{EXPECTED_BUNDLE_SHA256}}")
 
 extract_dir = WORK_DIR / "src"
 extract_dir.mkdir(parents=True, exist_ok=True)
@@ -396,7 +472,7 @@ from afet360_training.security import assert_no_forbidden_packages, check_python
 py_ok, py_ver = check_python_compatibility()
 assert py_ok, f"Unsupported Python version: {{py_ver}} (requires 3.10-3.13)"
 assert_no_forbidden_packages(["numpy", "pandas", "pyarrow", "scikit-learn", "scipy", "httpx"])
-print(f"[BOOT] Verified source bundle SHA-256={{actual_sha[:16]}}... | Python={{py_ver}} | Kaggle={{IS_KAGGLE_PROD}}")
+print(f"[BOOT] Verified source bundle ({{src_kind}}={{src_path.name}}) ZIP SHA-256={{actual_sha[:16]}}... | Python={{py_ver}} | Kaggle={{IS_KAGGLE_PROD}}")
 """
         ),
         _code_cell(
@@ -455,10 +531,11 @@ print("[FINAL] Product:", PRODUCT_ID, "| Mode:", EXECUTION_MODE, "| Status:", RE
 
 
 def main() -> None:
-    bundle_path, bundle_sha = build_source_bundle()
+    bundle_path, bundle_sha, b64_path, b64_sha = build_source_bundle()
     print(f"Built {bundle_path.name} ({bundle_path.stat().st_size} B) SHA-256={bundle_sha}")
+    print(f"Built {b64_path.name} ({b64_path.stat().st_size} B) SHA-256={b64_sha}")
     for product_id, spec in PRODUCT_REGISTRY.items():
-        nb = build_notebook(product_id, bundle_sha)
+        nb = build_notebook(product_id, bundle_sha, b64_sha)
         nb_path = OUT_DIR / spec.notebook_filename
         nb_path.write_text(json.dumps(nb, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         nb_sha = sha256_file(nb_path)
