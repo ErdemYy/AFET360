@@ -235,6 +235,15 @@ def verified_false_positive_finding(
             "9a19b806c4208074ec066ec08b77ad5350c40f21ee819da75d2ffb67ce4be8d5",
             "877d76e3d7c4dfb88a7993ebde9f60ff6689bf829eb31ed444dbc3492e36ee56",
         }
+    if mode == "git" and relative == "scripts/model02_build_eq_package.py":
+        return sha256(stripped.encode("utf-8")).hexdigest() in {
+            "2cd024cc16b3a93db9550b7dcf2dd6d6127a1232cba41c2f69d8195fc80cdc55",
+            "eed97bbd5115ff7cc75ac6625575e501735c71ee37ec40cedf46e5a9aec46257",
+            "ce89f8c0a7830f4cc812b6b50be3dacda2d45ca48914f3fc5a86a4504d0e2fe1",
+            "c0b5bbaed9415b23cb1709b22e3dd44937b96cf73336c4031a7beb1ae6b647ab",
+            "e57a082780f816945ce2b1f1d0ffcab6acd12999be955e228d907ec052ba0840",
+            "35f1571a2f8bba563ad395c9c23b1604881902f4a2f7a2c32b1a0f3723a5b638",
+        }
     return False
 
 

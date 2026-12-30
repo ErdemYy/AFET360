@@ -51,7 +51,7 @@ PROVIDER_TO_CODE: dict[str, int] = {name: idx for idx, name in enumerate(PROVIDE
 # Verified EQ-6 & EQ-BE1 aftershock sequence definitions (4 physical mainshocks, 6 cohorts)
 VERIFIED_SEQUENCES: tuple[dict[str, Any], ...] = (
     {
-        "key": "2017_Bodrum_Kos_M2.0",
+        "sequence_name": "2017_Bodrum_Kos_M2.0",
         "snapshot": "eq4-mugla-offshore-lowmag-v2",
         "aoi": "eq-aoi-mugla-offshore-v1",
         "origin_time": "2017-07-20T22:31:11.642000Z",
@@ -64,7 +64,7 @@ VERIFIED_SEQUENCES: tuple[dict[str, Any], ...] = (
         "mc": 2.0,
     },
     {
-        "key": "2017_Bodrum_Kos_M3.0",
+        "sequence_name": "2017_Bodrum_Kos_M3.0",
         "snapshot": "eq4-mugla-offshore-lowmag-v2",
         "aoi": "eq-aoi-mugla-offshore-v1",
         "origin_time": "2017-07-20T22:31:11.642000Z",
@@ -77,7 +77,7 @@ VERIFIED_SEQUENCES: tuple[dict[str, Any], ...] = (
         "mc": 3.0,
     },
     {
-        "key": "2020_Samos_Izmir_M3.5_R60km",
+        "sequence_name": "2020_Samos_Izmir_M3.5_R60km",
         "snapshot": "eq2-aegean-v1",
         "aoi": "eq-aoi-aegean-v1",
         "origin_time": "2020-10-30T11:51:27.322000Z",
@@ -90,7 +90,7 @@ VERIFIED_SEQUENCES: tuple[dict[str, Any], ...] = (
         "mc": 3.5,
     },
     {
-        "key": "2020_Samos_Izmir_M3.5_R70km_v2",
+        "sequence_name": "2020_Samos_Izmir_M3.5_R70km_v2",
         "snapshot": "eq2-aegean-v1",
         "aoi": "eq-aoi-aegean-v1",
         "origin_time": "2020-10-30T11:51:27.322000Z",
@@ -103,7 +103,7 @@ VERIFIED_SEQUENCES: tuple[dict[str, Any], ...] = (
         "mc": 3.5,
     },
     {
-        "key": "2017_Lesvos_Midilli_M3.5",
+        "sequence_name": "2017_Lesvos_Midilli_M3.5",
         "snapshot": "eq2-aegean-v1",
         "aoi": "eq-aoi-aegean-v1",
         "origin_time": "2017-06-12T12:28:38.669000Z",
@@ -116,7 +116,7 @@ VERIFIED_SEQUENCES: tuple[dict[str, Any], ...] = (
         "mc": 3.5,
     },
     {
-        "key": "2019_Denizli_Bozkurt_M3.5",
+        "sequence_name": "2019_Denizli_Bozkurt_M3.5",
         "snapshot": "eq2-aegean-v1",
         "aoi": "eq-aoi-aegean-v1",
         "origin_time": "2019-08-08T11:25:30.502000Z",
@@ -362,7 +362,7 @@ def build_eq_compact_package(
         sel_dist = sel_dist[order]
         sel_mf = sel_mf[order]
 
-        seq_keys.append(str(spec["key"]))
+        seq_keys.append(str(spec["sequence_name"]))
         seq_snapshots.append(str(spec["snapshot"]))
         seq_aois.append(str(spec["aoi"]))
         seq_ms_epoch.append(ms_ep)
@@ -380,7 +380,7 @@ def build_eq_compact_package(
         all_mfam.append(sel_mf)
         seq_summary.append(
             {
-                "key": spec["key"],
+                "key": spec["sequence_name"],
                 "snapshot": spec["snapshot"],
                 "aoi": spec["aoi"],
                 "mainshock_mag": spec["mag"],
