@@ -34,6 +34,53 @@ def set_deterministic_seed(seed: int) -> None:
     os.environ["PYTHONHASHSEED"] = str(seed)
 
 
+def measure_peak_rss_mib() -> float:
+    """Measure real OS process peak RSS in MiB (Linux/macOS via resource, Windows via psapi)."""
+    try:
+        import resource as _resource  # POSIX only
+        import sys as _sys
+
+        getrusage = getattr(_resource, "getrusage", None)
+        rusage_self = getattr(_resource, "RUSAGE_SELF", None)
+        if getrusage is not None and rusage_self is not None:
+            ru = float(getrusage(rusage_self).ru_maxrss)
+            if _sys.platform == "darwin":
+                return round(ru / (1024.0 * 1024.0), 3)
+            return round(ru / 1024.0, 3)
+    except Exception:
+        pass
+    try:
+        import ctypes
+
+        class _ProcessMemoryCounters(ctypes.Structure):
+            _fields_ = [
+                ("cb", ctypes.c_ulong),
+                ("PageFaultCount", ctypes.c_ulong),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        counters = _ProcessMemoryCounters()
+        counters.cb = ctypes.sizeof(_ProcessMemoryCounters)
+        kernel32 = getattr(ctypes, "windll").kernel32
+        psapi = getattr(ctypes, "WinDLL")("psapi")
+        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+        psapi.GetProcessMemoryInfo.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong]
+        psapi.GetProcessMemoryInfo.restype = ctypes.c_int
+        handle = kernel32.GetCurrentProcess()
+        if psapi.GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb):
+            return round(float(counters.PeakWorkingSetSize) / (1024.0 * 1024.0), 3)
+    except Exception:
+        pass
+    return -1.0
+
+
 def generate_run_id(product_id: str) -> str:
     """Generate a unique, traceable run ID for an experiment."""
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())

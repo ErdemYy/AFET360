@@ -22,7 +22,21 @@ from .drive_client import (
     load_drive_credentials,
 )
 from .drought_trainer import build_drought_compact_package, run_drp1_training
-from .engine import HazardTrainingRunner, KaggleTimeGuard, set_deterministic_seed
+from .earthquake_study import (
+    estimate_b_value_mle,
+    estimate_mc_methods,
+    evaluate_aftershock_sequence,
+    fit_modified_omori_utsu,
+    fit_temporal_etas,
+    run_eq_p1_catalog_analysis,
+    run_eq_p1_p2_real_study,
+)
+from .engine import (
+    HazardTrainingRunner,
+    KaggleTimeGuard,
+    measure_peak_rss_mib,
+    set_deterministic_seed,
+)
 from .hazard_entrypoints import (
     run_av_p1_pra_sensitivity,
     run_eq_p1_p2_study,
@@ -81,12 +95,20 @@ __all__ = [
     "WFR3AdaptedDataset",
     "adapt_wf_r3_records",
     "build_drought_compact_package",
+    "estimate_b_value_mle",
+    "estimate_mc_methods",
+    "evaluate_aftershock_sequence",
     "evaluate_product_readiness",
     "extract_expected_hashes_from_commit_journal",
+    "fit_modified_omori_utsu",
+    "fit_temporal_etas",
     "load_drive_credentials",
     "load_verified_model",
+    "measure_peak_rss_mib",
     "run_av_p1_pra_sensitivity",
     "run_drp1_training",
+    "run_eq_p1_catalog_analysis",
+    "run_eq_p1_p2_real_study",
     "run_eq_p1_p2_study",
     "run_ls_p1_pu_training",
     "run_ts_p1_p2_simulation",

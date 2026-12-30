@@ -548,3 +548,21 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - `model02_bundle_base64.txt` (`71.766 B`, SHA-256 `4f35235f248e219d69189da88c17a44b16ad4a7a52f3eed06426434a554dc599`)
   - `AFET360_M02_Wildfire_WFP1_Mugla_Pilot.ipynb` (SHA-256 `a5cc8db3734407748ba813d45675e3297e245b8077eada8964acc032c1346aa1`, varsayılan `PRECHECK_ONLY`).
 - **Doğrulama:** `15/15` pytest PASS, `ruff=0`, `mypy=0` (14 kaynak dosya). Uzak Kaggle WF-P1 eğitimi kullanıcı onayından önce başlatılmadı (`NOT_RUN`).
+
+
+## MODEL-02R-EQ: Gerçek Deprem Araştırma Modelleri (EQ-P1/P2) ve WF-P1 Sonuç Kaydı (30 Aralık 2026)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`forecast_active=false`, `official_warning=false`, `NOT_CALIBRATED`, `as_of_eligible=false`, `deterministic_earthquake_prediction=false`, `lightgbm_blocked=true`, `raw_viirs_redownload=0 B`, `new_bulk_acquisition_bytes=0 B`, `apps/web=0`, `migration=0`, `main_merge=0`)
+- **Dal / PR:** `antigravity/model02-multihazard-kaggle-training` (PR #74)
+- **Tamamlanan Gerçek WF-P1 Kaydı (Muğla Pilot AOI — Korundu, Tekrar Başlatılmadı):**
+  - Run ID: `wf-p1-20261230T131038Z-33e26050` · Lifecycle: `TRAINED_RESEARCH` · Seçilen: `Random Forest` · Baseline beat: `true` · Kalibrasyon: `NOT_CALIBRATED`.
+  - Metrikler: `ROC-AUC=0.7734459527`, `PR-AUC=0.0142799606`, `Spatial holdout PR-AUC=0.0274498924`, `Recall=0.1951219512`, `Precision=0.0271186441`, `F1=0.0476190476`, `Brier=0.0312867590`, `ECE=0.1360290866`, `Event-level hit rate=0.197183`, `TP=16, FN=66, FP=574, TN=27244`.
+  - Artifact SHA-256: `e778c50ea8e1f45ca07db21c5d5964bf94e66f30bceb906271ac976fc22e238d` · CPU: `25.837 s` · Kaggle oturumu: `158.7 s` · `Peak RSS=0` gerçek bellek ölçümü olarak kabul edilmez.
+  - Gelecekteki WF iyileştirme planı (sınıf dengesizliği, olay bazlı değerlendirme, olasılık kalibrasyonu, özellik yeterliliği, operasyonel NWP eksikleri; mevcut test seti tuning/eşik için yasak) [MODEL_02R_EQ_REPORT.md](reports/MODEL_02R_EQ_REPORT.md) içinde kaydedildi.
+- **EQ-P1/P2 Gerçek Veri Hazırlığı & Provenance Düzeltmesi:**
+  - `103.832` sayısı 3 örtüşen snapshot toplamıdır (`11.026` Ege `eq2-aegean-v1` + `43.872` Muğla v1 + `48.934` Muğla v2); çift sayımı önlemek için `eq2-aegean-v1` (`11.026`) ve `eq4-mugla-offshore-lowmag-v2` (`48.934`) ayrı kohortlar olarak işlendi (`6` doğrulanmış artçı kohortu, `4` fiziksel anaşok).
+  - Kompakt paket: `.local/model02_packages/eq_p1_p2_compact_catalog_v1.npz` (`881.012 B`, `allow_pickle=False`, SHA-256 `f0f10a128392be96bac9bc2daa71195697f9968e7ed7749afeb5d294fef2520d`, hedef Drive: `AFET360_Cloud_Outputs/model_training/v1/shared_data/earthquake/eq_p1_p2_compact_catalog_v1.npz`).
+- **EQ-P1 & EQ-P2 Motoru (`scripts/afet360_training/earthquake_study.py`) ve Kaggle Dağıtımı:**
+  - Saf NumPy EQ-P1 ($M_c$ MAXC/GFT-90/GFT-95/MBS, Aki–Utsu & Tinti–Mulargia $b$-değeri MLE, IID & yıllık blok bootstrap, büyüklük ailesi ve mekânsal/zamansal duyarlılık, dürüst `INSUFFICIENT_SAMPLE`) + EQ-P2 (Homogeneous Poisson, Modified Omori–Utsu, Temporal ETAS, `[0.1, 30]` / `(30, 90]` sıfır-sızıntılı kronolojik değerlendirme, alt-kritik dallanma denetimi, `2019_Denizli_Bozkurt_M3.5` dürüst `INSUFFICIENT_SAMPLE`, gerçek OS `measure_peak_rss_mib()`).
+  - Güncel Kaggle teslimatları: `afet360_model02_source_bundle.zip` (`70.844 B`, SHA-256 `f309b5747cbaee2cf56dc700c27f45bc4fc20098b9d0b1d2290bff176dbd74b0`), `model02_bundle_base64.txt` (`94.462 B`, SHA-256 `e482a23376ba3eea6222444220ddf54175cdaa97da5d976a374e614b625cdf93`), `AFET360_M02_Earthquake_EQP12_Statistical.ipynb` (SHA-256 `fed903e76a18b5e3b9d19a69da848c61358f52d8c589a48e4c830f9a0ba1f05e`, varsayılan `PRECHECK_ONLY`). Uzak Kaggle EQ-P1/P2 çalışması başlatılmadı (`NOT_RUN`).
+- **Doğrulama:** `ruff=0`, `mypy --strict=0` (16 dosya), `pytest` `21 PASS, 3 SKIPPED`. [MODEL_02R_EQ_REPORT.md](reports/MODEL_02R_EQ_REPORT.md)

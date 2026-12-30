@@ -270,28 +270,64 @@ if DRIVE_CLIENT is not None and ARCHIVE_ROOT_ID and RESULT["status"] == "COMPLET
 """
     if product_id == "EQ-P1_P2":
         return """# Steps 4-11: EQ-P1/P2 Real Statistical Seismology Study (NOT ML)
-import numpy as np
-from afet360_training.hazard_entrypoints import run_eq_p1_p2_study
+from pathlib import Path
+from afet360_training.earthquake_study import run_eq_p1_p2_real_study
 
-DATA_FILE = WORK_DIR / "inputs" / "eq_p1_p2_catalog_package.npz"
+DEFAULT_EQ_PACKAGE_SHA256 = "f0f10a128392be96bac9bc2daa71195697f9968e7ed7749afeb5d294fef2520d"
+EXPECTED_EQ_SHA256 = EXPECTED_DATA_SHA256 or DEFAULT_EQ_PACKAGE_SHA256
+DATA_FILE = WORK_DIR / "inputs" / "eq_p1_p2_compact_catalog_v1.npz"
+
+if DRIVE_CLIENT is not None and ARCHIVE_ROOT_ID:
+    shared_id = DRIVE_CLIENT.ensure_folder_path(
+        ARCHIVE_ROOT_ID, "AFET360_Cloud_Outputs/model_training/v1/shared_data/earthquake"
+    )
+    remote_pkg = DRIVE_CLIENT.resolve_unique_child(shared_id, DATA_FILE.name)
+    if remote_pkg is None:
+        raise FileNotFoundError(
+            f"Upload {DATA_FILE.name} to AFET360_Cloud_Outputs/model_training/v1/shared_data/earthquake/ before running."
+        )
+    dl_meta = DRIVE_CLIENT.download_file_verified(
+        remote_pkg.file_id,
+        DATA_FILE,
+        expected_sha256=EXPECTED_EQ_SHA256,
+    )
+    print("[EQ-P1/P2] Verified Drive input:", dl_meta)
+elif not DATA_FILE.is_file():
+    _cands = [Path(".local/model02_packages/eq_p1_p2_compact_catalog_v1.npz")]
+    if Path("/kaggle/input").is_dir():
+        _cands.extend(sorted(Path("/kaggle/input").rglob("eq_p1_p2_compact_catalog_v1.npz")))
+    for cand in _cands:
+        if cand.is_file():
+            DATA_FILE = cand
+            break
+
 if not DATA_FILE.is_file():
     if EXECUTION_MODE == "PRECHECK_ONLY":
         RESULT = {"status": "PRECHECK_ONLY_INPUT_NOT_STAGED", "precheck": PRECHECK}
     else:
-        raise FileNotFoundError(f"Verified EQ-P1/P2 input package missing: {DATA_FILE}")
+        raise FileNotFoundError(f"Verified EQ-P1/P2 compact package missing: {DATA_FILE}")
 else:
-    with np.load(str(DATA_FILE), allow_pickle=False) as d:
-        RESULT = run_eq_p1_p2_study(
-            work_dir=WORK_DIR,
-            magnitudes=d["magnitudes"],
-            aftershock_days=d["aftershock_days"],
-            cutoff_day=float(d["cutoff_day"][0]),
-            horizon_days=float(d["horizon_days"][0]),
-            input_manifest_id="eq_p1_p2_verified",
-            execution_mode=ExecutionMode(EXECUTION_MODE),
-            random_seed=RANDOM_SEED,
-        )
-print("[EQ-P1/P2] Execution status:", RESULT["status"], RESULT.get("metrics"))
+    RESULT = run_eq_p1_p2_real_study(
+        work_dir=WORK_DIR,
+        package_path=DATA_FILE,
+        expected_package_sha256=EXPECTED_EQ_SHA256,
+        execution_mode=ExecutionMode(EXECUTION_MODE),
+        bootstrap_replicates=200,
+        random_seed=RANDOM_SEED,
+    )
+
+print("[EQ-P1/P2] Execution status:", RESULT["status"], "| Peak RSS MiB:", RESULT.get("peak_rss_mib"))
+if RESULT.get("metrics"):
+    print("[EQ-P1/P2] Summary metrics:", RESULT["metrics"])
+if DRIVE_CLIENT is not None and ARCHIVE_ROOT_ID and RESULT["status"] == "COMPLETED_RESEARCH_RUN":
+    for sub in ("models", "experiments"):
+        local_root = WORK_DIR / sub / ("earthquake" if sub == "models" else "") / RESULT["run_id"]
+        if local_root.is_dir():
+            out_folder = f"AFET360_Cloud_Outputs/model_training/v1/{sub}/earthquake/{RESULT['run_id']}"
+            out_id = DRIVE_CLIENT.ensure_folder_path(ARCHIVE_ROOT_ID, out_folder)
+            for local_file in sorted(local_root.rglob("*")):
+                if local_file.is_file():
+                    DRIVE_CLIENT.upload_file_verified(local_file, out_id, f"{out_folder}/{local_file.name}")
 """
     if product_id == "LS-P1":
         return """# Steps 4-11: LS-P1 Real Rize PU-Learning & 5 km Spatial Block CV

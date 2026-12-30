@@ -102,9 +102,13 @@ PRODUCT_REGISTRY: dict[str, ProductSpec] = {
         hazard="earthquake",
         notebook_filename="AFET360_M02_Earthquake_EQP12_Statistical.ipynb",
         model_category=ModelCategory.STATISTICAL_BASELINE,
-        geographic_scope="EQ-P1 National (103,832 events); EQ-P2 Pilot (15 aftershock sequences, 6,656 members)",
-        forecast_horizon="Forward fixed-cutoff aftershock rate windows (EQ-P2 only)",
-        validation_method="Catalog completeness bootstrap (EQ-P1); fixed-cutoff forward probabilistic evaluation (EQ-P2)",
+        geographic_scope=(
+            "Aegean Research AOI (eq2-aegean-v1: 11,026 canonical) & Mugla Offshore Sub-Region "
+            "(eq4-mugla-offshore-lowmag-v2: 48,934 canonical); 6 verified aftershock cohorts "
+            "(4 physical mainshocks); NOT national 81-province Turkey"
+        ),
+        forecast_horizon="Chronological forward aftershock windows (30, 90] days (EQ-P2 only)",
+        validation_method="Catalog completeness & GR MLE bootstrap (EQ-P1); strict chronological holdout (EQ-P2)",
         baseline_algorithms=("homogeneous_poisson",),
         candidate_algorithms=("omori_utsu", "temporal_etas"),
         required_metrics=("mc_completeness", "b_value_mle", "log_likelihood", "n_test", "brier_score"),
@@ -113,7 +117,8 @@ PRODUCT_REGISTRY: dict[str, ProductSpec] = {
         limitations=(
             "Statistical seismology model, not ML training.",
             "Deterministic time/location/magnitude earthquake prediction (EQ-P5/P6) is scientifically unsupported and permanently forbidden.",
-            "Aftershock models evaluated strictly on verified 15 sequences.",
+            "Previously reported 103,832 is the sum of 3 overlapping snapshot tables (11,026 + 43,872 + 48,934); cohorts are analyzed separately without double-counting.",
+            "Retrospective catalog only (as_of_eligible=false, forecast_active=false, official_warning=false); ISC records LOCAL_RESEARCH_ONLY.",
         ),
     ),
     "LS-P1": ProductSpec(
