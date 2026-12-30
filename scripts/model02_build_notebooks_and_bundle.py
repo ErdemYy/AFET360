@@ -1,4 +1,4 @@
-"""Build deterministic MODEL-02 source bundle ZIP, SHA-256, and 8 production Kaggle notebooks."""
+"""Build deterministic MODEL-02R source bundle ZIP, SHA-256, and 8 executable Kaggle notebooks."""
 
 from __future__ import annotations
 
@@ -64,213 +64,366 @@ def _code_cell(code: str) -> dict[str, Any]:
     }
 
 
-def _hazard_specific_cell(product_id: str) -> str:
+def _hazard_execution_cell(product_id: str) -> str:
     if product_id == "DR-P1":
-        return """# DR-P1: Drought Research Baseline (81 provinces, 115 basins, 1/2/3/6-month horizons)
-# Models: Persistence, Seasonal Climatology, Damped Anomaly Persistence, AR/ARIMA, safe HistGradientBoosting
-# Protocol: DROUGHT-9R leakage-free folds (1991-2015 train / 2016-2020 val / 2021-2025 test), embargo=max(L, k-1)
-# Strict separation: fixed 1991-2020 retrospective index vs train-only fitted index; no SEAS5 hindcast claimed.
-if PRECHECK["can_execute_training"]:
-    print("[DR-P1] TRAINING_APPROVED active. Ready to load verified SPI V2 / SPEI V2 / SSMI V2 / SRI V3 from Drive.")
-    print("[DR-P1] Metrics: RMSE, MAE, MSESS, Brier, CRPS, Skill Score. Baseline Beat Gate enforced.")
+        return """# Steps 4-11: DR-P1 Real Data Verification, Training, Round-Trip Parity & Drive Upload
+import numpy as np
+from afet360_training.drought_trainer import run_drp1_training
+
+DATA_FILE = WORK_DIR / "inputs" / "drp1_compact_timeseries_v1.npz"
+if DRIVE_CLIENT is not None and GDRIVE_ROOT_FOLDER_ID:
+    shared_id = DRIVE_CLIENT.ensure_folder_path(
+        GDRIVE_ROOT_FOLDER_ID, "AFET360_Cloud_Outputs/model_training/v1/shared_data/drought"
+    )
+    remote_pkg = DRIVE_CLIENT.resolve_unique_child(shared_id, DATA_FILE.name)
+    if remote_pkg is None:
+        raise FileNotFoundError(
+            f"Upload {DATA_FILE.name} to AFET360_Cloud_Outputs/model_training/v1/shared_data/drought/ before running."
+        )
+    dl_meta = DRIVE_CLIENT.download_file_verified(
+        remote_pkg.file_id,
+        DATA_FILE,
+        expected_sha256=EXPECTED_DATA_SHA256 or None,
+    )
+    print("[DR-P1] Verified Drive input:", dl_meta)
+
+if not DATA_FILE.is_file():
+    if EXECUTION_MODE == "PRECHECK_ONLY":
+        RESULT = {"status": "PRECHECK_ONLY_INPUT_NOT_STAGED", "precheck": PRECHECK}
+    else:
+        raise FileNotFoundError(f"Verified DR-P1 input package missing: {DATA_FILE}")
 else:
-    print("[DR-P1] PRECHECK_ONLY mode: no training executed. Set EXECUTION_MODE='TRAINING_APPROVED' to run.")
+    with np.load(str(DATA_FILE), allow_pickle=False) as d:
+        years = d["years"]
+        months = d["months"]
+        series = d["spi3_national"]
+
+    RESULT = run_drp1_training(
+        work_dir=WORK_DIR,
+        years=years,
+        months=months,
+        series=series,
+        input_manifest_id="drp1_compact_timeseries_v1",
+        execution_mode=ExecutionMode(EXECUTION_MODE),
+        horizons=(1, 2, 3, 6),
+        random_seed=RANDOM_SEED,
+    )
+print("[DR-P1] Execution status:", RESULT["status"])
+if DRIVE_CLIENT is not None and GDRIVE_ROOT_FOLDER_ID and RESULT["status"] == "COMPLETED_RESEARCH_RUN":
+    out_folder = f"AFET360_Cloud_Outputs/model_training/v1/models/drought/{RESULT['run_id']}"
+    out_id = DRIVE_CLIENT.ensure_folder_path(GDRIVE_ROOT_FOLDER_ID, out_folder)
+    for local_file in sorted((WORK_DIR / "models" / "drought" / RESULT["run_id"]).rglob("*")):
+        if local_file.is_file():
+            DRIVE_CLIENT.upload_file_verified(local_file, out_id, f"{out_folder}/{local_file.name}")
 """
     if product_id == "WF-P1":
-        return """# WF-P1: Wildfire Mugla Pilot (WF-DATASET-R3 — 36/36 partitions, 227,168 rows, 595 pos / 156,835 neg / 69,738 excluded, 439 groups)
-# Mandatory pre-training verification: independent streaming SHA-256, schema, split row accounting, 0 leakage.
-# Never treat 69,738 excluded/uncertain rows as negative; LightGBM security block remains active.
-# Retrospective ERA5 != operational NWP forecast; Mugla pilot scope only (not national Turkey).
-EXPECTED_WF_R3 = {
-    "partitions": 36,
-    "total_rows": 227168,
-    "positives": 595,
-    "valid_negatives": 156835,
-    "excluded_uncertain": 69738,
-    "event_groups": 439,
-    "leakage": 0,
-}
-print("[WF-P1] Expected WF-DATASET-R3 contract:", EXPECTED_WF_R3)
-if PRECHECK["can_execute_training"]:
-    print("[WF-P1] TRAINING_APPROVED + Drive verification passed. Ready to train LogisticRegression, RF, HistGradientBoosting.")
-    print("[WF-P1] Primary metric: PR-AUC (+ ROC-AUC, Precision, Recall, F1, Brier, Reliability, FAR, Event-level, Spatial Holdout).")
+        return """# Steps 4-11: WF-P1 Independent 36-Partition Drive Verification, Real Training & Upload
+import numpy as np
+from afet360_training.wildfire_trainer import EXPECTED_WF_R3_CONTRACT, run_wfp1_training
+
+PARTITIONS_DIR = WORK_DIR / "wf_dataset_r3_partitions"
+PARTITIONS_DIR.mkdir(parents=True, exist_ok=True)
+partition_files = []
+
+if DRIVE_CLIENT is not None and GDRIVE_ROOT_FOLDER_ID:
+    ml_v1 = DRIVE_CLIENT.resolve_unique_child(GDRIVE_ROOT_FOLDER_ID, "ml_dataset")
+    if ml_v1 is None:
+        raise FileNotFoundError("Read-only ml_dataset folder not found on Drive.")
+    v1_dir = DRIVE_CLIENT.resolve_unique_child(ml_v1.file_id, "v1")
+    if v1_dir is None:
+        raise FileNotFoundError("Read-only ml_dataset/v1 folder not found on Drive.")
+    for child in sorted(DRIVE_CLIENT.list_children(v1_dir.file_id), key=lambda c: c.name):
+        if child.name.endswith(".parquet"):
+            dst = PARTITIONS_DIR / child.name
+            DRIVE_CLIENT.download_file_verified(child.file_id, dst, expected_size_bytes=child.size_bytes)
+            partition_files.append(dst)
 else:
-    print("[WF-P1] Blocked or PRECHECK_ONLY. Verify Drive WF-DATASET-R3 SHA-256 & set EXECUTION_MODE='TRAINING_APPROVED'.")
+    partition_files = sorted(PARTITIONS_DIR.glob("*.parquet"))
+
+if not partition_files:
+    if EXECUTION_MODE == "PRECHECK_ONLY":
+        RESULT = {"status": "PRECHECK_ONLY_DRIVE_PARTITIONS_NOT_STAGED", "precheck": PRECHECK, "verification_evidence": {"verified": False}}
+    else:
+        raise FileNotFoundError("No WF-DATASET-R3 Parquet partitions found for independent verification.")
+else:
+    import pyarrow.parquet as pq
+    tables = [pq.read_table(str(p)) for p in partition_files]
+    full_df = pq.read_table(str(partition_files[0])).to_pandas() if len(tables) == 1 else __import__("pandas").concat([t.to_pandas() for t in tables], ignore_index=True)
+
+    FEATURE_COLS = tuple(c for c in full_df.columns if c not in ("label", "split", "event_group_id", "spatial_block", "cell_id", "date"))
+    RESULT = run_wfp1_training(
+        work_dir=WORK_DIR,
+        features=full_df[list(FEATURE_COLS)].to_numpy(dtype=np.float64),
+        feature_names=FEATURE_COLS,
+        labels=full_df["label"].to_numpy(dtype=np.int64),
+        splits=full_df["split"].astype(str).to_numpy(),
+        event_groups=full_df["event_group_id"].astype(str).to_numpy(),
+        spatial_blocks=full_df["spatial_block"].astype(str).to_numpy() if "spatial_block" in full_df.columns else None,
+        input_manifest_id="wf_dataset_r3_drive_verified",
+        execution_mode=ExecutionMode(EXECUTION_MODE),
+        expected_contract=EXPECTED_WF_R3_CONTRACT,
+        partition_files=partition_files,
+        random_seed=RANDOM_SEED,
+    )
+print("[WF-P1] Execution status:", RESULT["status"])
+print("[WF-P1] Verification evidence:", RESULT["verification_evidence"])
+if DRIVE_CLIENT is not None and GDRIVE_ROOT_FOLDER_ID and RESULT["status"] == "COMPLETED_RESEARCH_RUN":
+    out_folder = f"AFET360_Cloud_Outputs/model_training/v1/models/wildfire/{RESULT['run_id']}"
+    out_id = DRIVE_CLIENT.ensure_folder_path(GDRIVE_ROOT_FOLDER_ID, out_folder)
+    for local_file in sorted((WORK_DIR / "models" / "wildfire" / RESULT["run_id"]).rglob("*")):
+        if local_file.is_file():
+            DRIVE_CLIENT.upload_file_verified(local_file, out_id, f"{out_folder}/{local_file.name}")
 """
     if product_id == "EQ-P1_P2":
-        return """# EQ-P1/P2: Earthquake Statistical Seismology (NOT ML training)
-# EQ-P1: Catalog completeness (Mc) & b-value (103,832 canonical events)
-# EQ-P2: Homogeneous Poisson -> Omori-Utsu -> Temporal ETAS (15 aftershock sequences, 6,656 members, fixed forward cutoff)
-# EQ-P5/P6 deterministic time/location/magnitude prediction is PERMANENTLY FORBIDDEN.
-if PRECHECK["can_execute_training"]:
-    print("[EQ-P1/P2] TRAINING_APPROVED active. Ready to run statistical seismology evaluation.")
+        return """# Steps 4-11: EQ-P1/P2 Real Statistical Seismology Study (NOT ML)
+import numpy as np
+from afet360_training.hazard_entrypoints import run_eq_p1_p2_study
+
+DATA_FILE = WORK_DIR / "inputs" / "eq_p1_p2_catalog_package.npz"
+if not DATA_FILE.is_file():
+    if EXECUTION_MODE == "PRECHECK_ONLY":
+        RESULT = {"status": "PRECHECK_ONLY_INPUT_NOT_STAGED", "precheck": PRECHECK}
+    else:
+        raise FileNotFoundError(f"Verified EQ-P1/P2 input package missing: {DATA_FILE}")
 else:
-    print("[EQ-P1/P2] PRECHECK_ONLY mode: no execution performed.")
+    with np.load(str(DATA_FILE), allow_pickle=False) as d:
+        RESULT = run_eq_p1_p2_study(
+            work_dir=WORK_DIR,
+            magnitudes=d["magnitudes"],
+            aftershock_days=d["aftershock_days"],
+            cutoff_day=float(d["cutoff_day"][0]),
+            horizon_days=float(d["horizon_days"][0]),
+            input_manifest_id="eq_p1_p2_verified",
+            execution_mode=ExecutionMode(EXECUTION_MODE),
+            random_seed=RANDOM_SEED,
+        )
+print("[EQ-P1/P2] Execution status:", RESULT["status"], RESULT.get("metrics"))
 """
     if product_id == "LS-P1":
-        return """# LS-P1: Landslide Rize Pilot PU-Learning (1,211 Zenodo polygons, 2,332.77 km2 slope units)
-# Models: Slope-only -> Frequency Ratio -> PU Logistic Regression -> PU Random Forest (5-fold 5 km spatial block CV)
-# Unlabeled units are NEVER true negatives (negative_label_count=0). No calibrated event probability claimed.
-if PRECHECK["can_execute_training"]:
-    print("[LS-P1] TRAINING_APPROVED active. Ready to run Rize PU-learning 5 km spatial block CV.")
+        return """# Steps 4-11: LS-P1 Real Rize PU-Learning & 5 km Spatial Block CV
+import numpy as np
+from afet360_training.hazard_entrypoints import run_ls_p1_pu_training
+
+DATA_FILE = WORK_DIR / "inputs" / "ls_p1_rize_slope_units.npz"
+if not DATA_FILE.is_file():
+    if EXECUTION_MODE == "PRECHECK_ONLY":
+        RESULT = {"status": "PRECHECK_ONLY_INPUT_NOT_STAGED", "precheck": PRECHECK}
+    else:
+        raise FileNotFoundError(f"Verified LS-P1 input package missing: {DATA_FILE}")
 else:
-    print("[LS-P1] PRECHECK_ONLY mode: no training executed.")
+    with np.load(str(DATA_FILE), allow_pickle=False) as d:
+        RESULT = run_ls_p1_pu_training(
+            work_dir=WORK_DIR,
+            features=d["features"],
+            feature_names=tuple(str(x) for x in d["feature_names"]),
+            positive_mask=d["positive_mask"],
+            x_coords_m=d["x_coords_m"],
+            y_coords_m=d["y_coords_m"],
+            input_manifest_id="ls_p1_rize_verified",
+            execution_mode=ExecutionMode(EXECUTION_MODE),
+            random_seed=RANDOM_SEED,
+        )
+print("[LS-P1] Execution status:", RESULT["status"])
 """
     if product_id == "TS-P1_P2":
-        return """# TS-P1/P2: Tsunami Physical Offshore Simulation (NOT ML training)
-# Okada analytical source + 2D LSWE offshore propagation; arrival time & polarity QA; CFL/datum/grid checks.
-# Coastal inundation (TS-P3) remains strictly BLOCKED (30 m DSM != coastal DTM/bathymetry).
-if PRECHECK["can_execute_training"]:
-    print("[TS-P1/P2] TRAINING_APPROVED active. Ready to run offshore physical verification.")
+        return """# Steps 4-11: TS-P1/P2 Real 2D LSWE Offshore Physical Simulation (NOT ML)
+import numpy as np
+from afet360_training.hazard_entrypoints import run_ts_p1_p2_simulation
+
+DATA_FILE = WORK_DIR / "inputs" / "ts_p1_p2_offshore_bathymetry.npz"
+if not DATA_FILE.is_file():
+    if EXECUTION_MODE == "PRECHECK_ONLY":
+        RESULT = {"status": "PRECHECK_ONLY_INPUT_NOT_STAGED", "precheck": PRECHECK}
+    else:
+        raise FileNotFoundError(f"Verified TS-P1/P2 input package missing: {DATA_FILE}")
 else:
-    print("[TS-P1/P2] PRECHECK_ONLY mode: no simulation executed.")
+    with np.load(str(DATA_FILE), allow_pickle=False) as d:
+        RESULT = run_ts_p1_p2_simulation(
+            work_dir=WORK_DIR,
+            bathymetry_depth_m=d["bathymetry_depth_m"],
+            dx_m=float(d["dx_m"][0]),
+            dt_s=float(d["dt_s"][0]),
+            n_steps=int(d["n_steps"][0]),
+            source_center=(int(d["source_center"][0]), int(d["source_center"][1])),
+            source_amplitude_m=float(d["source_amplitude_m"][0]),
+            gauge_cell=(int(d["gauge_cell"][0]), int(d["gauge_cell"][1])),
+            observed_arrival_s=float(d["observed_arrival_s"][0]),
+            input_manifest_id="ts_p1_p2_verified",
+            execution_mode=ExecutionMode(EXECUTION_MODE),
+            random_seed=RANDOM_SEED,
+        )
+print("[TS-P1/P2] Execution status:", RESULT["status"], RESULT.get("metrics"))
 """
     if product_id == "AV-P1":
-        return """# AV-P1: Avalanche Topographic PRA Sensitivity (NOT ML training)
-# 6 mountainous pilots (643 PRA polygons); parameter sensitivity & spatial consistency.
-# 0/11 trainable events; empirical probability and avalanche warnings are forbidden.
-if PRECHECK["can_execute_training"]:
-    print("[AV-P1] TRAINING_APPROVED active. Ready to run PRA sensitivity analysis.")
+        return """# Steps 4-11: AV-P1 Real Buhler (2018) Topographic PRA Sensitivity (NOT ML)
+import numpy as np
+from afet360_training.hazard_entrypoints import run_av_p1_pra_sensitivity
+
+DATA_FILE = WORK_DIR / "inputs" / "av_p1_pra_pilots.npz"
+if not DATA_FILE.is_file():
+    if EXECUTION_MODE == "PRECHECK_ONLY":
+        RESULT = {"status": "PRECHECK_ONLY_INPUT_NOT_STAGED", "precheck": PRECHECK}
+    else:
+        raise FileNotFoundError(f"Verified AV-P1 input package missing: {DATA_FILE}")
 else:
-    print("[AV-P1] PRECHECK_ONLY mode: no sensitivity run executed.")
+    with np.load(str(DATA_FILE), allow_pickle=False) as d:
+        RESULT = run_av_p1_pra_sensitivity(
+            work_dir=WORK_DIR,
+            slope_deg=d["slope_deg"],
+            ruggedness=d["ruggedness"],
+            forest_fraction=d["forest_fraction"],
+            input_manifest_id="av_p1_pra_verified",
+            execution_mode=ExecutionMode(EXECUTION_MODE),
+            random_seed=RANDOM_SEED,
+        )
+print("[AV-P1] Execution status:", RESULT["status"], RESULT.get("metrics"))
 """
     if product_id == "MET-P1":
-        return """# MET-P1: Meteorology National Daily Climatology — READINESS GATE
-# Blocked until 105/105 daily ERA5 packages are verified (currently 2/105; CDS 27df0cb6-2b05-4001-bacf-3d27020e20d7 queued).
-assert not PRECHECK["can_execute_training"] or ERA5_DAILY_COMPLETED >= 105, "MET-P1 blocked until 105/105 ERA5."
-print("[MET-P1] Readiness status:", PRECHECK["readiness_status"], PRECHECK["readiness_reasons"])
+        return """# MET-P1: Meteorology National Daily Climatology — HARD DATA READINESS GATE
+# Blocked until 105/105 daily ERA5 packages are verified (currently 2/105).
+if PRECHECK["can_execute_training"]:
+    raise RuntimeError("MET-P1 requires 105/105 verified daily ERA5 packages before execution.")
+RESULT = {"status": "BLOCKED_BY_DATA_READINESS_GATE", "precheck": PRECHECK}
+print("[MET-P1]", RESULT["status"], PRECHECK["readiness_reasons"])
 """
-    return """# FL-P1..P3: Flood — HARD READINESS BLOCK
+    return """# FL-P1..P3: Flood — HARD DATA READINESS BLOCK
 # Blocked until verified flood extent polygons (CEMS), DSI hydrometry, and bare-earth urban DTM exist.
-# Never generate synthetic flood labels or placeholder metrics.
 assert not PRECHECK["can_execute_training"], "FL-P1..P3 must remain BLOCKED until verified flood labels exist."
-print("[FL-P1] Readiness status:", PRECHECK["readiness_status"], PRECHECK["readiness_reasons"])
+RESULT = {"status": "BLOCKED_UNTIL_VERIFIED_FLOOD_LABELS", "precheck": PRECHECK}
+print("[FL-P1]", RESULT["status"], PRECHECK["readiness_reasons"])
 """
 
 
-def build_notebook(product_id: str, bundle_sha256: str) -> Path:
+def build_notebook(product_id: str, bundle_sha256: str) -> dict[str, Any]:
+    """Generate a single executable MODEL-02R Kaggle notebook."""
     spec = PRODUCT_REGISTRY[product_id]
-    nb_path = OUT_DIR / spec.notebook_filename
-
-    header_md = f"""# AFET360 MODEL-02 — `{spec.product_id}` ({spec.hazard.upper()})
-
-- **Model Category:** `{spec.model_category.value}`
-- **Geographic Scope:** {spec.geographic_scope}
-- **Forecast Horizon:** {spec.forecast_horizon}
-- **Validation Method:** {spec.validation_method}
-- **Recommended Kaggle Hardware:** {spec.recommended_hardware}
-- **Default Execution Mode:** `PRECHECK_ONLY` (explicit user approval required for `TRAINING_APPROVED`)
-- **Scientific Guardrails:** `forecast_active=false` · `official_warning=false` · `LightGBM BLOCKED` · `Raw VIIRS 0 B`
-- **Drive Archive Target:** `AFET360_Cloud_Outputs/model_training/v1/` (`production/` and `ml_dataset/v1/` remain READ-ONLY)
-"""
-
-    config_code = f"""# Cell 1: Configuration, Security Guard, and Source Bundle SHA-256 Verification
-import os
-import sys
-import zipfile
+    cells: list[dict[str, Any]] = [
+        _md_cell(
+            f"# AFET360 MODEL-02R — {spec.product_id} ({spec.hazard.upper()})\n\n"
+            f"- **Model Category:** `{spec.model_category.value}`\n"
+            f"- **Geographic Scope:** {spec.geographic_scope}\n"
+            f"- **Forecast Horizon:** {spec.forecast_horizon}\n"
+            f"- **Validation Protocol:** {spec.validation_method}\n"
+            f"- **Recommended Hardware:** {spec.recommended_hardware}\n"
+            f"- **Safety Flags:** `forecast_active=false`, `official_warning=false`, `lightgbm_blocked=true`, `raw_viirs_redownload=0 B`\n"
+        ),
+        _code_cell(
+            f"""# Step 1-2: Runtime Configuration, Pinned Dependencies & Verified Source Bundle Extraction
+import hashlib, os, sys, zipfile
 from pathlib import Path
 
 PRODUCT_ID = "{spec.product_id}"
-EXECUTION_MODE = "PRECHECK_ONLY"  # Change to "TRAINING_APPROVED" only after explicit user approval
-RANDOM_SEED = 42
+EXECUTION_MODE = os.environ.get("AFET360_EXECUTION_MODE", "PRECHECK_ONLY")  # PRECHECK_ONLY | TRAINING_APPROVED
+RANDOM_SEED = int(os.environ.get("AFET360_RANDOM_SEED", "42"))
 EXPECTED_BUNDLE_SHA256 = "{bundle_sha256}"
-ERA5_DAILY_COMPLETED = 2
-DRIVE_MANIFEST_VERIFIED = False
-FLOOD_LABELS_VERIFIED = False
+EXPECTED_DATA_SHA256 = os.environ.get("AFET360_DATA_SHA256", "")
+ERA5_DAILY_COMPLETED = int(os.environ.get("AFET360_ERA5_DAILY_COMPLETED", "2"))
+GDRIVE_ROOT_FOLDER_ID = os.environ.get("GDRIVE_ROOT_FOLDER_ID", "")
 
-WORK_DIR = Path(os.environ.get("AFET360_WORK_DIR", "/kaggle/working/afet360_model02"))
+WORK_DIR = Path("/kaggle/working/afet360_model02") if Path("/kaggle/working").exists() else Path("./.local/model02_work")
 WORK_DIR.mkdir(parents=True, exist_ok=True)
+IS_KAGGLE_PROD = Path("/kaggle/working").exists()
 
-# Locate source bundle (Kaggle input or local repo notebooks/model02/)
+# Locate verified source bundle ZIP (NO unverified local fallback in Kaggle production mode!)
 BUNDLE_CANDIDATES = [
     Path("/kaggle/input/afet360-model02-bundle/{BUNDLE_NAME}"),
-    Path("{BUNDLE_NAME}"),
+    Path("/kaggle/working/{BUNDLE_NAME}"),
     Path("notebooks/model02/{BUNDLE_NAME}"),
 ]
-BUNDLE_PATH = next((p for p in BUNDLE_CANDIDATES if p.is_file()), None)
-if BUNDLE_PATH is not None:
-    import hashlib
-    actual_sha = hashlib.sha256(BUNDLE_PATH.read_bytes()).hexdigest()
-    assert actual_sha == EXPECTED_BUNDLE_SHA256, f"Bundle SHA-256 mismatch: {{actual_sha}} != {{EXPECTED_BUNDLE_SHA256}}"
-    extract_dir = WORK_DIR / "src"
-    extract_dir.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(BUNDLE_PATH, "r") as zf:
-        zf.extractall(extract_dir)
-    if str(extract_dir) not in sys.path:
-        sys.path.insert(0, str(extract_dir))
-    print(f"Verified source bundle SHA-256: {{actual_sha[:16]}}...")
-else:
-    # Local offline development fallback
-    local_scripts = Path("scripts").resolve()
-    if local_scripts.is_dir() and str(local_scripts) not in sys.path:
-        sys.path.insert(0, str(local_scripts))
-    print("Source bundle ZIP not mounted; using local scripts/ package.")
+bundle_path = next((p for p in BUNDLE_CANDIDATES if p.is_file()), None)
+if bundle_path is None:
+    raise FileNotFoundError(
+        "Mandatory verified source bundle '{BUNDLE_NAME}' not found. "
+        "Unverified local fallback is strictly forbidden."
+    )
+
+actual_sha = hashlib.sha256(bundle_path.read_bytes()).hexdigest()
+if actual_sha.lower() != EXPECTED_BUNDLE_SHA256.lower():
+    raise RuntimeError(f"Source bundle SHA-256 mismatch: {{actual_sha}} != {{EXPECTED_BUNDLE_SHA256}}")
+
+extract_dir = WORK_DIR / "src"
+extract_dir.mkdir(parents=True, exist_ok=True)
+with zipfile.ZipFile(bundle_path, "r") as zf:
+    for info in zf.infolist():
+        if info.filename.startswith("/") or ".." in Path(info.filename).parts:
+            raise RuntimeError(f"Unsafe ZIP entry blocked: {{info.filename}}")
+    zf.extractall(extract_dir)
+sys.path.insert(0, str(extract_dir))
+
+from afet360_training.security import assert_no_forbidden_packages, check_python_compatibility
+py_ok, py_ver = check_python_compatibility()
+assert py_ok, f"Unsupported Python version: {{py_ver}} (requires 3.10-3.13)"
+assert_no_forbidden_packages(["numpy", "pandas", "pyarrow", "scikit-learn", "scipy", "httpx"])
+print(f"[BOOT] Verified source bundle SHA-256={{actual_sha[:16]}}... | Python={{py_ver}} | Kaggle={{IS_KAGGLE_PROD}}")
 """
+        ),
+        _code_cell(
+            """# Step 3: Google Drive Connection & Remote Checkpoint Ownership Check
+from afet360_training.contracts import ExecutionMode
+from afet360_training.drive_client import Model02DriveClient, load_drive_credentials
+from afet360_training.engine import HazardTrainingRunner
 
-    precheck_code = """# Cell 2: Dependency Security Gate, Google Drive Secret Check (Masked), and Readiness Gate
-from afet360_training.contracts import ExecutionMode, GoogleDriveLayout
-from afet360_training.engine import HazardTrainingRunner, KaggleTimeGuard
-from afet360_training.security import KAGGLE_SECRET_NAMES, assert_no_forbidden_packages, mask_secrets
+DRIVE_CLIENT = None
+try:
+    from kaggle_secrets import UserSecretsClient
+    _secrets_client = UserSecretsClient()
+except Exception:
+    _secrets_client = None
 
-# Security gate: block vulnerable packages (LightGBM)
-assert_no_forbidden_packages(["numpy", "scipy", "scikit-learn", "pandas", "pyarrow"])
+try:
+    _creds = load_drive_credentials(kaggle_secrets_client=_secrets_client)
+    DRIVE_CLIENT = Model02DriveClient(_creds)
+    if _creds.root_folder_id:
+        GDRIVE_ROOT_FOLDER_ID = _creds.root_folder_id
+    print("[DRIVE] OAuth credentials loaded safely (secrets redacted).")
+except Exception as exc:
+    if IS_KAGGLE_PROD and EXECUTION_MODE == "TRAINING_APPROVED":
+        raise
+    print(f"[DRIVE] Offline/local precheck mode (no Drive credentials active): {type(exc).__name__}")
 
-# Check Kaggle Secrets availability without printing secret values
-secret_status = {name: bool(os.environ.get(name)) for name in KAGGLE_SECRET_NAMES}
-print("Drive secret env presence (values never printed):", secret_status)
-
-# Verify Google Drive archive layout & read-only guard
-DRIVE_LAYOUT = GoogleDriveLayout()
-print("Drive training root:", DRIVE_LAYOUT.training_root)
-print("Drive read-only roots:", DRIVE_LAYOUT.readonly_roots)
-
-TIME_GUARD = KaggleTimeGuard(max_runtime_seconds=11.0 * 3600.0)
-RUNNER = HazardTrainingRunner(WORK_DIR)
-PRECHECK = RUNNER.precheck(
+runner = HazardTrainingRunner(WORK_DIR)
+PRECHECK = runner.precheck(
     PRODUCT_ID,
     execution_mode=ExecutionMode(EXECUTION_MODE),
     random_seed=RANDOM_SEED,
     era5_daily_completed=ERA5_DAILY_COMPLETED,
-    drive_manifest_verified=DRIVE_MANIFEST_VERIFIED,
-    flood_labels_verified=FLOOD_LABELS_VERIFIED,
+    drive_manifest_verified=False,  # Never hardcoded True; WF-P1 computes from real verification
 )
-print(mask_secrets(str(PRECHECK)))
+print("[PRECHECK]", PRECHECK)
 """
-
-    hazard_code = _hazard_specific_cell(product_id)
-
-    nb = {
-        "cells": [
-            _md_cell(header_md),
-            _code_cell(config_code),
-            _code_cell(precheck_code),
-            _code_cell(hazard_code),
-        ],
+        ),
+        _code_cell(_hazard_execution_cell(product_id)),
+        _code_cell(
+            """# Step 12: Safe Shutdown & Final Audit Summary
+if DRIVE_CLIENT is not None:
+    DRIVE_CLIENT.close()
+print("[FINAL] Product:", PRODUCT_ID, "| Mode:", EXECUTION_MODE, "| Status:", RESULT.get("status"))
+"""
+        ),
+    ]
+    return {
+        "cells": cells,
         "metadata": {
-            "kernelspec": {
-                "display_name": "Python 3",
-                "language": "python",
-                "name": "python3",
-            },
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
             "language_info": {"name": "python", "version": "3.12"},
         },
         "nbformat": 4,
         "nbformat_minor": 5,
     }
-    nb_path.write_text(json.dumps(nb, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    nb_sha = sha256_file(nb_path)
-    nb_path.with_suffix(".ipynb.sha256").write_text(
-        f"{nb_sha}  {nb_path.name}\n", encoding="utf-8"
-    )
-    return nb_path
 
 
 def main() -> None:
     bundle_path, bundle_sha = build_source_bundle()
-    print(f"Built bundle: {bundle_path.name} ({bundle_path.stat().st_size} B) SHA-256={bundle_sha}")
-    for product_id in PRODUCT_REGISTRY:
-        nb_path = build_notebook(product_id, bundle_sha)
-        print(f"Built notebook: {nb_path.name} ({nb_path.stat().st_size} B)")
+    print(f"Built {bundle_path.name} ({bundle_path.stat().st_size} B) SHA-256={bundle_sha}")
+    for product_id, spec in PRODUCT_REGISTRY.items():
+        nb = build_notebook(product_id, bundle_sha)
+        nb_path = OUT_DIR / spec.notebook_filename
+        nb_path.write_text(json.dumps(nb, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        nb_sha = sha256_file(nb_path)
+        (OUT_DIR / f"{spec.notebook_filename}.sha256").write_text(
+            f"{nb_sha}  {spec.notebook_filename}\n", encoding="utf-8"
+        )
+        print(f"Built {spec.notebook_filename} SHA-256={nb_sha}")
 
 
 if __name__ == "__main__":

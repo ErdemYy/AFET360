@@ -61,6 +61,79 @@ def chronological_split_with_embargo(
     )
 
 
+@dataclass(frozen=True)
+class DroughtChronologicalSplit:
+    """Chronological drought split with explicit embargo size."""
+
+    train_indices: np.ndarray[Any, np.dtype[np.intp]]
+    val_indices: np.ndarray[Any, np.dtype[np.intp]]
+    test_indices: np.ndarray[Any, np.dtype[np.intp]]
+    embargo_size: int
+
+
+def chronological_drought_split(
+    years: np.ndarray[Any, Any],
+    *,
+    lead_months: int,
+    index_scale_months: int = 3,
+    train_end_year: int = 2015,
+    val_end_year: int = 2020,
+) -> DroughtChronologicalSplit:
+    """Strict chronological drought split (1991-2015 / 2016-2020 / 2021-2025) with embargo=max(L, k-1)."""
+    embargo = max(int(lead_months), int(index_scale_months) - 1)
+    idx = np.arange(len(years), dtype=np.int64)
+    yr = np.asarray(years, dtype=np.int64)
+    train_positions = np.flatnonzero(yr <= train_end_year)
+    val_positions = np.flatnonzero(yr <= val_end_year)
+    if len(train_positions) == 0 or len(val_positions) == 0:
+        # Fallback proportional chronological split for short fixture series
+        n = len(yr)
+        t_end = int(n * 0.6)
+        v_end = int(n * 0.8)
+    else:
+        t_end = int(train_positions[-1])
+        v_end = int(val_positions[-1])
+    sp = chronological_split_with_embargo(idx, train_end=t_end, val_end=v_end, embargo_steps=embargo)
+    return DroughtChronologicalSplit(
+        train_indices=sp.train,
+        val_indices=sp.val,
+        test_indices=sp.test,
+        embargo_size=embargo,
+    )
+
+
+def spatial_block_split(
+    x_coords_m: np.ndarray[Any, Any],
+    y_coords_m: np.ndarray[Any, Any],
+    *,
+    block_size_m: float = 5000.0,
+    n_folds: int = 5,
+    seed: int = 42,
+) -> list[tuple[np.ndarray[Any, np.dtype[np.intp]], np.ndarray[Any, np.dtype[np.intp]]]]:
+    """Wrapper over spatial_block_kfold with float64 normalization."""
+    return spatial_block_kfold(
+        np.asarray(x_coords_m, dtype=np.float64),
+        np.asarray(y_coords_m, dtype=np.float64),
+        block_size_m=block_size_m,
+        n_splits=n_folds,
+        seed=seed,
+    )
+
+
+def assert_zero_group_leakage(
+    train_groups: np.ndarray[Any, Any],
+    val_groups: np.ndarray[Any, Any],
+    test_groups: np.ndarray[Any, Any],
+) -> None:
+    """Assert zero event-group overlap across train, val, and test splits."""
+    tr = {str(g) for g in train_groups if str(g) and str(g) not in ("none", "nan")}
+    va = {str(g) for g in val_groups if str(g) and str(g) not in ("none", "nan")}
+    te = {str(g) for g in test_groups if str(g) and str(g) not in ("none", "nan")}
+    overlap = (tr & va) | (tr & te) | (va & te)
+    if overlap:
+        raise ValueError(f"Event-group leakage detected across splits: {len(overlap)} shared groups.")
+
+
 def spatial_block_kfold(
     x_coords_m: np.ndarray[Any, np.dtype[np.float64]],
     y_coords_m: np.ndarray[Any, np.dtype[np.float64]],

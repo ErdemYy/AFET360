@@ -769,3 +769,11 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - 8 üretim Kaggle notebook'u (`notebooks/model02/AFET360_M02_*.ipynb` + `.sha256`), varsayılan `PRECHECK_ONLY`, LightGBM güvenlik engeli, pickle-free serileştirme ve Google Drive `model_training/v1/` salt-okunur koruması.
   - 12 zorunlu `docs/reports/MODEL_02_*.md` raporu ve hedefli pytest + çevrimdışı notebook yürütme smoke testleri (`tests/integration/test_model02_training_framework.py`).
 - **Sonraki Adım:** Kullanıcı tarafından Kaggle'da ilk eğitim oturumlarının (`DR-P1` ve Drive SHA-256 doğrulamalı `WF-P1`) başlatılması; bağımsız doğrulama ve kalibrasyon `MODEL-03`'te devam edecektir.
+
+## Oturum Devri — Antigravity (MODEL-02R Real Executable Training Pipelines, 30 Aralık 2026)
+
+- **Dal / PR:** `antigravity/model02-multihazard-kaggle-training` (PR #74).
+- **Düzeltilen Kritik Kusur:** Önceki MODEL-02 `TRAINING_FRAMEWORK_SCAFFOLD_ONLY` olarak düzeltildi; tüm 8 notebook gerçek veri doğrulama, eğitim/simülasyon, pickle-free tam model serileştirme, zorunlu round-trip parity kontrolü ve Google Drive doğrulamalı kayıt akışına bağlandı.
+- **Yeni Modüller:** `scripts/afet360_training/{drive_client,serialization,drought_trainer,wildfire_trainer,hazard_entrypoints}.py`, `notebooks/model02/requirements-kaggle-model02.txt`, `tests/integration/test_model02r_executable_pipelines.py`, `docs/reports/MODEL_02R_EXECUTABLE_PIPELINES_REPORT.md`.
+- **Doğrulama:** `10/10` pytest PASS, `ruff=0`, `mypy=0` (13 kaynak dosya). Uzak Kaggle eğitimi: `NOT_RUN`.
+- **Korunan Sınırlar:** `apps/web/` = 0, migration = 0, `raw_viirs_redownload_bytes = 0`, `MODEL_NOT_TRAINED`, `NOT_CALIBRATED`, `forecast_active = false`, `official_warning = false`, `lightgbm_blocked = true`.

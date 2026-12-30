@@ -1,0 +1,8 @@
+# AFET360 MODEL-02R Pinned Kaggle Runtime Dependencies (Python 3.10-3.13 compatible)
+# LightGBM is permanently BLOCKED by security gate (do NOT add).
+numpy==2.2.6
+pandas==2.2.3
+pyarrow==19.0.1
+scikit-learn==1.6.1
+scipy==1.15.2
+httpx==0.28.1

@@ -120,6 +120,60 @@ def classification_summary(
     }
 
 
+def regression_metrics(
+    y_true: np.ndarray[Any, Any],
+    y_pred: np.ndarray[Any, Any],
+    *,
+    baseline_pred: np.ndarray[Any, Any] | None = None,
+) -> dict[str, float]:
+    """Compute RMSE, MAE, MSESS, and skill_score for continuous forecast evaluation."""
+    yt = np.asarray(y_true, dtype=np.float64)
+    yp = np.asarray(y_pred, dtype=np.float64)
+    ref = np.asarray(baseline_pred, dtype=np.float64) if baseline_pred is not None else np.full_like(yt, float(np.mean(yt)))
+    msess_val = msess(yt, yp, ref)
+    return {
+        "rmse": rmse(yt, yp),
+        "mae": mae(yt, yp),
+        "msess": msess_val,
+        "skill_score": msess_val,
+    }
+
+
+def binary_classification_metrics(
+    y_true_binary: np.ndarray[Any, Any],
+    y_prob: np.ndarray[Any, Any],
+    threshold: float = 0.5,
+) -> dict[str, float]:
+    """Wrapper over classification_summary with explicit dtype normalization."""
+    return classification_summary(
+        np.asarray(y_true_binary, dtype=np.int64),
+        np.asarray(y_prob, dtype=np.float64),
+        threshold=threshold,
+    )
+
+
+def pu_learning_metrics(
+    y_positive_mask: np.ndarray[Any, Any],
+    scores: np.ndarray[Any, Any],
+    top_fraction: float = 0.2,
+) -> dict[str, float]:
+    """Compute Positive-Unlabeled recall and enrichment factor at top_fraction."""
+    y_pos = np.asarray(y_positive_mask, dtype=np.int64)
+    sc = np.asarray(scores, dtype=np.float64)
+    total_pos = int(np.sum(y_pos == 1))
+    if total_pos == 0 or len(sc) == 0:
+        return {"pu_recall": 0.0, "pu_enrichment_factor": 0.0}
+    k = max(1, int(math.ceil(len(sc) * top_fraction)))
+    top_idx = np.argsort(-sc, kind="mergesort")[:k]
+    hits = int(np.sum(y_pos[top_idx] == 1))
+    recall_k = hits / total_pos
+    actual_frac = k / len(sc)
+    return {
+        "pu_recall": round(float(recall_k), 6),
+        "pu_enrichment_factor": round(float(recall_k / max(actual_frac, 1e-9)), 6),
+    }
+
+
 def pu_metrics(
     y_positive_mask: np.ndarray[Any, np.dtype[np.bool_]],
     scores: np.ndarray[Any, np.dtype[np.float64]],
