@@ -43,6 +43,11 @@ from .hazard_entrypoints import (
     run_ls_p1_pu_training,
     run_ts_p1_p2_simulation,
 )
+from .landslide_pu import (
+    build_ls_spatial_block_folds,
+    evaluate_pu_fold,
+    run_ls_p1_rize_study,
+)
 from .registry import PRODUCT_REGISTRY, evaluate_product_readiness
 from .serialization import (
     ModelParityError,
@@ -95,10 +100,12 @@ __all__ = [
     "WFR3AdaptedDataset",
     "adapt_wf_r3_records",
     "build_drought_compact_package",
+    "build_ls_spatial_block_folds",
     "estimate_b_value_mle",
     "estimate_mc_methods",
     "evaluate_aftershock_sequence",
     "evaluate_product_readiness",
+    "evaluate_pu_fold",
     "extract_expected_hashes_from_commit_journal",
     "fit_modified_omori_utsu",
     "fit_temporal_etas",
@@ -111,6 +118,7 @@ __all__ = [
     "run_eq_p1_p2_real_study",
     "run_eq_p1_p2_study",
     "run_ls_p1_pu_training",
+    "run_ls_p1_rize_study",
     "run_ts_p1_p2_simulation",
     "run_wfp1_training",
     "save_and_verify_model_roundtrip",

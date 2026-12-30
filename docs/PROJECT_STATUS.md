@@ -575,3 +575,15 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - Run ID: `eq-p1-p2-20261230T140924Z-7172faa3` · Lifecycle: `TRAINED_RESEARCH` (`STATISTICAL_BASELINE`, ML değildir) · Ortam: Yerel CPU · Duvar süresi: `93.187 s` · Gerçek OS Peak RSS: **`74.941 MiB`** · Round-trip: `PASS` (`max_abs_diff=0.0`, `allow_pickle=false`).
   - Model artifact SHA-256: `9c352e85f24224c3a4a3206560c4c63e21c81ce9c5e7c22ee31105d81b0f9a4e` · Baseline beat (`Omori–Utsu` vs `Poisson` eval LL `-293.616` vs `-4043.915`): **`true`**.
   - Mevcut eğitilmiş `DR-P1` ve `WF-P1` çıktıları ile kod/notebook'lar değiştirilmeden korundu; yeni veri indirmesi = `0 B`.
+
+
+## MODEL-02R-LS: Gerçek Heyelan Duyarlılık Modeli — Rize Pilotu PU (30 Aralık 2026)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`TRAINED_RESEARCH` Rize pilotu, `NOT_CALIBRATED`, `negative_label_count=0`, `lightgbm_blocked=true`, `forecast_active=false`, `official_warning=false`, `new_bulk_acquisition_bytes=0 B`, `raw_viirs_redownload=0 B`, `new_dem_download_bytes=0 B`, `apps/web=0`, `migration=0`, `main_merge=0`)
+- **Korunan Önceki Modeller:** `DR-P1`, `WF-P1` ve `EQ-P1/P2` (`eq-p1-p2-20261230T140924Z-7172faa3`) değiştirilmeden korundu.
+- **Veri Denetimi (`scripts/model02_build_ls_package.py`):** `4.430` benzersiz yamaç birimi (`EPSG:4326` → `EPSG:32637`, `0` geçersiz geometri), `1.204` kesişen benzersiz Zenodo `15017591` (`CC BY 4.0`) heyelan poligonu (`112` çoklu-birim heyelan, `0` WKB kopyası) → **`43` benzersiz pozitif + `4.387` etiketsiz yamaç birimi** (`negative_label_count=0`). `29` gerçek özellik (`21` arazi `%100`, `8` SoilGrids 2.0 `%79,77`). Yerel paket `.local/model02_packages/ls_p1_rize_slope_units_v1.npz` (`718.853 B`, SHA-256 `03469ad36b4d49ce2eada0ee42402526bc118b275facc77f5ce3cbbfb0b66f00`).
+- **Resmi Yerel CPU PU Çalışması (`scripts/afet360_training/landslide_pu.py`):**
+  - Run ID: `ls-p1-20261230T143047Z-b8db2e14` · Ortam: İzole yerel CPU (`<=2` thread) · Duvar süresi: `61.406 s` · Gerçek OS Peak RSS: **`59.875 MiB`** (`<= 2 GiB`).
+  - `5`-katlı `>= 5 km` mekânsal blok CV (`80` atomik blok, `5` pozitif blok: `32, 6, 2, 2, 1`, `landslide_geometry_leakage_count=0`, ayrı holdout: `INSUFFICIENT_SPATIAL_SUPPORT_ONLY_5_POSITIVE_5KM_BLOCKS`).
+  - 4/4 model round-trip parity **`PASS`** (`max_abs_diff=0.0`, `allow_pickle=false`). Seçilen: **`pu_random_forest`** (SHA-256 `ed92a77667813373c08581a531963c710ddd60ef832f2a2b63e0928e13a1198e`, CV top-%20 enrichment `1.4660 ± 1.9825` vs `slope_frequency_ratio` `1.1655 ± 1.9418`, Pooled OOF enrichment `2.2093`, P-vs-U AUC `0.6840`).
+- **Doğrulama:** `ruff=0`, `mypy --strict=0` (16 dosya), `pytest` `23 PASS, 3 SKIPPED`. [MODEL_02R_LS_REPORT.md](reports/MODEL_02R_LS_REPORT.md)
