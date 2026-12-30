@@ -717,3 +717,43 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - Diskte bağımsız yakalanan tutarsızlık: `drought_spi_national_v2_params_npz` kayıt yolu hatalı (`ARTIFACT_NOT_FOUND`), gerçek aktif dosya `era5_land_prcp_1991_2020_v2_fitted_parameters.npz` (`8,75 MiB`).
 - **Korunan Sınırlar:** `apps/web/` = `0`, `apps/api/` = `0`, migration = `0`, `main` merge yapılmadı, Wildfire PR #69/Kaggle/Drive ve tüm worktree/DB'ler korundu, Graphify `NOT_RUN`.
 - **Sonraki Adım (Kullanıcı Açık Onayıyla):** **`MODEL-01`** ([MODEL_01_IMPLEMENTATION_HANDOFF.md](reports/MODEL_01_IMPLEMENTATION_HANDOFF.md)); onay olmadan başlatılmaz.
+
+
+
+## MODEL_01_NATIONAL_SHARED_DATA_HANDOFF (2026-12-29)
+
+- **Tarih ve ajan:** 29 Aralık 2026 · Google Antigravity · Dal `antigravity/model01-national-shared-data` (Worktree `AFET360-Model-01`, taban PR #72 `d890435fa91e06f42359e23f402a275be5c5b186`, Full CI `52537249978` SUCCESS).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`MODEL_NOT_TRAINED`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `MODEL-02 NOT_STARTED`).
+- **Teslimatlar:**
+  - `scripts/model01_shared_data_prep.py` (CPU-only `<=2` thread, Peak RSS `200,15 MiB`, `12,037 sn`, boş disk `65,68 GiB`) + `tests/integration/test_model01_shared_data.py`.
+  - **MODEL-01A (ERA5):** `3/3` smoke `VERIFIED_COMPLETE` (`0 B` tekrar); `0/105` ulusal tamamlandı, `1/105` (`era5_tr_tmax_1991`, CDS ID `8b078231-32d7-40c8-ab24-217fd84a32e9`) ECMWF CDS sunucusunda `RUNNING` (`MAX_CONCURRENT_CDS_REQUESTS=1`, `verify=True`, `PARTIAL / IN_PROGRESS_PROVIDER_QUEUE`). Kalan MET-3 bütçesi: `1,180 GiB` toplam / `1.023,92 MiB` `era5_core`. `3/3` pakette 13/13 QA PASS (`Tmax>=Tmin` `1.085/1.085`, `0` ihlal); `DROUGHT-2R` aylık provenance (`2a6ab492...`) izole korundu.
+  - **MODEL-01B (Ulusal DEM Planı — `0 B` indirme):** `63/118` (`%53,39`) benzersiz GLO-30 paftası mevcut (`18` tam, `50` kısmi, `13` paftasız il; `4` duplicate = `120,06 MiB` fazlalık); `55` eksik pafta (`~1,44 GiB` GLO-30) için 4 bölgesel paketlik onay bekleyen plan oluşturuldu (`DSM` vs `DTM`, `EGM2008`).
+  - **MODEL-01C (Referans Model Hazırlığı — `0 B` transfer, `0` yeni ML eğitimi):** `DR-P1`, `EQ-P1/P2`, `LS-P1`, `AV-P1`, `TS-P1/P2` için `16/16` aktif artifact SHA-256 doğrulandı; `WF-P1` (`PENDING_WILDFIRE_DATASET`, PR #69 / Drive / VIIRS `0 B`) tam izole korundu.
+  - 9 zorunlu teslim belgesi (`MODEL_01_ERA5_ACQUISITION_REPORT.md` .. `MODEL_02_TRAINING_HANDOFF.md`) + `PROJECT_STATUS.md` & `AGENT_HANDOFF.md` güncellendi.
+- **Korunan Sınırlar:** `apps/web/` = `0`, migration = `0`, `main` merge = `0`, Wildfire PR #69/Kaggle/Drive dokunulmadı, Graphify `NOT_RUN`.
+- **Sonraki Adım (Kullanıcı Açık Onayıyla):** ERA5 CDS `8b078231-32d7-40c8-ab24-217fd84a32e9` resume / Colab seri çekim + **`MODEL-02`** ([MODEL_02_TRAINING_HANDOFF.md](reports/MODEL_02_TRAINING_HANDOFF.md)); kullanıcı açık onayı olmadan model eğitimi veya yeni büyük veri indirmesi başlatılmaz.
+
+
+## MODEL_01R_NATIONAL_SHARED_DATA_COMPLETION_HANDOFF (2026-12-30)
+
+- **Tarih ve ajan:** 30 Aralık 2026 · Google Antigravity · Dal `antigravity/model01-national-shared-data` (Worktree `AFET360-Model-01`, PR #73 · Başlangıç HEAD `6c30d2caa5604067d4fa4d00dc45fd38a1a2435c`, Full CI `52543268338` SUCCESS).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`MODEL_NOT_TRAINED`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `MODEL-02 NOT_STARTED`).
+- **Teslimatlar:**
+  - `scripts/model01r_national_completion.py` + `tests/integration/test_model01r_national_completion.py` (`7/7 PASS`).
+  - **ERA5 Günlük Ulusal Arşiv:** `3/3` smoke (`0 B` tekrar) + **`2/105`** ulusal (`era5_tr_tmax_1991` `8b078231-...` + `era5_tr_tmin_1991` `9b960726-...`; `3.061.947 B`, `Tmax>=Tmin` `778.545/778.545` `0` ihlal) `VERIFIED_COMPLETE`; **`1/105`** `QUEUED` (`era5_tr_prcp_1991`, `27df0cb6-2b05-4001-bacf-3d27020e20d7`); `102/105` `NOT_SUBMITTED`; MET-3 defteri `78.390.210 B / 1,25 GiB`.
+  - **Ulusal Copernicus DEM GLO-30:** `63/63` mevcut pafta SHA-256 doğrulandı (`4` duplicate `120,06 MiB` tekrar indirilmedi); `N37E031` smoke kapısı PASS; **`43`** yeni GLO-30 paftası (`1.716.947.903 B` / **`1,5990 GiB <= 1,6000 GiB`**, `0 B` retry, GLO-90 fallback yok) indirildi; toplam **`106 / 118` (`%89,83`)** pafta; 81 il kapsamı **`65` tam / `14` kısmi / `2` eksik** (Ardahan, Iğdır); kalan `12` `DEM-BATCH-4` paftası (`~0,50 GiB`) için kullanıcı onayı beklenir.
+  - **Ortak Ulusal Arazi Özellikleri:** `106/106` pafta 6-bantlı 30 m GeoTIFF (`8,57 GiB` `.local/`, `358/424` halo, `0` kenar NoData, Peak OS RSS `1.686,46 MiB <= 2 GiB`, boş disk `47,38 GiB >= 5 GiB`, `1.883,43 sn`) + `shared_terrain_registry.json` (`8` afet, `DSM != DTM`, `EGM2008`).
+  - **Wildfire `WF-DATASET-R3` & 8 Afet:** Kullanıcı Kaggle kanıtı (`227.168` örnek, `595` pos, `156.835` neg, `69.738` hariç, `439` olay grubu, `0` sızıntı, `0 B` VIIRS) `drive_files_independently_verified=false` notuyla kaydedildi; PR #69 ve LightGBM güvenlik engeli korundu.
+  - **10 Zorunlu Belge:** `MODEL_01R_ERA5_COMPLETION_REPORT.md`, `MODEL_01R_NATIONAL_DEM_REPORT.md`, `MODEL_01R_TERRAIN_FEATURE_REPORT.md`, `MODEL_01R_SHARED_ARTIFACT_REGISTRY.md`, `MODEL_01R_WILDFIRE_DATASET_EVIDENCE_REPORT.md`, `MODEL_01R_EIGHT_HAZARD_READINESS_MATRIX.md`, `MODEL_01R_REMAINING_DATA_GAPS.md`, `MODEL_01R_RESOURCE_USAGE_REPORT.md`, `MODEL_01R_ACCEPTANCE_MATRIX.md`, `MODEL_02_TRAINING_HANDOFF.md`.
+- **Korunan Sınırlar:** `apps/web/` = `0`, migration = `0`, `main` merge = `0`, Graphify = `NOT_RUN`, kalıcı kullanıcı DB yazımı = `0`.
+- **Sonraki Adım (Kullanıcı Açık Onayıyla):** (1) Kalan `12` DEM paftası (`~0,50 GiB`) ve/veya ERA5 seri devamı (`27df0cb6-...`), (2) **`MODEL-02`** ([MODEL_02_TRAINING_HANDOFF.md](reports/MODEL_02_TRAINING_HANDOFF.md)) başlangıç onayı.
+
+
+## MODEL_01R_FINAL_HANDOFF (2026-12-30)
+
+- **Tarih ve ajan:** 30 Aralık 2026 · Google Antigravity · Dal `antigravity/model01-national-shared-data` (PR #73 · Başlangıç `e31fa066ea9d17a0703faec9717014ef3ee2fb5f`, CI `52723479698` SUCCESS).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`MODEL_NOT_TRAINED`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `MODEL-02 NOT_STARTED`).
+- **Ulusal DEM & Artımlı Arazi:** `8` yeni `DEM-BATCH-4` paftası (`0,3036 GiB <= 0,6000 GiB`, `0 B` retry) + `4` upstream `404` sınır paftası (`N39E044`, `N40E043`, `N40E044`, `N41E043`, GLO-90 fallback yok) → **`114 / 118` (`%96,61`)** = erişilebilir kamu GLO-30 `%100`; 81 il **`76` tam / `5` kısmi / `0` eksik**. Artımlı `20` pafta (`8` yeni + `12` etkilenen komşu halo) üretildi → `114/114` 6-bantlı 30 m yığın (`9,39 GiB` `.local/`, `396/456` halo, Peak RSS `1.687,47 MiB`, boş disk `45,25 GiB`).
+- **ERA5:** `3/3` smoke + `2/105` ulusal korundu; `era5_tr_prcp_1991` (`27df0cb6-2b05-4001-bacf-3d27020e20d7`) CDS `QUEUED`.
+- **MODEL-02 Kaggle Devri:** [MODEL_01R_FINAL_REPORT.md](reports/MODEL_01R_FINAL_REPORT.md) ve [MODEL_02_KAGGLE_TRAINING_HANDOFF.md](reports/MODEL_02_KAGGLE_TRAINING_HANDOFF.md) teslim edildi; `0 B` VIIRS, `0 B` GFS, `apps/web/` = `0`, migration = `0`, main merge = `0`, Graphify = `NOT_RUN`.
+- **Sonraki Adım:** Kullanıcı açık onayıyla **`MODEL-02`** (Kaggle merkezi eğitim oturumları).
