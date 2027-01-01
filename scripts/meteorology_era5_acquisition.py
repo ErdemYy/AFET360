@@ -190,7 +190,10 @@ def _next_not_submitted_package_id(runner: Era5AcquisitionRunner) -> str | None:
     var_order = {"tmax": 0, "tmin": 1, "prcp": 2}
     candidates: list[tuple[int, int, str]] = []
     for pkg_id, rec in runner.national_records.items():
-        if rec.request_state == CdsRequestState.NOT_SUBMITTED and not rec.cds_request_id:
+        if (
+            rec.request_state == CdsRequestState.NOT_SUBMITTED
+            and not rec.cds_request_id
+        ):
             parts = pkg_id.split("_")
             yr = int(parts[-1]) if parts[-1].isdigit() else 9999
             v_rank = var_order.get(parts[2] if len(parts) >= 4 else "", 9)
@@ -219,7 +222,9 @@ def _run_durable_loop(runner: Era5AcquisitionRunner, args: argparse.Namespace) -
         return 0
 
     if not runner.smoke_gate_passed():
-        raise RuntimeError("Smoke gate (3/3 VERIFIED_COMPLETE) must pass before national run-loop.")
+        raise RuntimeError(
+            "Smoke gate (3/3 VERIFIED_COMPLETE) must pass before national run-loop."
+        )
 
     lease_path = _acquire_worker_lease(work_dir, force=bool(args.force_lease))
     started_mono = time.monotonic()
@@ -234,18 +239,25 @@ def _run_durable_loop(runner: Era5AcquisitionRunner, args: argparse.Namespace) -
                 stop_reason = "GRACEFUL_STOP_SIGNAL"
                 stop_path.unlink(missing_ok=True)
                 break
-            if args.max_runtime_minutes > 0.0 and (time.monotonic() - started_mono) >= args.max_runtime_minutes * 60.0:
+            if (
+                args.max_runtime_minutes > 0.0
+                and (time.monotonic() - started_mono) >= args.max_runtime_minutes * 60.0
+            ):
                 stop_reason = "MAX_RUNTIME_REACHED"
                 break
             if verified_this_session >= int(args.max_packages):
                 stop_reason = "MAX_PACKAGES_REACHED"
                 break
 
-            # Enforce 1 GiB ERA5 sub-budget before any new transfer
+            # Enforce 1 GiB ERA5 sub-budget and total transfer budget before any new transfer
             summary = runner.status_summary()
-            era5_used = int(summary["transfer_budget"]["bytes_by_category"].get("era5_core", 0))
-            era5_cap = int(summary["transfer_budget"].get("max_era5_core_bytes", 1_073_741_824))
-            if era5_used >= era5_cap:
+            budget = summary["transfer_budget"]
+            era5_used = int(budget["used_by_category"].get("era5_core", 0))
+            era5_cap = int(budget["max_era5_core_bytes"])
+            era5_remaining = int(budget["remaining_era5_core_bytes"])
+            total_used = int(budget["used_total_bytes"])
+            total_cap = int(budget["max_total_bytes"])
+            if era5_used >= era5_cap or era5_remaining <= 0 or total_used >= total_cap:
                 stop_reason = "ERA5_BUDGET_CAP_REACHED"
                 break
 
@@ -270,7 +282,11 @@ def _run_durable_loop(runner: Era5AcquisitionRunner, args: argparse.Namespace) -
                     verified_this_session += 1
                     backoff_s = max(5.0, float(args.poll_initial_seconds))
                     continue
-                if updated.request_state in {CdsRequestState.QUEUED, CdsRequestState.RUNNING, CdsRequestState.AVAILABLE}:
+                if updated.request_state in {
+                    CdsRequestState.QUEUED,
+                    CdsRequestState.RUNNING,
+                    CdsRequestState.AVAILABLE,
+                }:
                     time.sleep(backoff_s)
                     backoff_s = min(max_backoff_s, backoff_s * 1.5)
                     continue
@@ -280,9 +296,15 @@ def _run_durable_loop(runner: Era5AcquisitionRunner, args: argparse.Namespace) -
             next_pkg = _next_not_submitted_package_id(runner)
             if next_pkg is None:
                 verified_total = sum(
-                    1 for r in runner.national_records.values() if r.request_state == CdsRequestState.VERIFIED_COMPLETE
+                    1
+                    for r in runner.national_records.values()
+                    if r.request_state == CdsRequestState.VERIFIED_COMPLETE
                 )
-                stop_reason = "COMPLETED_105_OF_105" if verified_total == 105 else "NO_MORE_NOT_SUBMITTED_BUT_INCOMPLETE"
+                stop_reason = (
+                    "COMPLETED_105_OF_105"
+                    if verified_total == 105
+                    else "NO_MORE_NOT_SUBMITTED_BUT_INCOMPLETE"
+                )
                 break
 
             res = runner.submit_single_request(
@@ -303,7 +325,9 @@ def _run_durable_loop(runner: Era5AcquisitionRunner, args: argparse.Namespace) -
 
     final_summary = runner.status_summary()
     verified_total = sum(
-        1 for r in runner.national_records.values() if r.request_state == CdsRequestState.VERIFIED_COMPLETE
+        1
+        for r in runner.national_records.values()
+        if r.request_state == CdsRequestState.VERIFIED_COMPLETE
     )
     print(
         json.dumps(
@@ -500,7 +524,11 @@ def main(argv: list[str] | None = None) -> int:
         stop_path = args.work_dir / "era5_worker.stop"
         stop_path.parent.mkdir(parents=True, exist_ok=True)
         stop_path.write_text(dt.datetime.now(dt.UTC).isoformat(), encoding="utf-8")
-        print(json.dumps({"command": "stop", "stop_signal_written": str(stop_path)}, indent=2))
+        print(
+            json.dumps(
+                {"command": "stop", "stop_signal_written": str(stop_path)}, indent=2
+            )
+        )
         return 0
 
     if args.command == "run-loop":
