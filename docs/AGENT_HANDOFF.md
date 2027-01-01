@@ -875,3 +875,12 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Raporlar:** `docs/reports/MODEL_02_SECURITY_FIX_REPORT.md`, `docs/reports/MODEL_02_MET_ACQUISITION_RESUME_GUIDE.md`, `docs/reports/MODEL_02R_FL_REPORT.md` (8-afet matrisi + yeni veri ihtiyaç listesi dahil).
 - **Doğrulama:** `ruff=0`, `mypy --strict=0` (19 dosya), `pytest` `39 PASS, 3 SKIPPED`, `pnpm audit=0`, frontend lint/typecheck/vitest/build PASS.
 - **Korunan Sınırlar:** Önceki 7 afet korundu; `apps/web/=0`; migration `0`; main merge yok; yeni ham VIIRS/DEM/GFS `0 B`; `lightgbm_blocked=true`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`.
+
+
+## Oturum Devri — Antigravity (MODEL-03A Kapanış Envanteri, Ulusal Genişleme & Kabul Planı, 1 Ocak 2027)
+
+- **Dal / PR:** `antigravity/model02-multihazard-kaggle-training` (PR #74 · `d16cec73ab0fbe03b154ee73b9cdb85b8285c541` hotfix üzeri).
+- **Teslim Edilen 6 Plan/Envanter Belgesi (`docs/reports/`):** `MODEL_02_FINAL_RESEARCH_INVENTORY.md`, `MODEL_03_NATIONAL_EXPANSION_PLAN.md`, `MODEL_03_DATA_ACQUISITION_MATRIX.md`, `MODEL_03_MODEL_IMPROVEMENT_PLAN.md`, `MODEL_03_SCIENTIFIC_ACCEPTANCE_GATES.md`, `MODEL_03_RESOURCE_BUDGET.md`.
+- **ERA5 İzolasyonu (Salt Okunur):** `4/105 VERIFIED_COMPLETE`, `1/105 QUEUED` (`era5_tr_tmin_1992`), `100/105 NOT_SUBMITTED`, `lease=True`. Aktif kullanıcı `run-loop` sürecine dokunulmadı.
+- **Korunan Sınırlar:** Mevcut 8 afet araştırma çıktısı korundu; yeni eğitim veya yeni büyük veri edinimi başlatılmadı (`0 B`); `apps/web/=0`; migration `0`; main merge yok; `lightgbm_blocked=true`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`.
+- **Sonraki Adım (Kullanıcı Onayıyla):** En yüksek `0 B` getirili adım olan `DR-P2` (81 il + 115 havza ayrı SPI/SPEI/SSMI/SRI zaman serisi, train-only refit + embargo) veya `WF-P1R` (mevcut veriyle kalibrasyon + dengesizlik + olay-bazlı değerlendirme) yahut P1 açık veri edinimlerinden birinin (`M03-DATA-02..04`) onayı.

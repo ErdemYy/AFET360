@@ -634,3 +634,17 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **ERA5 Sürekli Edinim & Resume (`MODEL_02_MET_ACQUISITION_RESUME_GUIDE.md`):** `era5_tr_tmax_1992` (`a0481472-0bab-40ed-890d-50aa2a7edd5e`) indirildi ve **`VERIFIED_COMPLETE`** (`1.530.564 B`, SHA-256 `40be3d14d66ddcadc6ec99b055e4a55d681039d753b0c0a8c9190e97164eb194`) → **`4/105 VERIFIED_COMPLETE`**, `0 QUEUED`, `101 NOT_SUBMITTED`, `5.817.835 B / 1.073.741.824 B` (`%0,54`). `scripts/meteorology_era5_acquisition.py`'ye tek-işçi kilidi, atomik checkpoint, üstel geri çekilme ve güvenli durdurmalı `run-loop` / `stop` komutları eklendi.
 - **Sel/Taşkın Denetimi & Fiziksel Hidrolojik Araştırma (`scripts/afet360_training/flood_hydrology.py`, `MODEL_02R_FL_REPORT.md`):** FL-1/FL-2/FL-3R salt okunur denetlendi (`239` HydroBASINS L6, `49.900` HydroRIVERS, `61` DFO lisans engelli & kaba poligon, `2` CEMS yaklaşık nokta, `0` onaylı olay, `0` negatif, `0` DSİ/GloFAS, `5/5` FL-3R kriteri FAIL). Ayrıştırılmış fiziksel morfometrik araştırma (`fl-hydro-research-20270101T122412Z-e6710f25`, `0.328 s`, Peak RSS `50.094 MiB`, round-trip `0.0`, NPZ SHA-256 `3f473626bdaa3c67ffa3c01909b28c148ae28899e1f823e6c625c42acea09608`) tamamlandı; 8 afetlik güncel yeterlilik matrisi ve yeni veri ihtiyaç listesi raporlandı.
 - **Doğrulama:** `ruff=0`, `mypy --strict=0` (`19` dosya), `pytest` `39 PASS, 3 SKIPPED`, `pnpm audit=0`.
+
+
+## MODEL-03A: MODEL-02 Kapanışı, Ulusal Veri Yeterliliği ve Bilimsel Kabul Planı (1 Ocak 2027)
+
+- **Durum:** **`PLANNING_ONLY_NO_EXECUTION`** · `REVIEW_REQUIRED` *(Açık kullanıcı onayı olmadan yeni model eğitimi veya yeni büyük veri edinimi başlatılmaz; `0 B` yeni indirme, `apps/web=0`, `migration=0`, `main_merge=0`, `lightgbm_blocked=true`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`).*
+- **MODEL-02 Kapanış Envanteri (`MODEL_02_FINAL_RESEARCH_INVENTORY.md`):** Sekiz afetin gerçek araştırma çıktıları yöntem sınıflarına (Denetimli/PU ML, İstatistiksel Zaman Serisi/Sismoloji, Fiziksel Simülasyon, Fiziksel Kural Tabanlı/Morfometrik) ayrılarak SHA-256, kapsam, performans ve açık sınırlamalarıyla kaydedildi; sekiz araştırma çıktısı operasyonel model olarak sunulmadı.
+- **Aktif ERA5 Edinim İzolasyonu (Salt Okunur):** `4/105 VERIFIED_COMPLETE`, `1/105 QUEUED` (`era5_tr_tmin_1992`, `a96a1f69-a870-4db3-bc89-7d5b6142cc19`), `100/105 NOT_SUBMITTED`, `era5_worker.lease.json = True`. Aktif kullanıcı `run-loop` sürecine müdahale edilmedi.
+- **MODEL-03 Planlama Belgeleri:**
+  - [MODEL_02_FINAL_RESEARCH_INVENTORY.md](reports/MODEL_02_FINAL_RESEARCH_INVENTORY.md)
+  - [MODEL_03_NATIONAL_EXPANSION_PLAN.md](reports/MODEL_03_NATIONAL_EXPANSION_PLAN.md) (`DR-2R..10` ile `0 B` yeni indirmeli 81 il + 115 havza genişleme fizibilitesi, `FL` GloFAS/CEMS vs kısıtlı DSİ/AFAD ayrımı, diğer 6 afetin ulusal fizibilitesi)
+  - [MODEL_03_DATA_ACQUISITION_MATRIX.md](reports/MODEL_03_DATA_ACQUISITION_MATRIX.md) (P0–P3 öncelik, lisans, hacim, kabul kriteri, onay kapısı)
+  - [MODEL_03_MODEL_IMPROVEMENT_PLAN.md](reports/MODEL_03_MODEL_IMPROVEMENT_PLAN.md) (`0 B` mevcut veri iyileştirmeleri — `DR-P2`, `WF-P1R` kalibrasyon/dengesizlik/olay-bazlı değerlendirme — ve yeni veri gerektiren iyileştirmeler ayrı)
+  - [MODEL_03_SCIENTIFIC_ACCEPTANCE_GATES.md](reports/MODEL_03_SCIENTIFIC_ACCEPTANCE_GATES.md)
+  - [MODEL_03_RESOURCE_BUDGET.md](reports/MODEL_03_RESOURCE_BUDGET.md)
