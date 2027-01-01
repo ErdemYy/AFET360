@@ -940,3 +940,12 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Teslimatlar:** `scripts/afet360_training/ewds_glofas_acquisition.py`, `scripts/flood_glofas_ewds_acquisition.py`, `tests/integration/test_model03d_acq01_ewds.py`, 7 adet `docs/reports/MODEL_03D_ACQ01_*.md` raporu ve `WF-P1R` gerçek Kaggle sonucu (`wf-p1r-20270101T152426Z-48e16fb2`) envanter kaydı.
 - **Korunan Sınırlar:** Aktif ERA5 `run-loop`/`.cdsapirc`, önceki modeller ve Kaggle artifact'ları, `0 B` VIIRS/DEM/GFS, `0` frontend / `0` migration, `LightGBM` engeli, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `validated_inundation_prediction=false` ve `main` merge yasağı korundu.
 - **Sonraki Kullanıcı Kararı:** 46 yıllık (`1980–2025`) GloFAS v5 ulusal arşivi için `~1,07 GiB` (`1,20 GiB` tavan) bütçe onayı veya `<= 300 MiB` (`2014–2025`, `12` yıl) kapsam seçimi.
+
+
+## MODEL_03D_ACQ02_NATIONAL_GLOFAS_HANDOFF (2027-01-01)
+
+- **Ajan / Dal / PR:** Google Antigravity · `antigravity/model02-multihazard-kaggle-training` (PR #74 · `583b7c5` checkpoint'inden devam).
+- **Durum:** **`INCOMPLETE`** (`smoke_2024_07` `VERIFIED_COMPLETE` `2,0247 MiB`; `glofas_v5_tr_dis24_1980` `RUNNING` Request ID `ca2c674c-1bab-4d03-9ca0-75cc2c41f90d`; `45/46` yıllık paket `NOT_SUBMITTED`; bütçe `1,20 GiB` audit kayıtlı; `lease_active=false`).
+- **Teslimatlar:** Güncellenen `ewds_glofas_acquisition.py`, `flood_glofas_ewds_acquisition.py` (`run-loop`, `status`, `stop`, `resume`, `verify`), genişletilmiş `test_model03d_acq01_ewds.py` ve 4 adet `docs/reports/MODEL_03D_ACQ02_*.md` raporu.
+- **Korunan Sınırlar:** Aktif ERA5 `run-loop` (PID `34732`), `.cdsapirc`, önceki modeller ve Kaggle `WF-P1R` artifact'ları, `0 B` VIIRS/DEM/GFS/Sentinel-1, `0` frontend / `0` migration, `FL-P1..P4` `OPERATIONAL_BLOCKED` ve `main` merge yasağı korundu.
+- **Sonraki Kullanıcı İşlemi:** Ayrı PowerShell 5.1 penceresinde `MODEL_03D_ACQ02_POWERSHELL_GUIDE_TR.md` içindeki `resume`/`run-loop` komutunu başlatmak ve `46/46` tamamlandığında `verify` çalıştırmak.

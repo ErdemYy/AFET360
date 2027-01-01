@@ -719,3 +719,11 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - Run ID: `wf-p1r-20270101T152426Z-48e16fb2` · `COMPLETED_WF_P1R_RESEARCH_RUN` · Seçilen algoritma: `random_forest_undersampled_prior_corrected` (`uncalibrated`) · `36/36` partisyon, `227.168` örnek, `34` Drive artifact, round-trip `1.4432899320127035e-15`.
   - Test PR-AUC `0,016808`, Spatial Holdout PR-AUC `0,038574`, F2 Recall `0,280488`, Precision `0,039049`, Brier Score `0,002912`, BSS `0,006385`. Muğla pilot araştırma statüsü, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false` korunur.
 - **Raporlar:** `docs/reports/MODEL_03D_ACQ01_{EWDS_ACCESS_REPORT,GLOFAS_ACQUISITION_REPORT,DATA_QUALITY_REPORT,NATIONAL_COVERAGE_REPORT,RESUME_GUIDE_TR,RESOURCE_REPORT,ACCEPTANCE_MATRIX}.md`.
+
+
+## MODEL-03D-ACQ-02: Ulusal GloFAS v5 (`1980–2025`, `1,20 GiB`) Sürekli Edinim Devri (1 Ocak 2027)
+
+- **Durum:** **`INCOMPLETE`** (`1/1` smoke `VERIFIED_COMPLETE` korundu, `glofas_v5_tr_dis24_1980` EWDS Request ID `ca2c674c-1bab-4d03-9ca0-75cc2c41f90d` **`RUNNING`** olarak checkpoint'e kaydedildi, `45/46` yıllık paket `NOT_SUBMITTED`; `FL-P1..P4` **`OPERATIONAL_BLOCKED`**).
+- **Audit Kayıtlı Bütçe Geçişi:** `314.572.800 B` (`300 MiB`) → **`1.288.490.188 B` (`1,20 GiB`)** (`USER_OPTION_A_MODEL_03D_ACQ02`; kümülatif `2.123.014 B` smoke transferi sıfırlanmadan korundu; kalan bütçe `1.286.367.174 B`).
+- **Dayanıklı Altyapı & PowerShell 5.1 Komutları:** `ewds_glofas_acquisition.py` ve `flood_glofas_ewds_acquisition.py` üzerine `verify`, disk/RAM preflight (`19,933 GiB` boş disk, `38,633 MiB` RSS), `30–300 s` geri çekilme, kanonik grid `(200, 500)` / artık yıl `365/366` (`16.802` gün) QA kapıları eklendi. ERA5 `.cdsapirc` ve PID `34732` dokunulmadı.
+- **Raporlar:** `docs/reports/MODEL_03D_ACQ02_{NATIONAL_GLOFAS_REPORT,POWERSHELL_GUIDE_TR,ARCHIVE_QA,RESOURCE_REPORT}.md`.

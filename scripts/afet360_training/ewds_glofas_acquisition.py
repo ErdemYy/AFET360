@@ -1,23 +1,27 @@
-"""MODEL-03D-ACQ-01: Independent, Crash-Resilient Copernicus EWDS GloFAS v5 Acquisition Engine.
+"""MODEL-03D-ACQ-01 / ACQ-02: Independent, Crash-Resilient Copernicus EWDS GloFAS v5 Acquisition Engine.
 
 Strictly isolated from ERA5 CDS acquisition:
-- Reads ONLY `~/.ewdsapirc` (NEVER reads/modifies `~/.cdsapirc` or ERA5 lease/checkpoint).
+- Reads ONLY `~/.ewdsapirc` (NEVER reads/modifies `~/.cdsapirc`, ERA5 PID, or ERA5 lease/checkpoint).
 - Never prints, logs, or persists API keys.
 - Single-worker lease (`ewds_worker.lease.json`), single active EWDS request, Request ID tracking.
-- Hard transfer ceilings: `10 MiB` smoke cap, `300 MiB` total transfer cap (fail-closed).
-- Atomic writes (`.part` -> rename), duplicate download guard, independent streaming SHA-256.
-- Scientific NetCDF QA (coordinates, 0.05 deg resolution, time axis, m3/s units, non-negativity,
-  ocean/land accounting, 46-year 1980-2025 compressed & uncompressed projection, and GloFAS v4 vs v5
-  comparison at the 4 FL-1 pilot river mainstems).
+- Audit-logged budget transition: initial `300 MiB` -> user-approved Option A `1.20 GiB` (1,288,490,188 B)
+  without resetting cumulative transfer counters (`smoke_2024_07` 2,123,014 B preserved).
+- Controlled 30-300 s exponential backoff polling, atomic writes (`.part` -> rename), duplicate
+  request/download guards, disk & RAM preflight checks, and `verify` archive integrity command.
+- Scientific NetCDF QA: canonical grid fingerprint `(200, 500)`, `0.05 deg`, `lat [34.025, 43.975]`,
+  `lon [23.025, 47.975]`, exact `365`/`366` days (`16,802` days across 1980-2025), `avg_dis` units
+  `m**3 s**-1`, zero negative values, valid land fraction, and independent ZIP/NetCDF SHA-256.
 - GloFAS reanalysis is NEVER presented as DSİ AGİ gauge observations or operational flood forecasts.
 """
 
 from __future__ import annotations
 
+import calendar
 import datetime as dt
 import hashlib
 import json
 import os
+import shutil
 import time
 import zipfile
 from dataclasses import dataclass
@@ -27,6 +31,7 @@ from typing import Any
 import httpx
 import numpy as np
 
+from .engine import measure_peak_rss_mib
 from .security import compute_sha256
 
 EWDS_DEFAULT_URL = "https://ewds.climate.copernicus.eu/api"
@@ -39,11 +44,20 @@ GLOFAS_TIMESPAN = "time_mean"
 
 # Turkey + transboundary basins [North, West, South, East]
 TURKEY_EWDS_AREA_NWSE: list[float] = [44.0, 23.0, 34.0, 48.0]
+CANONICAL_GRID_SHAPE_YX: tuple[int, int] = (200, 500)
+CANONICAL_LAT_RANGE: tuple[float, float] = (34.025, 43.975)
+CANONICAL_LON_RANGE: tuple[float, float] = (23.025, 47.975)
+
 GLOFAS_V5_FIRST_YEAR = 1980  # Verified via EWDS constraints (1979 is v4 only)
 GLOFAS_V5_LAST_YEAR = 2025
+GLOFAS_V5_EXPECTED_YEARLY_PACKETS = 46
+GLOFAS_V5_EXPECTED_TOTAL_DAYS = sum(
+    366 if calendar.isleap(y) else 365 for y in range(GLOFAS_V5_FIRST_YEAR, GLOFAS_V5_LAST_YEAR + 1)
+)  # 16,802 days
 
 EWDS_SMOKE_CAP_BYTES = 10 * 1024 * 1024  # 10 MiB
-EWDS_TOTAL_CAP_BYTES = 300 * 1024 * 1024  # 300 MiB
+EWDS_TOTAL_CAP_BYTES = 300 * 1024 * 1024  # 300 MiB (ACQ-01 initial cap)
+EWDS_NATIONAL_CAP_BYTES = int(1.20 * 1024 * 1024 * 1024)  # 1.20 GiB = 1,288,490,188 B (ACQ-02 Option A)
 
 DEFAULT_EWDS_WORK_DIR = Path(".local/research/flood/glofas_v5")
 
@@ -126,6 +140,7 @@ def _build_default_checkpoint() -> dict[str, Any]:
         "area_nwse": TURKEY_EWDS_AREA_NWSE,
         "smoke_cap_bytes": EWDS_SMOKE_CAP_BYTES,
         "total_cap_bytes": EWDS_TOTAL_CAP_BYTES,
+        "budget_audit_log": [],
         "total_transfer_bytes": 0,
         "smoke_transfer_bytes": 0,
         "created_at_utc": dt.datetime.now(dt.UTC).isoformat(),
@@ -145,7 +160,6 @@ def inspect_glofas_netcdf_qa(
 
     nc_path = downloaded_path
     uncompressed_bytes = downloaded_path.stat().st_size
-    extracted_dir: Path | None = None
 
     if zipfile.is_zipfile(downloaded_path):
         extracted_dir = downloaded_path.parent / f"{downloaded_path.stem}_extracted"
@@ -163,14 +177,18 @@ def inspect_glofas_netcdf_qa(
         var_names = list(ds.data_vars)
         if not var_names:
             raise ValueError("NetCDF contains no data variables.")
-        vname = "dis24" if "dis24" in ds.data_vars else var_names[0]
+        vname = "avg_dis" if "avg_dis" in ds.data_vars else ("dis24" if "dis24" in ds.data_vars else var_names[0])
         da = ds[vname]
         units = str(da.attrs.get("units", "unknown"))
         long_name = str(da.attrs.get("long_name", ""))
 
         lat_name = "latitude" if "latitude" in ds.coords else "lat"
         lon_name = "longitude" if "longitude" in ds.coords else "lon"
-        time_name = "valid_time" if "valid_time" in ds.coords else ("time" if "time" in ds.coords else list(da.dims)[0])
+        if lat_name not in ds.coords or lon_name not in ds.coords:
+            raise ValueError("NetCDF missing latitude/longitude coordinates.")
+        time_name = "valid_time" if "valid_time" in ds.coords else ("time" if "time" in ds.coords else "")
+        if not time_name or time_name not in ds.coords:
+            raise ValueError("NetCDF missing valid_time/time axis.")
 
         lats = np.asarray(ds[lat_name].values, dtype=np.float64)
         lons = np.asarray(ds[lon_name].values, dtype=np.float64)
@@ -179,22 +197,32 @@ def inspect_glofas_netcdf_qa(
 
         lat_step = round(float(np.median(np.abs(np.diff(lats)))), 4) if lats.size > 1 else 0.0
         lon_step = round(float(np.median(np.abs(np.diff(lons)))), 4) if lons.size > 1 else 0.0
+        lat_range = [round(float(np.min(lats)), 4), round(float(np.max(lats)), 4)]
+        lon_range = [round(float(np.min(lons)), 4), round(float(np.max(lons)), 4)]
+        grid_yx = (int(lats.size), int(lons.size))
+        grid_fingerprint_ok = (
+            grid_yx == CANONICAL_GRID_SHAPE_YX
+            and abs(lat_range[0] - CANONICAL_LAT_RANGE[0]) < 0.01
+            and abs(lat_range[1] - CANONICAL_LAT_RANGE[1]) < 0.01
+            and abs(lon_range[0] - CANONICAL_LON_RANGE[0]) < 0.01
+            and abs(lon_range[1] - CANONICAL_LON_RANGE[1]) < 0.01
+            and abs(lat_step - 0.05) < 0.005
+            and abs(lon_step - 0.05) < 0.005
+        )
+
         finite_mask = np.isfinite(vals)
         finite_vals = vals[finite_mask]
         neg_count = int(np.sum(finite_vals < 0.0))
         valid_cell_fraction = float(np.mean(finite_mask))
 
-        # Project 46-year (1980-2025 = 16,802 days) compressed & uncompressed archive size
         comp_bytes = downloaded_path.stat().st_size
         n_days_actual = int(len(times))
-        scale_46yr = 16802.0 / max(n_days_actual, 1)
+        scale_46yr = float(GLOFAS_V5_EXPECTED_TOTAL_DAYS) / max(n_days_actual, 1)
         proj_comp_mib = round((comp_bytes * scale_46yr) / (1024 * 1024), 2)
         proj_uncomp_mib = round((uncompressed_bytes * scale_46yr) / (1024 * 1024), 2)
 
-        # Optional GloFAS v4 vs v5 pilot comparison on overlapping dates
         v4_vs_v5: list[dict[str, Any]] = []
         if glofas_v4_npz_path is not None and glofas_v4_npz_path.is_file():
-            # Map pilot coordinates from MODEL-03D
             pilot_coords = {
                 "pilot-01-western-black-sea": (41.975006, 33.925003),
                 "pilot-02-meric-ergene": (41.625, 26.52501),
@@ -217,7 +245,6 @@ def inspect_glofas_netcdf_qa(
                     plat, plon = pilot_coords[pid]
                     la_i = int(np.argmin(np.abs(lats - plat)))
                     lo_i = int(np.argmin(np.abs(lons - plon)))
-                    # Handle possible extra singleton dims by squeezing
                     squeezed = np.squeeze(vals)
                     v5_series = squeezed[i5_arr, la_i, lo_i]
                     v4_series = d4_mat[p_idx, i4_arr]
@@ -242,20 +269,20 @@ def inspect_glofas_netcdf_qa(
         qa_passed = (
             n_days_actual == expected_days
             and neg_count == 0
-            and abs(lat_step - 0.05) < 0.005
-            and abs(lon_step - 0.05) < 0.005
+            and grid_fingerprint_ok
             and ("m" in units.lower() and "s" in units.lower())
             and finite_vals.size > 0
         )
 
         return {
             "qa_passed": bool(qa_passed),
+            "grid_fingerprint_ok": bool(grid_fingerprint_ok),
             "variable_name": vname,
             "long_name": long_name,
             "units": units,
             "shape": [int(x) for x in vals.shape],
-            "lat_range": [round(float(np.min(lats)), 4), round(float(np.max(lats)), 4)],
-            "lon_range": [round(float(np.min(lons)), 4), round(float(np.max(lons)), 4)],
+            "lat_range": lat_range,
+            "lon_range": lon_range,
             "lat_step_deg": lat_step,
             "lon_step_deg": lon_step,
             "days_actual": n_days_actual,
@@ -273,6 +300,7 @@ def inspect_glofas_netcdf_qa(
             "projected_46yr_compressed_mib": proj_comp_mib,
             "projected_46yr_uncompressed_mib": proj_uncomp_mib,
             "projected_46yr_fits_300mib_budget": proj_comp_mib <= 300.0,
+            "projected_46yr_fits_120gib_budget": proj_comp_mib <= (1.20 * 1024.0),
             "v4_vs_v5_pilot_comparison": v4_vs_v5,
             "nc_sha256": compute_sha256(nc_path),
             "downloaded_sha256": compute_sha256(downloaded_path),
@@ -297,9 +325,15 @@ class EwdsGlofasAcquisitionRunner:
         self.checkpoint_path = work_dir / "ewds_checkpoint.json"
         self.lease_path = work_dir / "ewds_worker.lease.json"
         self.stop_flag_path = work_dir / "ewds_stop.flag"
+        self.log_path = work_dir / "ewds_run_loop.log"
         self.data_dir = work_dir / "downloads"
         self.work_dir.mkdir(parents=True, exist_ok=True)
         self.data_dir.mkdir(parents=True, exist_ok=True)
+
+    def _log(self, msg: str) -> None:
+        line = f"[{dt.datetime.now(dt.UTC).strftime('%Y-%m-%dT%H:%M:%SZ')}] [EWDS] {msg}"
+        with self.log_path.open("a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
 
     def load_checkpoint(self) -> dict[str, Any]:
         if not self.checkpoint_path.is_file():
@@ -308,11 +342,60 @@ class EwdsGlofasAcquisitionRunner:
             ckpt["total_cap_bytes"] = self.total_cap_bytes
             _atomic_write_json(self.checkpoint_path, ckpt)
             return ckpt
-        return dict(json.loads(self.checkpoint_path.read_text(encoding="utf-8")))
+        ckpt = dict(json.loads(self.checkpoint_path.read_text(encoding="utf-8")))
+        ckpt.setdefault("budget_audit_log", [])
+        return ckpt
 
     def save_checkpoint(self, ckpt: dict[str, Any]) -> None:
         ckpt["updated_at_utc"] = dt.datetime.now(dt.UTC).isoformat()
         _atomic_write_json(self.checkpoint_path, ckpt)
+
+    def upgrade_budget_cap(self, new_cap_bytes: int, *, approved_by: str) -> dict[str, Any]:
+        """Audit-logged total budget cap upgrade that strictly preserves cumulative transfer counters."""
+        ckpt = self.load_checkpoint()
+        prev_cap = int(ckpt["total_cap_bytes"])
+        used_bytes = int(ckpt["total_transfer_bytes"])
+        if new_cap_bytes < used_bytes:
+            raise ValueError(
+                f"Cannot set budget cap ({new_cap_bytes} B) below already-used transfer ({used_bytes} B)."
+            )
+        if new_cap_bytes == prev_cap:
+            return ckpt
+        entry = {
+            "timestamp_utc": dt.datetime.now(dt.UTC).isoformat(),
+            "previous_cap_bytes": prev_cap,
+            "new_cap_bytes": new_cap_bytes,
+            "preserved_total_transfer_bytes": used_bytes,
+            "preserved_smoke_transfer_bytes": int(ckpt["smoke_transfer_bytes"]),
+            "approved_by": approved_by,
+        }
+        ckpt["total_cap_bytes"] = new_cap_bytes
+        ckpt.setdefault("budget_audit_log", []).append(entry)
+        self.save_checkpoint(ckpt)
+        self._log(f"Budget cap upgraded {prev_cap} B -> {new_cap_bytes} B (used={used_bytes} B, by={approved_by})")
+        return ckpt
+
+    def preflight_disk_and_memory_check(
+        self,
+        *,
+        min_free_gib: float = 3.0,
+        max_rss_mib: float = 2048.0,
+    ) -> dict[str, Any]:
+        """Verify sufficient disk space and bounded RAM before running national EWDS acquisition."""
+        usage = shutil.disk_usage(self.work_dir)
+        free_gib = round(usage.free / (1024**3), 3)
+        rss_mib = round(measure_peak_rss_mib(), 3)
+        ok = free_gib >= min_free_gib and rss_mib <= max_rss_mib
+        result = {
+            "preflight_passed": ok,
+            "free_disk_gib": free_gib,
+            "min_free_disk_gib": min_free_gib,
+            "current_peak_rss_mib": rss_mib,
+            "max_rss_mib": max_rss_mib,
+        }
+        if not ok:
+            raise RuntimeError(f"EWDS preflight check failed: {result}")
+        return result
 
     def acquire_lease(self) -> None:
         if self.lease_path.is_file():
@@ -331,6 +414,17 @@ class EwdsGlofasAcquisitionRunner:
             },
         )
 
+    def _touch_lease(self) -> None:
+        if self.lease_path.is_file():
+            _atomic_write_json(
+                self.lease_path,
+                {
+                    "pid": os.getpid(),
+                    "acquired_at_utc": dt.datetime.now(dt.UTC).isoformat(),
+                    "heartbeat_epoch": time.time(),
+                },
+            )
+
     def release_lease(self) -> None:
         if self.lease_path.is_file():
             self.lease_path.unlink(missing_ok=True)
@@ -343,28 +437,85 @@ class EwdsGlofasAcquisitionRunner:
         ckpt = self.load_checkpoint()
         pkts = ckpt["packets"]
         counts: dict[str, int] = {}
+        yearly_complete = 0
+        yearly_total = 0
         active_reqs: list[dict[str, Any]] = []
         for p in pkts.values():
             st = str(p["status"])
             counts[st] = counts.get(st, 0) + 1
+            if p["kind"] == "national_yearly":
+                yearly_total += 1
+                if st == "VERIFIED_COMPLETE":
+                    yearly_complete += 1
             if p.get("request_id") and st in ("SUBMITTED", "QUEUED", "RUNNING", "ACCEPTED"):
                 active_reqs.append({"packet_id": p["packet_id"], "request_id": p["request_id"], "status": st})
         return {
             "dataset_id": ckpt["dataset_id"],
             "system_version": ckpt["system_version"],
+            "archive_status": "COMPLETE" if yearly_complete == yearly_total and yearly_total == GLOFAS_V5_EXPECTED_YEARLY_PACKETS else "INCOMPLETE",
+            "yearly_packets_verified": yearly_complete,
+            "yearly_packets_expected": yearly_total,
             "counts_by_status": counts,
             "active_requests": active_reqs,
             "transfer_budget": {
                 "smoke_cap_bytes": ckpt["smoke_cap_bytes"],
                 "total_cap_bytes": ckpt["total_cap_bytes"],
+                "total_cap_gib": round(ckpt["total_cap_bytes"] / (1024**3), 4),
                 "smoke_used_bytes": ckpt["smoke_transfer_bytes"],
                 "total_used_bytes": ckpt["total_transfer_bytes"],
                 "total_used_mib": round(ckpt["total_transfer_bytes"] / (1024 * 1024), 4),
                 "remaining_bytes": ckpt["total_cap_bytes"] - ckpt["total_transfer_bytes"],
+                "budget_audit_entries": len(ckpt.get("budget_audit_log", [])),
             },
             "lease_active": self.lease_path.is_file(),
             "stop_flag_present": self.stop_flag_path.is_file(),
             "checkpoint_path": str(self.checkpoint_path),
+        }
+
+    def verify_archive(self) -> dict[str, Any]:
+        """Independently re-verify SHA-256 and QA metadata of all completed packets on disk."""
+        ckpt = self.load_checkpoint()
+        verified_yearly = 0
+        verified_yearly_days = 0
+        issues: list[str] = []
+        smoke_ok = False
+
+        for pid, p in sorted(ckpt["packets"].items()):
+            if p["status"] != "VERIFIED_COMPLETE":
+                continue
+            lf = Path(str(p.get("local_file") or ""))
+            if not lf.is_file():
+                issues.append(f"Missing local file for {pid}: {lf}")
+                continue
+            actual_sha = compute_sha256(lf)
+            if actual_sha.lower() != str(p.get("sha256", "")).lower():
+                issues.append(f"SHA-256 mismatch for {pid}")
+                continue
+            qa = p.get("qa_summary") or {}
+            if not qa.get("qa_passed"):
+                issues.append(f"QA not passed for {pid}")
+                continue
+            if p["kind"] == "smoke":
+                smoke_ok = True
+            elif p["kind"] == "national_yearly":
+                verified_yearly += 1
+                verified_yearly_days += int(qa.get("days_actual", 0))
+
+        is_complete = (
+            len(issues) == 0
+            and verified_yearly == GLOFAS_V5_EXPECTED_YEARLY_PACKETS
+            and verified_yearly_days == GLOFAS_V5_EXPECTED_TOTAL_DAYS
+        )
+        return {
+            "archive_status": "COMPLETE" if is_complete else "INCOMPLETE",
+            "smoke_verified_on_disk": smoke_ok,
+            "yearly_packets_verified_on_disk": verified_yearly,
+            "yearly_packets_expected": GLOFAS_V5_EXPECTED_YEARLY_PACKETS,
+            "verified_yearly_days": verified_yearly_days,
+            "expected_total_days": GLOFAS_V5_EXPECTED_TOTAL_DAYS,
+            "total_transfer_bytes": ckpt["total_transfer_bytes"],
+            "total_cap_bytes": ckpt["total_cap_bytes"],
+            "issues": issues,
         }
 
     def auth_check(self) -> dict[str, Any]:
@@ -412,6 +563,7 @@ class EwdsGlofasAcquisitionRunner:
         job_id = str(job.get("jobID") or job.get("id") or "")
         if not job_id:
             raise RuntimeError(f"EWDS submit response missing jobID: {r.text[:300]}")
+        self._log(f"Submitted {pkt['packet_id']} -> jobID={job_id}")
         return job_id
 
     def _poll_and_download_packet(
@@ -422,14 +574,17 @@ class EwdsGlofasAcquisitionRunner:
         pkt: dict[str, Any],
         *,
         max_wait_seconds: int = 180,
+        min_poll_seconds: float = 30.0,
+        max_poll_seconds: float = 300.0,
         glofas_v4_npz_path: Path | None = None,
     ) -> dict[str, Any]:
         job_id = str(pkt["request_id"])
         deadline = time.monotonic() + max_wait_seconds
-        poll_sleep = 3.0
+        poll_sleep = max(1.0, float(min_poll_seconds))
         last_status = str(pkt["status"])
 
         while True:
+            self._touch_lease()
             r = client.get(
                 f"{creds.url}/retrieve/v1/jobs/{job_id}",
                 headers={"PRIVATE-TOKEN": creds.key},
@@ -441,6 +596,7 @@ class EwdsGlofasAcquisitionRunner:
             last_status = st.upper()
             pkt["status"] = last_status
             self.save_checkpoint(ckpt)
+            self._log(f"Poll {pkt['packet_id']} (job={job_id}): status={last_status}")
 
             if st in ("successful", "completed"):
                 break
@@ -453,10 +609,10 @@ class EwdsGlofasAcquisitionRunner:
                     "status": last_status,
                     "note": "Job still in EWDS queue/running; safely persisted in checkpoint for resume.",
                 }
-            time.sleep(min(poll_sleep, max(1.0, deadline - time.monotonic())))
-            poll_sleep = min(15.0, poll_sleep * 1.4)
+            wait_now = min(poll_sleep, max(1.0, deadline - time.monotonic()))
+            time.sleep(wait_now)
+            poll_sleep = min(float(max_poll_seconds), poll_sleep * 1.5)
 
-        # Fetch download link from results endpoint
         r_res = client.get(
             f"{creds.url}/retrieve/v1/jobs/{job_id}/results",
             headers={"PRIVATE-TOKEN": creds.key},
@@ -470,9 +626,9 @@ class EwdsGlofasAcquisitionRunner:
             raise RuntimeError(f"EWDS results missing asset href: {res_json}")
 
         is_smoke = pkt["kind"] == "smoke"
-        cap_rem = ckpt["total_cap_bytes"] - ckpt["total_transfer_bytes"]
+        cap_rem = int(ckpt["total_cap_bytes"]) - int(ckpt["total_transfer_bytes"])
         if is_smoke:
-            cap_rem = min(cap_rem, ckpt["smoke_cap_bytes"] - ckpt["smoke_transfer_bytes"])
+            cap_rem = min(cap_rem, int(ckpt["smoke_cap_bytes"]) - int(ckpt["smoke_transfer_bytes"]))
         if cap_rem <= 0:
             raise RuntimeError("EWDS transfer budget exhausted before download (fail-closed).")
 
@@ -497,7 +653,7 @@ class EwdsGlofasAcquisitionRunner:
                     h.update(chunk)
         tmp.replace(dest)
 
-        expected_days = 31 if is_smoke else (366 if (int(pkt["year"]) % 4 == 0) else 365)
+        expected_days = 31 if is_smoke else (366 if calendar.isleap(int(pkt["year"])) else 365)
         qa = inspect_glofas_netcdf_qa(
             dest,
             expected_days=expected_days,
@@ -512,17 +668,23 @@ class EwdsGlofasAcquisitionRunner:
         pkt["status"] = "VERIFIED_COMPLETE" if qa["qa_passed"] else "QA_FAILED"
         pkt["completed_at_utc"] = dt.datetime.now(dt.UTC).isoformat()
 
-        ckpt["total_transfer_bytes"] += total_b
+        ckpt["total_transfer_bytes"] = int(ckpt["total_transfer_bytes"]) + total_b
         if is_smoke:
-            ckpt["smoke_transfer_bytes"] += total_b
+            ckpt["smoke_transfer_bytes"] = int(ckpt["smoke_transfer_bytes"]) + total_b
         self.save_checkpoint(ckpt)
-        return pkt
+        self._log(
+            f"Completed {pkt['packet_id']}: status={pkt['status']} bytes={total_b} "
+            f"total_used={ckpt['total_transfer_bytes']}/{ckpt['total_cap_bytes']}"
+        )
+        return dict(pkt)
 
     def run_packet(
         self,
         packet_id: str,
         *,
         max_wait_seconds: int = 180,
+        min_poll_seconds: float = 30.0,
+        max_poll_seconds: float = 300.0,
         glofas_v4_npz_path: Path | None = None,
     ) -> dict[str, Any]:
         """Submit (if not already submitted) and poll/download a single EWDS packet with lease guard."""
@@ -538,7 +700,11 @@ class EwdsGlofasAcquisitionRunner:
 
             # Enforce single active EWDS request policy across all packets
             for other_id, other in ckpt["packets"].items():
-                if other_id != packet_id and other.get("request_id") and other["status"] in ("SUBMITTED", "QUEUED", "RUNNING", "ACCEPTED"):
+                if (
+                    other_id != packet_id
+                    and other.get("request_id")
+                    and other["status"] in ("SUBMITTED", "QUEUED", "RUNNING", "ACCEPTED")
+                ):
                     raise RuntimeError(
                         f"Single-active-request guard: '{other_id}' (job={other['request_id']}) is still {other['status']}."
                     )
@@ -556,6 +722,8 @@ class EwdsGlofasAcquisitionRunner:
                     ckpt,
                     pkt,
                     max_wait_seconds=max_wait_seconds,
+                    min_poll_seconds=min_poll_seconds,
+                    max_poll_seconds=max_poll_seconds,
                     glofas_v4_npz_path=glofas_v4_npz_path,
                 )
         finally:
