@@ -892,3 +892,11 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Teslimatlar:** `scripts/afet360_training/drought_national.py`, `tests/integration/test_model03b_drought_national.py` ve 7 `MODEL_03B_DROUGHT_*.md` raporu.
 - **Resmi Yerel CPU Çalışması:** Run ID `dr-p2-national-20270101T131420Z-4c277c3f`, `144.125 s`, Peak RSS `392.855 MiB <= 2 GiB`, `<= 2` CPU thread, `0 B` yeni indirme. `81/81` il + `115/115` havza (`196` birim) × `7` ürün × `4` vade (`28` paket): `22/28` `TRAINED_RESEARCH`, `6/28` dürüst `BASELINE_NOT_BEATEN` (`SPI-6 L1/L2`, `SPI-12 L1..L6`), rolling-origin backtesting `10/10` PASS, pickle-free NPZ round-trip `0.0`, model SHA-256 `bbaf477fa8b21e69061e92cd3e3fa2531793f9c5d8fc106ff80ffa60f846b940`.
 - **Korunan Sınırlar:** `DR-P1`, diğer 7 afet ve aktif kullanıcı ERA5 `run-loop` süreci korundu; `apps/web/=0`; migration `0`; main merge yok; `lightgbm_blocked=true`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`.
+
+
+## Oturum Devri — Antigravity (MODEL-03C Orman Yangını `WF-P1R` Kalibrasyon & Kaggle Hazırlığı, 1 Ocak 2027)
+
+- **Dal / PR:** `antigravity/model02-multihazard-kaggle-training` (PR #74 · `8b015431d2e4447b1b40e73c39ba85e3b372920f` üzeri).
+- **Teslimatlar:** `scripts/afet360_training/wildfire_p1r.py`, `notebooks/model02/AFET360_M03C_Wildfire_WFP1R_Calibration.ipynb` (SHA-256 `05ca90aceabe54ad83117656d01db377a4766c547bd4ebe2d682b1dec45636f7`, varsayılan `PRECHECK_ONLY`), güncel `afet360_model02_source_bundle.zip` (`140.615 B`, SHA-256 `5b68ea194acbe86b4c37c7a45e30ff0ec908fe5d24865ad94fa8e3fb2c4fc80d`) + `model02_bundle_base64.txt` (`187.490 B`, SHA-256 `9961105f19a75ea4e9f05b46fa4c31845ad5108288b7e9d461901b5c498dbd43`), `tests/integration/test_model03c_wildfire_p1r.py` (`4/4 PASS`) ve 6 `MODEL_03C_WILDFIRE_*.md` raporu.
+- **Doğrulama:** `ruff=0`, `mypy --strict=0` (`21` dosya), `pytest` PASS. Uzak Kaggle `WF-P1R` eğitimi kullanıcı onayı olmadan başlatılmadı.
+- **Korunan Sınırlar:** `WF-P1`, `DR-P1`, `DR-P2`, diğer tüm afetler ve aktif ERA5 `run-loop` korundu; `0 B` yeni indirme / ham VIIRS; `apps/web/=0`; migration `0`; main merge yok; `lightgbm_blocked=true`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`.

@@ -37,7 +37,9 @@ def build_source_bundle() -> tuple[Path, str, Path, str]:
     )
     with zipfile.ZipFile(bundle_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for py_file in py_files:
-            arcname = f"afet360_training/{py_file.relative_to(TRAINING_PKG_DIR).as_posix()}"
+            arcname = (
+                f"afet360_training/{py_file.relative_to(TRAINING_PKG_DIR).as_posix()}"
+            )
             info = zipfile.ZipInfo(filename=arcname, date_time=(2026, 12, 30, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             zf.writestr(info, py_file.read_bytes())
@@ -424,7 +426,9 @@ print("[FL-P1]", RESULT["status"], PRECHECK["readiness_reasons"])
 """
 
 
-def build_notebook(product_id: str, bundle_sha256: str, b64_sha256: str) -> dict[str, Any]:
+def build_notebook(
+    product_id: str, bundle_sha256: str, b64_sha256: str
+) -> dict[str, Any]:
     """Generate a single executable MODEL-02R Kaggle notebook."""
     spec = PRODUCT_REGISTRY[product_id]
     cells: list[dict[str, Any]] = [
@@ -558,7 +562,11 @@ print("[FINAL] Product:", PRODUCT_ID, "| Mode:", EXECUTION_MODE, "| Status:", RE
     return {
         "cells": cells,
         "metadata": {
-            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "kernelspec": {
+                "display_name": "Python 3",
+                "language": "python",
+                "name": "python3",
+            },
             "language_info": {"name": "python", "version": "3.12"},
         },
         "nbformat": 4,
@@ -566,19 +574,111 @@ print("[FINAL] Product:", PRODUCT_ID, "| Mode:", EXECUTION_MODE, "| Status:", RE
     }
 
 
+def build_wfp1r_notebook(bundle_sha256: str, b64_sha256: str) -> dict[str, Any]:
+    """Build dedicated MODEL-03C WF-P1R Calibration & Imbalance Kaggle notebook (PRECHECK_ONLY default)."""
+    nb = build_notebook("WF-P1", bundle_sha256, b64_sha256)
+    # Update title markdown and execution cell to invoke WF-P1R separately from WF-P1
+    nb["cells"][0] = _md_cell(
+        """# AFET360 — MODEL-03C: WF-P1R Orman Yangını İyileştirme ve Kalibrasyon (Muğla Pilot AOI)
+
+- **Ortam:** Private Kaggle CPU-Only (`<= 4 vCPU`, `0 B` yeni ham VIIRS indirmesi)
+- **Varsayılan Mod:** `PRECHECK_ONLY` (gerçek eğitim yalnızca açık kullanıcı onayıyla `TRAINING_APPROVED` yapılarak başlatılır)
+- **Korunan Sınırlar:** Mevcut `WF-P1` (`wf-p1-20261230T131038Z-33e26050`) değiştirilmez; tüm `WF-P1R` çıktıları ayrı `models/wildfire_p1r/` klasörüne yazılır. `LightGBM` engelli · `forecast_active=false` · `official_warning=false` · operasyonel durum `NOT_CALIBRATED`."""
+    )
+    nb["cells"][-2] = _code_cell(
+        """# MODEL-03C WF-P1R: Read-Only WF-DATASET-R3 Verification + 7-Model Imbalance & Calibration Comparison
+import json
+import numpy as np
+import pyarrow.parquet as pq
+from afet360_training.contracts import ExecutionMode
+from afet360_training.wf_r3_adapter import adapt_wf_r3_records, extract_expected_hashes_from_commit_journal
+from afet360_training.wildfire_p1r import run_wf_p1r_calibration_study
+
+if EXECUTION_MODE == "PRECHECK_ONLY":
+    RESULT = run_wf_p1r_calibration_study(
+        x_train=np.zeros((10, 4)), y_train=np.zeros(10, dtype=np.int32), event_groups_train=np.array(["g"] * 10),
+        x_val=np.zeros((5, 4)), y_val=np.zeros(5, dtype=np.int32), event_groups_val=np.array(["g"] * 5),
+        x_test=np.zeros((5, 4)), y_test=np.zeros(5, dtype=np.int32), event_groups_test=np.array(["g"] * 5),
+        feature_names=["f0", "f1", "f2", "f3"],
+        work_dir=WORK_DIR,
+        execution_mode=ExecutionMode.PRECHECK_ONLY,
+        random_seed=RANDOM_SEED,
+    )
+    print("[WF-P1R PRECHECK_ONLY]", RESULT)
+else:
+    if DRIVE_CLIENT is None or not ARCHIVE_ROOT_ID:
+        raise RuntimeError("WF-P1R TRAINING_APPROVED requires verified Google Drive credentials (3 Kaggle Secrets).")
+    wf_dir = WORK_DIR / "inputs" / "wf_dataset_r3"
+    wf_dir.mkdir(parents=True, exist_ok=True)
+    # Download & SHA-256 verify canonical 36 Parquet partitions from read-only Drive archive
+    r3_root = DRIVE_CLIENT.resolve_folder_path(ARCHIVE_ROOT_ID, "AFET360_Cloud_Outputs/wildfire_dataset_r3")
+    cp_latest = DRIVE_CLIENT.resolve_unique_child(r3_root, "checkpoint_latest.json")
+    cp_path = wf_dir / "checkpoint_latest.json"
+    DRIVE_CLIENT.download_file_verified(cp_latest.file_id, cp_path)
+    cp_data = json.loads(cp_path.read_text(encoding="utf-8"))
+    expected_hashes = extract_expected_hashes_from_commit_journal(cp_data)
+    parts_dir = DRIVE_CLIENT.resolve_folder_path(r3_root, "partitions")
+    records = []
+    for fname, exp_sha in sorted(expected_hashes.items()):
+        child = DRIVE_CLIENT.resolve_unique_child(parts_dir, fname)
+        local_pq = wf_dir / fname
+        DRIVE_CLIENT.download_file_verified(child.file_id, local_pq, expected_sha256=exp_sha)
+        records.extend(pq.read_table(local_pq).to_pylist())
+    adapted = adapt_wf_r3_records(records)
+    RESULT = run_wf_p1r_calibration_study(
+        x_train=adapted.x_train, y_train=adapted.y_train, event_groups_train=adapted.event_groups_train,
+        x_val=adapted.x_val, y_val=adapted.y_val, event_groups_val=adapted.event_groups_val,
+        x_test=adapted.x_test, y_test=adapted.y_test, event_groups_test=adapted.event_groups_test,
+        x_spatial=adapted.x_spatial_holdout, y_spatial=adapted.y_spatial_holdout,
+        event_groups_spatial=adapted.event_groups_spatial_holdout,
+        feature_names=adapted.feature_names,
+        work_dir=WORK_DIR,
+        execution_mode=ExecutionMode.TRAINING_APPROVED,
+        random_seed=RANDOM_SEED,
+        max_cpu_threads=2,
+    )
+    # Upload WF-P1R results to SEPARATE Drive folder (never overwrites WF-P1!)
+    out_folder = DRIVE_CLIENT.ensure_folder_path(
+        ARCHIVE_ROOT_ID, f"AFET360_Cloud_Outputs/model_training/v1/models/wildfire_p1r/{RESULT['run_id']}"
+    )
+    for local_file in (WORK_DIR / "models" / "wildfire_p1r" / RESULT["run_id"]).iterdir():
+        if local_file.is_file():
+            DRIVE_CLIENT.upload_file_verified(out_folder, local_file)
+    print("[WF-P1R COMPLETED]", {k: v for k, v in RESULT.items() if k != "study_report"})
+"""
+    )
+    return nb
+
+
 def main() -> None:
     bundle_path, bundle_sha, b64_path, b64_sha = build_source_bundle()
-    print(f"Built {bundle_path.name} ({bundle_path.stat().st_size} B) SHA-256={bundle_sha}")
+    print(
+        f"Built {bundle_path.name} ({bundle_path.stat().st_size} B) SHA-256={bundle_sha}"
+    )
     print(f"Built {b64_path.name} ({b64_path.stat().st_size} B) SHA-256={b64_sha}")
     for product_id, spec in PRODUCT_REGISTRY.items():
         nb = build_notebook(product_id, bundle_sha, b64_sha)
         nb_path = OUT_DIR / spec.notebook_filename
-        nb_path.write_text(json.dumps(nb, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        nb_path.write_text(
+            json.dumps(nb, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
         nb_sha = sha256_file(nb_path)
         (OUT_DIR / f"{spec.notebook_filename}.sha256").write_text(
             f"{nb_sha}  {spec.notebook_filename}\n", encoding="utf-8"
         )
         print(f"Built {spec.notebook_filename} SHA-256={nb_sha}")
+
+    wfp1r_name = "AFET360_M03C_Wildfire_WFP1R_Calibration.ipynb"
+    wfp1r_nb = build_wfp1r_notebook(bundle_sha, b64_sha)
+    wfp1r_path = OUT_DIR / wfp1r_name
+    wfp1r_path.write_text(
+        json.dumps(wfp1r_nb, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    wfp1r_sha = sha256_file(wfp1r_path)
+    (OUT_DIR / f"{wfp1r_name}.sha256").write_text(
+        f"{wfp1r_sha}  {wfp1r_name}\n", encoding="utf-8"
+    )
+    print(f"Built {wfp1r_name} SHA-256={wfp1r_sha}")
 
 
 if __name__ == "__main__":

@@ -660,3 +660,16 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - `7` ürün × `4` vade (`1, 2, 3, 6` ay) = `28` pakette `6` model ailesi (`embargo >= max(L, k-1)`) karşılaştırıldı: **`22/28` paket `TRAINED_RESEARCH`** (her iki baseline geçildi), **`6/28` paket** (`SPI-6 L1/L2`, `SPI-12 L1..L6`) dürüstçe **`BASELINE_NOT_BEATEN`** (2021–2025 kuraklaşma eğiliminde Persistence üstünlüğü). Rolling-origin backtesting (`2016..2020`): **`10/10` PASS**.
   - **Kaynak & Parite:** Yerel CPU (`<= 2` thread), `144,125 s`, gerçek OS Peak RSS **`392,855 MiB`** (`<= 2 GiB`), pickle-free NPZ round-trip **`0.0`** (`<= 1e-6`), model SHA-256 `bbaf477fa8b21e69061e92cd3e3fa2531793f9c5d8fc106ff80ffa60f846b940`.
 - **Raporlar:** `MODEL_03B_DROUGHT_{DATASET,TRAINING,NATIONAL_COVERAGE_MATRIX,TEMPORAL_LEAKAGE,MODEL_COMPARISON,ACCEPTANCE_MATRIX,RESOURCE}_REPORT.md`.
+
+
+## MODEL-03C: Orman Yangını `WF-P1R` İyileştirme, Kalibrasyon ve Kaggle Hazırlığı (1 Ocak 2027)
+
+- **Durum:** **`READY_FOR_KAGGLE_APPROVAL_PRECHECK_ONLY`** *(Gerçek uzak Kaggle `WF-P1R` eğitimi kullanıcı onayı olmadan başlatılmadı; `0 B` yeni indirme, `0 B` ham VIIRS, `apps/web=0`, `migration=0`, `main_merge=0`, `lightgbm_blocked=true`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`).*
+- **Korunan Çalışmalar:** Mevcut `WF-P1` (`wf-p1-20261230T131038Z-33e26050`), `DR-P1`, `DR-P2`, diğer 6 afet ve aktif ERA5 `run-loop` süreci değiştirilmeden korundu.
+- **`WF-P1R` Motoru (`scripts/afet360_training/wildfire_p1r.py`):** 7 model ailesi (Climatological Prevalence, LR, Balanced LR, RF, Balanced RF, HGB, Undersampled RF + Bayes öncül-oran düzeltmesi; `0` sentetik yangın), `TRAIN` içi olay-gruplu 5-katlı OOF cross-fit Platt/Sigmoid + Isotonic PAV kalibrasyonu, validation-only `F1`/`F2` eşik seçimi, tam metrik + bootstrap %95 CI, gerçek OS Peak RSS, pickle-free NPZ parity (`<= 1e-6`) ve ayrı `models/wildfire_p1r/` çıktı klasörü.
+- **Güncel Kaggle Teslimatları (`notebooks/model02/`):**
+  - `AFET360_M03C_Wildfire_WFP1R_Calibration.ipynb` (varsayılan `PRECHECK_ONLY`, SHA-256 `05ca90aceabe54ad83117656d01db377a4766c547bd4ebe2d682b1dec45636f7`)
+  - `afet360_model02_source_bundle.zip` (`140.615 B`, SHA-256 `5b68ea194acbe86b4c37c7a45e30ff0ec908fe5d24865ad94fa8e3fb2c4fc80d`)
+  - `model02_bundle_base64.txt` (`187.490 B`, SHA-256 `9961105f19a75ea4e9f05b46fa4c31845ad5108288b7e9d461901b5c498dbd43`)
+- **6 Rapor:** `MODEL_03C_WILDFIRE_{IMPROVEMENT_REPORT,CALIBRATION_PROTOCOL,LEAKAGE_REPORT,VALIDATION_PROTOCOL,KAGGLE_GUIDE,ACCEPTANCE_MATRIX}.md`.
+- **Doğrulama:** `ruff=0`, `mypy --strict=0` (`21` dosya), `pytest` `test_model03c_wildfire_p1r.py` `4/4 PASS`.
