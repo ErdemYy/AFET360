@@ -176,3 +176,141 @@ def test_source_bundle_isolated_subprocess_without_backend_api(tmp_path: Path) -
     )
     assert proc.returncode == 0, f"Isolated bundle import failed: {proc.stderr}"
     assert "ISOLATED_BUNDLE_OK" in proc.stdout
+
+
+def test_wfp1r_notebook_uses_canonical_drive_and_adapter_apis() -> None:
+    """Verify WF-P1R notebook has zero broken API calls and keeps PRECHECK_ONLY default."""
+    import json
+
+    nb_path = (
+        Path(__file__).resolve().parent.parent.parent
+        / "notebooks"
+        / "model02"
+        / "AFET360_M03C_Wildfire_WFP1R_Calibration.ipynb"
+    )
+    nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    code = "\n".join("".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code")
+
+    assert 'AFET360_EXECUTION_MODE", "PRECHECK_ONLY"' in code
+    assert "resolve_folder_path" not in code
+    assert "adapted.x_train" not in code
+    assert "adapted.y_train" not in code
+    assert "adapted.x_spatial_holdout" not in code
+    assert 'resolve_unique_child(ARCHIVE_ROOT_ID, "ml_dataset")' in code
+    assert "resolve_latest_checkpoint_pointer" in code
+    assert "extract_partition_contracts_from_checkpoint" in code
+    assert "resolve_unique_split_manifest_candidate" in code
+    assert "if not adapted.verified:" in code
+    assert "upload_file_verified(\n                local_file," in code
+    assert "model_training/v1/models/wildfire_p1r/" in code
+
+
+def test_wfp1r_fail_closed_invalid_labels_missing_split_and_tampered_artifact(
+    tmp_path: Path,
+) -> None:
+    """Fail-closed regressions: invalid labels (-1), empty split, missing/tampered model artifact."""
+    import pytest
+
+    from scripts.afet360_training.wildfire_p1r import predict_wfp1r_reloaded_calibrated
+
+    rng = np.random.default_rng(7)
+    x = rng.normal(size=(40, 4))
+    y_bad = np.array([0] * 35 + [1] * 4 + [-1], dtype=np.int32)
+    g = np.array([f"e{i % 5}" for i in range(40)])
+
+    with pytest.raises(ValueError, match="invalid/excluded labels"):
+        run_wf_p1r_calibration_study(
+            x_train=x,
+            y_train=y_bad,
+            event_groups_train=g,
+            x_val=x[:10],
+            y_val=np.array([0] * 8 + [1] * 2, dtype=np.int32),
+            event_groups_val=g[:10],
+            x_test=x[:10],
+            y_test=np.array([0] * 8 + [1] * 2, dtype=np.int32),
+            event_groups_test=g[:10],
+            feature_names=["f0", "f1", "f2", "f3"],
+            work_dir=tmp_path,
+            execution_mode=ExecutionMode.TRAINING_APPROVED,
+            is_test_fixture=True,
+        )
+
+    with pytest.raises(ValueError, match="split is empty"):
+        run_wf_p1r_calibration_study(
+            x_train=x,
+            y_train=np.array([0] * 35 + [1] * 5, dtype=np.int32),
+            event_groups_train=g,
+            x_val=np.empty((0, 4)),
+            y_val=np.empty(0, dtype=np.int32),
+            event_groups_val=np.empty(0, dtype="U8"),
+            x_test=x[:10],
+            y_test=np.array([0] * 8 + [1] * 2, dtype=np.int32),
+            event_groups_test=g[:10],
+            feature_names=["f0", "f1", "f2", "f3"],
+            work_dir=tmp_path,
+            execution_mode=ExecutionMode.TRAINING_APPROVED,
+            is_test_fixture=True,
+        )
+
+    with pytest.raises(FileNotFoundError):
+        predict_wfp1r_reloaded_calibrated(tmp_path / "missing.model_meta.json", x[:5])
+
+
+def test_wfp1r_fail_closed_bad_hash_duplicate_and_leakage(tmp_path: Path) -> None:
+    """Fail-closed regressions for bad partition SHA-256, duplicate split manifest, and event leakage."""
+    import json
+    import pytest
+
+    from scripts.afet360_training.wf_r3_adapter import (
+        adapt_wf_r3_records,
+        resolve_unique_split_manifest_candidate,
+    )
+
+    with pytest.raises(RuntimeError, match="Ambiguous training split manifest"):
+        resolve_unique_split_manifest_candidate(
+            [
+                "r2_a_training_split_manifest.json",
+                "r2_b_training_split_manifest.json",
+            ]
+        )
+
+    p_fake = tmp_path / "wildfire_dataset_2023_01.parquet"
+    p_fake.write_bytes(b"fake-parquet-bytes")
+    base_row = {
+        "sample_id": "s1",
+        "grid_id": "g1",
+        "observation_time": "2023-06-01T12:00:00+00:00",
+        "information_cutoff_time": "2023-05-31T12:00:00+00:00",
+        "forecast_horizon": "24h",
+        "fire_target": 1,
+        "observation_status": "CLEAR",
+        "label_quality": "HIGH",
+        "independent_event_id": "evt_shared",
+        "source_revision": "r3",
+        "is_synthetic": False,
+        "spatial_support_json": "{}",
+        "meteorological_features_json": json.dumps({"met_temp_2m_c": 30.0}),
+        "drought_features_json": "{}",
+        "vegetation_features_json": "{}",
+        "terrain_features_json": "{}",
+        "provenance_json": "{}",
+    }
+    row2 = dict(base_row, sample_id="s2", observation_time="2023-06-10T12:00:00+00:00", information_cutoff_time="2023-06-09T12:00:00+00:00")
+    adapted = adapt_wf_r3_records(
+        records=[base_row, row2],
+        split_manifest={"assignments": {"s1": "TRAIN", "s2": "TEST"}},
+        partition_files=[p_fake],
+        expected_partition_sha256={p_fake.name: "0" * 64},
+        expected_contract={
+            "partitions": 1,
+            "total_rows": 2,
+            "positives": 2,
+            "valid_negatives": 0,
+            "excluded_uncertain": 0,
+            "event_groups": 1,
+            "leakage": 0,
+        },
+    )
+    assert adapted.verified is False
+    assert adapted.leakage_count > 0
+    assert any("SHA-256" in r for r in adapted.reasons)

@@ -912,3 +912,13 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - Ayrıştırılmış GloFAS pilot araştırma çıktısı: `fl-glofas-pilot-20270101T142303Z-bbe564f4` (`6/8` baseline beat, `2/8` `BASELINE_NOT_BEATEN`, pickle-free NPZ parity `0.0`).
 - **Korunan Sınırlar:** Aktif PowerShell ERA5 `run-loop`, aktif Kaggle `WF-P1R`, önceki 8 afet araştırma çıktısı + `DR-P2`, `0` frontend / `0` migration değişikliği ve `main` merge yasağı korundu.
 - **Sonraki Kullanıcı Kararı:** (1) EWDS Terms of Use rev. 11 kabulü ile `M03D-NAT-01` ulusal GloFAS v5.0 edinim onayı, (2) DSİ/AFAD/MGM kurumsal veri erişim protokolleri, (3) aktif Kaggle `WF-P1R` ve ERA5 `run-loop` sonuçlarının kaydı.
+
+
+## MODEL_03C_HOTFIX_02_HANDOFF (2027-01-01)
+
+- **Ajan / Dal / PR:** Google Antigravity · `antigravity/model02-multihazard-kaggle-training` (PR #74 · `777b3e2` `MODEL-03D` checkpoint'i korunarak).
+- **Tamamlanan Düzeltmeler:**
+  - `scripts/afet360_training/wildfire_p1r.py`: Per-fold OOF preprocessing/prior izolasyonu, aday başına tek nihai fit, tam pickle-free model+kalibratör NPZ serileştirmesi, `VAL`/`TEST`/`SPATIAL_HOLDOUT` uçtan uca ham-girdi→kalibre-tahmin paritesi (`<= 1e-6`), tutarlı Validation Brier Score seçimi, üretimde eksik `scikit-learn` fail-closed.
+  - `scripts/model02_build_notebooks_and_bundle.py`: `AFET360_M03C_Wildfire_WFP1R_Calibration.ipynb` kanonik `ml_dataset/v1/{batches,reports,checkpoints}` + `resolve_unique_child` + tam `adapt_wf_r3_records` + gerçek split maskeleri + `upload_file_verified(..., verify_readback=True)` ile güncellendi; bundle ZIP (`158.848 B`), Base64 (`211.802 B`) ve `.sha256` dosyaları yeniden üretildi.
+  - Temiz Python `3.13.18` (`afet360_api` olmadan) ortamında gerçek 4 notebook hücresi `TRAINING_APPROVED` modunda uçtan uca geçti (`roundtrip_max_abs_diff=0.0`, `34` dosya readback doğrulamalı upload).
+- **Korunan Sınırlar:** `MODEL-03D`, aktif ERA5 `run-loop`, `WF-P1` ve önceki modeller, `0 B` yeni veri indirmesi, `0` frontend / `0` migration değişikliği, `LightGBM` engeli, `PRECHECK_ONLY` varsayılanı ve `main` merge yasağı korundu.

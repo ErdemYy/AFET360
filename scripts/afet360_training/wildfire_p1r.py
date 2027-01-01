@@ -10,13 +10,20 @@ Scientific boundaries enforced:
 - NULL/uncertain rows are NEVER converted to negative labels.
 - Zero synthetic fire generation (no SMOTE/ADASYN). Controlled majority undersampling or
   class weighting is applied ONLY inside training folds with exact prior-odds correction.
-- Probability calibration (Platt/Sigmoid, Isotonic PAV, Prior-Odds) is fitted strictly via
-  event-grouped out-of-fold cross-fitting inside TRAIN — NEVER on TEST or SPATIAL_HOLDOUT.
-- Decision thresholds (F1, F2, event-level trade-off) are selected ONLY on VALIDATION.
+- Inside 5-fold event-grouped OOF calibration, imputation, scaling, and class priors are
+  fitted strictly inside each fold's training split (zero fold leakage).
+- Each candidate's final model is fitted ONCE on full TRAIN and reused identically across
+  VALIDATION, TEST, and SPATIAL_HOLDOUT_TEST.
+- Full model parameters (all CART/HGB trees, LR coefficients, preprocessing, prior-odds,
+  and calibrators) are serialized pickle-free (`allow_pickle=False`) and verified end-to-end
+  from raw inputs to final calibrated probabilities on VALIDATION, TEST, and SPATIAL_HOLDOUT
+  within tolerance <= 1e-6.
+- Model and calibration variant selection follows Validation Brier Score; decision thresholds
+  (F1, F2) are selected strictly on VALIDATION.
+- Production runs (`is_test_fixture=False`) fail closed if `scikit-learn` is unavailable.
 - Previously inspected TEST and SPATIAL_HOLDOUT sets are explicitly disclosed as NOT new
   unseen validation sets; historical WF-P1 metrics are preserved for side-by-side comparison.
 - LightGBM security block remains active (`lightgbm_blocked=True`).
-- Pickle-free NPZ/JSON serialization with mandatory reload parity (<= 1e-6) and real OS Peak RSS.
 - `forecast_active=False`, `official_warning=False`, operational status `NOT_CALIBRATED`.
 """
 
@@ -26,6 +33,7 @@ import datetime as dt
 import math
 import os
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +42,13 @@ import numpy as np
 from .contracts import ExecutionMode
 from .engine import measure_peak_rss_mib, set_deterministic_seed
 from .metrics import brier_score, pr_auc, roc_auc
-from .security import SafeArtifactStore
+from .security import SafeArtifactStore, compute_sha256
+from .serialization import (
+    ModelParityError,
+    extract_sklearn_cart_arrays,
+    extract_sklearn_hgb_arrays,
+    load_verified_model,
+)
 
 # Immutable historical WF-P1 reference (Run ID: wf-p1-20261230T131038Z-33e26050)
 WF_P1_HISTORICAL_REFERENCE: dict[str, Any] = {
@@ -288,22 +302,22 @@ def evaluate_wildfire_predictions(
     # Event-level hit rate
     event_hit: float | None = None
     if event_groups is not None:
-        pos_groups = set(
+        pos_groups = {
             str(g) for g, yi in zip(event_groups, y, strict=True) if yi == 1 and str(g)
-        )
+        }
         if pos_groups:
-            hit_groups = set(
+            hit_groups = {
                 str(g)
                 for g, yi, pi in zip(event_groups, y, yh, strict=True)
                 if yi == 1 and pi and str(g)
-            )
+            }
             event_hit = round(len(hit_groups) / len(pos_groups), 6)
 
     prauc = float(pr_auc(y.astype(np.float64), p))
     rocauc = float(roc_auc(y.astype(np.float64), p))
     cal = compute_calibration_diagnostics(y, p)
 
-    # Event-grouped / block bootstrap 95% CI for PR-AUC and ROC-AUC
+    # Bootstrap 95% CI for PR-AUC and ROC-AUC
     rng = np.random.default_rng(seed)
     boot_pr: list[float] = []
     boot_roc: list[float] = []
@@ -368,6 +382,113 @@ def make_event_grouped_folds(
     return folds
 
 
+def _fit_preprocess_stats(
+    x_raw: np.ndarray[Any, Any],
+) -> tuple[np.ndarray[Any, Any], np.ndarray[Any, Any], np.ndarray[Any, Any]]:
+    """Compute median imputer and standardization statistics strictly on a training slice."""
+    med = np.nanmedian(x_raw, axis=0)
+    med = np.where(np.isfinite(med), med, 0.0)
+    x_imp = np.where(np.isfinite(x_raw), x_raw, med)
+    mean = np.mean(x_imp, axis=0)
+    std_raw = np.std(x_imp, axis=0)
+    std = np.where(std_raw > 1e-8, std_raw, 1.0)
+    return med, mean, std
+
+
+def _apply_preprocess_stats(
+    x_raw: np.ndarray[Any, Any],
+    med: np.ndarray[Any, Any],
+    mean: np.ndarray[Any, Any],
+    std: np.ndarray[Any, Any],
+    *,
+    scale: bool,
+) -> np.ndarray[Any, Any]:
+    x_imp = np.where(np.isfinite(x_raw), x_raw, med)
+    if scale:
+        return np.asarray((x_imp - mean) / std, dtype=np.float64)
+    return np.asarray(x_imp, dtype=np.float64)
+
+
+def _fit_pure_lr(
+    xt: np.ndarray[Any, Any],
+    yt: np.ndarray[Any, Any],
+    *,
+    balanced: bool = False,
+) -> tuple[np.ndarray[Any, Any], float]:
+    w = np.zeros(xt.shape[1], dtype=np.float64)
+    pos_rate = max(float(np.mean(yt)), 1e-5)
+    b = math.log(pos_rate / max(1.0 - pos_rate, 1e-5))
+    sw = (
+        np.where(yt == 1, 0.5 / pos_rate, 0.5 / max(1.0 - pos_rate, 1e-5))
+        if balanced
+        else np.ones(len(yt), dtype=np.float64)
+    )
+    for _ in range(30):
+        p = 1.0 / (1.0 + np.exp(-np.clip(xt @ w + b, -25.0, 25.0)))
+        diff = sw * (p - yt)
+        w -= 0.1 * ((xt.T @ diff) / len(yt) + 0.01 * w)
+        b -= 0.1 * float(np.mean(diff))
+    return w, float(b)
+
+
+@dataclass
+class _FittedCandidate:
+    cname: str
+    use_scaled: bool
+    model_meta: dict[str, Any]
+    model_arrays: dict[str, np.ndarray[Any, Any]]
+    prior_odds_sampled: float | None
+    prior_odds_true: float | None
+    _predictor: Any  # callable(x_proc) -> raw probabilities before prior-odds
+
+    def predict_pre_calibration(
+        self,
+        x_raw: np.ndarray[Any, Any],
+        *,
+        med: np.ndarray[Any, Any],
+        mean: np.ndarray[Any, Any],
+        std: np.ndarray[Any, Any],
+    ) -> np.ndarray[Any, Any]:
+        x_proc = _apply_preprocess_stats(x_raw, med, mean, std, scale=self.use_scaled)
+        raw_p = np.asarray(self._predictor(x_proc), dtype=np.float64)
+        if self.prior_odds_sampled is not None and self.prior_odds_true is not None:
+            return apply_prior_odds_correction(
+                raw_p,
+                sampled_prevalence=self.prior_odds_sampled,
+                true_prevalence=self.prior_odds_true,
+            )
+        return raw_p
+
+
+def predict_wfp1r_reloaded_calibrated(
+    meta_path: Path,
+    x_raw: np.ndarray[Any, Any],
+    *,
+    expected_meta_sha256: str | None = None,
+) -> np.ndarray[Any, Any]:
+    """Run full end-to-end inference from raw inputs -> reloaded model -> prior-odds -> calibrator."""
+    reloaded = load_verified_model(meta_path, expected_meta_sha256=expected_meta_sha256)
+    base_probs = reloaded.predict(x_raw)
+    meta = reloaded.metadata
+    if meta.get("prior_odds_applied", False):
+        base_probs = apply_prior_odds_correction(
+            base_probs,
+            sampled_prevalence=float(meta["prior_odds_sampled_prevalence"]),
+            true_prevalence=float(meta["prior_odds_true_prevalence"]),
+        )
+    cal_method = str(meta.get("selected_calibration_method", "uncalibrated"))
+    if cal_method == "platt_sigmoid":
+        ab = reloaded.arrays["cal_platt_ab"]
+        return apply_platt_sigmoid_calibrator(base_probs, float(ab[0]), float(ab[1]))
+    if cal_method == "isotonic_pav":
+        return apply_isotonic_pav_calibrator(
+            base_probs,
+            reloaded.arrays["cal_iso_x"],
+            reloaded.arrays["cal_iso_y"],
+        )
+    return np.clip(np.asarray(base_probs, dtype=np.float64), 0.0, 1.0)
+
+
 def run_wf_p1r_calibration_study(
     *,
     x_train: np.ndarray[Any, Any],
@@ -403,32 +524,7 @@ def run_wf_p1r_calibration_study(
             "official_warning": False,
         }
 
-    set_deterministic_seed(random_seed)
-    run_id = f"wf-p1r-{dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%SZ')}-{abs(hash((random_seed, len(y_train)))) % 0xFFFFFFFF:08x}"
-
-    # Training-only median imputation + standardization
-    tr_med = np.nanmedian(x_train, axis=0)
-    tr_med = np.where(np.isfinite(tr_med), tr_med, 0.0)
-
-    def _imp(a: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
-        return np.where(np.isfinite(a), a, tr_med)
-
-    xtr = _imp(x_train)
-    xva = _imp(x_val)
-    xte = _imp(x_test)
-    xsp = _imp(x_spatial) if x_spatial is not None else None
-
-    tr_mean = np.mean(xtr, axis=0)
-    tr_std = np.where(np.std(xtr, axis=0) > 1e-8, np.std(xtr, axis=0), 1.0)
-    xtr_s = (xtr - tr_mean) / tr_std
-    xva_s = (xva - tr_mean) / tr_std
-    xte_s = (xte - tr_mean) / tr_std
-    xsp_s = (xsp - tr_mean) / tr_std if xsp is not None else None
-
-    true_prev = float(np.mean(y_train))
-    folds = make_event_grouped_folds(event_groups_train, y_train, n_folds=5)
-
-    # Check if sklearn is available (always available on Kaggle; fallback to pure-NumPy LR on minimal CI)
+    # Fail-closed when scikit-learn is missing in production (non-fixture) mode
     try:
         from sklearn.ensemble import (  # type: ignore[import-not-found]
             HistGradientBoostingClassifier,
@@ -437,35 +533,28 @@ def run_wf_p1r_calibration_study(
         from sklearn.linear_model import LogisticRegression  # type: ignore[import-not-found]
 
         has_sklearn = True
-    except ImportError:
+    except ImportError as exc:
+        if not is_test_fixture:
+            raise RuntimeError(
+                "WF-P1R production training requires scikit-learn (fail-closed)."
+            ) from exc
         has_sklearn = False
 
-    def _fit_predict_pure_lr(
-        xt: np.ndarray[Any, Any],
-        yt: np.ndarray[Any, Any],
-        xe: np.ndarray[Any, Any],
-        *,
-        balanced: bool = False,
-    ) -> np.ndarray[Any, Any]:
-        w = np.zeros(xt.shape[1], dtype=np.float64)
-        b = math.log(
-            max(float(np.mean(yt)), 1e-5) / max(1.0 - float(np.mean(yt)), 1e-5)
-        )
-        sw = (
-            np.where(
-                yt == 1,
-                0.5 / max(float(np.mean(yt)), 1e-5),
-                0.5 / max(1.0 - float(np.mean(yt)), 1e-5),
-            )
-            if balanced
-            else np.ones(len(yt))
-        )
-        for _ in range(30):
-            p = 1.0 / (1.0 + np.exp(-np.clip(xt @ w + b, -25.0, 25.0)))
-            diff = sw * (p - yt)
-            w -= 0.1 * ((xt.T @ diff) / len(yt) + 0.01 * w)
-            b -= 0.1 * float(np.mean(diff))
-        return 1.0 / (1.0 + np.exp(-np.clip(xe @ w + b, -25.0, 25.0)))
+    # Validate non-empty binary labels (NULL/-1 must already be excluded)
+    for split_lbl, y_arr in (("TRAIN", y_train), ("VALIDATION", y_val), ("TEST", y_test)):
+        y_i = np.asarray(y_arr, dtype=np.int64)
+        if y_i.size == 0:
+            raise ValueError(f"WF-P1R {split_lbl} split is empty.")
+        if not np.all((y_i == 0) | (y_i == 1)):
+            raise ValueError(f"WF-P1R {split_lbl} contains invalid/excluded labels (only 0 and 1 allowed).")
+
+    set_deterministic_seed(random_seed)
+    run_id = f"wf-p1r-{dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%SZ')}-{abs(hash((random_seed, len(y_train)))) % 0xFFFFFFFF:08x}"
+
+    # Full-TRAIN preprocessing stats (used ONLY for the final single model fit per candidate)
+    tr_med, tr_mean, tr_std = _fit_preprocess_stats(x_train)
+    true_prev = float(np.mean(y_train))
+    folds = make_event_grouped_folds(event_groups_train, y_train, n_folds=5)
 
     candidate_names = (
         [
@@ -485,136 +574,206 @@ def run_wf_p1r_calibration_study(
         ]
     )
 
-    rng = np.random.default_rng(random_seed)
+    def _fit_candidate_model(
+        cname: str,
+        x_tr_raw: np.ndarray[Any, Any],
+        y_tr: np.ndarray[Any, Any],
+        *,
+        med: np.ndarray[Any, Any],
+        mean: np.ndarray[Any, Any],
+        std: np.ndarray[Any, Any],
+        fold_true_prev: float,
+        rng_local: np.random.Generator,
+    ) -> _FittedCandidate:
+        use_scaled = "logistic" in cname
+        xt = _apply_preprocess_stats(x_tr_raw, med, mean, std, scale=use_scaled)
+        extra: dict[str, np.ndarray[Any, Any]] = {"imputer_medians": med.astype(np.float64)}
+        if use_scaled:
+            extra["scaler_mean"] = mean.astype(np.float64)
+            extra["scaler_scale"] = std.astype(np.float64)
+
+        if cname == "climatological_prevalence":
+            meta: dict[str, Any] = {"model_type": "prevalence_baseline"}
+            arrays = {"prevalence": np.array([fold_true_prev], dtype=np.float64)}
+            return _FittedCandidate(
+                cname=cname,
+                use_scaled=False,
+                model_meta=meta,
+                model_arrays=arrays,
+                prior_odds_sampled=None,
+                prior_odds_true=None,
+                _predictor=lambda xp, p=fold_true_prev: np.full(xp.shape[0], p, dtype=np.float64),
+            )
+
+        if not has_sklearn:
+            balanced = "balanced" in cname
+            w, b = _fit_pure_lr(xt, y_tr, balanced=balanced)
+            meta = {"model_type": "logistic_regression", "fallback_no_sklearn": True}
+            arrays = {**extra, "coef": w.astype(np.float64), "intercept": np.array([b], dtype=np.float64)}
+            return _FittedCandidate(
+                cname=cname,
+                use_scaled=True,
+                model_meta=meta,
+                model_arrays=arrays,
+                prior_odds_sampled=0.5 if balanced else None,
+                prior_odds_true=fold_true_prev if balanced else None,
+                _predictor=lambda xp, ww=w, bb=b: 1.0 / (1.0 + np.exp(-np.clip(xp @ ww + bb, -500.0, 500.0))),
+            )
+
+        if cname in ("logistic_regression", "logistic_regression_balanced"):
+            balanced = cname == "logistic_regression_balanced"
+            m = LogisticRegression(
+                max_iter=300,
+                C=1.0,
+                class_weight="balanced" if balanced else None,
+                random_state=random_seed,
+            )
+            m.fit(xt, y_tr)
+            coef = np.asarray(m.coef_, dtype=np.float64).reshape(-1)
+            intercept = np.asarray(m.intercept_, dtype=np.float64).reshape(-1)
+            meta = {"model_type": "logistic_regression"}
+            arrays = {**extra, "coef": coef, "intercept": intercept}
+            return _FittedCandidate(
+                cname=cname,
+                use_scaled=True,
+                model_meta=meta,
+                model_arrays=arrays,
+                prior_odds_sampled=0.5 if balanced else None,
+                prior_odds_true=fold_true_prev if balanced else None,
+                _predictor=lambda xp, mdl=m: np.asarray(mdl.predict_proba(xp)[:, 1], dtype=np.float64),
+            )
+
+        if cname in ("random_forest", "random_forest_balanced"):
+            balanced = cname == "random_forest_balanced"
+            m = RandomForestClassifier(
+                n_estimators=120,
+                max_depth=10,
+                min_samples_leaf=5,
+                class_weight="balanced_subsample" if balanced else None,
+                n_jobs=max_cpu_threads,
+                random_state=random_seed,
+            )
+            m.fit(xt, y_tr)
+            meta, arrays = extract_sklearn_cart_arrays(list(m.estimators_), extra_arrays=extra)
+            return _FittedCandidate(
+                cname=cname,
+                use_scaled=False,
+                model_meta=meta,
+                model_arrays=arrays,
+                prior_odds_sampled=0.5 if balanced else None,
+                prior_odds_true=fold_true_prev if balanced else None,
+                _predictor=lambda xp, mdl=m: np.asarray(mdl.predict_proba(xp)[:, 1], dtype=np.float64),
+            )
+
+        if cname == "hist_gradient_boosting":
+            m = HistGradientBoostingClassifier(
+                max_iter=150,
+                max_depth=6,
+                learning_rate=0.05,
+                random_state=random_seed,
+            )
+            m.fit(xt, y_tr)
+            meta, arrays = extract_sklearn_hgb_arrays(m, is_classifier=True, extra_arrays=extra)
+            return _FittedCandidate(
+                cname=cname,
+                use_scaled=False,
+                model_meta=meta,
+                model_arrays=arrays,
+                prior_odds_sampled=None,
+                prior_odds_true=None,
+                _predictor=lambda xp, mdl=m: np.asarray(mdl.predict_proba(xp)[:, 1], dtype=np.float64),
+            )
+
+        # Controlled train-only majority undersampling (1:10 ratio) + exact prior-odds correction
+        pos_i = np.where(y_tr == 1)[0]
+        neg_i = np.where(y_tr == 0)[0]
+        n_keep = min(len(neg_i), max(len(pos_i) * 10, 50))
+        sel_neg = rng_local.choice(neg_i, size=n_keep, replace=False)
+        sub_i = np.concatenate([pos_i, sel_neg])
+        pi_s = len(pos_i) / max(len(sub_i), 1)
+        m = RandomForestClassifier(
+            n_estimators=120,
+            max_depth=10,
+            min_samples_leaf=5,
+            n_jobs=max_cpu_threads,
+            random_state=random_seed,
+        )
+        m.fit(xt[sub_i], y_tr[sub_i])
+        meta, arrays = extract_sklearn_cart_arrays(list(m.estimators_), extra_arrays=extra)
+        return _FittedCandidate(
+            cname=cname,
+            use_scaled=False,
+            model_meta=meta,
+            model_arrays=arrays,
+            prior_odds_sampled=pi_s,
+            prior_odds_true=fold_true_prev,
+            _predictor=lambda xp, mdl=m: np.asarray(mdl.predict_proba(xp)[:, 1], dtype=np.float64),
+        )
+
+    models_root = (
+        work_dir
+        / ("test_fixtures" if is_test_fixture else "models")
+        / "wildfire_p1r"
+        / run_id
+    )
+    models_root.mkdir(parents=True, exist_ok=True)
+
     candidate_reports: dict[str, Any] = {}
     cal_npz_arrays: dict[str, np.ndarray[Any, Any]] = {
         "train_median": tr_med,
         "train_mean": tr_mean,
         "train_std": tr_std,
     }
-    roundtrip_checks: list[tuple[str, np.ndarray[Any, Any], np.ndarray[Any, Any]]] = []
+    artifact_manifest: dict[str, dict[str, Any]] = {}
+    overall_max_diff = 0.0
 
-    for cname in candidate_names:
-        if cname == "climatological_prevalence":
-            p_va_raw = np.full(len(y_val), true_prev, dtype=np.float64)
-            p_te_raw = np.full(len(y_test), true_prev, dtype=np.float64)
-            p_sp_raw = (
-                np.full(len(y_spatial), true_prev, dtype=np.float64)
-                if y_spatial is not None
-                else None
+    for c_idx, cname in enumerate(candidate_names):
+        # 1. Event-grouped 5-fold OOF inside TRAIN ONLY with per-fold imputation, scaling, and class prior
+        oof_raw = np.zeros(len(y_train), dtype=np.float64)
+        for k in range(5):
+            m_va_k = folds == k
+            m_tr_k = ~m_va_k
+            if int(np.sum(y_train[m_tr_k])) < 2 or not np.any(m_va_k):
+                oof_raw[m_va_k] = float(np.mean(y_train[m_tr_k])) if np.any(m_tr_k) else true_prev
+                continue
+            f_med, f_mean, f_std = _fit_preprocess_stats(x_train[m_tr_k])
+            f_prev = float(np.mean(y_train[m_tr_k]))
+            f_rng = np.random.default_rng(random_seed + 1000 * c_idx + k)
+            fold_model = _fit_candidate_model(
+                cname,
+                x_train[m_tr_k],
+                y_train[m_tr_k],
+                med=f_med,
+                mean=f_mean,
+                std=f_std,
+                fold_true_prev=f_prev,
+                rng_local=f_rng,
             )
-            oof_raw = np.full(len(y_train), true_prev, dtype=np.float64)
-        else:
-            oof_raw = np.zeros(len(y_train), dtype=np.float64)
-
-            def _fit_pred_one(
-                xt: np.ndarray[Any, Any],
-                yt: np.ndarray[Any, Any],
-                xe: np.ndarray[Any, Any],
-                name: str = cname,
-            ) -> np.ndarray[Any, Any]:
-                if not has_sklearn:
-                    return _fit_predict_pure_lr(xt, yt, xe, balanced="balanced" in name)
-                if name == "logistic_regression":
-                    m = LogisticRegression(
-                        max_iter=300, C=1.0, random_state=random_seed
-                    )
-                    m.fit(xt, yt)
-                    return np.asarray(m.predict_proba(xe)[:, 1], dtype=np.float64)
-                if name == "logistic_regression_balanced":
-                    m = LogisticRegression(
-                        max_iter=300,
-                        C=1.0,
-                        class_weight="balanced",
-                        random_state=random_seed,
-                    )
-                    m.fit(xt, yt)
-                    return apply_prior_odds_correction(
-                        m.predict_proba(xe)[:, 1],
-                        sampled_prevalence=0.5,
-                        true_prevalence=true_prev,
-                    )
-                if name == "random_forest":
-                    m = RandomForestClassifier(
-                        n_estimators=120,
-                        max_depth=10,
-                        min_samples_leaf=5,
-                        n_jobs=max_cpu_threads,
-                        random_state=random_seed,
-                    )
-                    m.fit(xt, yt)
-                    return np.asarray(m.predict_proba(xe)[:, 1], dtype=np.float64)
-                if name == "random_forest_balanced":
-                    m = RandomForestClassifier(
-                        n_estimators=120,
-                        max_depth=10,
-                        min_samples_leaf=5,
-                        class_weight="balanced_subsample",
-                        n_jobs=max_cpu_threads,
-                        random_state=random_seed,
-                    )
-                    m.fit(xt, yt)
-                    return apply_prior_odds_correction(
-                        m.predict_proba(xe)[:, 1],
-                        sampled_prevalence=0.5,
-                        true_prevalence=true_prev,
-                    )
-                if name == "hist_gradient_boosting":
-                    m = HistGradientBoostingClassifier(
-                        max_iter=150,
-                        max_depth=6,
-                        learning_rate=0.05,
-                        random_state=random_seed,
-                    )
-                    m.fit(xt, yt)
-                    return np.asarray(m.predict_proba(xe)[:, 1], dtype=np.float64)
-                # Controlled train-only majority undersampling (1:10 ratio) + exact prior-odds correction
-                pos_i = np.where(yt == 1)[0]
-                neg_i = np.where(yt == 0)[0]
-                n_keep = min(len(neg_i), max(len(pos_i) * 10, 50))
-                sel_neg = rng.choice(neg_i, size=n_keep, replace=False)
-                sub_i = np.concatenate([pos_i, sel_neg])
-                pi_s = len(pos_i) / max(len(sub_i), 1)
-                m = RandomForestClassifier(
-                    n_estimators=120,
-                    max_depth=10,
-                    min_samples_leaf=5,
-                    n_jobs=max_cpu_threads,
-                    random_state=random_seed,
-                )
-                m.fit(xt[sub_i], yt[sub_i])
-                return apply_prior_odds_correction(
-                    m.predict_proba(xe)[:, 1],
-                    sampled_prevalence=pi_s,
-                    true_prevalence=true_prev,
-                )
-
-            use_scaled = "logistic" in cname
-            xtr_use = xtr_s if use_scaled else xtr
-            xva_use = xva_s if use_scaled else xva
-            xte_use = xte_s if use_scaled else xte
-            xsp_use = xsp_s if use_scaled else xsp
-
-            # Event-grouped 5-fold OOF inside TRAIN ONLY for calibration fitting
-            for k in range(5):
-                m_va_k = folds == k
-                m_tr_k = ~m_va_k
-                if int(np.sum(y_train[m_tr_k])) < 2 or not np.any(m_va_k):
-                    oof_raw[m_va_k] = true_prev
-                    continue
-                oof_raw[m_va_k] = _fit_pred_one(
-                    xtr_use[m_tr_k], y_train[m_tr_k], xtr_use[m_va_k]
-                )
-
-            p_va_raw = _fit_pred_one(xtr_use, y_train, xva_use)
-            p_te_raw = _fit_pred_one(xtr_use, y_train, xte_use)
-            p_sp_raw = (
-                _fit_pred_one(xtr_use, y_train, xsp_use)
-                if xsp_use is not None
-                else None
+            oof_raw[m_va_k] = fold_model.predict_pre_calibration(
+                x_train[m_va_k], med=f_med, mean=f_mean, std=f_std
             )
 
-        # Fit Platt & Isotonic calibrators STRICTLY on TRAIN OOF (NEVER on val/test!)
+        # 2. Fit ONE single final model on full TRAIN and reuse for VAL, TEST, SPATIAL_HOLDOUT
+        final_rng = np.random.default_rng(random_seed + 1000 * c_idx + 999)
+        final_model = _fit_candidate_model(
+            cname,
+            x_train,
+            y_train,
+            med=tr_med,
+            mean=tr_mean,
+            std=tr_std,
+            fold_true_prev=true_prev,
+            rng_local=final_rng,
+        )
+        p_va_raw = final_model.predict_pre_calibration(x_val, med=tr_med, mean=tr_mean, std=tr_std)
+        p_te_raw = final_model.predict_pre_calibration(x_test, med=tr_med, mean=tr_mean, std=tr_std)
+        p_sp_raw = (
+            final_model.predict_pre_calibration(x_spatial, med=tr_med, mean=tr_mean, std=tr_std)
+            if x_spatial is not None
+            else None
+        )
+
+        # 3. Fit Platt & Isotonic calibrators STRICTLY on TRAIN OOF (NEVER on val/test!)
         platt_a, platt_b = fit_platt_sigmoid_calibrator(oof_raw, y_train)
         iso_x, iso_y = fit_isotonic_pav_calibrator(oof_raw, y_train)
 
@@ -631,38 +790,96 @@ def run_wf_p1r_calibration_study(
         cal_variants_sp = (
             {
                 "uncalibrated": p_sp_raw,
-                "platt_sigmoid": apply_platt_sigmoid_calibrator(
-                    p_sp_raw, platt_a, platt_b
-                ),
+                "platt_sigmoid": apply_platt_sigmoid_calibrator(p_sp_raw, platt_a, platt_b),
                 "isotonic_pav": apply_isotonic_pav_calibrator(p_sp_raw, iso_x, iso_y),
             }
             if p_sp_raw is not None
             else None
         )
 
-        # Select best calibration variant on VALIDATION Brier Score ONLY
+        # 4. Select best calibration variant STRICTLY on VALIDATION Brier Score
         best_cal = min(
             cal_variants_va.keys(),
-            key=lambda c: float(
-                brier_score(y_val.astype(np.float64), cal_variants_va[c])
-            ),
+            key=lambda c: float(brier_score(y_val.astype(np.float64), cal_variants_va[c])),
         )
-        thrs = select_validation_thresholds(
-            y_val, cal_variants_va[best_cal], event_groups_val
-        )
+        thrs = select_validation_thresholds(y_val, cal_variants_va[best_cal], event_groups_val)
 
-        cal_npz_arrays[f"{cname}_platt_ab"] = np.array(
-            [platt_a, platt_b], dtype=np.float64
-        )
+        # 5. Save FULL pickle-free model (weights + preprocessing + prior-odds + calibrators)
+        full_arrays = {
+            **final_model.model_arrays,
+            "cal_platt_ab": np.array([platt_a, platt_b], dtype=np.float64),
+            "cal_iso_x": iso_x,
+            "cal_iso_y": iso_y,
+        }
+        cand_npz_path = models_root / f"{cname}.model.npz"
+        cand_meta_path = models_root / f"{cname}.model_meta.json"
+        cand_npz_sha = SafeArtifactStore.save_npz(full_arrays, cand_npz_path)
+
+        cand_meta: dict[str, Any] = {
+            **final_model.model_meta,
+            "algorithm_name": cname,
+            "npz_filename": cand_npz_path.name,
+            "npz_sha256": cand_npz_sha,
+            "pickle_free": True,
+            "feature_names": list(feature_names),
+            "prior_odds_applied": final_model.prior_odds_sampled is not None,
+            "prior_odds_sampled_prevalence": final_model.prior_odds_sampled,
+            "prior_odds_true_prevalence": final_model.prior_odds_true,
+            "selected_calibration_method": best_cal,
+            "val_thresholds": thrs,
+        }
+        cand_meta_sha = SafeArtifactStore.save_json(cand_meta, cand_meta_path)
+
+        # 6. Full end-to-end raw-input -> reloaded model -> final calibrated prediction parity <= 1e-6
+        # Verified across VALIDATION, TEST, and SPATIAL_HOLDOUT!
+        parity_by_split: dict[str, float] = {}
+        split_checks: list[tuple[str, np.ndarray[Any, Any], np.ndarray[Any, Any]]] = [
+            ("validation", x_val, cal_variants_va[best_cal]),
+            ("test", x_test, cal_variants_te[best_cal]),
+        ]
+        if x_spatial is not None and cal_variants_sp is not None:
+            split_checks.append(("spatial_holdout", x_spatial, cal_variants_sp[best_cal]))
+
+        for sp_name, x_sp_raw, orig_cal_preds in split_checks:
+            reloaded_cal = predict_wfp1r_reloaded_calibrated(
+                cand_meta_path, x_sp_raw, expected_meta_sha256=cand_meta_sha
+            )
+            diff = (
+                float(np.max(np.abs(reloaded_cal - orig_cal_preds)))
+                if orig_cal_preds.size > 0
+                else 0.0
+            )
+            parity_by_split[sp_name] = diff
+            overall_max_diff = max(overall_max_diff, diff)
+            if not np.isfinite(diff) or diff > 1e-6:
+                raise ModelParityError(
+                    f"WF-P1R end-to-end reload parity FAILED for {cname} on {sp_name}: "
+                    f"max_abs_diff={diff:.3e} > 1e-6"
+                )
+
+        artifact_manifest[cand_npz_path.name] = {
+            "sha256": cand_npz_sha,
+            "size_bytes": cand_npz_path.stat().st_size,
+            "kind": "full_model_npz_pickle_free",
+        }
+        artifact_manifest[cand_meta_path.name] = {
+            "sha256": cand_meta_sha,
+            "size_bytes": cand_meta_path.stat().st_size,
+            "kind": "full_model_metadata_json",
+        }
+
+        cal_npz_arrays[f"{cname}_platt_ab"] = np.array([platt_a, platt_b], dtype=np.float64)
         cal_npz_arrays[f"{cname}_iso_x"] = iso_x
         cal_npz_arrays[f"{cname}_iso_y"] = iso_y
-        roundtrip_checks.append(
-            (cname, p_te_raw[:256], cal_variants_te["platt_sigmoid"][:256])
-        )
 
         candidate_reports[cname] = {
             "best_calibration_on_val_brier": best_cal,
             "val_thresholds": thrs,
+            "model_npz_filename": cand_npz_path.name,
+            "model_npz_sha256": cand_npz_sha,
+            "model_meta_filename": cand_meta_path.name,
+            "model_meta_sha256": cand_meta_sha,
+            "end_to_end_reload_parity_max_abs_diff": parity_by_split,
             "validation_calibration_comparison": {
                 k: compute_calibration_diagnostics(y_val, v)
                 for k, v in cal_variants_va.items()
@@ -694,59 +911,27 @@ def run_wf_p1r_calibration_study(
             ),
         }
 
-    # Select best overall WF-P1R candidate strictly on VALIDATION PR-AUC (excluding baseline)
+    # Select best overall WF-P1R candidate strictly on lowest VALIDATION Brier Score (excluding baseline)
     non_base = [c for c in candidate_names if c != "climatological_prevalence"]
-    selected_candidate = max(
+    selected_candidate = min(
         non_base,
-        key=lambda c: (
-            float(
-                pr_auc(
-                    y_val.astype(np.float64),
-                    apply_platt_sigmoid_calibrator(
-                        np.full(len(y_val), true_prev), 1.0, 0.0
-                    )
-                    if c not in candidate_reports
-                    else np.clip(
-                        np.full(
-                            len(y_val),
-                            candidate_reports[c]["validation_calibration_comparison"][
-                                candidate_reports[c]["best_calibration_on_val_brier"]
-                            ]["brier_skill_score"],
-                        ),
-                        0.0,
-                        1.0,
-                    ),
-                )
-            )
-            if False
-            else -float(
-                candidate_reports[c]["validation_calibration_comparison"][
-                    candidate_reports[c]["best_calibration_on_val_brier"]
-                ]["brier_score"]
-            )
+        key=lambda c: float(
+            candidate_reports[c]["validation_calibration_comparison"][
+                candidate_reports[c]["best_calibration_on_val_brier"]
+            ]["brier_score"]
         ),
     )
 
-    # Save pickle-free calibrator + preprocessing NPZ & verify reload parity <= 1e-6
-    models_root = (
-        work_dir
-        / ("test_fixtures" if is_test_fixture else "models")
-        / "wildfire_p1r"
-        / run_id
-    )
-    models_root.mkdir(parents=True, exist_ok=True)
-    npz_path = models_root / "wf_p1r_calibrators_and_scaler.npz"
-    npz_sha = SafeArtifactStore.save_npz(cal_npz_arrays, npz_path)
+    # Save summary calibrator + scaler NPZ
+    cal_npz_path = models_root / "wf_p1r_calibrators_and_scaler.npz"
+    cal_npz_sha = SafeArtifactStore.save_npz(cal_npz_arrays, cal_npz_path)
+    artifact_manifest[cal_npz_path.name] = {
+        "sha256": cal_npz_sha,
+        "size_bytes": cal_npz_path.stat().st_size,
+        "kind": "summary_calibrators_and_scaler_npz",
+    }
 
-    max_diff = 0.0
-    with np.load(str(npz_path), allow_pickle=False) as loaded:
-        for cname, p_raw_s, p_cal_orig in roundtrip_checks:
-            ab = loaded[f"{cname}_platt_ab"]
-            p_re = apply_platt_sigmoid_calibrator(p_raw_s, float(ab[0]), float(ab[1]))
-            max_diff = max(max_diff, float(np.max(np.abs(p_re - p_cal_orig))))
-    if max_diff > 1e-6:
-        raise RuntimeError(f"WF-P1R calibrator NPZ round-trip mismatch: {max_diff}")
-
+    selected_model_npz_sha = str(candidate_reports[selected_candidate]["model_npz_sha256"])
     peak_rss = measure_peak_rss_mib()
     wall_s = round(time.monotonic() - t0, 3)
 
@@ -754,7 +939,9 @@ def run_wf_p1r_calibration_study(
         "run_id": run_id,
         "product_id": "WF-P1R",
         "scope": "Mugla pilot AOI ONLY (SEPARATED from WF-P1; NOT national Turkiye)",
+        "model_selection_protocol": "Lowest VALIDATION Brier Score (excluding climatological_prevalence)",
         "selected_candidate_on_val_brier": selected_candidate,
+        "selected_model_npz_sha256": selected_model_npz_sha,
         "wf_p1_historical_reference": WF_P1_HISTORICAL_REFERENCE,
         "reused_test_set_disclosure": (
             "Previously inspected WF-DATASET-R3 TEST and SPATIAL_HOLDOUT sets are NOT brand-new unseen "
@@ -767,12 +954,16 @@ def run_wf_p1r_calibration_study(
         else "PRIVATE_KAGGLE_OR_LOCAL_CPU",
         "peak_rss_mib": peak_rss,
         "wall_time_seconds": wall_s,
-        "artifact_sha256": npz_sha,
-        "roundtrip_max_abs_diff": max_diff,
+        "artifact_sha256": selected_model_npz_sha,
+        "calibrators_npz_sha256": cal_npz_sha,
+        "roundtrip_max_abs_diff": overall_max_diff,
         "candidate_reports": candidate_reports,
         "scientific_boundaries": {
             "wf_p1_preserved_untouched": True,
             "synthetic_fire_records_generated": 0,
+            "per_fold_oof_preprocessing_isolated": True,
+            "single_final_model_fit_per_candidate": True,
+            "full_end_to_end_reload_parity_verified": True,
             "lightgbm_blocked": True,
             "operational_calibration_status": "NOT_CALIBRATED",
             "forecast_active": False,
@@ -781,7 +972,24 @@ def run_wf_p1r_calibration_study(
         },
     }
     report_path = models_root / "wf_p1r_study_results.json"
-    SafeArtifactStore.save_json(study_report, report_path)
+    report_sha = SafeArtifactStore.save_json(study_report, report_path)
+    artifact_manifest[report_path.name] = {
+        "sha256": report_sha,
+        "size_bytes": report_path.stat().st_size,
+        "kind": "study_results_json",
+    }
+
+    manifest_path = models_root / "artifact_manifest.json"
+    manifest_payload = {
+        "run_id": run_id,
+        "product_id": "WF-P1R",
+        "selected_candidate": selected_candidate,
+        "pickle_free": True,
+        "roundtrip_max_abs_diff": overall_max_diff,
+        "files": artifact_manifest,
+    }
+    manifest_sha = SafeArtifactStore.save_json(manifest_payload, manifest_path)
+    _ = compute_sha256(manifest_path)
 
     return {
         "status": "COMPLETED_TEST_FIXTURE"
@@ -789,10 +997,13 @@ def run_wf_p1r_calibration_study(
         else "COMPLETED_WF_P1R_RESEARCH_RUN",
         "run_id": run_id,
         "selected_candidate": selected_candidate,
-        "artifact_sha256": npz_sha,
+        "artifact_sha256": selected_model_npz_sha,
+        "calibrators_npz_sha256": cal_npz_sha,
+        "manifest_sha256": manifest_sha,
         "peak_rss_mib": peak_rss,
         "wall_time_seconds": wall_s,
-        "roundtrip_max_abs_diff": max_diff,
+        "roundtrip_max_abs_diff": overall_max_diff,
         "study_report_path": str(report_path),
+        "artifact_manifest_path": str(manifest_path),
         "study_report": study_report,
     }

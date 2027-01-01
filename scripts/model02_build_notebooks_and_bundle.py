@@ -586,13 +586,19 @@ def build_wfp1r_notebook(bundle_sha256: str, b64_sha256: str) -> dict[str, Any]:
 - **Korunan Sınırlar:** Mevcut `WF-P1` (`wf-p1-20261230T131038Z-33e26050`) değiştirilmez; tüm `WF-P1R` çıktıları ayrı `models/wildfire_p1r/` klasörüne yazılır. `LightGBM` engelli · `forecast_active=false` · `official_warning=false` · operasyonel durum `NOT_CALIBRATED`."""
     )
     nb["cells"][-2] = _code_cell(
-        """# MODEL-03C WF-P1R: Read-Only WF-DATASET-R3 Verification + 7-Model Imbalance & Calibration Comparison
+        """# MODEL-03C WF-P1R: Read-Only Canonical WF-DATASET-R3 Verification + 7-Model Imbalance & Calibration Comparison
 import json
 import numpy as np
 import pyarrow.parquet as pq
 from afet360_training.contracts import ExecutionMode
-from afet360_training.wf_r3_adapter import adapt_wf_r3_records, extract_expected_hashes_from_commit_journal
+from afet360_training.wf_r3_adapter import (
+    adapt_wf_r3_records,
+    extract_partition_contracts_from_checkpoint,
+    resolve_latest_checkpoint_pointer,
+    resolve_unique_split_manifest_candidate,
+)
 from afet360_training.wildfire_p1r import run_wf_p1r_calibration_study
+from afet360_training.wildfire_trainer import EXPECTED_WF_R3_CONTRACT
 
 if EXECUTION_MODE == "PRECHECK_ONLY":
     RESULT = run_wf_p1r_calibration_study(
@@ -608,43 +614,170 @@ if EXECUTION_MODE == "PRECHECK_ONLY":
 else:
     if DRIVE_CLIENT is None or not ARCHIVE_ROOT_ID:
         raise RuntimeError("WF-P1R TRAINING_APPROVED requires verified Google Drive credentials (3 Kaggle Secrets).")
-    wf_dir = WORK_DIR / "inputs" / "wf_dataset_r3"
-    wf_dir.mkdir(parents=True, exist_ok=True)
-    # Download & SHA-256 verify canonical 36 Parquet partitions from read-only Drive archive
-    r3_root = DRIVE_CLIENT.resolve_folder_path(ARCHIVE_ROOT_ID, "AFET360_Cloud_Outputs/wildfire_dataset_r3")
-    cp_latest = DRIVE_CLIENT.resolve_unique_child(r3_root, "checkpoint_latest.json")
-    cp_path = wf_dir / "checkpoint_latest.json"
-    DRIVE_CLIENT.download_file_verified(cp_latest.file_id, cp_path)
-    cp_data = json.loads(cp_path.read_text(encoding="utf-8"))
-    expected_hashes = extract_expected_hashes_from_commit_journal(cp_data)
-    parts_dir = DRIVE_CLIENT.resolve_folder_path(r3_root, "partitions")
+
+    PARTITIONS_DIR = WORK_DIR / "wf_dataset_r3_batches"
+    PARTITIONS_DIR.mkdir(parents=True, exist_ok=True)
+
+    # 1. Resolve read-only canonical archive: ARCHIVE_ROOT_ID (AFET360_Cloud_Outputs) / ml_dataset / v1 / {batches, reports, checkpoints}
+    # NEVER call ensure_folder_path on read-only input folders.
+    ml_dir = DRIVE_CLIENT.resolve_unique_child(ARCHIVE_ROOT_ID, "ml_dataset")
+    v1_dir = DRIVE_CLIENT.resolve_unique_child(ml_dir.file_id, "v1") if ml_dir else None
+    batches_dir = DRIVE_CLIENT.resolve_unique_child(v1_dir.file_id, "batches") if v1_dir else None
+    reports_dir = DRIVE_CLIENT.resolve_unique_child(v1_dir.file_id, "reports") if v1_dir else None
+    ckpt_dir = DRIVE_CLIENT.resolve_unique_child(v1_dir.file_id, "checkpoints") if v1_dir else None
+    if not (batches_dir and reports_dir and ckpt_dir):
+        raise FileNotFoundError("Read-only ml_dataset/v1/{batches,reports,checkpoints} not found on Drive.")
+
+    # 2. Resolve checkpoint_latest.json -> versioned checkpoint_vXXXX.json (verified SHA-256)
+    ptr_file = DRIVE_CLIENT.resolve_unique_child(ckpt_dir.file_id, "checkpoint_latest.json")
+    if ptr_file is None:
+        raise FileNotFoundError("ml_dataset/v1/checkpoints/checkpoint_latest.json not found on Drive.")
+    ptr_path = WORK_DIR / "checkpoint_latest.json"
+    DRIVE_CLIENT.download_file_verified(ptr_file.file_id, ptr_path)
+    ckpt_filename, ckpt_expected_sha = resolve_latest_checkpoint_pointer(
+        json.loads(ptr_path.read_text(encoding="utf-8"))
+    )
+    ckpt_file = DRIVE_CLIENT.resolve_unique_child(ckpt_dir.file_id, ckpt_filename)
+    if ckpt_file is None:
+        raise FileNotFoundError(f"Versioned checkpoint '{ckpt_filename}' referenced by checkpoint_latest.json not found.")
+    ckpt_path = WORK_DIR / ckpt_filename
+    DRIVE_CLIENT.download_file_verified(ckpt_file.file_id, ckpt_path, expected_sha256=ckpt_expected_sha)
+    ckpt_payload = json.loads(ckpt_path.read_text(encoding="utf-8"))
+    partition_contracts = extract_partition_contracts_from_checkpoint(ckpt_payload)
+    if not partition_contracts:
+        raise RuntimeError(f"No batch_commit_journal partition entries found in {ckpt_filename}.")
+    expected_hashes = {name: str(meta["sha256"]) for name, meta in partition_contracts.items()}
+    expected_row_counts = {
+        name: int(meta["row_count"])
+        for name, meta in partition_contracts.items()
+        if meta.get("row_count") is not None
+    }
+    print(f"[WF-P1R] Verified {ckpt_filename}: {len(expected_hashes)} partition contracts loaded from batch_commit_journal.")
+
+    # 3. Resolve unique session-prefixed r2_*_training_split_manifest.json from reports/ (fail-closed on ambiguity)
+    report_children = DRIVE_CLIENT.list_children(reports_dir.file_id)
+    sm_name = resolve_unique_split_manifest_candidate([c.name for c in report_children])
+    sm_file = DRIVE_CLIENT.resolve_unique_child(reports_dir.file_id, sm_name)
+    if sm_file is None:
+        raise FileNotFoundError(f"Resolved split manifest '{sm_name}' could not be opened.")
+    sm_path = WORK_DIR / sm_name
+    DRIVE_CLIENT.download_file_verified(sm_file.file_id, sm_path)
+    split_manifest = json.loads(sm_path.read_text(encoding="utf-8"))
+    print(f"[WF-P1R] Loaded split manifest: {sm_name} (assignments={len(split_manifest.get('assignments', {}))})")
+
+    # 4. Download & verify all 36 Parquet partitions from batches/ with duplicate & hash guards
+    batch_children = [c for c in DRIVE_CLIENT.list_children(batches_dir.file_id) if c.name.endswith(".parquet")]
+    seen_names = set()
+    partition_files = []
+    for child in sorted(batch_children, key=lambda c: c.name):
+        if child.name in seen_names:
+            raise RuntimeError(f"Duplicate Parquet partition in batches/: {child.name}")
+        seen_names.add(child.name)
+        if child.name not in expected_hashes:
+            raise RuntimeError(f"Unexpected Parquet partition not in batch_commit_journal: {child.name}")
+        dst = PARTITIONS_DIR / child.name
+        DRIVE_CLIENT.download_file_verified(
+            child.file_id,
+            dst,
+            expected_sha256=expected_hashes[child.name],
+            expected_size_bytes=child.size_bytes,
+        )
+        partition_files.append(dst)
+
+    missing_partitions = sorted(set(expected_hashes.keys()) - seen_names)
+    if missing_partitions:
+        raise FileNotFoundError(f"Missing Parquet partitions on Drive: {missing_partitions}")
+
     records = []
-    for fname, exp_sha in sorted(expected_hashes.items()):
-        child = DRIVE_CLIENT.resolve_unique_child(parts_dir, fname)
-        local_pq = wf_dir / fname
-        DRIVE_CLIENT.download_file_verified(child.file_id, local_pq, expected_sha256=exp_sha)
-        records.extend(pq.read_table(local_pq).to_pylist())
-    adapted = adapt_wf_r3_records(records)
+    actual_row_counts = {}
+    for p in partition_files:
+        tbl = pq.read_table(str(p))
+        actual_row_counts[p.name] = tbl.num_rows
+        records.extend(tbl.to_pylist())
+
+    # 5. Real 17-column WF-DATASET-R3 adapter verification (fail-closed)
+    adapted = adapt_wf_r3_records(
+        records=records,
+        split_manifest=split_manifest,
+        partition_files=partition_files,
+        expected_partition_sha256=expected_hashes,
+        expected_partition_row_counts=expected_row_counts or None,
+        actual_partition_row_counts=actual_row_counts,
+        expected_contract=EXPECTED_WF_R3_CONTRACT,
+    )
+    if not adapted.verified:
+        raise RuntimeError(f"WF-DATASET-R3 fail-closed verification failed: {adapted.reasons}")
+    if EXPECTED_WF_R3_CONTRACT.get("total_rows") == 227168 and adapted.spatial_holdout_rows != 21824:
+        raise RuntimeError(
+            f"WF-DATASET-R3 spatial holdout count mismatch: got {adapted.spatial_holdout_rows}, expected 21824"
+        )
+    if adapted.leakage_count != 0 or adapted.temporal_leakage_count != 0 or adapted.spatial_leakage_count != 0:
+        raise RuntimeError(
+            f"WF-DATASET-R3 leakage detected: event={adapted.leakage_count}, "
+            f"temporal={adapted.temporal_leakage_count}, spatial={adapted.spatial_leakage_count}"
+        )
+    print(
+        f"[WF-P1R] WF-DATASET-R3 VERIFIED: partitions={adapted.partitions_verified}, rows={adapted.total_rows}, "
+        f"pos={adapted.positives}, neg={adapted.valid_negatives}, excl={adapted.excluded_uncertain}, "
+        f"groups={adapted.event_group_count}, spatial_holdout={adapted.spatial_holdout_rows}, "
+        f"embargo_purged={adapted.embargo_purged_rows}, leakage=(0,0,0), "
+        f"empty_features={list(adapted.empty_feature_columns)}"
+    )
+
+    # 6. Build TRAIN / VALIDATION / TEST / SPATIAL_HOLDOUT_TEST strictly from verified masks
+    # Exclude NULL/-1 labels and EMBARGO_PURGED rows completely.
+    sp_norm = np.char.upper(np.asarray(adapted.splits, dtype=str))
+    sp_norm = np.where(sp_norm == "VAL", "VALIDATION", sp_norm)
+    valid_lbl = (adapted.labels == 0) | (adapted.labels == 1)
+
+    m_train = valid_lbl & (sp_norm == "TRAIN")
+    m_val = valid_lbl & (sp_norm == "VALIDATION")
+    m_test = valid_lbl & (sp_norm == "TEST")
+    m_spatial = valid_lbl & (sp_norm == "SPATIAL_HOLDOUT_TEST")
+
+    if not (np.any(m_train) and np.any(m_val) and np.any(m_test)):
+        raise RuntimeError("Missing required non-empty TRAIN, VALIDATION, or TEST split after filtering NULL/-1 and EMBARGO_PURGED.")
+
     RESULT = run_wf_p1r_calibration_study(
-        x_train=adapted.x_train, y_train=adapted.y_train, event_groups_train=adapted.event_groups_train,
-        x_val=adapted.x_val, y_val=adapted.y_val, event_groups_val=adapted.event_groups_val,
-        x_test=adapted.x_test, y_test=adapted.y_test, event_groups_test=adapted.event_groups_test,
-        x_spatial=adapted.x_spatial_holdout, y_spatial=adapted.y_spatial_holdout,
-        event_groups_spatial=adapted.event_groups_spatial_holdout,
-        feature_names=adapted.feature_names,
+        x_train=adapted.features[m_train],
+        y_train=adapted.labels[m_train].astype(np.int32),
+        event_groups_train=adapted.event_groups[m_train],
+        x_val=adapted.features[m_val],
+        y_val=adapted.labels[m_val].astype(np.int32),
+        event_groups_val=adapted.event_groups[m_val],
+        x_test=adapted.features[m_test],
+        y_test=adapted.labels[m_test].astype(np.int32),
+        event_groups_test=adapted.event_groups[m_test],
+        x_spatial=adapted.features[m_spatial] if np.any(m_spatial) else None,
+        y_spatial=adapted.labels[m_spatial].astype(np.int32) if np.any(m_spatial) else None,
+        event_groups_spatial=adapted.event_groups[m_spatial] if np.any(m_spatial) else None,
+        feature_names=list(adapted.feature_names),
         work_dir=WORK_DIR,
         execution_mode=ExecutionMode.TRAINING_APPROVED,
         random_seed=RANDOM_SEED,
         max_cpu_threads=2,
     )
-    # Upload WF-P1R results to SEPARATE Drive folder (never overwrites WF-P1!)
-    out_folder = DRIVE_CLIENT.ensure_folder_path(
-        ARCHIVE_ROOT_ID, f"AFET360_Cloud_Outputs/model_training/v1/models/wildfire_p1r/{RESULT['run_id']}"
-    )
-    for local_file in (WORK_DIR / "models" / "wildfire_p1r" / RESULT["run_id"]).iterdir():
+
+    # 7. Upload ALL verified WF-P1R artifacts to SEPARATE Drive folder with readback SHA-256 verification
+    out_folder = f"AFET360_Cloud_Outputs/model_training/v1/models/wildfire_p1r/{RESULT['run_id']}"
+    out_folder_id = DRIVE_CLIENT.ensure_folder_path(ARCHIVE_ROOT_ID, out_folder)
+    local_run_dir = WORK_DIR / "models" / "wildfire_p1r" / RESULT["run_id"]
+    uploaded_files = []
+    for local_file in sorted(local_run_dir.rglob("*")):
         if local_file.is_file():
-            DRIVE_CLIENT.upload_file_verified(out_folder, local_file)
-    print("[WF-P1R COMPLETED]", {k: v for k, v in RESULT.items() if k != "study_report"})
+            up_meta = DRIVE_CLIENT.upload_file_verified(
+                local_file,
+                out_folder_id,
+                f"{out_folder}/{local_file.name}",
+                verify_readback=True,
+            )
+            uploaded_files.append(up_meta)
+    RESULT["uploaded_drive_files"] = uploaded_files
+    print(
+        "[WF-P1R COMPLETED]",
+        {k: v for k, v in RESULT.items() if k not in ("study_report", "uploaded_drive_files")},
+        f"| uploaded_files={len(uploaded_files)}",
+    )
 """
     )
     return nb

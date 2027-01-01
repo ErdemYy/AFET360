@@ -10,9 +10,9 @@
 
 | Dosya (`notebooks/model02/`) | Boyut (B) | Bağımsız SHA-256 |
 | --- | ---: | --- |
-| `AFET360_M03C_Wildfire_WFP1R_Calibration.ipynb` | — | `f28e5a4545ef0787758550f159cc7b3df8296f4e9906ae74cffdb17a2a9b3df5` |
-| `afet360_model02_source_bundle.zip` | 141.733 | `b299607261f50eab35f3d87d49062bd7e4498a6cac834ef7a74cee0ab8b7afea` |
-| `model02_bundle_base64.txt` | 188.982 | `b515159566c1117e14a90a74255a240abffc52bc3598c8737c88b12df19910dc` |
+| `AFET360_M03C_Wildfire_WFP1R_Calibration.ipynb` | 21.650 | `1d525ed71596ce5916f155ba15325cc1854d0178568de3ee5f2ccc32729ec921` |
+| `afet360_model02_source_bundle.zip` | 158.848 | `194f18b18cd7093f8225dedc31ee8d2e461eb11aeddbe431d7e89eb0da0cac22` |
+| `model02_bundle_base64.txt` | 211.802 | `9630f3168881bb86a7ad8b7617819f0dd197cb793b2fa9c024b8874cb290a716` |
 
 ---
 

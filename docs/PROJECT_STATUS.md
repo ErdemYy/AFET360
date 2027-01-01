@@ -686,3 +686,15 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **5-Sınıflı Bilimsel Etiket Sözleşmesi:** `FLOOD_OBSERVED`, `OBSERVED_NO_FLOOD`, `OUTSIDE_OBSERVATION_COVERAGE`, `UNCERTAIN_CLOUD_OR_QUALITY`, `MODEL_HYDROLOGICAL_THRESHOLD_EXCEEDANCE` (`scripts/afet360_training/flood_data_acquisition.py`).
 - **Ayrıştırılmış GloFAS Pilot Araştırması (`fl-glofas-pilot-20270101T142303Z-bbe564f4`):** Kronolojik `Train 1997–2015 / Val 2016–2020 / Test 2021–2025` (`7` gün embargo), `6/8` pilot-vade çiftinde hem Persistence hem Seasonal Climatology geçildi (`pilot-02-meric-ergene` `2/8` `BASELINE_NOT_BEATEN`); pickle-free NPZ parity **`0.0`** (`SHA-256: 7f15ca7db5e35062ffddc8943616dbf051834c7647506156ed607a20069918ca`), `0,407 s`, Peak RSS `51,555 MiB`. `FL-P3` operasyonel modeli değildir.
 - **Raporlar:** `docs/reports/MODEL_03D_{FLOOD_DATA_ACQUISITION_REPORT,GLOFAS_FEASIBILITY_REPORT,FLOOD_EVENT_INVENTORY,FLOOD_LABEL_CONTRACT,FLOOD_MODEL_READINESS,NATIONAL_ACQUISITION_PLAN,RESOURCE_REPORT,ACCEPTANCE_MATRIX}.md`.
+
+
+## MODEL-03C-HOTFIX-02: Gerçek Kaggle WF-P1R Uçtan Uca Entegrasyon ve Tam Model Paritesi (1 Ocak 2027)
+
+- **Düzeltilen Hatalar:**
+  - `AFET360_M03C_Wildfire_WFP1R_Calibration.ipynb`: Var olmayan `resolve_folder_path`, yanlış `wildfire_dataset_r3` yolu, eksik `adapt_wf_r3_records(...)` argümanları, var olmayan `adapted.x_train`/`adapted.x_spatial_holdout` alanları ve ters `upload_file_verified(out_folder, local_file)` imzası düzeltildi; kanonik `ml_dataset/v1/{batches,reports,checkpoints}` + `resolve_unique_child` + `checkpoint_latest.json` → sürümlü `checkpoint_vXXXX.json` + `r2_*_training_split_manifest.json` + `36/36` Parquet SHA-256 + `upload_file_verified(local_file, out_folder_id, logical_path, verify_readback=True)` akışına geçirildi.
+  - `scripts/afet360_training/wildfire_p1r.py`: 5-katlı OOF kalibrasyonda fold-içi imputation/scaling/sınıf öncülü izolasyonu, her aday için tek nihai model fit (VAL/TEST/SPATIAL_HOLDOUT üzerinde aynı model), tüm adayların (CART/HGB ağaçları, LR katsayıları, ön-işleme, prior-odds ve kalibratörler) tam pickle-free NPZ serileştirmesi, ham girdiden nihai kalibre tahmine kadar 3 kümede (`VAL`/`TEST`/`SPATIAL_HOLDOUT`) `<= 1e-6` reload paritesi ve üretimde eksik `scikit-learn` için fail-closed engel eklendi.
+- **Temiz Python `3.13.18` (backend `afet360_api` olmadan) Uçtan Uca Notebook Testi:** 4/4 notebook hücresi `TRAINING_APPROVED` modunda gerçek `Model02DriveClient` + mock Drive v3 HTTP sunucusuyla yürütüldü (`7/7` gerçek `scikit-learn` adayı, `roundtrip_max_abs_diff = 0.0`, `34` artifact+sidecar readback SHA-256 upload doğrulaması, Peak RSS `190,348 MiB`).
+- **Güncel Kaggle Teslimatları (`PRECHECK_ONLY` varsayılan):**
+  - `notebooks/model02/afet360_model02_source_bundle.zip` (`158.848 B`, SHA-256 `194f18b18cd7093f8225dedc31ee8d2e461eb11aeddbe431d7e89eb0da0cac22`)
+  - `notebooks/model02/model02_bundle_base64.txt` (`211.802 B`, SHA-256 `9630f3168881bb86a7ad8b7617819f0dd197cb793b2fa9c024b8874cb290a716`)
+  - `notebooks/model02/AFET360_M03C_Wildfire_WFP1R_Calibration.ipynb` (`21.650 B`, SHA-256 `1d525ed71596ce5916f155ba15325cc1854d0178568de3ee5f2ccc32729ec921`)
