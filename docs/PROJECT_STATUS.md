@@ -673,3 +673,16 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - `model02_bundle_base64.txt` (`187.490 B`, SHA-256 `9961105f19a75ea4e9f05b46fa4c31845ad5108288b7e9d461901b5c498dbd43`)
 - **6 Rapor:** `MODEL_03C_WILDFIRE_{IMPROVEMENT_REPORT,CALIBRATION_PROTOCOL,LEAKAGE_REPORT,VALIDATION_PROTOCOL,KAGGLE_GUIDE,ACCEPTANCE_MATRIX}.md`.
 - **Doğrulama:** `ruff=0`, `mypy --strict=0` (`21` dosya), `pytest` `test_model03c_wildfire_p1r.py` `4/4 PASS`.
+
+
+## MODEL-03D: Gerçek Sel/Taşkın Veri Edinimi ve Ulusal Hidrolojik Model Hazırlığı (1 Ocak 2027)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · `FL-P1..P4` **`OPERATIONAL_BLOCKED`** (`supervised_training_permitted=false`) · `NOT_CALIBRATED` · `forecast_active=false` · `official_warning=false` · `validated_inundation_prediction=false` · `lightgbm_blocked=true`
+- **Paralel İzolasyon:** Aktif PowerShell ERA5 `run-loop` (lease/checkpoint/defter), aktif Kaggle `WF-P1R` (notebook/bundle/Drive/çıktılar) ve önceki 8 afet araştırma çıktısı ile `DR-P2` değiştirilmeden korundu.
+- **Gerçek Veri Edinimi (`24,0952 MiB <= 50 MiB` bütçe; ilk smoke `1,7676 MiB <= 10 MiB`; `0 B` VIIRS/DEM/GFS; Peak OS RSS `72,5 MiB`, `<= 2` CPU thread):**
+  - **Copernicus EWDS (`cems-glofas-historical`, `DOI: 10.24381/cds.a4fdd6b9`):** `version_5_0` (Operational) ve `version_4_0` (Legacy) katalog/form `HTTP 200`; doğrudan indirme `HTTP 403 POLICY_ACCEPTANCE_REQUIRED` (`https://ewds.climate.copernicus.eu/licences/terms-of-use-cems`) nedeniyle dürüstçe durduruldu ve kullanıcıya raporlandı.
+  - **GloFAS v4 Pilot Smoke (`Open-Meteo Flood API`, `CC-BY-4.0`):** 4 FL-1 pilot havzasında `1997–2025` günlük `river_discharge` (`m³/s`, `10.592` geçerli gün/pilot, `0` negatif, `1984–1996` `4.749` eksik gün dürüstçe dışlandı; `glofas_v4_pilot_smoke.npz` SHA-256 `194950af531271655c20a39b0359922d27629c2469296abdd2b7459c81620324`). `HYDROLOGICAL_MODEL_REANALYSIS != DSI_GAUGE_OBSERVATION`.
+  - **Copernicus EMS Rapid Mapping:** `1.075` canlı aktivasyon tarandı (`4` Türkiye/sınır aşan taşkın: `EMSR868`, `EMSR693`, `EMSR364`, `EMSR277`). `EMSR868` (Meriç/Evros sınır aşan koridoru, `2026-02-18`) `AOI01` (`9,1719 MiB`, `175` poligon, `891,19 km²` AOI) ve `AOI02` (`12,3944 MiB`, `608` poligon, `746,54 km²` AOI) açık vektör paketleri SHA-256 ile doğrulandı.
+- **5-Sınıflı Bilimsel Etiket Sözleşmesi:** `FLOOD_OBSERVED`, `OBSERVED_NO_FLOOD`, `OUTSIDE_OBSERVATION_COVERAGE`, `UNCERTAIN_CLOUD_OR_QUALITY`, `MODEL_HYDROLOGICAL_THRESHOLD_EXCEEDANCE` (`scripts/afet360_training/flood_data_acquisition.py`).
+- **Ayrıştırılmış GloFAS Pilot Araştırması (`fl-glofas-pilot-20270101T142303Z-bbe564f4`):** Kronolojik `Train 1997–2015 / Val 2016–2020 / Test 2021–2025` (`7` gün embargo), `6/8` pilot-vade çiftinde hem Persistence hem Seasonal Climatology geçildi (`pilot-02-meric-ergene` `2/8` `BASELINE_NOT_BEATEN`); pickle-free NPZ parity **`0.0`** (`SHA-256: 7f15ca7db5e35062ffddc8943616dbf051834c7647506156ed607a20069918ca`), `0,407 s`, Peak RSS `51,555 MiB`. `FL-P3` operasyonel modeli değildir.
+- **Raporlar:** `docs/reports/MODEL_03D_{FLOOD_DATA_ACQUISITION_REPORT,GLOFAS_FEASIBILITY_REPORT,FLOOD_EVENT_INVENTORY,FLOOD_LABEL_CONTRACT,FLOOD_MODEL_READINESS,NATIONAL_ACQUISITION_PLAN,RESOURCE_REPORT,ACCEPTANCE_MATRIX}.md`.

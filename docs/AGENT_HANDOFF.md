@@ -900,3 +900,15 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Teslimatlar:** `scripts/afet360_training/wildfire_p1r.py`, `notebooks/model02/AFET360_M03C_Wildfire_WFP1R_Calibration.ipynb` (SHA-256 `05ca90aceabe54ad83117656d01db377a4766c547bd4ebe2d682b1dec45636f7`, varsayılan `PRECHECK_ONLY`), güncel `afet360_model02_source_bundle.zip` (`140.615 B`, SHA-256 `5b68ea194acbe86b4c37c7a45e30ff0ec908fe5d24865ad94fa8e3fb2c4fc80d`) + `model02_bundle_base64.txt` (`187.490 B`, SHA-256 `9961105f19a75ea4e9f05b46fa4c31845ad5108288b7e9d461901b5c498dbd43`), `tests/integration/test_model03c_wildfire_p1r.py` (`4/4 PASS`) ve 6 `MODEL_03C_WILDFIRE_*.md` raporu.
 - **Doğrulama:** `ruff=0`, `mypy --strict=0` (`21` dosya), `pytest` PASS. Uzak Kaggle `WF-P1R` eğitimi kullanıcı onayı olmadan başlatılmadı.
 - **Korunan Sınırlar:** `WF-P1`, `DR-P1`, `DR-P2`, diğer tüm afetler ve aktif ERA5 `run-loop` korundu; `0 B` yeni indirme / ham VIIRS; `apps/web/=0`; migration `0`; main merge yok; `lightgbm_blocked=true`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`.
+
+
+## MODEL_03D_FLOOD_DATA_AND_READINESS_HANDOFF (2027-01-01)
+
+- **Ajan / Dal / PR:** Google Antigravity · `antigravity/model02-multihazard-kaggle-training` (PR #74 · `5e37b45` checkpoint'inden devam).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · `FL-P1..P4` **`OPERATIONAL_BLOCKED`** (`FL3-ADEQ-01..05` 5/5 ulusal FAIL) · `NOT_CALIBRATED` · `forecast_active=false` · `official_warning=false` · `validated_inundation_prediction=false` · `lightgbm_blocked=true`.
+- **Tamamlanan Kapsam:**
+  - `scripts/afet360_training/flood_data_acquisition.py`, `scripts/model03d_flood_acquisition.py`, `tests/integration/test_model03d_flood_acquisition.py` ve 8 adet `docs/reports/MODEL_03D_*.md` raporu üretildi.
+  - Gerçek sınırlı edinim (`24,0952 MiB <= 50 MiB`; ilk smoke `1,7676 MiB <= 10 MiB`; `0 B` VIIRS/DEM/GFS; Peak OS RSS `72,5 MiB`, `<= 2` CPU thread): EWDS `cems-glofas-historical` (`HTTP 403` politika kabulü gerekli → `https://ewds.climate.copernicus.eu/licences/terms-of-use-cems`), Open-Meteo GloFAS v4 (`1997–2025`, 4 FL-1 pilotu, `glofas_v4_pilot_smoke.npz`), CEMS `EMSR868` `AOI01` + `AOI02` açık vektör paketleri (`783` taşkın poligonu, `1.637,73 km²` doğrulanmış AOI).
+  - Ayrıştırılmış GloFAS pilot araştırma çıktısı: `fl-glofas-pilot-20270101T142303Z-bbe564f4` (`6/8` baseline beat, `2/8` `BASELINE_NOT_BEATEN`, pickle-free NPZ parity `0.0`).
+- **Korunan Sınırlar:** Aktif PowerShell ERA5 `run-loop`, aktif Kaggle `WF-P1R`, önceki 8 afet araştırma çıktısı + `DR-P2`, `0` frontend / `0` migration değişikliği ve `main` merge yasağı korundu.
+- **Sonraki Kullanıcı Kararı:** (1) EWDS Terms of Use rev. 11 kabulü ile `M03D-NAT-01` ulusal GloFAS v5.0 edinim onayı, (2) DSİ/AFAD/MGM kurumsal veri erişim protokolleri, (3) aktif Kaggle `WF-P1R` ve ERA5 `run-loop` sonuçlarının kaydı.
