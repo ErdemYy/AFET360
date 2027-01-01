@@ -884,3 +884,11 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **ERA5 İzolasyonu (Salt Okunur):** `4/105 VERIFIED_COMPLETE`, `1/105 QUEUED` (`era5_tr_tmin_1992`), `100/105 NOT_SUBMITTED`, `lease=True`. Aktif kullanıcı `run-loop` sürecine dokunulmadı.
 - **Korunan Sınırlar:** Mevcut 8 afet araştırma çıktısı korundu; yeni eğitim veya yeni büyük veri edinimi başlatılmadı (`0 B`); `apps/web/=0`; migration `0`; main merge yok; `lightgbm_blocked=true`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`.
 - **Sonraki Adım (Kullanıcı Onayıyla):** En yüksek `0 B` getirili adım olan `DR-P2` (81 il + 115 havza ayrı SPI/SPEI/SSMI/SRI zaman serisi, train-only refit + embargo) veya `WF-P1R` (mevcut veriyle kalibrasyon + dengesizlik + olay-bazlı değerlendirme) yahut P1 açık veri edinimlerinden birinin (`M03-DATA-02..04`) onayı.
+
+
+## Oturum Devri — Antigravity (MODEL-03B Ulusal Kuraklık `DR-P2` 81 İl + 115 Havza Eğitimi, 1 Ocak 2027)
+
+- **Dal / PR:** `antigravity/model02-multihazard-kaggle-training` (PR #74 · `a884ce702f405da58cb1e544f9c27d7800501144` üzeri).
+- **Teslimatlar:** `scripts/afet360_training/drought_national.py`, `tests/integration/test_model03b_drought_national.py` ve 7 `MODEL_03B_DROUGHT_*.md` raporu.
+- **Resmi Yerel CPU Çalışması:** Run ID `dr-p2-national-20270101T131420Z-4c277c3f`, `144.125 s`, Peak RSS `392.855 MiB <= 2 GiB`, `<= 2` CPU thread, `0 B` yeni indirme. `81/81` il + `115/115` havza (`196` birim) × `7` ürün × `4` vade (`28` paket): `22/28` `TRAINED_RESEARCH`, `6/28` dürüst `BASELINE_NOT_BEATEN` (`SPI-6 L1/L2`, `SPI-12 L1..L6`), rolling-origin backtesting `10/10` PASS, pickle-free NPZ round-trip `0.0`, model SHA-256 `bbaf477fa8b21e69061e92cd3e3fa2531793f9c5d8fc106ff80ffa60f846b940`.
+- **Korunan Sınırlar:** `DR-P1`, diğer 7 afet ve aktif kullanıcı ERA5 `run-loop` süreci korundu; `apps/web/=0`; migration `0`; main merge yok; `lightgbm_blocked=true`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`.

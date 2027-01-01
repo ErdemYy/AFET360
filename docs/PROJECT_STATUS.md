@@ -648,3 +648,15 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - [MODEL_03_MODEL_IMPROVEMENT_PLAN.md](reports/MODEL_03_MODEL_IMPROVEMENT_PLAN.md) (`0 B` mevcut veri iyileştirmeleri — `DR-P2`, `WF-P1R` kalibrasyon/dengesizlik/olay-bazlı değerlendirme — ve yeni veri gerektiren iyileştirmeler ayrı)
   - [MODEL_03_SCIENTIFIC_ACCEPTANCE_GATES.md](reports/MODEL_03_SCIENTIFIC_ACCEPTANCE_GATES.md)
   - [MODEL_03_RESOURCE_BUDGET.md](reports/MODEL_03_RESOURCE_BUDGET.md)
+
+
+## MODEL-03B: Ulusal Kuraklık Modeli — 81 İl ve 115 Havza Bilimsel Genişletme (`DR-P2`, 1 Ocak 2027)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · Run ID: `dr-p2-national-20270101T131420Z-4c277c3f` · `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `lightgbm_blocked=true`, `new_external_download_bytes=0 B`, `apps/web=0`, `migration=0`, `main_merge=0`.
+- **Korunan Çalışmalar:** Mevcut 8 afet çıktısı, `DR-P1` (`dr-p1-20261230T113914Z-a872cc2f`) ve aktif kullanıcı ERA5 `run-loop` süreci değiştirilmeden korundu.
+- **Gerçek Ulusal Veri & Eğitim (`scripts/afet360_training/drought_national.py`):**
+  - Aktif V2/V3 arşivlerinden (`superseded_v1_excluded=true`) LAEA (`EPSG:3035`) eşit alanlı kesişim ağırlıklarıyla **`81/81` il + `115/115` HydroBASINS L6 havzası** (`196` birim, `444` ay `1989–2025`) üretildi (`dr_p2_national_81prov_115basin_v1.npz`, SHA-256 `31a6bfe65036ff99904c0522051cc8d2dbe144ee8345bad19858b4e5f5cc1a52`).
+  - `SPI-1/3/6/12` ve `SSMI-3` ham aylık ERA5-Land `tp`/`swvl`'den yalnızca `1991–2015` eğitim döneminde yeniden fit edildi (`0` gelecek sızıntısı); `SPEI-3` (V2) ve `SRI-3` (V3) `1991–2020` referans örtüşmesi açıklandı (`SPI-3` val ort. sapma `0,1617`, test `0,6041`).
+  - `7` ürün × `4` vade (`1, 2, 3, 6` ay) = `28` pakette `6` model ailesi (`embargo >= max(L, k-1)`) karşılaştırıldı: **`22/28` paket `TRAINED_RESEARCH`** (her iki baseline geçildi), **`6/28` paket** (`SPI-6 L1/L2`, `SPI-12 L1..L6`) dürüstçe **`BASELINE_NOT_BEATEN`** (2021–2025 kuraklaşma eğiliminde Persistence üstünlüğü). Rolling-origin backtesting (`2016..2020`): **`10/10` PASS**.
+  - **Kaynak & Parite:** Yerel CPU (`<= 2` thread), `144,125 s`, gerçek OS Peak RSS **`392,855 MiB`** (`<= 2 GiB`), pickle-free NPZ round-trip **`0.0`** (`<= 1e-6`), model SHA-256 `bbaf477fa8b21e69061e92cd3e3fa2531793f9c5d8fc106ff80ffa60f846b940`.
+- **Raporlar:** `MODEL_03B_DROUGHT_{DATASET,TRAINING,NATIONAL_COVERAGE_MATRIX,TEMPORAL_LEAKAGE,MODEL_COMPARISON,ACCEPTANCE_MATRIX,RESOURCE}_REPORT.md`.
