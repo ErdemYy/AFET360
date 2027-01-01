@@ -612,3 +612,15 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - AV-6R V2 dört yayılım senaryosu (`ANGLE_28_RESEARCH` `7.9095 km²` → `ANGLE_24_RESEARCH` `17.6066 km²` → `ANGLE_20_RESEARCH` `28.5739 km²` → `ANGLE_18_RESEARCH` `34.1024 km²`) kesin monoton (`0` ihlal, `0` kopuk zarf, `DYNAMIC_SOLVER_NOT_RUN`, yabancı alfa–beta Türkiye için kalibre edilmemiştir). `AV-P2/P3/P4` engelleri korundu.
   - Artifact SHA-256: NPZ `ca6da114c6e92556df284fd42a0be838c236dc899b1b416f0e937a5c4e55c727` · Study JSON `f803188e988f9723088ff48e6e165fb7612b693a24118fc594abecf0481aa7f3` · Manifest `200a2c95bd2cf9d337ba2e681b51f43a9add042549883691388c4391927f60e4`.
 - **Doğrulama:** `ruff=0`, `mypy --strict=0` (17 dosya), `pytest` `31 PASS, 3 SKIPPED`. [MODEL_02R_AV_REPORT.md](reports/MODEL_02R_AV_REPORT.md)
+
+
+## MODEL-02R-MET: Ulusal Meteoroloji Veri Tamamlama ve Ayrıştırılmış İstasyon Pilotu (1 Ocak 2027)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · Ulusal **`MET-P1`:** **`BLOCKED / NOT_READY`** (`3 / 105` doğrulanmış günlük ERA5 paketi; `105 / 105` olmadan kapı kaldırılmaz) · `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `lightgbm_blocked=true`, `reanalysis_is_operational_nwp=false`, `new_viirs_dem_gfs_bytes=0 B`, `apps/web=0`, `migration=0`, `main_merge=0`.
+- **Korunan Önceki 6 Afet:** `DR-P1`, `WF-P1`, `EQ-P1/P2`, `LS-P1`, `TS-P1/P2` ve `AV-P1` değiştirilmeden korundu.
+- **Gerçek ERA5 İlerlemesi (`era5_acquisition_state.json`):** Önceki aktif istek `era5_tr_prcp_1991` (`27df0cb6-2b05-4001-bacf-3d27020e20d7`) yeniden gönderilmeden indirildi (`1.143.141 B`, SHA-256 `f66d21cfb0fa1da9dba33a81d6447d202fd10e81405e41d0ff07e641d685bf72`) ve **`VERIFIED_COMPLETE`** doğrulandı (**1991 3/3 tam**; `6/6` yerel NetCDF PASS). Sıradaki `era5_tr_tmax_1992` gönderildi ve **`QUEUED`** (`a0481472-0bab-40ed-890d-50aa2a7edd5e`); `101/105` `NOT_SUBMITTED`. ERA5 bütçe kullanımı: `4.287.271 B / 1.073.741.824 B` (`%0,40`).
+- **81 İl & 1991 ERA5–GHCN Denetimi (`scripts/afet360_training/meteorology_study.py`):** `54` GHCN / `71` ISD / `78` toplam il metadata'sı (`3` il `0`); `59` GHCN CSV (`398.194` satır, `848` Q-flag karantina, `290` 29 Şubat). Gerçek 1991 ERA5–GHCN (`23` istasyon): `TMAX` `r=0.9715` (`bias=-1.7648 °C`), `TMIN` `r=0.9598` (`bias=-0.0870 °C`), `PRCP` `r=0.3966` (`RMSE=8.1310 mm`).
+- **Ayrıştırılmış GHCN İstasyon Pilotu (`met-station-pilot-20270101T120906Z-e733eb82`, 6 uzun kayıtlı istasyon):**
+  - Duvar süresi `15.219 s`, Peak OS RSS **`162.547 MiB`** (`<= 2 GiB`, `<= 2` CPU thread), NPZ round-trip **`0.0`** (`allow_pickle=false`), SHA-256 `5c897e0a3b5b88d0e535ca60f631b224c6330ae0eb70e5f73881e2001d7094c0`.
+  - Bağımsız `2021–2025` test: `TMAX` `ar_seasonal_ridge` `RMSE=2.6259 °C` (vs Persistence `2.7951`, Climatology `4.3705`, GBR `2.7800`); `PRCP` `RMSE=5.3098 mm` (vs Climatology `5.7472`), ıslak gün (`>=1 mm`) `CSI=0.3530`, `BSS=+0.1567`.
+- **Doğrulama:** `ruff=0`, `mypy --strict=0` (18 dosya), `pytest` `35 PASS, 3 SKIPPED`. [MODEL_02R_MET_REPORT.md](reports/MODEL_02R_MET_REPORT.md)
