@@ -6,6 +6,11 @@ from .avalanche_physical import (
     run_av_p1_real_study,
     run_av_p1_synthetic_pra_benchmark,
 )
+from .flood_hydrology import (
+    audit_flood_archives,
+    compute_basin_morphometric_index,
+    run_fl_audit_and_hydrological_research,
+)
 from .meteorology_study import (
     audit_era5_105_archive,
     run_met_readiness_and_station_pilot_study,
@@ -118,9 +123,11 @@ __all__ = [
     "audit_av6r_v2_runout_scenarios",
     "audit_avalanche_archives",
     "audit_era5_105_archive",
+    "audit_flood_archives",
     "audit_tsunami_archives",
     "build_drought_compact_package",
     "build_ls_spatial_block_folds",
+    "compute_basin_morphometric_index",
     "estimate_b_value_mle",
     "estimate_mc_methods",
     "evaluate_aftershock_sequence",
@@ -135,6 +142,7 @@ __all__ = [
     "run_av_p1_pra_sensitivity",
     "run_av_p1_real_study",
     "run_av_p1_synthetic_pra_benchmark",
+    "run_fl_audit_and_hydrological_research",
     "run_met_readiness_and_station_pilot_study",
     "run_drp1_training",
     "run_eq_p1_catalog_analysis",

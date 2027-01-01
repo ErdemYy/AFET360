@@ -18,9 +18,13 @@ Safety:
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
+import os
 from pathlib import Path
+import socket
 import sys
+import time
 
 from afet360_api.meteorology.climatology_acquisition import (
     CdsRequestState,
@@ -104,7 +108,218 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument(
         "--output", type=Path, default=None, help="Optional output JSON path"
     )
+
+    p_loop = sub.add_parser(
+        "run-loop",
+        help="User-launchable durable single-worker ERA5 completion loop with lease & backoff",
+    )
+    p_loop.add_argument(
+        "--approve-real-acquisition",
+        action="store_true",
+        help="Explicitly approve real external CDS polling/submission/download",
+    )
+    p_loop.add_argument(
+        "--poll-initial-seconds",
+        type=float,
+        default=30.0,
+        help="Initial polling interval in seconds (default: 30)",
+    )
+    p_loop.add_argument(
+        "--poll-max-seconds",
+        type=float,
+        default=300.0,
+        help="Maximum exponential-backoff polling interval in seconds (default: 300)",
+    )
+    p_loop.add_argument(
+        "--max-packages",
+        type=int,
+        default=105,
+        help="Maximum number of newly verified packages in this session (default: 105)",
+    )
+    p_loop.add_argument(
+        "--max-runtime-minutes",
+        type=float,
+        default=0.0,
+        help="Optional bounded runtime in minutes (0 = run until 105/105 or stop signal)",
+    )
+    p_loop.add_argument(
+        "--force-lease",
+        action="store_true",
+        help="Override an existing lease file only if you verified no other worker is running",
+    )
+
+    sub.add_parser(
+        "stop",
+        help="Signal a running ERA5 run-loop worker to stop gracefully at the next checkpoint",
+    )
     return parser
+
+
+def _atomic_write_json(path: Path, payload: dict[str, object]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + f".tmp.{os.getpid()}")
+    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _acquire_worker_lease(work_dir: Path, *, force: bool = False) -> Path:
+    lease_path = work_dir / "era5_worker.lease.json"
+    if lease_path.is_file() and not force:
+        try:
+            existing = json.loads(lease_path.read_text(encoding="utf-8"))
+        except Exception:
+            existing = {}
+        raise RuntimeError(
+            f"Single-worker lease already active at {lease_path} (owner={existing}). "
+            "Stop the existing worker or pass --force-lease after verifying it is not running."
+        )
+    _atomic_write_json(
+        lease_path,
+        {
+            "pid": os.getpid(),
+            "host": socket.gethostname(),
+            "acquired_at_utc": dt.datetime.now(dt.UTC).isoformat(),
+            "policy": "SINGLE_WORKER_SINGLE_CDS_REQUEST",
+        },
+    )
+    return lease_path
+
+
+def _next_not_submitted_package_id(runner: Era5AcquisitionRunner) -> str | None:
+    """Select next chronological NOT_SUBMITTED national package (1991..2025, tmax->tmin->prcp)."""
+    var_order = {"tmax": 0, "tmin": 1, "prcp": 2}
+    candidates: list[tuple[int, int, str]] = []
+    for pkg_id, rec in runner.national_records.items():
+        if rec.request_state == CdsRequestState.NOT_SUBMITTED and not rec.cds_request_id:
+            parts = pkg_id.split("_")
+            yr = int(parts[-1]) if parts[-1].isdigit() else 9999
+            v_rank = var_order.get(parts[2] if len(parts) >= 4 else "", 9)
+            candidates.append((yr, v_rank, pkg_id))
+    if not candidates:
+        return None
+    candidates.sort()
+    return candidates[0][2]
+
+
+def _run_durable_loop(runner: Era5AcquisitionRunner, args: argparse.Namespace) -> int:
+    work_dir: Path = args.work_dir
+    stop_path = work_dir / "era5_worker.stop"
+    if not args.approve_real_acquisition:
+        print(
+            json.dumps(
+                {
+                    "command": "run-loop",
+                    "dry_run": True,
+                    "message": "Pass --approve-real-acquisition to execute real CDS polling/submission.",
+                    "status": runner.status_summary(),
+                },
+                indent=2,
+            )
+        )
+        return 0
+
+    if not runner.smoke_gate_passed():
+        raise RuntimeError("Smoke gate (3/3 VERIFIED_COMPLETE) must pass before national run-loop.")
+
+    lease_path = _acquire_worker_lease(work_dir, force=bool(args.force_lease))
+    started_mono = time.monotonic()
+    verified_this_session = 0
+    backoff_s = max(5.0, float(args.poll_initial_seconds))
+    max_backoff_s = max(backoff_s, float(args.poll_max_seconds))
+    stop_reason = "COMPLETED_105_OF_105"
+
+    try:
+        while True:
+            if stop_path.is_file():
+                stop_reason = "GRACEFUL_STOP_SIGNAL"
+                stop_path.unlink(missing_ok=True)
+                break
+            if args.max_runtime_minutes > 0.0 and (time.monotonic() - started_mono) >= args.max_runtime_minutes * 60.0:
+                stop_reason = "MAX_RUNTIME_REACHED"
+                break
+            if verified_this_session >= int(args.max_packages):
+                stop_reason = "MAX_PACKAGES_REACHED"
+                break
+
+            # Enforce 1 GiB ERA5 sub-budget before any new transfer
+            summary = runner.status_summary()
+            era5_used = int(summary["transfer_budget"]["bytes_by_category"].get("era5_core", 0))
+            era5_cap = int(summary["transfer_budget"].get("max_era5_core_bytes", 1_073_741_824))
+            if era5_used >= era5_cap:
+                stop_reason = "ERA5_BUDGET_CAP_REACHED"
+                break
+
+            inflight = runner.active_inflight_records()
+            if inflight:
+                rec = inflight[0]
+                is_smoke = rec.package_id in runner.smoke_records
+                req = (
+                    runner.smoke_requests[rec.package_id]
+                    if is_smoke
+                    else runner.national_requests[rec.package_id]
+                )
+                updated = runner.recover_or_poll_request(
+                    rec,
+                    req,
+                    is_smoke=is_smoke,
+                    approve_real_acquisition=True,
+                    max_wait_seconds=0.0,
+                )
+                runner.save_state()
+                if updated.request_state == CdsRequestState.VERIFIED_COMPLETE:
+                    verified_this_session += 1
+                    backoff_s = max(5.0, float(args.poll_initial_seconds))
+                    continue
+                if updated.request_state in {CdsRequestState.QUEUED, CdsRequestState.RUNNING, CdsRequestState.AVAILABLE}:
+                    time.sleep(backoff_s)
+                    backoff_s = min(max_backoff_s, backoff_s * 1.5)
+                    continue
+                stop_reason = f"INFLIGHT_ERROR_{updated.request_state.value}"
+                break
+
+            next_pkg = _next_not_submitted_package_id(runner)
+            if next_pkg is None:
+                verified_total = sum(
+                    1 for r in runner.national_records.values() if r.request_state == CdsRequestState.VERIFIED_COMPLETE
+                )
+                stop_reason = "COMPLETED_105_OF_105" if verified_total == 105 else "NO_MORE_NOT_SUBMITTED_BUT_INCOMPLETE"
+                break
+
+            res = runner.submit_single_request(
+                next_pkg,
+                is_smoke=False,
+                approve_real_acquisition=True,
+                wait_seconds=0.0,
+            )
+            runner.save_state()
+            if res.get("state") == CdsRequestState.VERIFIED_COMPLETE.value:
+                verified_this_session += 1
+                backoff_s = max(5.0, float(args.poll_initial_seconds))
+            else:
+                time.sleep(backoff_s)
+                backoff_s = min(max_backoff_s, backoff_s * 1.5)
+    finally:
+        lease_path.unlink(missing_ok=True)
+
+    final_summary = runner.status_summary()
+    verified_total = sum(
+        1 for r in runner.national_records.values() if r.request_state == CdsRequestState.VERIFIED_COMPLETE
+    )
+    print(
+        json.dumps(
+            {
+                "command": "run-loop",
+                "stop_reason": stop_reason,
+                "verified_this_session": verified_this_session,
+                "national_verified_complete": verified_total,
+                "national_total": len(runner.national_records),
+                "archive_complete": verified_total == 105,
+                "transfer_budget": final_summary["transfer_budget"],
+            },
+            indent=2,
+        )
+    )
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -280,6 +495,16 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(res, indent=2))
         return 0
+
+    if args.command == "stop":
+        stop_path = args.work_dir / "era5_worker.stop"
+        stop_path.parent.mkdir(parents=True, exist_ok=True)
+        stop_path.write_text(dt.datetime.now(dt.UTC).isoformat(), encoding="utf-8")
+        print(json.dumps({"command": "stop", "stop_signal_written": str(stop_path)}, indent=2))
+        return 0
+
+    if args.command == "run-loop":
+        return _run_durable_loop(runner, args)
 
     return 1
 

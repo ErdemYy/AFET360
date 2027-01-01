@@ -57,7 +57,7 @@ def test_data_reality_and_readiness_gates() -> None:
     assert DATA_REALITY_SNAPSHOT["glo30_full_provinces"] == 76
     assert DATA_REALITY_SNAPSHOT["glo30_partial_provinces"] == 5
     assert DATA_REALITY_SNAPSHOT["glo30_missing_provinces"] == 0
-    assert DATA_REALITY_SNAPSHOT["era5_daily_completed_packages"] == 3
+    assert DATA_REALITY_SNAPSHOT["era5_daily_completed_packages"] == 4
     assert DATA_REALITY_SNAPSHOT["viirs_verified_pairs"] == 8189
     assert DATA_REALITY_SNAPSHOT["wf_dataset_r3_total_rows"] == 227168
 

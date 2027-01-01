@@ -864,3 +864,14 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Ulusal `MET-P1` & Ayrıştırılmış Pilot:** Ulusal `MET-P1` kapısı **`NOT_READY` (`allowed_to_train=false`)** olarak korundu (`registry.py`). Ayrıştırılmış 6-istasyonlu GHCN pilot çalışması (`scripts/afet360_training/meteorology_study.py`, run `met-station-pilot-20270101T120906Z-e733eb82`, `15.219 s`, Peak RSS `162.547 MiB`, round-trip `0.0`, NPZ SHA-256 `5c897e0a3b5b88d0e535ca60f631b224c6330ae0eb70e5f73881e2001d7094c0`) tamamlandı.
 - **Doğrulama:** `ruff=0`, `mypy --strict=0` (18 dosya), `pytest` `35 PASS, 3 SKIPPED`. Rapor: `docs/reports/MODEL_02R_MET_REPORT.md`.
 - **Korunan Sınırlar:** Önceki 6 afet korundu; `apps/web/=0`; migration `0`; main merge yok; yeni ham VIIRS/DEM/GFS `0 B`; `lightgbm_blocked=true`; `forecast_active=false`; `official_warning=false`; `NOT_CALIBRATED`; `reanalysis_is_operational_nwp=false`.
+
+
+## Oturum Devri — Antigravity (MODEL-02R-FL + MET-RESUME + SECURITY-FIX, 1 Ocak 2027)
+
+- **Dal / PR:** `antigravity/model02-multihazard-kaggle-training` (PR #74 · başlangıç `12f020cd54397f49fa8a13c872cab2fd88726ae6`).
+- **Güvenlik Düzeltmesi:** `GHSA-2xrw-5p2q-h55j` (`js-yaml@4.3.2 → 4.3.3`, `high`, `devDependency`) yalnızca `pnpm-lock.yaml` güncellenerek (`+4/-4` satır) giderildi; `pnpm audit` `0` zafiyet; `apps/web/=0`, `package.json=0`.
+- **ERA5 Resume:** `era5_tr_tmax_1992` (`a0481472-0bab-40ed-890d-50aa2a7edd5e`) **`VERIFIED_COMPLETE`** (`4/105` tam, `0` kuyrukta, `101` gönderilmemiş). `scripts/meteorology_era5_acquisition.py`'ye tek-işçi kilidi, atomik checkpoint, üstel geri çekilme ve güvenli `stop` destekli `run-loop` eklendi.
+- **Sel/Taşkın (`FL`):** `FL-P1..P4` kesin **`OPERATIONAL_BLOCKED`** korundu (`5/5` FL-3R kriteri FAIL, `61` DFO lisans engelli, `0` negatif, `0` DSİ/GloFAS). Ayrıştırılmış fiziksel morfometrik araştırma (`scripts/afet360_training/flood_hydrology.py`, run `fl-hydro-research-20270101T122412Z-e6710f25`, `0.328 s`, Peak RSS `50.094 MiB`, round-trip `0.0`, NPZ SHA-256 `3f473626bdaa3c67ffa3c01909b28c148ae28899e1f823e6c625c42acea09608`) tamamlandı.
+- **Raporlar:** `docs/reports/MODEL_02_SECURITY_FIX_REPORT.md`, `docs/reports/MODEL_02_MET_ACQUISITION_RESUME_GUIDE.md`, `docs/reports/MODEL_02R_FL_REPORT.md` (8-afet matrisi + yeni veri ihtiyaç listesi dahil).
+- **Doğrulama:** `ruff=0`, `mypy --strict=0` (19 dosya), `pytest` `39 PASS, 3 SKIPPED`, `pnpm audit=0`, frontend lint/typecheck/vitest/build PASS.
+- **Korunan Sınırlar:** Önceki 7 afet korundu; `apps/web/=0`; migration `0`; main merge yok; yeni ham VIIRS/DEM/GFS `0 B`; `lightgbm_blocked=true`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`.
