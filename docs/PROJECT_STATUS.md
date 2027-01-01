@@ -698,3 +698,12 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - `notebooks/model02/afet360_model02_source_bundle.zip` (`158.848 B`, SHA-256 `194f18b18cd7093f8225dedc31ee8d2e461eb11aeddbe431d7e89eb0da0cac22`)
   - `notebooks/model02/model02_bundle_base64.txt` (`211.802 B`, SHA-256 `9630f3168881bb86a7ad8b7617819f0dd197cb793b2fa9c024b8874cb290a716`)
   - `notebooks/model02/AFET360_M03C_Wildfire_WFP1R_Calibration.ipynb` (`21.650 B`, SHA-256 `1d525ed71596ce5916f155ba15325cc1854d0178568de3ee5f2ccc32729ec921`)
+
+
+## MODEL-03D-R: Ulusal Sel/Taşkın Veri Hazırlığı ve Hidrolojik Genişletme (1 Ocak 2027)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · `FL-P1..P4` **`OPERATIONAL_BLOCKED`** · `0 B` yeni harici veri indirmesi · `NOT_CALIBRATED` · `forecast_active=false` · `official_warning=false` · `validated_inundation_prediction=false` · `lightgbm_blocked=true`.
+- **Arşiv & Kapsam:** Mevcut `10/10` arşiv bağımsız SHA-256 ile çevrimdışı doğrulandı (`4` GloFAS v4 pilotu `1997–2025` / `10.592` geçerli gün/pilot, `EMSR868 AOI01+AOI02`, `239` L6, `2.416` L8, `49.900` HydroRIVERS, `81` il). L6/L8 çift sayımı engellendi (`2.416/2.416` L8 Pfafstetter 6-hane ile L6 içinde); GloFAS temsil yeterliliği (`>= 500 km²`) L6'da `235/239 (%98,33)`, L8'de `1.789/2.416 (%74,05)`. `national_81_province_model_readiness = False`.
+- **Etiket Kalite Kontrolü (`EMSR868`):** `783/783` geçerli poligon (`0` geçersiz), `AOI01+AOI02` tek fiziksel olay (`independent_physical_event_count = 1`), `84,4537 km²` `FLOOD_OBSERVED`, `1.553,2751 km²` `OBSERVED_NO_FLOOD`, toplam `1.637,7289 km²` doğrulanmış AOI; 5-sınıflı sözleşme korundu (`missing_record_is_never_negative = True`).
+- **5-Model × 3-Vade (`1g`, `3g`, `7g`) Hidrolojik Araştırma (`fl-glofas-03dr-20270101T152854Z-2d2109c7`):** `Persistence`, `Seasonal Climatology`, `AR Ridge`, `Random Forest`, `HistGradientBoosting` karşılaştırıldı (`11/12` pilot-vade çiftinde referanslar geçildi; `pilot-02-meric-ergene 1g` `BASELINE_NOT_BEATEN`; `2021–2025` test penceresinin yeniden kullanıldığı açıkça beyan edildi; `25,843 s`, Peak RSS `165,027 MiB`, NPZ SHA-256 `0e6d0612387895255f197a94263309da391cd5af6e5e8882be906b388a7bd700`, parite `2.27e-13`).
+- **Raporlar:** `docs/reports/MODEL_03DR_{FLOOD_DATA_READINESS_REPORT,NATIONAL_BASIN_COVERAGE,EWDS_SETUP_GUIDE_TR,FLOOD_LABEL_QA,HYDROLOGICAL_MODEL_REPORT,DATA_ACQUISITION_PLAN,ACCEPTANCE_MATRIX}.md`.

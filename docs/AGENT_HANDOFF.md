@@ -922,3 +922,12 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - `scripts/model02_build_notebooks_and_bundle.py`: `AFET360_M03C_Wildfire_WFP1R_Calibration.ipynb` kanonik `ml_dataset/v1/{batches,reports,checkpoints}` + `resolve_unique_child` + tam `adapt_wf_r3_records` + gerçek split maskeleri + `upload_file_verified(..., verify_readback=True)` ile güncellendi; bundle ZIP (`158.848 B`), Base64 (`211.802 B`) ve `.sha256` dosyaları yeniden üretildi.
   - Temiz Python `3.13.18` (`afet360_api` olmadan) ortamında gerçek 4 notebook hücresi `TRAINING_APPROVED` modunda uçtan uca geçti (`roundtrip_max_abs_diff=0.0`, `34` dosya readback doğrulamalı upload).
 - **Korunan Sınırlar:** `MODEL-03D`, aktif ERA5 `run-loop`, `WF-P1` ve önceki modeller, `0 B` yeni veri indirmesi, `0` frontend / `0` migration değişikliği, `LightGBM` engeli, `PRECHECK_ONLY` varsayılanı ve `main` merge yasağı korundu.
+
+
+## MODEL_03DR_FLOOD_READINESS_HANDOFF (2027-01-01)
+
+- **Ajan / Dal / PR:** Google Antigravity · `antigravity/model02-multihazard-kaggle-training` (PR #74 · `8230b39` checkpoint'inden devam).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · `FL-P1..P4` **`OPERATIONAL_BLOCKED`** · **`0 B`** yeni harici indirme · `NOT_CALIBRATED` · `forecast_active=false` · `official_warning=false` · `validated_inundation_prediction=false` · `lightgbm_blocked=true`.
+- **Teslimatlar:** `scripts/afet360_training/flood_readiness_expansion.py`, `tests/integration/test_model03dr_flood_readiness.py` ve 7 adet `docs/reports/MODEL_03DR_*.md` raporu (`EWDS_SETUP_GUIDE_TR` dahil). `fl-glofas-03dr-20270101T152854Z-2d2109c7` (`4` pilot × `5` model × `1/3/7g`, `11/12` referans üstünlüğü, `RMSE/MAE/NSE/KGE/P95`, `2.27e-13` parite, `165,03 MiB` RSS).
+- **Korunan Sınırlar:** Aktif ERA5 `run-loop`/`~/.cdsapirc`, Kaggle `WF-P1R` paketleri, önceki modeller, `0` frontend / `0` migration ve `main` merge yasağı eksiksiz korundu.
+- **Sonraki Kullanıcı Adımları:** (1) EWDS Terms of Use rev. 11 + `cems-glofas-historical` lisans kabulü ve ayrı `~/.ewdsapirc` kurulumu (`docs/reports/MODEL_03DR_EWDS_SETUP_GUIDE_TR.md`), (2) `M03DR-ACQ-01..05` ulusal veri edinimi için ayrı onay, (3) aktif Kaggle `WF-P1R` ve ERA5 `run-loop` sonuçlarının kaydı.
