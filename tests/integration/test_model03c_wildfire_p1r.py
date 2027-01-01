@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+import subprocess
+import sys
+import zipfile
 
 import numpy as np
 
@@ -131,3 +134,45 @@ def test_wf_p1r_precheck_only_and_end_to_end_roundtrip_parity(tmp_path: Path) ->
     assert bounds["forecast_active"] is False
     assert bounds["official_warning"] is False
     assert bounds["era5_reanalysis_is_operational_nwp"] is False
+
+
+def test_source_bundle_isolated_subprocess_without_backend_api(tmp_path: Path) -> None:
+    """Verify the Kaggle source bundle ZIP imports cleanly in an isolated Python (-I)
+    process where neither repo root nor apps/api (afet360_api) is on sys.path.
+    """
+    bundle_zip = (
+        Path(__file__).resolve().parent.parent.parent
+        / "notebooks"
+        / "model02"
+        / "afet360_model02_source_bundle.zip"
+    )
+    assert bundle_zip.is_file()
+    extract_dir = tmp_path / "bundle"
+    with zipfile.ZipFile(bundle_zip, "r") as zf:
+        zf.extractall(extract_dir)
+
+    script = (
+        "import sys\n"
+        f"sys.path.insert(0, {str(extract_dir)!r})\n"
+        "from afet360_training.security import assert_no_forbidden_packages, check_python_compatibility\n"
+        "assert_no_forbidden_packages(['numpy', 'scikit-learn'])\n"
+        "import afet360_training.drive_client\n"
+        "import afet360_training.wf_r3_adapter\n"
+        "import afet360_training.wildfire_p1r\n"
+        "assert 'afet360_api' not in sys.modules\n"
+        "try:\n"
+        "    import afet360_training.tsunami_physical\n"
+        "    raise AssertionError('Expected ModuleNotFoundError for afet360_api')\n"
+        "except ModuleNotFoundError as exc:\n"
+        "    assert 'afet360_api' in str(exc)\n"
+        "print('ISOLATED_BUNDLE_OK')\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-I", "-c", script],
+        cwd=str(tmp_path),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"Isolated bundle import failed: {proc.stderr}"
+    assert "ISOLATED_BUNDLE_OK" in proc.stdout
