@@ -931,3 +931,12 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Teslimatlar:** `scripts/afet360_training/flood_readiness_expansion.py`, `tests/integration/test_model03dr_flood_readiness.py` ve 7 adet `docs/reports/MODEL_03DR_*.md` raporu (`EWDS_SETUP_GUIDE_TR` dahil). `fl-glofas-03dr-20270101T152854Z-2d2109c7` (`4` pilot × `5` model × `1/3/7g`, `11/12` referans üstünlüğü, `RMSE/MAE/NSE/KGE/P95`, `2.27e-13` parite, `165,03 MiB` RSS).
 - **Korunan Sınırlar:** Aktif ERA5 `run-loop`/`~/.cdsapirc`, Kaggle `WF-P1R` paketleri, önceki modeller, `0` frontend / `0` migration ve `main` merge yasağı eksiksiz korundu.
 - **Sonraki Kullanıcı Adımları:** (1) EWDS Terms of Use rev. 11 + `cems-glofas-historical` lisans kabulü ve ayrı `~/.ewdsapirc` kurulumu (`docs/reports/MODEL_03DR_EWDS_SETUP_GUIDE_TR.md`), (2) `M03DR-ACQ-01..05` ulusal veri edinimi için ayrı onay, (3) aktif Kaggle `WF-P1R` ve ERA5 `run-loop` sonuçlarının kaydı.
+
+
+## MODEL_03D_ACQ01_AND_WFP1R_RECORD_HANDOFF (2027-01-01)
+
+- **Ajan / Dal / PR:** Google Antigravity · `antigravity/model02-multihazard-kaggle-training` (PR #74 · `657fe4c` checkpoint'inden devam).
+- **Durum:** **`SMOKE_VERIFIED_NATIONAL_PAUSED_BUDGET_GATE`** (`1/1` EWDS smoke `VERIFIED_COMPLETE`, `0/46` ulusal yıllık paket `NOT_SUBMITTED`; toplam transfer `2,0247 MiB <= 300 MiB`; `FL-P1..P4` **`OPERATIONAL_BLOCKED`**).
+- **Teslimatlar:** `scripts/afet360_training/ewds_glofas_acquisition.py`, `scripts/flood_glofas_ewds_acquisition.py`, `tests/integration/test_model03d_acq01_ewds.py`, 7 adet `docs/reports/MODEL_03D_ACQ01_*.md` raporu ve `WF-P1R` gerçek Kaggle sonucu (`wf-p1r-20270101T152426Z-48e16fb2`) envanter kaydı.
+- **Korunan Sınırlar:** Aktif ERA5 `run-loop`/`.cdsapirc`, önceki modeller ve Kaggle artifact'ları, `0 B` VIIRS/DEM/GFS, `0` frontend / `0` migration, `LightGBM` engeli, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `validated_inundation_prediction=false` ve `main` merge yasağı korundu.
+- **Sonraki Kullanıcı Kararı:** 46 yıllık (`1980–2025`) GloFAS v5 ulusal arşivi için `~1,07 GiB` (`1,20 GiB` tavan) bütçe onayı veya `<= 300 MiB` (`2014–2025`, `12` yıl) kapsam seçimi.
