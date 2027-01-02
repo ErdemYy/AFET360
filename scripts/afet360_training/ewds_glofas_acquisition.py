@@ -19,6 +19,7 @@ from __future__ import annotations
 import calendar
 import datetime as dt
 import hashlib
+import importlib
 import json
 import os
 import shutil
@@ -359,6 +360,118 @@ def inspect_glofas_netcdf_qa(
         }
 
 
+def merge_glofas_half_year_zips(
+    *,
+    h1_zip: Path,
+    h2_zip: Path,
+    dest_zip: Path,
+    year: int,
+) -> dict[str, Any]:
+    """Strictly merge verified H1 and H2 GloFAS v5 NetCDF ZIPs into a canonical full-year ZIP."""
+    import tempfile
+
+    xr: Any = importlib.import_module("xarray")
+
+    expected_h1_days = sum(calendar.monthrange(year, m)[1] for m in range(1, 7))
+    expected_h2_days = sum(calendar.monthrange(year, m)[1] for m in range(7, 13))
+    expected_total_days = expected_h1_days + expected_h2_days
+
+    with tempfile.TemporaryDirectory() as tmpdir_str:
+        tmpdir = Path(tmpdir_str)
+        nc_paths: list[Path] = []
+        for label, zp in (("h1", h1_zip), ("h2", h2_zip)):
+            sub = tmpdir / label
+            sub.mkdir(parents=True, exist_ok=True)
+            if zipfile.is_zipfile(zp):
+                with zipfile.ZipFile(zp, "r") as zf:
+                    ncs = [n for n in zf.namelist() if n.endswith(".nc")]
+                    if not ncs:
+                        raise ValueError(f"No .nc file inside {zp.name}")
+                    zf.extract(ncs[0], sub)
+                    nc_paths.append(sub / ncs[0])
+            else:
+                nc_paths.append(zp)
+
+        with xr.open_dataset(nc_paths[0], engine="h5netcdf") as ds1, xr.open_dataset(
+            nc_paths[1], engine="h5netcdf"
+        ) as ds2:
+            # Verify variable & unit compatibility
+            v1 = "avg_dis" if "avg_dis" in ds1.data_vars else ("dis24" if "dis24" in ds1.data_vars else "")
+            v2 = "avg_dis" if "avg_dis" in ds2.data_vars else ("dis24" if "dis24" in ds2.data_vars else "")
+            if not v1 or v1 != v2:
+                raise ValueError(f"Incompatible GloFAS variables between H1 ({v1}) and H2 ({v2}).")
+
+            # Verify identical spatial coordinates (no resampling allowed)
+            lat_name = "latitude" if "latitude" in ds1.coords else "lat"
+            lon_name = "longitude" if "longitude" in ds1.coords else "lon"
+            if lat_name not in ds2.coords or lon_name not in ds2.coords:
+                raise ValueError("Spatial coordinate name mismatch between H1 and H2.")
+            lat1, lat2 = np.asarray(ds1[lat_name].values, dtype=float), np.asarray(ds2[lat_name].values, dtype=float)
+            lon1, lon2 = np.asarray(ds1[lon_name].values, dtype=float), np.asarray(ds2[lon_name].values, dtype=float)
+            if lat1.shape != lat2.shape or lon1.shape != lon2.shape:
+                raise ValueError(f"Grid shape mismatch: H1=({lat1.size},{lon1.size}) vs H2=({lat2.size},{lon2.size}).")
+            if not (np.allclose(lat1, lat2, atol=1e-6) and np.allclose(lon1, lon2, atol=1e-6)):
+                raise ValueError("Grid coordinate mismatch between H1 and H2 (fail-closed).")
+
+            # Verify system version / GRIB metadata compatibility if present
+            for attr_key in ("GRIB_centre", "Conventions"):
+                a1, a2 = ds1.attrs.get(attr_key), ds2.attrs.get(attr_key)
+                if a1 is not None and a2 is not None and a1 != a2:
+                    raise ValueError(f"Dataset attribute mismatch on '{attr_key}': {a1} != {a2}")
+
+            time_dim = "valid_time" if "valid_time" in ds1.dims else "time"
+            if time_dim not in ds2.dims:
+                raise ValueError(f"Time dimension '{time_dim}' missing in H2.")
+
+            t1 = np.asarray(ds1[time_dim].values).astype("datetime64[D]")
+            t2 = np.asarray(ds2[time_dim].values).astype("datetime64[D]")
+            if len(t1) != expected_h1_days or len(t2) != expected_h2_days:
+                raise ValueError(
+                    f"Unexpected half-year day counts: H1={len(t1)} (exp {expected_h1_days}), "
+                    f"H2={len(t2)} (exp {expected_h2_days})."
+                )
+            combined_dates = np.concatenate([t1, t2])
+            unique_dates = np.unique(combined_dates)
+            if len(unique_dates) != len(combined_dates):
+                raise ValueError("Duplicate timestamps detected across H1 and H2 (fail-closed).")
+
+            expected_calendar_dates = np.arange(
+                np.datetime64(f"{year}-01-01", "D"),
+                np.datetime64(f"{year + 1}-01-01", "D"),
+                dtype="datetime64[D]",
+            )
+            # GloFAS v5 24h time_mean valid_time uses end-of-window convention: YYYY-01-02 .. (YYYY+1)-01-01
+            expected_end_of_window_dates = expected_calendar_dates + np.timedelta64(1, "D")
+            if len(unique_dates) != expected_total_days or not (
+                np.array_equal(unique_dates, expected_calendar_dates)
+                or np.array_equal(unique_dates, expected_end_of_window_dates)
+            ):
+                raise ValueError(
+                    f"Missing or out-of-range dates in merged {year} time axis: "
+                    f"got {len(unique_dates)} unique days ({unique_dates[0]}..{unique_dates[-1]}), "
+                    f"expected exact {expected_total_days} consecutive days."
+                )
+
+            merged = xr.concat([ds1, ds2], dim=time_dim).sortby(time_dim)
+            out_nc = tmpdir / f"glofas_v5_tr_dis24_{year}.nc"
+            merged.to_netcdf(out_nc, engine="h5netcdf")
+
+        dest_zip.parent.mkdir(parents=True, exist_ok=True)
+        tmp_zip = dest_zip.with_suffix(".zip.part")
+        with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+            zout.write(out_nc, arcname=out_nc.name)
+        tmp_zip.replace(dest_zip)
+
+    return {
+        "year": year,
+        "h1_days": expected_h1_days,
+        "h2_days": expected_h2_days,
+        "merged_unique_days": expected_total_days,
+        "dest_zip": str(dest_zip),
+        "dest_sha256": compute_sha256(dest_zip),
+    }
+
+
 class EwdsGlofasAcquisitionRunner:
     """Single-worker, resumable, hard-budgeted EWDS GloFAS v5 runner."""
 
@@ -487,6 +600,190 @@ class EwdsGlofasAcquisitionRunner:
                 f"(by={approved_by}, preserved_used={ckpt['total_transfer_bytes']} B)"
             )
             return audit_entry
+        finally:
+            self.release_lease()
+
+    def register_half_year_recovery_packets(
+        self,
+        year: int = 2005,
+        *,
+        approved_by: str,
+        reason: str = "USER_OPTION_A_HALF_YEAR_RECOVERY",
+    ) -> dict[str, Any]:
+        """Register standard H1 (Jan-Jun) and H2 (Jul-Dec) sub-packets for a blocked yearly packet."""
+        if not approved_by.strip():
+            raise ValueError("approved_by must be non-empty.")
+        parent_id = f"glofas_v5_tr_dis24_{year}"
+        h1_id = f"glofas_v5_tr_dis24_{year}_h1"
+        h2_id = f"glofas_v5_tr_dis24_{year}_h2"
+        h1_days = sum(calendar.monthrange(year, m)[1] for m in range(1, 7))
+        h2_days = sum(calendar.monthrange(year, m)[1] for m in range(7, 13))
+
+        self.acquire_lease()
+        try:
+            ckpt = self.load_checkpoint()
+            if parent_id not in ckpt["packets"]:
+                raise KeyError(f"Unknown parent yearly packet: {parent_id}")
+            parent = ckpt["packets"][parent_id]
+            if parent["status"] == "VERIFIED_COMPLETE":
+                raise RuntimeError(f"Refusing half-year split on VERIFIED_COMPLETE packet '{parent_id}'.")
+
+            for other_id, other in ckpt["packets"].items():
+                if (
+                    other_id not in (parent_id, h1_id, h2_id)
+                    and other.get("request_id")
+                    and other["status"] in ("SUBMITTED", "QUEUED", "RUNNING", "ACCEPTED")
+                ):
+                    raise RuntimeError(
+                        f"Cannot register half-year recovery while '{other_id}' (job={other['request_id']}) is {other['status']}."
+                    )
+
+            # Archive superseded parent request ID if present
+            if parent.get("request_id"):
+                old_req_id = parent["request_id"]
+                audit_entry = {
+                    "timestamp_utc": dt.datetime.now(dt.UTC).isoformat(),
+                    "packet_id": parent_id,
+                    "previous_request_id": old_req_id,
+                    "previous_status": parent.get("status"),
+                    "previous_error_code": parent.get("last_error_code"),
+                    "previous_error_http_status": parent.get("last_error_http_status"),
+                    "approved_by": approved_by,
+                    "reason": reason,
+                    "recovery_strategy": "HALF_YEAR_H1_H2",
+                    "preserved_total_transfer_bytes": int(ckpt["total_transfer_bytes"]),
+                    "preserved_total_cap_bytes": int(ckpt["total_cap_bytes"]),
+                }
+                ckpt.setdefault("resubmit_audit_log", []).append(audit_entry)
+                parent.setdefault("superseded_request_ids", []).append(audit_entry)
+                parent["request_id"] = None
+                parent["requires_new_request_approval"] = False
+
+            parent["status"] = "HALF_YEAR_RECOVERY_IN_PROGRESS"
+            parent["half_year_subpackets"] = [h1_id, h2_id]
+
+            if h1_id not in ckpt["packets"]:
+                ckpt["packets"][h1_id] = {
+                    "packet_id": h1_id,
+                    "kind": "national_half_year",
+                    "parent_packet_id": parent_id,
+                    "half": "H1",
+                    "year": year,
+                    "months": ["01", "02", "03", "04", "05", "06"],
+                    "days": [f"{d:02d}" for d in range(1, 32)],
+                    "expected_days": h1_days,
+                    "status": "NOT_SUBMITTED",
+                    "request_id": None,
+                    "compressed_bytes": 0,
+                    "uncompressed_bytes": 0,
+                    "sha256": None,
+                    "local_file": None,
+                    "qa_passed": False,
+                }
+            if h2_id not in ckpt["packets"]:
+                ckpt["packets"][h2_id] = {
+                    "packet_id": h2_id,
+                    "kind": "national_half_year",
+                    "parent_packet_id": parent_id,
+                    "half": "H2",
+                    "year": year,
+                    "months": ["07", "08", "09", "10", "11", "12"],
+                    "days": [f"{d:02d}" for d in range(1, 32)],
+                    "expected_days": h2_days,
+                    "status": "NOT_SUBMITTED",
+                    "request_id": None,
+                    "compressed_bytes": 0,
+                    "uncompressed_bytes": 0,
+                    "sha256": None,
+                    "local_file": None,
+                    "qa_passed": False,
+                }
+            self.save_checkpoint(ckpt)
+            self._log(
+                f"Registered half-year recovery for {parent_id}: {h1_id} ({h1_days}d) + {h2_id} ({h2_days}d) "
+                f"(by={approved_by})"
+            )
+            return {
+                "parent_packet_id": parent_id,
+                "h1_packet_id": h1_id,
+                "h1_expected_days": h1_days,
+                "h2_packet_id": h2_id,
+                "h2_expected_days": h2_days,
+                "h1_status": ckpt["packets"][h1_id]["status"],
+                "h2_status": ckpt["packets"][h2_id]["status"],
+            }
+        finally:
+            self.release_lease()
+
+    def merge_half_year_packets_to_canonical_year(
+        self,
+        year: int = 2005,
+        *,
+        glofas_v4_npz_path: Path | None = None,
+    ) -> dict[str, Any]:
+        """Merge verified H1 + H2 NetCDF archives into canonical 365/366-day yearly ZIP (`0 B` external transfer)."""
+        parent_id = f"glofas_v5_tr_dis24_{year}"
+        h1_id = f"glofas_v5_tr_dis24_{year}_h1"
+        h2_id = f"glofas_v5_tr_dis24_{year}_h2"
+        expected_year_days = 366 if calendar.isleap(year) else 365
+
+        self.acquire_lease()
+        try:
+            ckpt = self.load_checkpoint()
+            parent = ckpt["packets"][parent_id]
+            h1 = ckpt["packets"][h1_id]
+            h2 = ckpt["packets"][h2_id]
+            if h1["status"] != "VERIFIED_COMPLETE" or h2["status"] != "VERIFIED_COMPLETE":
+                raise RuntimeError(
+                    f"Both H1 ({h1['status']}) and H2 ({h2['status']}) must be VERIFIED_COMPLETE before merge."
+                )
+            h1_path = Path(str(h1["local_file"]))
+            h2_path = Path(str(h2["local_file"]))
+            dest = self.data_dir / f"{parent_id}.zip"
+            merge_info = merge_glofas_half_year_zips(
+                h1_zip=h1_path,
+                h2_zip=h2_path,
+                dest_zip=dest,
+                year=year,
+            )
+            qa = inspect_glofas_netcdf_qa(
+                dest,
+                expected_days=expected_year_days,
+                glofas_v4_npz_path=glofas_v4_npz_path,
+            )
+            if not qa["qa_passed"]:
+                dest.unlink(missing_ok=True)
+                raise RuntimeError(f"Merged canonical {year} archive failed NetCDF QA: {qa}")
+
+            parent["compressed_bytes"] = int(dest.stat().st_size)
+            parent["uncompressed_bytes"] = int(qa["uncompressed_bytes"])
+            parent["sha256"] = compute_sha256(dest)
+            parent["local_file"] = str(dest)
+            parent["qa_passed"] = True
+            parent["qa_summary"] = qa
+            parent["status"] = "VERIFIED_COMPLETE"
+            parent["completed_at_utc"] = dt.datetime.now(dt.UTC).isoformat()
+            parent["last_error_code"] = None
+            parent["requires_new_request_approval"] = False
+            parent["merged_from_subpackets"] = {
+                "h1_packet_id": h1_id,
+                "h1_request_id": h1.get("request_id"),
+                "h1_sha256": h1.get("sha256"),
+                "h1_days": merge_info["h1_days"],
+                "h2_packet_id": h2_id,
+                "h2_request_id": h2.get("request_id"),
+                "h2_sha256": h2.get("sha256"),
+                "h2_days": merge_info["h2_days"],
+                "merged_unique_days": merge_info["merged_unique_days"],
+                "external_transfer_bytes_added": 0,
+            }
+            # Strictly do NOT double-count local merged file bytes into total_transfer_bytes!
+            self.save_checkpoint(ckpt)
+            self._log(
+                f"Merged {h1_id} + {h2_id} -> {parent_id} ({merge_info['merged_unique_days']}d, "
+                f"sha256={parent['sha256'][:12]}..., external_bytes_added=0)"
+            )
+            return dict(parent)
         finally:
             self.release_lease()
 
@@ -934,7 +1231,11 @@ class EwdsGlofasAcquisitionRunner:
             asset_retry_max_seconds=asset_retry_max_seconds,
         )
 
-        expected_days = 31 if is_smoke else (366 if calendar.isleap(int(pkt["year"])) else 365)
+        expected_days = (
+            int(pkt["expected_days"])
+            if pkt.get("expected_days") is not None
+            else (31 if is_smoke else (366 if calendar.isleap(int(pkt["year"])) else 365))
+        )
         qa = inspect_glofas_netcdf_qa(
             dest,
             expected_days=expected_days,

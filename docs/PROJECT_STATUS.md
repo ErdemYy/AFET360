@@ -778,3 +778,13 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Durum:** **`FAIL_CLOSED_2005_CADS_CACHE_HIT_403`** (`25/46` yıllık paket `1980–2004` + `smoke_2024_07` `VERIFIED_COMPLETE` korundu; kümülatif transfer `635,1332 MiB` / `1,20 GiB`; kalan `593,6668 MiB`; `lease_active = false`).
 - **Yetkilendirme & Gerçek Sonuç:** `authorize_packet_resubmit(...)` ve `resubmit-packet` CLI komutu eklendi; eski `558df7d5-e612-4ec3-b55e-18933d248d7b` değişmez `resubmit_audit_log` içine alındı ve tek onaylı yeni istek **`c5c7defa-1197-41f7-bb74-b7bc22c23d4b`** gönderildi. Yeni istek `1` saniye içinde (`12:34:17Z → 12:34:18Z`) ECMWF CADS sunucu taraflı önbellek eşleşmesiyle `SUCCESSFUL` olup aynı `cci2-prod-cache-1` `HTTP 403` hatasını verdi ve motor fail-closed durdu (`EXIT_CODE=2`, `failed_bytes=0`, otomatik yeni iş gönderilmedi).
 - **Sonraki Seçenekler:** (A) `2005` için yarı-yıllık `H1/H2` taze önbellek anahtarı ile `365` günlük birleştirme, veya (B) `--skip-blocked` ile `2006–2025` (`20` paket) devamı ve `2005` için önbellek TTL bekleme. Rapor: `docs/reports/MODEL_03D_ACQ02R2_REQUEST_RECOVERY_REPORT.md`.
+
+
+## MODEL-03D-ACQ-02R3: GloFAS 2005 Yarıyıllık (H1+H2) Kurtarma ve Kanonik 365-Gün Birleştirme (2 Ocak 2027)
+
+- **Durum:** **`26 / 46 VERIFIED_COMPLETE`** (`1980–2005` kesintisiz tamamlandı; `smoke_2024_07` korundu; kalan `20 / 46` paket `2006–2025` `NOT_SUBMITTED`; `lease_active = false`).
+- **Gerçek Yarıyıllık Edinim:**
+  - `glofas_v5_tr_dis24_2005_h1` (`181` gün): Request `d0d6e773-8817-4b7f-a1f5-25a2e9a668e8`, `15.794.901 B`, SHA-256 `471dd6c1...`, **`VERIFIED_COMPLETE`**.
+  - `glofas_v5_tr_dis24_2005_h2` (`184` gün): Request `e1d9b434-fecc-4523-9d67-a747aba4d882`, `12.584.713 B`, SHA-256 `8d01b067...`, **`VERIFIED_COMPLETE`**.
+- **Kanonik `2005` Birleştirmesi (`0 B` Ek Harici Transfer):** `365 / 365` ardışık günlük adım (`2005-01-02 .. 2006-01-01`), `(365, 200, 500)`, `valid_land_fraction = 0,6890`, `negative_count = 0`, `qa_passed = True`, ZIP SHA-256 `d9667d66...`, NetCDF SHA-256 `8c1488fa...`. Eski iki başarısız `2005` isteği (`558df7d5...`, `c5c7defa...`) audit kaydında korundu.
+- **Bütçe:** Toplam **`662,1981 MiB`** (`694.365.018 B` / `1,20 GiB`), kalan **`566,6019 MiB`** (`594.125.170 B`). Rapor: `docs/reports/MODEL_03D_ACQ02R3_HALF_YEAR_RECOVERY_REPORT.md` ve güncellenmiş `MODEL_03D_ACQ02_POWERSHELL_GUIDE_TR.md`.

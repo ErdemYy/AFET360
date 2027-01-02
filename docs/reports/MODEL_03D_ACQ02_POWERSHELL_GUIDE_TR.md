@@ -46,9 +46,9 @@ uv run --with httpx --with xarray --with h5netcdf --with h5py python scripts/flo
 
 - `resume` ve `run-loop`, mevcut `request_id` üzerinden `/results` bağlantısını yenileyerek geçici `403`, `429` (`Retry-After`) ve `5xx` hatalarında en fazla `3` sınırlı deneme yapar; üçüncü taraf nesne depolama sunucusuna asla `PRIVATE-TOKEN` göndermez.
 - Kalıcı `HTTP 403` (`PERSISTENT_ASSET_403`) veya süresi dolmuş asset (`404`/`410`, `ASSET_EXPIRED_OR_MISSING`) durumunda süreç sonsuz döngüye girmeden `[EWDS RECOVERY HALT]` çıktısı ve çıkış kodu `2` ile **fail-closed** durur; tamamlanmış `VERIFIED_COMPLETE` paketleri (`1980–2004`, `25/46`) ve kümülatif bütçe sayacını korur.
-- Kalıcı `403` kanıtlanan bir paket (`glofas_v5_tr_dis24_2005`, eski `558df7d5-e612-4ec3-b55e-18933d248d7b` ve onaylı yeni `c5c7defa-1197-41f7-bb74-b7bc22c23d4b`) ECMWF CADS sunucu taraflı önbellek eşleşmesi nedeniyle aynı bozuk Ceph nesnesine yönlenmektedir; otomatik yeni istek gönderilmez (`MODEL_03D_ACQ02R2_REQUEST_RECOVERY_REPORT.md`).
-- **Not:** `2005` için Seçenek A (yarı-yıllık `H1/H2` bölme) veya Seçenek B (`--skip-blocked` ile `2006–2025` devamı) kullanıcı onayı sonrası etkinleştirilmeden önce `resume` komutu `2005` paketinde fail-closed (`EXIT_CODE=2`) duracaktır. Onay sonrası standart `resume` komutu aynı kalır:
+- **Güncel Durum (`MODEL-03D-ACQ-02R3` Sonrası):** `glofas_v5_tr_dis24_2005` paketi yarıyıllık `H1` (`181` gün) + `H2` (`184` gün) ile kurtarılıp kanonik `365` günlük arşivde doğrulandı (**`26 / 46 VERIFIED_COMPLETE`**, `1980–2005` kesintisiz tamamlandı; `662,1981 MiB` / `1,20 GiB`, kalan `566,6019 MiB`).
+- **`2006–2025` (`20` Kalan Yıl) İçin Doğrulanmış PowerShell 5.1 Devam Komutu:**
 ```powershell
 Set-Location C:\Users\Erdem\Documents\AFET360-Model-02
-uv run --with httpx --with xarray --with h5netcdf --with h5py python scripts/flood_glofas_ewds_acquisition.py resume --max-packets 46 --max-wait-seconds 7200 --min-poll-seconds 30 --max-poll-seconds 300
+uv run --with httpx --with xarray --with h5netcdf --with h5py python scripts/flood_glofas_ewds_acquisition.py resume --max-packets 20 --max-wait-seconds 7200 --min-poll-seconds 30 --max-poll-seconds 300
 ```

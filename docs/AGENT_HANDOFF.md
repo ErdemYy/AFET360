@@ -1003,3 +1003,12 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Gerçek Yürütme:** `authorize_packet_resubmit` ile eski `558df7d5-e612-4ec3-b55e-18933d248d7b` immutable audit log'a alındı; tek onaylı yeni istek `c5c7defa-1197-41f7-bb74-b7bc22c23d4b` gönderildi; `1` saniyede ECMWF CADS cache-hit ile `SUCCESSFUL` olup `3/3` denemede aynı `HTTP 403` (`PERSISTENT_ASSET_403`) verdi ve fail-closed durdu (`EXIT_CODE=2`, `failed_bytes=0`).
 - **Teslimatlar:** `authorize_packet_resubmit` (`ewds_glofas_acquisition.py`), `resubmit-packet` (`flood_glofas_ewds_acquisition.py`), genişletilmiş `test_model03d_acq02r_ewds_recovery.py` (`10/10 PASS`), `docs/reports/MODEL_03D_ACQ02R2_REQUEST_RECOVERY_REPORT.md` ve güncel `MODEL_03D_ACQ02_POWERSHELL_GUIDE_TR.md`.
 - **Sonraki Kullanıcı Kararı:** (A) `2005` için yarı-yıllık `H1/H2` taze CADS önbellek anahtarı ile `365` günlük birleştirme onayı, veya (B) `--skip-blocked` ile `2006–2025` devamı onayı.
+
+
+## MODEL_03D_ACQ02R3_HALF_YEAR_RECOVERY_HANDOFF (2027-01-02)
+
+- **Ajan / Dal / PR:** Google Antigravity · `antigravity/model02-multihazard-kaggle-training` (PR #74 · `999fadb` checkpoint'inden devam).
+- **Durum:** **`26 / 46 VERIFIED_COMPLETE`** (`1980–2005` kesintisiz tamamlandı; `2006–2025` `20` paket `NOT_SUBMITTED`; kümülatif `662,1981 MiB` / `1,20 GiB`, kalan `566,6019 MiB`; `lease_active = false`).
+- **Gerçek Yürütme:** `glofas_v5_tr_dis24_2005_h1` (`d0d6e773...`, `181`g, `15.794.901 B`) ve `h2` (`e1d9b434...`, `184`g, `12.584.713 B`) sırayla indirilip doğrulandı; `merge_glofas_half_year_zips` ile `365` günlük kanonik `2005` (`d9667d66...`, `qa_passed = True`, `0 B` ek transfer) oluşturuldu.
+- **Teslimatlar:** `ewds_glofas_acquisition.py` (`register_half_year_recovery_packets`, `merge_glofas_half_year_zips`, `merge_half_year_packets_to_canonical_year`), `tests/integration/test_model03d_acq02r3_half_year_recovery.py`, `docs/reports/MODEL_03D_ACQ02R3_HALF_YEAR_RECOVERY_REPORT.md` ve güncellenmiş `MODEL_03D_ACQ02_POWERSHELL_GUIDE_TR.md`.
+- **Sonraki Kullanıcı İşlemi:** Ayrı PowerShell 5.1 penceresinde `resume --max-packets 20` komutuyla `2006–2025` paketlerini tamamlamak ve `46/46` sonunda `verify` çalıştırmak.
