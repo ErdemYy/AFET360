@@ -528,3 +528,263 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Artımlı Ortak Arazi Özellikleri:** Yeni `8` pafta + komşu halo etkilenen `12` pafta = `20` pafta yeniden hesaplandı (`114/114` 6-bantlı 30 m GeoTIFF, `9,39 GiB` `.local/`, `396/456` halo kenarı, `452,15 sn`, OS Peak RSS `1.687,47 MiB <= 2 GiB`, boş disk `45,25 GiB`).
 - **ERA5:** `2/105` ulusal + `3/3` smoke korundu; `era5_tr_prcp_1991` (`27df0cb6-2b05-4001-bacf-3d27020e20d7`) CDS kuyruğunda (`QUEUED`), dürüst kısmi statü korundu.
 - **MODEL-02 Kaggle Devri & Sınırlar:** `MODEL_01R_FINAL_REPORT.md` ve `MODEL_02_KAGGLE_TRAINING_HANDOFF.md` teslim edildi; `WF-DATASET-R3` (`227.168` örnek) yeniden üretilmedi (`0 B` VIIRS), Drive doğrulaması ve LightGBM güvenlik engeli korundu; `apps/web/` = `0`, migration = `0`, main merge = `0`, Graphify = `NOT_RUN`.
+
+
+## MODEL-02R-WF: Gerçek Orman Yangını Eğitimi Öncesi Son Doğrulama ve DR-P1 Kaydı (30 Aralık 2026)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `lightgbm_blocked=true`, `raw_viirs_redownload=0 B`, `apps/web=0`, `migration=0`, `main_merge=0`)
+- **Dal / PR:** `antigravity/model02-multihazard-kaggle-training` (PR #74)
+- **Tamamlanan Gerçek Kuraklık Eğitimi (DR-P1 — Korundu, Değiştirilmedi):**
+  - Run ID: `dr-p1-20261230T113914Z-a872cc2f` · Durum: `COMPLETED_RESEARCH_RUN`
+  - Kapsam: `NATIONAL_AGGREGATE_SPI3_BASELINE` (81 il için ayrı model eğitildiğini iddia etmez; Drive artifact bağımsız doğrulaması yapılmamıştır).
+  - `20` model varyantı, `20/20` serialization round-trip PASS; 4 vadede validation üzerinden seçilen model: `AR/ARIMA`.
+  - Test RMSE (Persistence 4 vadede geçildi): 1 ay `0.630393`, 2 ay `0.766904`, 3 ay `0.837766`, 6 ay `0.861767`.
+- **WF-DATASET-R3 (Muğla Pilot AOI) Gerçek Veri & Feature Sözleşmesi:**
+  - PR #69 (`ad8af8675e72368161779b40ad97aacc77e96655`) üreticisiyle 1-1 uyum: 36 Parquet partisyonu, `227.168` toplam örnek (`595` pozitif, `156.835` geçerli negatif, `69.738` hariç, `439` bağımsız olay grubu; ulusal model iddiası yasak).
+  - `wf_r3_adapter.py`: 44 kanonik `met_*`, `drought_*`, `veg_*`, `terrain_*` JSON anahtarı, `checkpoint_latest.json` → sürümlü `checkpoint_vXXXX.json` → `batch_commit_journal` (zorunlu SHA-256 + satır sayısı doğrulaması), `r2_*_training_split_manifest.json` fail-closed tekil çözümleme, provenance zamansal sızıntı denetimi, boş sütun (`veg_vci`, `veg_vhi`) tespiti ve özellik doluluk oranı raporlaması.
+  - `wildfire_trainer.py` & `metrics.py`: Prevalence, Logistic Regression, Random Forest, HistGradientBoosting; sınıf dengesizliği yalnızca eğitim verisinde; karar eşiği yalnızca validation'da; PR-AUC, ROC-AUC, Brier, precision, recall, F1, confusion matrix, ECE kalibrasyon ve ayrı `SPATIAL_HOLDOUT_TEST` raporu; yetersiz sınıfta fail-closed.
+- **Kaggle Dağıtımı (Otomatik Unzip Çözümü):**
+  - `afet360_model02_source_bundle.zip` (`53.822 B`, SHA-256 `3d66078bdb20e533caa9191d1e9afe1d351fc62588192749604c77b72d079911`)
+  - `model02_bundle_base64.txt` (`71.766 B`, SHA-256 `4f35235f248e219d69189da88c17a44b16ad4a7a52f3eed06426434a554dc599`)
+  - `AFET360_M02_Wildfire_WFP1_Mugla_Pilot.ipynb` (SHA-256 `a5cc8db3734407748ba813d45675e3297e245b8077eada8964acc032c1346aa1`, varsayılan `PRECHECK_ONLY`).
+- **Doğrulama:** `15/15` pytest PASS, `ruff=0`, `mypy=0` (14 kaynak dosya). Uzak Kaggle WF-P1 eğitimi kullanıcı onayından önce başlatılmadı (`NOT_RUN`).
+
+
+## MODEL-02R-EQ: Gerçek Deprem Araştırma Modelleri (EQ-P1/P2) ve WF-P1 Sonuç Kaydı (30 Aralık 2026)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`forecast_active=false`, `official_warning=false`, `NOT_CALIBRATED`, `as_of_eligible=false`, `deterministic_earthquake_prediction=false`, `lightgbm_blocked=true`, `raw_viirs_redownload=0 B`, `new_bulk_acquisition_bytes=0 B`, `apps/web=0`, `migration=0`, `main_merge=0`)
+- **Dal / PR:** `antigravity/model02-multihazard-kaggle-training` (PR #74)
+- **Tamamlanan Gerçek WF-P1 Kaydı (Muğla Pilot AOI — Korundu, Tekrar Başlatılmadı):**
+  - Run ID: `wf-p1-20261230T131038Z-33e26050` · Lifecycle: `TRAINED_RESEARCH` · Seçilen: `Random Forest` · Baseline beat: `true` · Kalibrasyon: `NOT_CALIBRATED`.
+  - Metrikler: `ROC-AUC=0.7734459527`, `PR-AUC=0.0142799606`, `Spatial holdout PR-AUC=0.0274498924`, `Recall=0.1951219512`, `Precision=0.0271186441`, `F1=0.0476190476`, `Brier=0.0312867590`, `ECE=0.1360290866`, `Event-level hit rate=0.197183`, `TP=16, FN=66, FP=574, TN=27244`.
+  - Artifact SHA-256: `e778c50ea8e1f45ca07db21c5d5964bf94e66f30bceb906271ac976fc22e238d` · CPU: `25.837 s` · Kaggle oturumu: `158.7 s` · `Peak RSS=0` gerçek bellek ölçümü olarak kabul edilmez.
+  - Gelecekteki WF iyileştirme planı (sınıf dengesizliği, olay bazlı değerlendirme, olasılık kalibrasyonu, özellik yeterliliği, operasyonel NWP eksikleri; mevcut test seti tuning/eşik için yasak) [MODEL_02R_EQ_REPORT.md](reports/MODEL_02R_EQ_REPORT.md) içinde kaydedildi.
+- **EQ-P1/P2 Gerçek Veri Hazırlığı & Provenance Düzeltmesi:**
+  - `103.832` sayısı 3 örtüşen snapshot toplamıdır (`11.026` Ege `eq2-aegean-v1` + `43.872` Muğla v1 + `48.934` Muğla v2); çift sayımı önlemek için `eq2-aegean-v1` (`11.026`) ve `eq4-mugla-offshore-lowmag-v2` (`48.934`) ayrı kohortlar olarak işlendi (`6` doğrulanmış artçı kohortu, `4` fiziksel anaşok).
+  - Kompakt paket: `.local/model02_packages/eq_p1_p2_compact_catalog_v1.npz` (`881.012 B`, `allow_pickle=False`, SHA-256 `f0f10a128392be96bac9bc2daa71195697f9968e7ed7749afeb5d294fef2520d`, hedef Drive: `AFET360_Cloud_Outputs/model_training/v1/shared_data/earthquake/eq_p1_p2_compact_catalog_v1.npz`).
+- **EQ-P1 & EQ-P2 Motoru (`scripts/afet360_training/earthquake_study.py`) ve Kaggle Dağıtımı:**
+  - Saf NumPy EQ-P1 ($M_c$ MAXC/GFT-90/GFT-95/MBS, Aki–Utsu & Tinti–Mulargia $b$-değeri MLE, IID & yıllık blok bootstrap, büyüklük ailesi ve mekânsal/zamansal duyarlılık, dürüst `INSUFFICIENT_SAMPLE`) + EQ-P2 (Homogeneous Poisson, Modified Omori–Utsu, Temporal ETAS, `[0.1, 30]` / `(30, 90]` sıfır-sızıntılı kronolojik değerlendirme, alt-kritik dallanma denetimi, `2019_Denizli_Bozkurt_M3.5` dürüst `INSUFFICIENT_SAMPLE`, gerçek OS `measure_peak_rss_mib()`).
+  - Güncel Kaggle teslimatları: `afet360_model02_source_bundle.zip` (`70.844 B`, SHA-256 `f309b5747cbaee2cf56dc700c27f45bc4fc20098b9d0b1d2290bff176dbd74b0`), `model02_bundle_base64.txt` (`94.462 B`, SHA-256 `e482a23376ba3eea6222444220ddf54175cdaa97da5d976a374e614b625cdf93`), `AFET360_M02_Earthquake_EQP12_Statistical.ipynb` (SHA-256 `fed903e76a18b5e3b9d19a69da848c61358f52d8c589a48e4c830f9a0ba1f05e`, varsayılan `PRECHECK_ONLY`). Uzak Kaggle EQ-P1/P2 çalışması başlatılmadı (`NOT_RUN`).
+- **Doğrulama:** `ruff=0`, `mypy --strict=0` (16 dosya), `pytest` `21 PASS, 3 SKIPPED`. [MODEL_02R_EQ_REPORT.md](reports/MODEL_02R_EQ_REPORT.md)
+
+
+### MODEL-02R-EQ Haklar Denetimi ve Resmi Yerel EQ-P1/P2 Tamamlama Kaydı (30 Aralık 2026)
+
+- **Bulut Aktarım Denetimi (`CLOUD_TRANSFER_BLOCKED_LOCAL_RESEARCH_ONLY`):** `eq_p1_p2_compact_catalog_v1.npz` paketindeki `59.960` kanonik kaydın **`48.340`**'ı (`%80,6`: Ege `6.444/11.026`, Muğla v2 `41.896/48.934`) ISC-tercihlidir (`LOCAL_ISOLATED_RESEARCH_ONLY` / `may_persist_isc=False`). Private Google Drive ve private Kaggle'a aktarım açıkça izinli olmadığı için fail-closed engellendi (`0 B` bulut aktarımı).
+- **Resmi Yerel EQ-P1/P2 Çalışması (`COMPLETED_RESEARCH_RUN`):**
+  - Run ID: `eq-p1-p2-20261230T140924Z-7172faa3` · Lifecycle: `TRAINED_RESEARCH` (`STATISTICAL_BASELINE`, ML değildir) · Ortam: Yerel CPU · Duvar süresi: `93.187 s` · Gerçek OS Peak RSS: **`74.941 MiB`** · Round-trip: `PASS` (`max_abs_diff=0.0`, `allow_pickle=false`).
+  - Model artifact SHA-256: `9c352e85f24224c3a4a3206560c4c63e21c81ce9c5e7c22ee31105d81b0f9a4e` · Baseline beat (`Omori–Utsu` vs `Poisson` eval LL `-293.616` vs `-4043.915`): **`true`**.
+  - Mevcut eğitilmiş `DR-P1` ve `WF-P1` çıktıları ile kod/notebook'lar değiştirilmeden korundu; yeni veri indirmesi = `0 B`.
+
+
+## MODEL-02R-LS: Gerçek Heyelan Duyarlılık Modeli — Rize Pilotu PU (30 Aralık 2026)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (`TRAINED_RESEARCH` Rize pilotu, `NOT_CALIBRATED`, `negative_label_count=0`, `lightgbm_blocked=true`, `forecast_active=false`, `official_warning=false`, `new_bulk_acquisition_bytes=0 B`, `raw_viirs_redownload=0 B`, `new_dem_download_bytes=0 B`, `apps/web=0`, `migration=0`, `main_merge=0`)
+- **Korunan Önceki Modeller:** `DR-P1`, `WF-P1` ve `EQ-P1/P2` (`eq-p1-p2-20261230T140924Z-7172faa3`) değiştirilmeden korundu.
+- **Veri Denetimi (`scripts/model02_build_ls_package.py`):** `4.430` benzersiz yamaç birimi (`EPSG:4326` → `EPSG:32637`, `0` geçersiz geometri), `1.204` kesişen benzersiz Zenodo `15017591` (`CC BY 4.0`) heyelan poligonu (`112` çoklu-birim heyelan, `0` WKB kopyası) → **`43` benzersiz pozitif + `4.387` etiketsiz yamaç birimi** (`negative_label_count=0`). `29` gerçek özellik (`21` arazi `%100`, `8` SoilGrids 2.0 `%79,77`). Yerel paket `.local/model02_packages/ls_p1_rize_slope_units_v1.npz` (`718.853 B`, SHA-256 `03469ad36b4d49ce2eada0ee42402526bc118b275facc77f5ce3cbbfb0b66f00`).
+- **Resmi Yerel CPU PU Çalışması (`scripts/afet360_training/landslide_pu.py`):**
+  - Run ID: `ls-p1-20261230T143047Z-b8db2e14` · Ortam: İzole yerel CPU (`<=2` thread) · Duvar süresi: `61.406 s` · Gerçek OS Peak RSS: **`59.875 MiB`** (`<= 2 GiB`).
+  - `5`-katlı `>= 5 km` mekânsal blok CV (`80` atomik blok, `5` pozitif blok: `32, 6, 2, 2, 1`, `landslide_geometry_leakage_count=0`, ayrı holdout: `INSUFFICIENT_SPATIAL_SUPPORT_ONLY_5_POSITIVE_5KM_BLOCKS`).
+  - 4/4 model round-trip parity **`PASS`** (`max_abs_diff=0.0`, `allow_pickle=false`). Seçilen: **`pu_random_forest`** (SHA-256 `ed92a77667813373c08581a531963c710ddd60ef832f2a2b63e0928e13a1198e`, CV top-%20 enrichment `1.4660 ± 1.9825` vs `slope_frequency_ratio` `1.1655 ± 1.9418`, Pooled OOF enrichment `2.2093`, P-vs-U AUC `0.6840`).
+- **Doğrulama:** `ruff=0`, `mypy --strict=0` (16 dosya), `pytest` `23 PASS, 3 SKIPPED`. [MODEL_02R_LS_REPORT.md](reports/MODEL_02R_LS_REPORT.md)
+
+
+## MODEL-02R-TS: Gerçek Tsunami Fiziksel Modelleme ve Bilimsel Doğrulama (30 Aralık 2026)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · **Sınıflandırma:** **`PHYSICAL_MODEL_RESEARCH_ARTIFACT`** *(ML eğitimi değildir)* · `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `official_tsunami_warning=false`, `validated_wave_propagation=false`, `validated_arrival_time_prediction=false`, `validated_inundation_prediction=false`, `ts_p3_inundation_blocked=true`, `new_bulk_acquisition_bytes=0 B`, `new_dem_download_bytes=0 B`, `apps/web=0`, `migration=0`, `main_merge=0`.
+- **Korunan Önceki 4 Afet & LS-P1 Sınırlama Sicili:** `DR-P1`, `WF-P1`, `EQ-P1/P2` ve `LS-P1` (`ls-p1-20261230T143047Z-b8db2e14`) korundu; LS-P1 için yalnızca `5` pozitif `5 km` bloğu bulunduğu ve bağımsız mekânsal holdout'un yetersiz olduğu (`INSUFFICIENT_SPATIAL_SUPPORT_ONLY_5_POSITIVE_5KM_BLOCKS`) `scripts/afet360_training/registry.py` sınırlamalar siciline kaydedildi.
+- **Resmi Yerel CPU TS-P1/P2 Çalışması (`scripts/afet360_training/tsunami_physical.py`):**
+  - Run ID: `ts-p1-p2-20261230T144814Z-9ab282d7` · Duvar süresi: `5.437 s` · Gerçek OS Peak RSS: **`100.973 MiB`** (`<= 2 GiB`, `<= 2` CPU thread) · Round-trip: `PASS` (`0.0`, `allow_pickle=false`).
+  - TS-P1: `5/5` analitik Okada benchmark `PASS`; `4` USGS tarihsel senaryo (`2020 Samos NP1/NP2`, `2017 Bodrum-Kos NP1/NP2`) moment-tutarlı ($\Delta M_w = 0.0$), Kajiura su sütunu filtreli, parametre ve çözünürlük duyarlılığı raporlandı.
+  - TS-P2: `7/8` TS-4 sayısal benchmark `PASS` (8. nonlineer inundation kapsam dışı), 4-grid yakınsama (`relative_mass_error = 0.0`), 8-hücreli sponge `%72,84` yansıma sönümlemesi; gerçek GEBCO 2020 MSL üzerinde `4/4` tarihsel senaryo `CONVERGED_STABLE` (`CFL_max = 0.4085`). `n = 3` keşifsel 2020 Sisam varış karşılaştırması genel doğrulama olarak sunulmaz.
+  - Artifact SHA-256: NPZ `faa0241360823c65252c4965b7fae96ad6f72413607203ebf19155247b72e757` · Study JSON `30123ae5f003ac534aad9e29af0d17ceb9a00c8e28a880981c8381c533bcd9c2` · Manifest `8b4603048b6a8729a1acfc4ea410626260e893dbc5691488bc8a74862f5e571a`.
+- **Doğrulama:** `ruff=0`, `mypy --strict=0` (16 dosya), `pytest` `26 PASS, 3 SKIPPED`. [MODEL_02R_TS_REPORT.md](reports/MODEL_02R_TS_REPORT.md)
+
+
+## MODEL-02R-AV: Gerçek Çığ Topografik Duyarlılık ve Fiziksel Senaryo Araştırması (30 Aralık 2026)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · **Sınıflandırma:** **`PHYSICAL_RULE_BASED_RESEARCH_ARTIFACT`** *(denetimli ML eğitimi değildir)* · `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `official_avalanche_warning=false`, `validated_runout_prediction=false`, `official_avalanche_hazard_zone=false`, `official_evacuation_zone=false`, `casualty_prediction_active=false`, `new_dem_download_bytes=0 B`, `new_bulk_acquisition_bytes=0 B`, `raw_viirs_redownload=0 B`, `cloud_transfer_bytes=0 B`, `apps/web=0`, `migration=0`, `main_merge=0`.
+- **Korunan Önceki 5 Afet & Tsunami Lineer Kapsam Ayrımı:** `DR-P1`, `WF-P1`, `EQ-P1/P2`, `LS-P1` ve `TS-P1/P2` (`ts-p1-p2-20261230T144814Z-9ab282d7`) değiştirilmeden korundu; `tsunami_physical.py` içinde lineer model kapsamı dışındaki 8. ıslanma/kuruma benchmark'ı dürüstçe `NOT_APPLICABLE_OUT_OF_LINEAR_SCOPE` olarak ayrıldı (`TS-P3` engeli korunur).
+- **Salt Okunur Arşiv & PRA Denetimi (`scripts/afet360_training/avalanche_physical.py`):** 6/6 AV-4R..AV-8R arşivi SHA-256 ile doğrulandı; **`643`** PRA adayı (`535` tam iç + `108` pilot sınır sansürlü, `233,3564 km²` geodezik alan) doğrulandı; AV-4R ulusal tam destek oranı `%14,48` (`%85,52` değerlendirilmemiş; `114/118` ulusal DEM paftası ulusal çığ modeli yeterliliği anlamına gelmez).
+- **Resmi Yerel CPU AV-P1 Çalışması:**
+  - Run ID: `av-p1-20261230T151535Z-c47a86ca` · Duvar süresi: `0.719 s` · Gerçek OS Peak RSS: **`96.777 MiB`** (`<= 2 GiB`, `<= 2` CPU thread) · Round-trip: `PASS` (`0.0`, `allow_pickle=false`).
+  - Sentetik topografik sırt benchmark'ı (`all_checks_passed=true`) gerçek 6 pilot GeoTIFF eşik duyarlılığından ayrı raporlandı (`score >= 0.50` tüm 6 pilotta `Jaccard = 1.000000`).
+  - AV-6R V2 dört yayılım senaryosu (`ANGLE_28_RESEARCH` `7.9095 km²` → `ANGLE_24_RESEARCH` `17.6066 km²` → `ANGLE_20_RESEARCH` `28.5739 km²` → `ANGLE_18_RESEARCH` `34.1024 km²`) kesin monoton (`0` ihlal, `0` kopuk zarf, `DYNAMIC_SOLVER_NOT_RUN`, yabancı alfa–beta Türkiye için kalibre edilmemiştir). `AV-P2/P3/P4` engelleri korundu.
+  - Artifact SHA-256: NPZ `ca6da114c6e92556df284fd42a0be838c236dc899b1b416f0e937a5c4e55c727` · Study JSON `f803188e988f9723088ff48e6e165fb7612b693a24118fc594abecf0481aa7f3` · Manifest `200a2c95bd2cf9d337ba2e681b51f43a9add042549883691388c4391927f60e4`.
+- **Doğrulama:** `ruff=0`, `mypy --strict=0` (17 dosya), `pytest` `31 PASS, 3 SKIPPED`. [MODEL_02R_AV_REPORT.md](reports/MODEL_02R_AV_REPORT.md)
+
+
+## MODEL-02R-MET: Ulusal Meteoroloji Veri Tamamlama ve Ayrıştırılmış İstasyon Pilotu (1 Ocak 2027)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · Ulusal **`MET-P1`:** **`BLOCKED / NOT_READY`** (`3 / 105` doğrulanmış günlük ERA5 paketi; `105 / 105` olmadan kapı kaldırılmaz) · `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `lightgbm_blocked=true`, `reanalysis_is_operational_nwp=false`, `new_viirs_dem_gfs_bytes=0 B`, `apps/web=0`, `migration=0`, `main_merge=0`.
+- **Korunan Önceki 6 Afet:** `DR-P1`, `WF-P1`, `EQ-P1/P2`, `LS-P1`, `TS-P1/P2` ve `AV-P1` değiştirilmeden korundu.
+- **Gerçek ERA5 İlerlemesi (`era5_acquisition_state.json`):** Önceki aktif istek `era5_tr_prcp_1991` (`27df0cb6-2b05-4001-bacf-3d27020e20d7`) yeniden gönderilmeden indirildi (`1.143.141 B`, SHA-256 `f66d21cfb0fa1da9dba33a81d6447d202fd10e81405e41d0ff07e641d685bf72`) ve **`VERIFIED_COMPLETE`** doğrulandı (**1991 3/3 tam**; `6/6` yerel NetCDF PASS). Sıradaki `era5_tr_tmax_1992` gönderildi ve **`QUEUED`** (`a0481472-0bab-40ed-890d-50aa2a7edd5e`); `101/105` `NOT_SUBMITTED`. ERA5 bütçe kullanımı: `4.287.271 B / 1.073.741.824 B` (`%0,40`).
+- **81 İl & 1991 ERA5–GHCN Denetimi (`scripts/afet360_training/meteorology_study.py`):** `54` GHCN / `71` ISD / `78` toplam il metadata'sı (`3` il `0`); `59` GHCN CSV (`398.194` satır, `848` Q-flag karantina, `290` 29 Şubat). Gerçek 1991 ERA5–GHCN (`23` istasyon): `TMAX` `r=0.9715` (`bias=-1.7648 °C`), `TMIN` `r=0.9598` (`bias=-0.0870 °C`), `PRCP` `r=0.3966` (`RMSE=8.1310 mm`).
+- **Ayrıştırılmış GHCN İstasyon Pilotu (`met-station-pilot-20270101T120906Z-e733eb82`, 6 uzun kayıtlı istasyon):**
+  - Duvar süresi `15.219 s`, Peak OS RSS **`162.547 MiB`** (`<= 2 GiB`, `<= 2` CPU thread), NPZ round-trip **`0.0`** (`allow_pickle=false`), SHA-256 `5c897e0a3b5b88d0e535ca60f631b224c6330ae0eb70e5f73881e2001d7094c0`.
+  - Bağımsız `2021–2025` test: `TMAX` `ar_seasonal_ridge` `RMSE=2.6259 °C` (vs Persistence `2.7951`, Climatology `4.3705`, GBR `2.7800`); `PRCP` `RMSE=5.3098 mm` (vs Climatology `5.7472`), ıslak gün (`>=1 mm`) `CSI=0.3530`, `BSS=+0.1567`.
+- **Doğrulama:** `ruff=0`, `mypy --strict=0` (18 dosya), `pytest` `35 PASS, 3 SKIPPED`. [MODEL_02R_MET_REPORT.md](reports/MODEL_02R_MET_REPORT.md)
+
+
+## MODEL-02R-FL + MET-RESUME + SECURITY-FIX (1 Ocak 2027)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · `FL-P1..P4`: **`OPERATIONAL_BLOCKED`** (`supervised_training_permitted=false`) · Ulusal `MET-P1`: **`BLOCKED / NOT_READY`** (`4/105` ERA5) · `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `lightgbm_blocked=true`, `apps/web=0`, `migration=0`, `main_merge=0`.
+- **Korunan Önceki 7 Afet:** `DR-P1`, `WF-P1`, `EQ-P1/P2`, `LS-P1`, `TS-P1/P2`, `AV-P1` ve ayrıştırılmış meteoroloji istasyon pilotu (`met-station-pilot-20270101T120906Z-e733eb82`) değiştirilmeden korundu.
+- **Güvenlik Düzeltmesi (`MODEL_02_SECURITY_FIX_REPORT.md`):** CI Run `53136610907` `pnpm-audit` bulgusu (`1255210` / **`GHSA-2xrw-5p2q-h55j`**, `js-yaml@4.3.2`, `high`, `devDependency`) yalnızca `pnpm-lock.yaml` güncellenerek (`js-yaml@4.3.2 → 4.3.3`, `+4/-4` satır) giderildi; `pnpm audit` **`No known vulnerabilities found`** (`exit=0`); `package.json` ve `apps/web/` değişikliği `0`.
+- **ERA5 Sürekli Edinim & Resume (`MODEL_02_MET_ACQUISITION_RESUME_GUIDE.md`):** `era5_tr_tmax_1992` (`a0481472-0bab-40ed-890d-50aa2a7edd5e`) indirildi ve **`VERIFIED_COMPLETE`** (`1.530.564 B`, SHA-256 `40be3d14d66ddcadc6ec99b055e4a55d681039d753b0c0a8c9190e97164eb194`) → **`4/105 VERIFIED_COMPLETE`**, `0 QUEUED`, `101 NOT_SUBMITTED`, `5.817.835 B / 1.073.741.824 B` (`%0,54`). `scripts/meteorology_era5_acquisition.py`'ye tek-işçi kilidi, atomik checkpoint, üstel geri çekilme ve güvenli durdurmalı `run-loop` / `stop` komutları eklendi.
+- **Sel/Taşkın Denetimi & Fiziksel Hidrolojik Araştırma (`scripts/afet360_training/flood_hydrology.py`, `MODEL_02R_FL_REPORT.md`):** FL-1/FL-2/FL-3R salt okunur denetlendi (`239` HydroBASINS L6, `49.900` HydroRIVERS, `61` DFO lisans engelli & kaba poligon, `2` CEMS yaklaşık nokta, `0` onaylı olay, `0` negatif, `0` DSİ/GloFAS, `5/5` FL-3R kriteri FAIL). Ayrıştırılmış fiziksel morfometrik araştırma (`fl-hydro-research-20270101T122412Z-e6710f25`, `0.328 s`, Peak RSS `50.094 MiB`, round-trip `0.0`, NPZ SHA-256 `3f473626bdaa3c67ffa3c01909b28c148ae28899e1f823e6c625c42acea09608`) tamamlandı; 8 afetlik güncel yeterlilik matrisi ve yeni veri ihtiyaç listesi raporlandı.
+- **Doğrulama:** `ruff=0`, `mypy --strict=0` (`19` dosya), `pytest` `39 PASS, 3 SKIPPED`, `pnpm audit=0`.
+
+
+## MODEL-03A: MODEL-02 Kapanışı, Ulusal Veri Yeterliliği ve Bilimsel Kabul Planı (1 Ocak 2027)
+
+- **Durum:** **`PLANNING_ONLY_NO_EXECUTION`** · `REVIEW_REQUIRED` *(Açık kullanıcı onayı olmadan yeni model eğitimi veya yeni büyük veri edinimi başlatılmaz; `0 B` yeni indirme, `apps/web=0`, `migration=0`, `main_merge=0`, `lightgbm_blocked=true`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`).*
+- **MODEL-02 Kapanış Envanteri (`MODEL_02_FINAL_RESEARCH_INVENTORY.md`):** Sekiz afetin gerçek araştırma çıktıları yöntem sınıflarına (Denetimli/PU ML, İstatistiksel Zaman Serisi/Sismoloji, Fiziksel Simülasyon, Fiziksel Kural Tabanlı/Morfometrik) ayrılarak SHA-256, kapsam, performans ve açık sınırlamalarıyla kaydedildi; sekiz araştırma çıktısı operasyonel model olarak sunulmadı.
+- **Aktif ERA5 Edinim İzolasyonu (Salt Okunur):** `4/105 VERIFIED_COMPLETE`, `1/105 QUEUED` (`era5_tr_tmin_1992`, `a96a1f69-a870-4db3-bc89-7d5b6142cc19`), `100/105 NOT_SUBMITTED`, `era5_worker.lease.json = True`. Aktif kullanıcı `run-loop` sürecine müdahale edilmedi.
+- **MODEL-03 Planlama Belgeleri:**
+  - [MODEL_02_FINAL_RESEARCH_INVENTORY.md](reports/MODEL_02_FINAL_RESEARCH_INVENTORY.md)
+  - [MODEL_03_NATIONAL_EXPANSION_PLAN.md](reports/MODEL_03_NATIONAL_EXPANSION_PLAN.md) (`DR-2R..10` ile `0 B` yeni indirmeli 81 il + 115 havza genişleme fizibilitesi, `FL` GloFAS/CEMS vs kısıtlı DSİ/AFAD ayrımı, diğer 6 afetin ulusal fizibilitesi)
+  - [MODEL_03_DATA_ACQUISITION_MATRIX.md](reports/MODEL_03_DATA_ACQUISITION_MATRIX.md) (P0–P3 öncelik, lisans, hacim, kabul kriteri, onay kapısı)
+  - [MODEL_03_MODEL_IMPROVEMENT_PLAN.md](reports/MODEL_03_MODEL_IMPROVEMENT_PLAN.md) (`0 B` mevcut veri iyileştirmeleri — `DR-P2`, `WF-P1R` kalibrasyon/dengesizlik/olay-bazlı değerlendirme — ve yeni veri gerektiren iyileştirmeler ayrı)
+  - [MODEL_03_SCIENTIFIC_ACCEPTANCE_GATES.md](reports/MODEL_03_SCIENTIFIC_ACCEPTANCE_GATES.md)
+  - [MODEL_03_RESOURCE_BUDGET.md](reports/MODEL_03_RESOURCE_BUDGET.md)
+
+
+## MODEL-03B: Ulusal Kuraklık Modeli — 81 İl ve 115 Havza Bilimsel Genişletme (`DR-P2`, 1 Ocak 2027)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · Run ID: `dr-p2-national-20270101T131420Z-4c277c3f` · `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`, `lightgbm_blocked=true`, `new_external_download_bytes=0 B`, `apps/web=0`, `migration=0`, `main_merge=0`.
+- **Korunan Çalışmalar:** Mevcut 8 afet çıktısı, `DR-P1` (`dr-p1-20261230T113914Z-a872cc2f`) ve aktif kullanıcı ERA5 `run-loop` süreci değiştirilmeden korundu.
+- **Gerçek Ulusal Veri & Eğitim (`scripts/afet360_training/drought_national.py`):**
+  - Aktif V2/V3 arşivlerinden (`superseded_v1_excluded=true`) LAEA (`EPSG:3035`) eşit alanlı kesişim ağırlıklarıyla **`81/81` il + `115/115` HydroBASINS L6 havzası** (`196` birim, `444` ay `1989–2025`) üretildi (`dr_p2_national_81prov_115basin_v1.npz`, SHA-256 `31a6bfe65036ff99904c0522051cc8d2dbe144ee8345bad19858b4e5f5cc1a52`).
+  - `SPI-1/3/6/12` ve `SSMI-3` ham aylık ERA5-Land `tp`/`swvl`'den yalnızca `1991–2015` eğitim döneminde yeniden fit edildi (`0` gelecek sızıntısı); `SPEI-3` (V2) ve `SRI-3` (V3) `1991–2020` referans örtüşmesi açıklandı (`SPI-3` val ort. sapma `0,1617`, test `0,6041`).
+  - `7` ürün × `4` vade (`1, 2, 3, 6` ay) = `28` pakette `6` model ailesi (`embargo >= max(L, k-1)`) karşılaştırıldı: **`22/28` paket `TRAINED_RESEARCH`** (her iki baseline geçildi), **`6/28` paket** (`SPI-6 L1/L2`, `SPI-12 L1..L6`) dürüstçe **`BASELINE_NOT_BEATEN`** (2021–2025 kuraklaşma eğiliminde Persistence üstünlüğü). Rolling-origin backtesting (`2016..2020`): **`10/10` PASS**.
+  - **Kaynak & Parite:** Yerel CPU (`<= 2` thread), `144,125 s`, gerçek OS Peak RSS **`392,855 MiB`** (`<= 2 GiB`), pickle-free NPZ round-trip **`0.0`** (`<= 1e-6`), model SHA-256 `bbaf477fa8b21e69061e92cd3e3fa2531793f9c5d8fc106ff80ffa60f846b940`.
+- **Raporlar:** `MODEL_03B_DROUGHT_{DATASET,TRAINING,NATIONAL_COVERAGE_MATRIX,TEMPORAL_LEAKAGE,MODEL_COMPARISON,ACCEPTANCE_MATRIX,RESOURCE}_REPORT.md`.
+
+
+## MODEL-03C: Orman Yangını `WF-P1R` İyileştirme, Kalibrasyon ve Kaggle Hazırlığı (1 Ocak 2027)
+
+- **Durum:** **`READY_FOR_KAGGLE_APPROVAL_PRECHECK_ONLY`** *(Gerçek uzak Kaggle `WF-P1R` eğitimi kullanıcı onayı olmadan başlatılmadı; `0 B` yeni indirme, `0 B` ham VIIRS, `apps/web=0`, `migration=0`, `main_merge=0`, `lightgbm_blocked=true`, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false`).*
+- **Korunan Çalışmalar:** Mevcut `WF-P1` (`wf-p1-20261230T131038Z-33e26050`), `DR-P1`, `DR-P2`, diğer 6 afet ve aktif ERA5 `run-loop` süreci değiştirilmeden korundu.
+- **`WF-P1R` Motoru (`scripts/afet360_training/wildfire_p1r.py`):** 7 model ailesi (Climatological Prevalence, LR, Balanced LR, RF, Balanced RF, HGB, Undersampled RF + Bayes öncül-oran düzeltmesi; `0` sentetik yangın), `TRAIN` içi olay-gruplu 5-katlı OOF cross-fit Platt/Sigmoid + Isotonic PAV kalibrasyonu, validation-only `F1`/`F2` eşik seçimi, tam metrik + bootstrap %95 CI, gerçek OS Peak RSS, pickle-free NPZ parity (`<= 1e-6`) ve ayrı `models/wildfire_p1r/` çıktı klasörü.
+- **Güncel Kaggle Teslimatları (`notebooks/model02/`):**
+  - `AFET360_M03C_Wildfire_WFP1R_Calibration.ipynb` (varsayılan `PRECHECK_ONLY`, SHA-256 `05ca90aceabe54ad83117656d01db377a4766c547bd4ebe2d682b1dec45636f7`)
+  - `afet360_model02_source_bundle.zip` (`140.615 B`, SHA-256 `5b68ea194acbe86b4c37c7a45e30ff0ec908fe5d24865ad94fa8e3fb2c4fc80d`)
+  - `model02_bundle_base64.txt` (`187.490 B`, SHA-256 `9961105f19a75ea4e9f05b46fa4c31845ad5108288b7e9d461901b5c498dbd43`)
+- **6 Rapor:** `MODEL_03C_WILDFIRE_{IMPROVEMENT_REPORT,CALIBRATION_PROTOCOL,LEAKAGE_REPORT,VALIDATION_PROTOCOL,KAGGLE_GUIDE,ACCEPTANCE_MATRIX}.md`.
+- **Doğrulama:** `ruff=0`, `mypy --strict=0` (`21` dosya), `pytest` `test_model03c_wildfire_p1r.py` `4/4 PASS`.
+
+
+## MODEL-03D: Gerçek Sel/Taşkın Veri Edinimi ve Ulusal Hidrolojik Model Hazırlığı (1 Ocak 2027)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · `FL-P1..P4` **`OPERATIONAL_BLOCKED`** (`supervised_training_permitted=false`) · `NOT_CALIBRATED` · `forecast_active=false` · `official_warning=false` · `validated_inundation_prediction=false` · `lightgbm_blocked=true`
+- **Paralel İzolasyon:** Aktif PowerShell ERA5 `run-loop` (lease/checkpoint/defter), aktif Kaggle `WF-P1R` (notebook/bundle/Drive/çıktılar) ve önceki 8 afet araştırma çıktısı ile `DR-P2` değiştirilmeden korundu.
+- **Gerçek Veri Edinimi (`24,0952 MiB <= 50 MiB` bütçe; ilk smoke `1,7676 MiB <= 10 MiB`; `0 B` VIIRS/DEM/GFS; Peak OS RSS `72,5 MiB`, `<= 2` CPU thread):**
+  - **Copernicus EWDS (`cems-glofas-historical`, `DOI: 10.24381/cds.a4fdd6b9`):** `version_5_0` (Operational) ve `version_4_0` (Legacy) katalog/form `HTTP 200`; doğrudan indirme `HTTP 403 POLICY_ACCEPTANCE_REQUIRED` (`https://ewds.climate.copernicus.eu/licences/terms-of-use-cems`) nedeniyle dürüstçe durduruldu ve kullanıcıya raporlandı.
+  - **GloFAS v4 Pilot Smoke (`Open-Meteo Flood API`, `CC-BY-4.0`):** 4 FL-1 pilot havzasında `1997–2025` günlük `river_discharge` (`m³/s`, `10.592` geçerli gün/pilot, `0` negatif, `1984–1996` `4.749` eksik gün dürüstçe dışlandı; `glofas_v4_pilot_smoke.npz` SHA-256 `194950af531271655c20a39b0359922d27629c2469296abdd2b7459c81620324`). `HYDROLOGICAL_MODEL_REANALYSIS != DSI_GAUGE_OBSERVATION`.
+  - **Copernicus EMS Rapid Mapping:** `1.075` canlı aktivasyon tarandı (`4` Türkiye/sınır aşan taşkın: `EMSR868`, `EMSR693`, `EMSR364`, `EMSR277`). `EMSR868` (Meriç/Evros sınır aşan koridoru, `2026-02-18`) `AOI01` (`9,1719 MiB`, `175` poligon, `891,19 km²` AOI) ve `AOI02` (`12,3944 MiB`, `608` poligon, `746,54 km²` AOI) açık vektör paketleri SHA-256 ile doğrulandı.
+- **5-Sınıflı Bilimsel Etiket Sözleşmesi:** `FLOOD_OBSERVED`, `OBSERVED_NO_FLOOD`, `OUTSIDE_OBSERVATION_COVERAGE`, `UNCERTAIN_CLOUD_OR_QUALITY`, `MODEL_HYDROLOGICAL_THRESHOLD_EXCEEDANCE` (`scripts/afet360_training/flood_data_acquisition.py`).
+- **Ayrıştırılmış GloFAS Pilot Araştırması (`fl-glofas-pilot-20270101T142303Z-bbe564f4`):** Kronolojik `Train 1997–2015 / Val 2016–2020 / Test 2021–2025` (`7` gün embargo), `6/8` pilot-vade çiftinde hem Persistence hem Seasonal Climatology geçildi (`pilot-02-meric-ergene` `2/8` `BASELINE_NOT_BEATEN`); pickle-free NPZ parity **`0.0`** (`SHA-256: 7f15ca7db5e35062ffddc8943616dbf051834c7647506156ed607a20069918ca`), `0,407 s`, Peak RSS `51,555 MiB`. `FL-P3` operasyonel modeli değildir.
+- **Raporlar:** `docs/reports/MODEL_03D_{FLOOD_DATA_ACQUISITION_REPORT,GLOFAS_FEASIBILITY_REPORT,FLOOD_EVENT_INVENTORY,FLOOD_LABEL_CONTRACT,FLOOD_MODEL_READINESS,NATIONAL_ACQUISITION_PLAN,RESOURCE_REPORT,ACCEPTANCE_MATRIX}.md`.
+
+
+## MODEL-03C-HOTFIX-02: Gerçek Kaggle WF-P1R Uçtan Uca Entegrasyon ve Tam Model Paritesi (1 Ocak 2027)
+
+- **Düzeltilen Hatalar:**
+  - `AFET360_M03C_Wildfire_WFP1R_Calibration.ipynb`: Var olmayan `resolve_folder_path`, yanlış `wildfire_dataset_r3` yolu, eksik `adapt_wf_r3_records(...)` argümanları, var olmayan `adapted.x_train`/`adapted.x_spatial_holdout` alanları ve ters `upload_file_verified(out_folder, local_file)` imzası düzeltildi; kanonik `ml_dataset/v1/{batches,reports,checkpoints}` + `resolve_unique_child` + `checkpoint_latest.json` → sürümlü `checkpoint_vXXXX.json` + `r2_*_training_split_manifest.json` + `36/36` Parquet SHA-256 + `upload_file_verified(local_file, out_folder_id, logical_path, verify_readback=True)` akışına geçirildi.
+  - `scripts/afet360_training/wildfire_p1r.py`: 5-katlı OOF kalibrasyonda fold-içi imputation/scaling/sınıf öncülü izolasyonu, her aday için tek nihai model fit (VAL/TEST/SPATIAL_HOLDOUT üzerinde aynı model), tüm adayların (CART/HGB ağaçları, LR katsayıları, ön-işleme, prior-odds ve kalibratörler) tam pickle-free NPZ serileştirmesi, ham girdiden nihai kalibre tahmine kadar 3 kümede (`VAL`/`TEST`/`SPATIAL_HOLDOUT`) `<= 1e-6` reload paritesi ve üretimde eksik `scikit-learn` için fail-closed engel eklendi.
+- **Temiz Python `3.13.18` (backend `afet360_api` olmadan) Uçtan Uca Notebook Testi:** 4/4 notebook hücresi `TRAINING_APPROVED` modunda gerçek `Model02DriveClient` + mock Drive v3 HTTP sunucusuyla yürütüldü (`7/7` gerçek `scikit-learn` adayı, `roundtrip_max_abs_diff = 0.0`, `34` artifact+sidecar readback SHA-256 upload doğrulaması, Peak RSS `190,348 MiB`).
+- **Güncel Kaggle Teslimatları (`PRECHECK_ONLY` varsayılan):**
+  - `notebooks/model02/afet360_model02_source_bundle.zip` (`158.848 B`, SHA-256 `194f18b18cd7093f8225dedc31ee8d2e461eb11aeddbe431d7e89eb0da0cac22`)
+  - `notebooks/model02/model02_bundle_base64.txt` (`211.802 B`, SHA-256 `9630f3168881bb86a7ad8b7617819f0dd197cb793b2fa9c024b8874cb290a716`)
+  - `notebooks/model02/AFET360_M03C_Wildfire_WFP1R_Calibration.ipynb` (`21.650 B`, SHA-256 `1d525ed71596ce5916f155ba15325cc1854d0178568de3ee5f2ccc32729ec921`)
+
+
+## MODEL-03D-R: Ulusal Sel/Taşkın Veri Hazırlığı ve Hidrolojik Genişletme (1 Ocak 2027)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · `FL-P1..P4` **`OPERATIONAL_BLOCKED`** · `0 B` yeni harici veri indirmesi · `NOT_CALIBRATED` · `forecast_active=false` · `official_warning=false` · `validated_inundation_prediction=false` · `lightgbm_blocked=true`.
+- **Arşiv & Kapsam:** Mevcut `10/10` arşiv bağımsız SHA-256 ile çevrimdışı doğrulandı (`4` GloFAS v4 pilotu `1997–2025` / `10.592` geçerli gün/pilot, `EMSR868 AOI01+AOI02`, `239` L6, `2.416` L8, `49.900` HydroRIVERS, `81` il). L6/L8 çift sayımı engellendi (`2.416/2.416` L8 Pfafstetter 6-hane ile L6 içinde); GloFAS temsil yeterliliği (`>= 500 km²`) L6'da `235/239 (%98,33)`, L8'de `1.789/2.416 (%74,05)`. `national_81_province_model_readiness = False`.
+- **Etiket Kalite Kontrolü (`EMSR868`):** `783/783` geçerli poligon (`0` geçersiz), `AOI01+AOI02` tek fiziksel olay (`independent_physical_event_count = 1`), `84,4537 km²` `FLOOD_OBSERVED`, `1.553,2751 km²` `OBSERVED_NO_FLOOD`, toplam `1.637,7289 km²` doğrulanmış AOI; 5-sınıflı sözleşme korundu (`missing_record_is_never_negative = True`).
+- **5-Model × 3-Vade (`1g`, `3g`, `7g`) Hidrolojik Araştırma (`fl-glofas-03dr-20270101T152854Z-2d2109c7`):** `Persistence`, `Seasonal Climatology`, `AR Ridge`, `Random Forest`, `HistGradientBoosting` karşılaştırıldı (`11/12` pilot-vade çiftinde referanslar geçildi; `pilot-02-meric-ergene 1g` `BASELINE_NOT_BEATEN`; `2021–2025` test penceresinin yeniden kullanıldığı açıkça beyan edildi; `25,843 s`, Peak RSS `165,027 MiB`, NPZ SHA-256 `0e6d0612387895255f197a94263309da391cd5af6e5e8882be906b388a7bd700`, parite `2.27e-13`).
+- **Raporlar:** `docs/reports/MODEL_03DR_{FLOOD_DATA_READINESS_REPORT,NATIONAL_BASIN_COVERAGE,EWDS_SETUP_GUIDE_TR,FLOOD_LABEL_QA,HYDROLOGICAL_MODEL_REPORT,DATA_ACQUISITION_PLAN,ACCEPTANCE_MATRIX}.md`.
+
+
+## MODEL-03D-ACQ-01: Ulusal GloFAS v5 Edinim Altyapısı, Smoke Doğrulaması & WF-P1R Gerçek Kaggle Sonuç Kaydı (1 Ocak 2027)
+
+- **EWDS GloFAS v5 Durumu:** **`SMOKE_VERIFIED_NATIONAL_PAUSED_BUDGET_GATE`** (`1/1` smoke `VERIFIED_COMPLETE`, `0/46` ulusal yıllık paket `NOT_SUBMITTED`; `FL-P1..P4` **`OPERATIONAL_BLOCKED`**).
+  - **Yetkilendirme & Şema (`0 B`):** Yalnızca `~/.ewdsapirc` ile `HTTP 200` doğrulandı (`.cdsapirc` ve aktif ERA5 `run-loop` korunuyor). `cems-glofas-historical` `version_5_0` desteklenen yıllar **`1980–2025`** (`46` tam yıl; `1979` yalnız `version_4_0`), zorunlu `timespan=["time_mean"]`, NetCDF değişkeni `avg_dis` (`m**3 s**-1`).
+  - **Gerçek Pilot Smoke (`smoke_2024_07`):** EWDS Request `271d2f49-61b8-4454-b586-8f751b76ed5f`, **`2.123.014 B` (`2,0247 MiB` <= `10 MiB`)**, ZIP SHA-256 `69e1d4d0af571d45d96c825ec8041886d8a6e754cdbf2756b0d09f74e52470f3`, NetCDF SHA-256 `fc17af2f6983f78b0a3f61f16ed88b3188a9e8c96de97af5fe2dcd28c60d1b87`, `qa_passed=True` (`(31, 200, 500)`, `0,05°`, `0` negatif, `valid_land_fraction=0,6890`).
+  - **Bütçe Kapısı & v4/v5 Farkı:** 46 yıllık (`1980–2025`) projeksiyon **`~1.097,37 MiB` (`~1,07 GiB`) > `300 MiB`**; kapsam sessizce küçültülmeden ulusal indirme durduruldu ve seçenekler kullanıcı onayına sunuldu. v4/v5 karşılaştırması `version_5_0` akarsu ağı hücre kaymasını kanıtladı (sürümler ayrı tutulur).
+- **Tamamlanan `WF-P1R` Gerçek Kaggle Eğitimi (Kullanıcı Doğrulamalı Sonuç Kaydı — Uzak Drive Dosyaları Yerelde Yeniden Doğrulanmamıştır):**
+  - Run ID: `wf-p1r-20270101T152426Z-48e16fb2` · `COMPLETED_WF_P1R_RESEARCH_RUN` · Seçilen algoritma: `random_forest_undersampled_prior_corrected` (`uncalibrated`) · `36/36` partisyon, `227.168` örnek, `34` Drive artifact, round-trip `1.4432899320127035e-15`.
+  - Test PR-AUC `0,016808`, Spatial Holdout PR-AUC `0,038574`, F2 Recall `0,280488`, Precision `0,039049`, Brier Score `0,002912`, BSS `0,006385`. Muğla pilot araştırma statüsü, `NOT_CALIBRATED`, `forecast_active=false`, `official_warning=false` korunur.
+- **Raporlar:** `docs/reports/MODEL_03D_ACQ01_{EWDS_ACCESS_REPORT,GLOFAS_ACQUISITION_REPORT,DATA_QUALITY_REPORT,NATIONAL_COVERAGE_REPORT,RESUME_GUIDE_TR,RESOURCE_REPORT,ACCEPTANCE_MATRIX}.md`.
+
+
+## MODEL-03D-ACQ-02: Ulusal GloFAS v5 (`1980–2025`, `1,20 GiB`) Sürekli Edinim Devri (1 Ocak 2027)
+
+- **Durum:** **`INCOMPLETE`** (`1/1` smoke `VERIFIED_COMPLETE` korundu, `glofas_v5_tr_dis24_1980` EWDS Request ID `ca2c674c-1bab-4d03-9ca0-75cc2c41f90d` **`RUNNING`** olarak checkpoint'e kaydedildi, `45/46` yıllık paket `NOT_SUBMITTED`; `FL-P1..P4` **`OPERATIONAL_BLOCKED`**).
+- **Audit Kayıtlı Bütçe Geçişi:** `314.572.800 B` (`300 MiB`) → **`1.288.490.188 B` (`1,20 GiB`)** (`USER_OPTION_A_MODEL_03D_ACQ02`; kümülatif `2.123.014 B` smoke transferi sıfırlanmadan korundu; kalan bütçe `1.286.367.174 B`).
+- **Dayanıklı Altyapı & PowerShell 5.1 Komutları:** `ewds_glofas_acquisition.py` ve `flood_glofas_ewds_acquisition.py` üzerine `verify`, disk/RAM preflight (`19,933 GiB` boş disk, `38,633 MiB` RSS), `30–300 s` geri çekilme, kanonik grid `(200, 500)` / artık yıl `365/366` (`16.802` gün) QA kapıları eklendi. ERA5 `.cdsapirc` ve PID `34732` dokunulmadı.
+- **Raporlar:** `docs/reports/MODEL_03D_ACQ02_{NATIONAL_GLOFAS_REPORT,POWERSHELL_GUIDE_TR,ARCHIVE_QA,RESOURCE_REPORT}.md`.
+
+
+## MODEL-03E: Ulusal Heyelan Veri Hazırlığı ve `LS-P1R` PU Öğrenme İyileştirmesi (2 Ocak 2027)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · `national_81_province_landslide_readiness = False` · **`0 B`** yeni harici indirme · `NOT_CALIBRATED` · `forecast_active=false` · `official_warning=false` · `lightgbm_blocked=true`.
+- **Mevcut `LS-P1` Korunumu & Arşiv Doğrulaması:** `ls-p1-20261230T143047Z-b8db2e14` (`pu_random_forest.model.npz` SHA-256 `ed92a776...`) ve `6` ham arşiv + `ls_p1_rize_slope_units_v1.npz` bağımsız SHA-256 ile doğrulandı ve değiştirilmeden korundu.
+- **81 İl Ulusal Kapsam Matrisi:** `76` tam + `5` kısmi `30 m` DSM (`114/118` pafta; DSM ≠ bare-earth DTM; DEM kapsamı ≠ eğitim yeterliliği), `1/81` SoilGrids & etiket (Rize: `3` epizot, `%94,3` tek epizot), `0/81` MTA jeoloji/litoloji, `0/81` doğrulanmış negatif.
+- **`LS-P1R` 5-Yöntemli PU Araştırması (`ls-p1r-20270102T104357Z-0541bede`, ayrı `models/landslide_p1r/`):**
+  - `Slope Frequency Ratio`, `PU Logistic Regression` (CV Rank AUC **`0,6995 ± 0,1755`**), `PU Random Forest`, `PU HistGradientBoosting`, **`PU Bagging RF`** (Mordelet & Vert 2014: Pooled OOF Rank AUC **`0,7808`**, Top-%5/%10/%20 zenginleştirme **`6,03× / 4,19× / 2,33×`**).
+  - `0` geometri/blok sızıntısı, nested CV / LOEO / `10 km` blok fail-closed raporlandı, `5` pozitif `5 km` bloğun `LS-P1`'den yeniden kullanıldığı açıkça beyan edildi.
+  - Kaynaklar & parite: `7,188 s`, Peak OS RSS **`127,672 MiB`**, `<= 2` CPU thread, 5/5 modelde ham girdiden reload paritesi **`5.55e-16 <= 1e-6`**, manifest SHA-256 `cca26fa181e2d67d554ab3b10dbdb4254ab8dacb4f35152f0a2e4171d7b98925`.
+- **Raporlar:** `docs/reports/MODEL_03E_{LANDSLIDE_DATA_AUDIT,NATIONAL_COVERAGE_MATRIX,LABEL_QUALITY_REPORT,PU_MODEL_IMPROVEMENT_REPORT,SPATIAL_VALIDATION_REPORT,DATA_ACQUISITION_PLAN,ACCEPTANCE_MATRIX,RESOURCE_REPORT}.md`.
+
+
+## MODEL-03E-ACQ-01: Çok-Bölgesel Açık Akademik Heyelan Envanteri Edinimi ve Kalite Kontrolü (2 Ocak 2027)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · **`training_executed = False`** · **`national_operational_readiness = False`** · **`cloud_upload_performed = False`** · `NOT_CALIBRATED` · `forecast_active = false` · `official_warning = false` · `lightgbm_blocked = true`.
+- **Kontrollü Gerçek Edinim (`22,0812 MiB <= 60 MiB`; Pilot `0,0701 MiB <= 5 MiB`; `0 B` VIIRS/DEM/GFS/SoilGrids/Sentinel; Peak OS RSS `89,895 MiB`, `148,375 s`, `<= 2` CPU thread):**
+  - **Zenodo `25707955` (`DOI: 10.5281/zenodo.25707955`, Görüm vd. 2026, `CC-BY-4.0`):** `TR_Landslides_1991-2020_Data_Code.zip` (`73.495 B`, SHA-256 `9bf7c21e...`) + `TR_Landslides_1991-2020_Shapefile.zip` (`5.890.452 B`, SHA-256 `51a2a480...`). `6.473` alt-havza (`ED_1950_Lambert_Conformal_Conic`): **`1.870` aktif pozitif alt-havza (`L_b > 0`)**, **`8.265` heyelan kaydı (`1991–2020`)**, `81/81` aday il, `7/7` bölge, `1.858` `5 km` / `1.730` `10 km` pozitif blok (`SUBBASIN_ANNUAL_AGGREGATED_RECORD`; `4.603` `L_b = 0` alt-havza `UNLABELED` kalır).
+  - **Zenodo `20532878` (`DOI: 10.5281/zenodo.20532878`, 2026, `CC-BY-4.0`):** `Coseismic_landslides.zip` (`11.316.091 B`, SHA-256 `3756de1f...`) + `lithology_studyarea.zip` (`5.873.803 B`, SHA-256 `49a157a0...`). **`9.571` doğrulanmış sismik heyelan poligonu** (`EPSG:32637`, 6 Şubat 2023 çift depremi tek ana epizodu, `10` aday il, `4` bölge, `389` `5 km` / `173` `10 km` pozitif blok, `VERIFIED_LANDSLIDE_POLYGON`) ve GD çalışma alanı için `14` sınıflı açık litoloji.
+  - **Fail-Closed Hariç Tutulanlar:** `Zenodo 18532071` (`license=None`), `Zenodo 15017591` (yerel Rize arşivi mevcut — `0 B` tekrar indirme), `Zenodo 20683726` (`257 MiB > 60 MiB`), `Zenodo 15530717` (`15.9 GiB` ham S1 SAR), `Zenodo 25710031` (yalnız özet çıktı), `MTA/AFAD/MGM` (kısıtlı), `NASA GLC/COOLR` (`HTTP 404` / DNS hatası).
+- **Bilimsel Sınırlar & Hazırlık:** Poligon ve alt-havza katmanları kesin ayrılır; `verified_negative_count = 0`; `SoilGrids` `1/81`, ulusal `MTA` jeoloji `0/81`, günlük `ERA5 105/105` devam etmektedir. Önceki `LS-P1`, `LS-P1R`, diğer 7 afet ve aktif ERA5/EWDS PowerShell süreçleri korundu.
+- **Raporlar:** `docs/reports/MODEL_03E_ACQ01_{SOURCE_REGISTRY,ACQUISITION_REPORT,LANDSLIDE_INVENTORY_QA,EVENT_DEDUPLICATION_REPORT,NATIONAL_COVERAGE_MATRIX,TRAINING_READINESS,RESOURCE_REPORT,ACCEPTANCE_MATRIX}.md`.
+
+
+## MODEL-03E-ACQ-03: Ulusal ISRIC SoilGrids 2.0 Edinimi ve Ortak Toprak Özellik Altyapısı (2 Ocak 2027)
+
+- **Durum:** **`COMPLETE_81_PROVINCES_12_LAYERS_250M`** (Ulusal Toprak Arşivi) · **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (Heyelan Model Hazırlığı) · **`training_executed = False`** · **`cloud_upload_performed = False`** · `NOT_CALIBRATED` · `forecast_active = false` · `official_warning = false` · `lightgbm_blocked = true`.
+- **Mevcut Rize Arşivi Denetimi (`0 B` Tekrar İndirme):** `AFET360/.local/landslide/quarantine/soilgrids_2_0_ebs_pilot/` altındaki **`24 / 24`** GeoTIFF dosyası bağımsız SHA-256 ile doğrulandı (`612.154 B`).
+- **Kontrollü Gerçek Edinim (`158,9796 MiB <= 160 MiB`; Pilot `1,8158 MiB <= 10 MiB`; `0 B` VIIRS/DEM/GFS/Sentinel; Peak OS RSS `226,258 MiB`, `579,469 s`, `<= 2` CPU thread):**
+  - **Kahramanmaraş Pilotu (`12` GeoTIFF):** `1,8158 MiB`, `12/12 PASS`, `167.917` geçerli toprak pikselinde `clay + sand + silt` toplamı **`%100,00`** (`%99,9 – %100,1`).
+  - **Ulusal Türkiye `250 m` IGH (`EPSG:152160`) Edinim (`408` GeoTIFF = `34` kara paftası × `12` katman):** `clay`, `sand`, `silt`, `bdod`, `soc`, `cfvo` × (`0-5cm`, `30-60cm`) **12/12 katman tamamlandı** (`420/420` başarılı, `0` hata; kalan bütçe `1,0204 MiB`; çözünürlük düşürülmedi). Belirsizlik katmanları (`Q0.05/Q0.95`, tahmini `~318–389 MiB`) edinilmedi (`uncertainty_layers_acquired = false`).
+- **Ortak Ulusal Toprak Özellikleri (`bdod > 0` Kanonik Toprak Maskesiyle):**
+  - **`81 / 81` Türkiye ili (`%100`)** ve **`139 / 239` HydroBASINS L6 havzası** (`%100` Türkiye içi `115` çekirdek havza dahil; kalan `100` havza Türkiye kuzey/doğu sınırı dışındaki sınır aşan Kafkasya/komşu havzalarıdır) için alan-ağırlıklı (native `250 m` eşit alanlı IGH) `mean`, `median`, `p10`, `p90`, `valid_fraction` hesaplandı (`province_81_soil_features.json` SHA-256 `3e65d073...`, `hydrobasins_l6_soil_features.json` SHA-256 `9ab30d50...`).
+  - `fake_30m_downscaling_forbidden = true`, `missing_pixel_imputation_forbidden = true`, `soil_depth_is_not_bedrock_depth = true`.
+- **Raporlar:** `docs/reports/MODEL_03E_ACQ03_{SOILGRIDS_SOURCE_REGISTRY,ACQUISITION_REPORT,SOIL_DATA_QA,NATIONAL_COVERAGE_MATRIX,SHARED_FEATURE_REGISTRY,LANDSLIDE_READINESS,RESOURCE_REPORT,ACCEPTANCE_MATRIX}.md`.
+
+
+## MODEL-03D-ACQ-02R: EWDS HTTP 403 Asset Download Recovery & Kök Neden Doğrulaması (2 Ocak 2027)
+
+- **Durum:** **`FAIL_CLOSED_2005_PERSISTENT_403_AWAITING_RESUBMIT_APPROVAL`** (`25/46` yıllık paket `1980–2004` + `smoke_2024_07` `VERIFIED_COMPLETE` korundu; kümülatif transfer `635,1332 MiB` / `1,20 GiB`; `lease_active = false`).
+- **Kanıtlanmış Kök Neden:** `~/.ewdsapirc` kimlik doğrulaması (`HTTP 200`), `2005` işi (`558df7d5-e612-4ec3-b55e-18933d248d7b`, `status = successful`) ve `/results` (`HTTP 200`) sağlıklıdır; ancak `object-store.os-api.cci2.ecmwf.int` (`Ceph Object Gateway (squid)`, bucket `cci2-prod-cache-1`) nesnesi ilk `11:41Z` anından itibaren kesintisiz `HTTP 403 AccessDenied` döndürmektedir (`PERSISTENT_ASSET_403`).
+- **Kalıcı Recovery Altyapısı:** `scripts/afet360_training/ewds_glofas_acquisition.py` içine sınırlı `_download_asset_with_recovery(...)`, `EwdsAssetDownloadError`, `Retry-After` desteği, üçüncü taraf host'lara `PRIVATE-TOKEN` izolasyonu, kısmi/başarısız transfer byte muhasebesi (`failed_transfer_bytes`) ve `tests/integration/test_model03d_acq02r_ewds_recovery.py` (`4` yeni HTTP fixture testi + `5` mevcut EWDS testi = `9/9 PASS`) eklendi.
+- **Gerçek Doğrulama & Rapor:** `resume --max-packets 1` mevcut `2005` işini 3 sınırlı denemede yenileyip fail-closed durdurdu (`EXIT_CODE=2`, `failed_bytes=0`, `requires_new_request_approval=True`). Kullanıcı onayı olmadan yeni `2005` isteği gönderilmedi. Rapor: `docs/reports/MODEL_03D_ACQ02R_EWDS_403_RECOVERY_REPORT.md` ve güncellenmiş `docs/reports/MODEL_03D_ACQ02_POWERSHELL_GUIDE_TR.md`.
+
+
+## MODEL-03D-ACQ-02R2: Kullanıcı Onaylı GloFAS 2005 Yeni İstek Kurtarma ve CADS Cache-Hit Kanıtı (2 Ocak 2027)
+
+- **Durum:** **`FAIL_CLOSED_2005_CADS_CACHE_HIT_403`** (`25/46` yıllık paket `1980–2004` + `smoke_2024_07` `VERIFIED_COMPLETE` korundu; kümülatif transfer `635,1332 MiB` / `1,20 GiB`; kalan `593,6668 MiB`; `lease_active = false`).
+- **Yetkilendirme & Gerçek Sonuç:** `authorize_packet_resubmit(...)` ve `resubmit-packet` CLI komutu eklendi; eski `558df7d5-e612-4ec3-b55e-18933d248d7b` değişmez `resubmit_audit_log` içine alındı ve tek onaylı yeni istek **`c5c7defa-1197-41f7-bb74-b7bc22c23d4b`** gönderildi. Yeni istek `1` saniye içinde (`12:34:17Z → 12:34:18Z`) ECMWF CADS sunucu taraflı önbellek eşleşmesiyle `SUCCESSFUL` olup aynı `cci2-prod-cache-1` `HTTP 403` hatasını verdi ve motor fail-closed durdu (`EXIT_CODE=2`, `failed_bytes=0`, otomatik yeni iş gönderilmedi).
+- **Sonraki Seçenekler:** (A) `2005` için yarı-yıllık `H1/H2` taze önbellek anahtarı ile `365` günlük birleştirme, veya (B) `--skip-blocked` ile `2006–2025` (`20` paket) devamı ve `2005` için önbellek TTL bekleme. Rapor: `docs/reports/MODEL_03D_ACQ02R2_REQUEST_RECOVERY_REPORT.md`.
+
+
+## MODEL-03D-ACQ-02R3: GloFAS 2005 Yarıyıllık (H1+H2) Kurtarma ve Kanonik 365-Gün Birleştirme (2 Ocak 2027)
+
+- **Durum:** **`26 / 46 VERIFIED_COMPLETE`** (`1980–2005` kesintisiz tamamlandı; `smoke_2024_07` korundu; kalan `20 / 46` paket `2006–2025` `NOT_SUBMITTED`; `lease_active = false`).
+- **Gerçek Yarıyıllık Edinim:**
+  - `glofas_v5_tr_dis24_2005_h1` (`181` gün): Request `d0d6e773-8817-4b7f-a1f5-25a2e9a668e8`, `15.794.901 B`, SHA-256 `471dd6c1...`, **`VERIFIED_COMPLETE`**.
+  - `glofas_v5_tr_dis24_2005_h2` (`184` gün): Request `e1d9b434-fecc-4523-9d67-a747aba4d882`, `12.584.713 B`, SHA-256 `8d01b067...`, **`VERIFIED_COMPLETE`**.
+- **Kanonik `2005` Birleştirmesi (`0 B` Ek Harici Transfer):** `365 / 365` ardışık günlük adım (`2005-01-02 .. 2006-01-01`), `(365, 200, 500)`, `valid_land_fraction = 0,6890`, `negative_count = 0`, `qa_passed = True`, ZIP SHA-256 `d9667d66...`, NetCDF SHA-256 `8c1488fa...`. Eski iki başarısız `2005` isteği (`558df7d5...`, `c5c7defa...`) audit kaydında korundu.
+- **Bütçe:** Toplam **`662,1981 MiB`** (`694.365.018 B` / `1,20 GiB`), kalan **`566,6019 MiB`** (`594.125.170 B`). Rapor: `docs/reports/MODEL_03D_ACQ02R3_HALF_YEAR_RECOVERY_REPORT.md` ve güncellenmiş `MODEL_03D_ACQ02_POWERSHELL_GUIDE_TR.md`.

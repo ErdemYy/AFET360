@@ -1,0 +1,9 @@
+# AFET360 MODEL-02R-FINAL Pinned Kaggle Runtime Dependencies (Python 3.10-3.13 compatible)
+# pyarrow==27.0.0 verified in WF-DATASET-R3 (pyarrow==19.0.1 is permanently removed).
+# LightGBM is permanently BLOCKED by security gate (do NOT add).
+numpy==2.2.6
+pandas==2.2.3
+pyarrow==27.0.0
+scikit-learn==1.6.1
+scipy==1.15.2
+httpx==0.28.1
