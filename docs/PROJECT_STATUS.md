@@ -750,3 +750,16 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
   - **Fail-Closed Hariç Tutulanlar:** `Zenodo 18532071` (`license=None`), `Zenodo 15017591` (yerel Rize arşivi mevcut — `0 B` tekrar indirme), `Zenodo 20683726` (`257 MiB > 60 MiB`), `Zenodo 15530717` (`15.9 GiB` ham S1 SAR), `Zenodo 25710031` (yalnız özet çıktı), `MTA/AFAD/MGM` (kısıtlı), `NASA GLC/COOLR` (`HTTP 404` / DNS hatası).
 - **Bilimsel Sınırlar & Hazırlık:** Poligon ve alt-havza katmanları kesin ayrılır; `verified_negative_count = 0`; `SoilGrids` `1/81`, ulusal `MTA` jeoloji `0/81`, günlük `ERA5 105/105` devam etmektedir. Önceki `LS-P1`, `LS-P1R`, diğer 7 afet ve aktif ERA5/EWDS PowerShell süreçleri korundu.
 - **Raporlar:** `docs/reports/MODEL_03E_ACQ01_{SOURCE_REGISTRY,ACQUISITION_REPORT,LANDSLIDE_INVENTORY_QA,EVENT_DEDUPLICATION_REPORT,NATIONAL_COVERAGE_MATRIX,TRAINING_READINESS,RESOURCE_REPORT,ACCEPTANCE_MATRIX}.md`.
+
+
+## MODEL-03E-ACQ-03: Ulusal ISRIC SoilGrids 2.0 Edinimi ve Ortak Toprak Özellik Altyapısı (2 Ocak 2027)
+
+- **Durum:** **`COMPLETE_81_PROVINCES_12_LAYERS_250M`** (Ulusal Toprak Arşivi) · **`REVIEW_REQUIRED_WITH_LIMITATIONS`** (Heyelan Model Hazırlığı) · **`training_executed = False`** · **`cloud_upload_performed = False`** · `NOT_CALIBRATED` · `forecast_active = false` · `official_warning = false` · `lightgbm_blocked = true`.
+- **Mevcut Rize Arşivi Denetimi (`0 B` Tekrar İndirme):** `AFET360/.local/landslide/quarantine/soilgrids_2_0_ebs_pilot/` altındaki **`24 / 24`** GeoTIFF dosyası bağımsız SHA-256 ile doğrulandı (`612.154 B`).
+- **Kontrollü Gerçek Edinim (`158,9796 MiB <= 160 MiB`; Pilot `1,8158 MiB <= 10 MiB`; `0 B` VIIRS/DEM/GFS/Sentinel; Peak OS RSS `226,258 MiB`, `579,469 s`, `<= 2` CPU thread):**
+  - **Kahramanmaraş Pilotu (`12` GeoTIFF):** `1,8158 MiB`, `12/12 PASS`, `167.917` geçerli toprak pikselinde `clay + sand + silt` toplamı **`%100,00`** (`%99,9 – %100,1`).
+  - **Ulusal Türkiye `250 m` IGH (`EPSG:152160`) Edinim (`408` GeoTIFF = `34` kara paftası × `12` katman):** `clay`, `sand`, `silt`, `bdod`, `soc`, `cfvo` × (`0-5cm`, `30-60cm`) **12/12 katman tamamlandı** (`420/420` başarılı, `0` hata; kalan bütçe `1,0204 MiB`; çözünürlük düşürülmedi). Belirsizlik katmanları (`Q0.05/Q0.95`, tahmini `~318–389 MiB`) edinilmedi (`uncertainty_layers_acquired = false`).
+- **Ortak Ulusal Toprak Özellikleri (`bdod > 0` Kanonik Toprak Maskesiyle):**
+  - **`81 / 81` Türkiye ili (`%100`)** ve **`139 / 239` HydroBASINS L6 havzası** (`%100` Türkiye içi `115` çekirdek havza dahil; kalan `100` havza Türkiye kuzey/doğu sınırı dışındaki sınır aşan Kafkasya/komşu havzalarıdır) için alan-ağırlıklı (native `250 m` eşit alanlı IGH) `mean`, `median`, `p10`, `p90`, `valid_fraction` hesaplandı (`province_81_soil_features.json` SHA-256 `3e65d073...`, `hydrobasins_l6_soil_features.json` SHA-256 `9ab30d50...`).
+  - `fake_30m_downscaling_forbidden = true`, `missing_pixel_imputation_forbidden = true`, `soil_depth_is_not_bedrock_depth = true`.
+- **Raporlar:** `docs/reports/MODEL_03E_ACQ03_{SOILGRIDS_SOURCE_REGISTRY,ACQUISITION_REPORT,SOIL_DATA_QA,NATIONAL_COVERAGE_MATRIX,SHARED_FEATURE_REGISTRY,LANDSLIDE_READINESS,RESOURCE_REPORT,ACCEPTANCE_MATRIX}.md`.

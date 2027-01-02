@@ -971,3 +971,16 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Teslimatlar:** `scripts/afet360_training/landslide_multi_region_acquisition.py`, `tests/integration/test_model03e_acq01_landslide.py`, `.local/research/landslide/model03e_acq01/processed/{source_manifest,event_manifest,data_readiness_report}.json` ve 8 adet `docs/reports/MODEL_03E_ACQ01_*.md` raporu.
 - **Korunan Sınırlar:** Aktif ERA5 (`run-loop`) ve EWDS GloFAS v5 süreçleri, önceki `LS-P1` / `LS-P1R` ve diğer 7 afet modeli, `0` frontend / `0` migration ve `main` merge yasağı korundu.
 - **Sonraki Kullanıcı Kararı:** (1) `0 B` yeni indirmeyle `1991–2020` alt-havza PU araştırma modeli (Seçenek A), veya (2) `M03E-ACQ-03` (`80–160 MiB`, `80` il SoilGrids) onayı.
+
+
+## MODEL_03E_ACQ03_NATIONAL_SOILGRIDS_HANDOFF (2027-01-02)
+
+- **Ajan / Dal / PR:** Google Antigravity · `antigravity/model02-multihazard-kaggle-training` (PR #74 · `84b65bb` checkpoint'inden devam).
+- **Durum:** **`COMPLETE_81_PROVINCES_12_LAYERS_250M`** (Ulusal Toprak Arşivi) · `training_executed = False` · `cloud_upload_performed = False` · `NOT_CALIBRATED` · `forecast_active = false` · `official_warning = false` · `lightgbm_blocked = true`.
+- **Tamamlanan Gerçek Edinim (`158,9796 MiB <= 160 MiB`; Pilot `1,8158 MiB <= 10 MiB`; `0 B` VIIRS/DEM/GFS/Sentinel; Peak OS RSS `226,258 MiB`, `579,469 s`):**
+  - Mevcut Rize SoilGrids `24/24` GeoTIFF SHA-256 doğrulandı (`0 B` tekrar indirme).
+  - Kahramanmaraş pilotu (`12` GeoTIFF, `1,8158 MiB`, `12/12 PASS`, tekstür toplamı `%100,00`) + Ulusal Türkiye native `250 m` IGH (`34` kara paftası × `12` katman = `408` GeoTIFF; toplam `420/420` başarılı, `0` hata; `clay`, `sand`, `silt`, `bdod`, `soc`, `cfvo` × `0-5cm`, `30-60cm`).
+  - `bdod > 0` kanonik toprak maskesiyle **`81/81` il** ve **`139/239` L6 havza** (`%100` Türkiye içi çekirdek havzalar) toprak özellikleri üretildi; `250 m` çözünürlük ve `soil_depth != bedrock_depth` sınırı korundu.
+- **Teslimatlar:** `scripts/afet360_training/soilgrids_national_acquisition.py`, `tests/integration/test_model03e_acq03_soilgrids.py`, `.local/research/soil/model03e_acq03/processed/*.json` ve 8 adet `docs/reports/MODEL_03E_ACQ03_*.md` raporu.
+- **Korunan Sınırlar:** Aktif ERA5 (`run-loop`) ve EWDS GloFAS v5 süreçleri, önceki `LS-P1`/`LS-P1R` ve diğer 7 afet modeli, `0` frontend / `0` migration ve `main` merge yasağı korundu.
+- **Sonraki Kullanıcı Kararı:** `0 B` yeni harici indirmeyle `114/118` DEM + `81/81` SoilGrids 2.0 (`12` katman) + `1991–2020` alt-havza envanteri üzerinde ulusal alt-havza PU heyelan duyarlılık araştırması başlatma onayı.
