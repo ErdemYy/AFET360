@@ -727,3 +727,15 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Audit Kayıtlı Bütçe Geçişi:** `314.572.800 B` (`300 MiB`) → **`1.288.490.188 B` (`1,20 GiB`)** (`USER_OPTION_A_MODEL_03D_ACQ02`; kümülatif `2.123.014 B` smoke transferi sıfırlanmadan korundu; kalan bütçe `1.286.367.174 B`).
 - **Dayanıklı Altyapı & PowerShell 5.1 Komutları:** `ewds_glofas_acquisition.py` ve `flood_glofas_ewds_acquisition.py` üzerine `verify`, disk/RAM preflight (`19,933 GiB` boş disk, `38,633 MiB` RSS), `30–300 s` geri çekilme, kanonik grid `(200, 500)` / artık yıl `365/366` (`16.802` gün) QA kapıları eklendi. ERA5 `.cdsapirc` ve PID `34732` dokunulmadı.
 - **Raporlar:** `docs/reports/MODEL_03D_ACQ02_{NATIONAL_GLOFAS_REPORT,POWERSHELL_GUIDE_TR,ARCHIVE_QA,RESOURCE_REPORT}.md`.
+
+
+## MODEL-03E: Ulusal Heyelan Veri Hazırlığı ve `LS-P1R` PU Öğrenme İyileştirmesi (2 Ocak 2027)
+
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · `national_81_province_landslide_readiness = False` · **`0 B`** yeni harici indirme · `NOT_CALIBRATED` · `forecast_active=false` · `official_warning=false` · `lightgbm_blocked=true`.
+- **Mevcut `LS-P1` Korunumu & Arşiv Doğrulaması:** `ls-p1-20261230T143047Z-b8db2e14` (`pu_random_forest.model.npz` SHA-256 `ed92a776...`) ve `6` ham arşiv + `ls_p1_rize_slope_units_v1.npz` bağımsız SHA-256 ile doğrulandı ve değiştirilmeden korundu.
+- **81 İl Ulusal Kapsam Matrisi:** `76` tam + `5` kısmi `30 m` DSM (`114/118` pafta; DSM ≠ bare-earth DTM; DEM kapsamı ≠ eğitim yeterliliği), `1/81` SoilGrids & etiket (Rize: `3` epizot, `%94,3` tek epizot), `0/81` MTA jeoloji/litoloji, `0/81` doğrulanmış negatif.
+- **`LS-P1R` 5-Yöntemli PU Araştırması (`ls-p1r-20270102T104357Z-0541bede`, ayrı `models/landslide_p1r/`):**
+  - `Slope Frequency Ratio`, `PU Logistic Regression` (CV Rank AUC **`0,6995 ± 0,1755`**), `PU Random Forest`, `PU HistGradientBoosting`, **`PU Bagging RF`** (Mordelet & Vert 2014: Pooled OOF Rank AUC **`0,7808`**, Top-%5/%10/%20 zenginleştirme **`6,03× / 4,19× / 2,33×`**).
+  - `0` geometri/blok sızıntısı, nested CV / LOEO / `10 km` blok fail-closed raporlandı, `5` pozitif `5 km` bloğun `LS-P1`'den yeniden kullanıldığı açıkça beyan edildi.
+  - Kaynaklar & parite: `7,188 s`, Peak OS RSS **`127,672 MiB`**, `<= 2` CPU thread, 5/5 modelde ham girdiden reload paritesi **`5.55e-16 <= 1e-6`**, manifest SHA-256 `cca26fa181e2d67d554ab3b10dbdb4254ab8dacb4f35152f0a2e4171d7b98925`.
+- **Raporlar:** `docs/reports/MODEL_03E_{LANDSLIDE_DATA_AUDIT,NATIONAL_COVERAGE_MATRIX,LABEL_QUALITY_REPORT,PU_MODEL_IMPROVEMENT_REPORT,SPATIAL_VALIDATION_REPORT,DATA_ACQUISITION_PLAN,ACCEPTANCE_MATRIX,RESOURCE_REPORT}.md`.

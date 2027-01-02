@@ -949,3 +949,12 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Teslimatlar:** Güncellenen `ewds_glofas_acquisition.py`, `flood_glofas_ewds_acquisition.py` (`run-loop`, `status`, `stop`, `resume`, `verify`), genişletilmiş `test_model03d_acq01_ewds.py` ve 4 adet `docs/reports/MODEL_03D_ACQ02_*.md` raporu.
 - **Korunan Sınırlar:** Aktif ERA5 `run-loop` (PID `34732`), `.cdsapirc`, önceki modeller ve Kaggle `WF-P1R` artifact'ları, `0 B` VIIRS/DEM/GFS/Sentinel-1, `0` frontend / `0` migration, `FL-P1..P4` `OPERATIONAL_BLOCKED` ve `main` merge yasağı korundu.
 - **Sonraki Kullanıcı İşlemi:** Ayrı PowerShell 5.1 penceresinde `MODEL_03D_ACQ02_POWERSHELL_GUIDE_TR.md` içindeki `resume`/`run-loop` komutunu başlatmak ve `46/46` tamamlandığında `verify` çalıştırmak.
+
+
+## MODEL_03E_LANDSLIDE_READINESS_HANDOFF (2027-01-02)
+
+- **Ajan / Dal / PR:** Google Antigravity · `antigravity/model02-multihazard-kaggle-training` (PR #74 · `2892f82` checkpoint'inden devam).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · `national_81_province_landslide_readiness=False` · **`0 B`** yeni harici indirme · `NOT_CALIBRATED` · `forecast_active=false` · `official_warning=false` · `lightgbm_blocked=true`.
+- **Teslimatlar:** `scripts/afet360_training/landslide_national_readiness.py`, `tests/integration/test_model03e_landslide_readiness.py` ve 8 adet `docs/reports/MODEL_03E_*.md` raporu. `LS-P1R` (`ls-p1r-20270102T104357Z-0541bede`) ayrı `models/landslide_p1r/` altına kaydedildi (`pu_bagging_rf` Pooled AUC `0,7808`, `pu_logistic_regression` CV AUC `0,6995`, parite `5.55e-16`, `127,67 MiB` RSS).
+- **Korunan Sınırlar:** Aktif ERA5 ve EWDS GloFAS süreçleri, önceki `LS-P1` ve tüm diğer afet modelleri, `0` frontend / `0` migration ve `main` merge yasağı eksiksiz korundu.
+- **Sonraki Kullanıcı Seçenekleri:** `MODEL_03E_DATA_ACQUISITION_PLAN.md` içindeki `M03E-ACQ-01` (açık çok-bölgesel akademik envanterler, `20–60 MiB`), `M03E-ACQ-03` (80 il SoilGrids, `80–160 MiB`) ve kısıtlı MTA/AFAD protokolleri için onay.
