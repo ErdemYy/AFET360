@@ -958,3 +958,16 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Teslimatlar:** `scripts/afet360_training/landslide_national_readiness.py`, `tests/integration/test_model03e_landslide_readiness.py` ve 8 adet `docs/reports/MODEL_03E_*.md` raporu. `LS-P1R` (`ls-p1r-20270102T104357Z-0541bede`) ayrı `models/landslide_p1r/` altına kaydedildi (`pu_bagging_rf` Pooled AUC `0,7808`, `pu_logistic_regression` CV AUC `0,6995`, parite `5.55e-16`, `127,67 MiB` RSS).
 - **Korunan Sınırlar:** Aktif ERA5 ve EWDS GloFAS süreçleri, önceki `LS-P1` ve tüm diğer afet modelleri, `0` frontend / `0` migration ve `main` merge yasağı eksiksiz korundu.
 - **Sonraki Kullanıcı Seçenekleri:** `MODEL_03E_DATA_ACQUISITION_PLAN.md` içindeki `M03E-ACQ-01` (açık çok-bölgesel akademik envanterler, `20–60 MiB`), `M03E-ACQ-03` (80 il SoilGrids, `80–160 MiB`) ve kısıtlı MTA/AFAD protokolleri için onay.
+
+
+## MODEL_03E_ACQ01_MULTI_REGION_LANDSLIDE_HANDOFF (2027-01-02)
+
+- **Ajan / Dal / PR:** Google Antigravity · `antigravity/model02-multihazard-kaggle-training` (PR #74 · `ecd4c74` checkpoint'inden devam).
+- **Durum:** **`REVIEW_REQUIRED_WITH_LIMITATIONS`** · `training_executed = False` · `national_operational_readiness = False` · `cloud_upload_performed = False` · `NOT_CALIBRATED` · `forecast_active = false` · `official_warning = false` · `lightgbm_blocked = true`.
+- **Tamamlanan Gerçek Edinim (`22,0812 MiB <= 60 MiB`; Pilot `0,0701 MiB <= 5 MiB`; `0 B` VIIRS/DEM/GFS/SoilGrids/Sentinel; Peak OS RSS `89,895 MiB`, `148,375 s`):**
+  - `Zenodo 25707955` (`CC-BY-4.0`, Görüm vd. 2026): `TR_subbasins_1991_2020.shp` (`1.870` `L_b > 0` aktif alt-havza, `8.265` kayıt `1991–2020`, `81` il, `7` bölge, `1.858` `5 km` blok; `SUBBASIN_ANNUAL_AGGREGATED_RECORD`; `4.603` `L_b=0` `UNLABELED`).
+  - `Zenodo 20532878` (`CC-BY-4.0`, 2026): `9.571` doğrulanmış 2023 Kahramanmaraş sismik heyelan poligonu (`10` il, `4` bölge, `389` `5 km` blok; `VERIFIED_LANDSLIDE_POLYGON`) + GD çalışma alanı `14` sınıflı açık litoloji.
+  - `4/4` MD5 ve SHA-256 doğrulandı; lisanssız (`Zenodo 18532071`) ve kısıtlı (`MTA/AFAD/MGM`) kaynaklar fail-closed hariç tutuldu.
+- **Teslimatlar:** `scripts/afet360_training/landslide_multi_region_acquisition.py`, `tests/integration/test_model03e_acq01_landslide.py`, `.local/research/landslide/model03e_acq01/processed/{source_manifest,event_manifest,data_readiness_report}.json` ve 8 adet `docs/reports/MODEL_03E_ACQ01_*.md` raporu.
+- **Korunan Sınırlar:** Aktif ERA5 (`run-loop`) ve EWDS GloFAS v5 süreçleri, önceki `LS-P1` / `LS-P1R` ve diğer 7 afet modeli, `0` frontend / `0` migration ve `main` merge yasağı korundu.
+- **Sonraki Kullanıcı Kararı:** (1) `0 B` yeni indirmeyle `1991–2020` alt-havza PU araştırma modeli (Seçenek A), veya (2) `M03E-ACQ-03` (`80–160 MiB`, `80` il SoilGrids) onayı.
