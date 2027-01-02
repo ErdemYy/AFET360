@@ -994,3 +994,12 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Teslimatlar:** `ewds_glofas_acquisition.py` (sınırlı 403/429/5xx recovery, `Retry-After`, token izolasyonu, kısmi transfer byte muhasebesi, fail-closed `EwdsAssetDownloadError`), `flood_glofas_ewds_acquisition.py`, `tests/integration/test_model03d_acq02r_ewds_recovery.py`, `docs/reports/MODEL_03D_ACQ02R_EWDS_403_RECOVERY_REPORT.md` ve güncellenmiş `MODEL_03D_ACQ02_POWERSHELL_GUIDE_TR.md`.
 - **Korunan Sınırlar:** Aktif ERA5 süreci, `.cdsapirc`/`.ewdsapirc`, `MODEL-03E-ACQ-03` SoilGrids arşivi, `25/46` tamamlanmış GloFAS paketi, önceki tüm afet modelleri, `0` frontend / `0` migration ve `main` merge yasağı korundu.
 - **Sonraki Kullanıcı Kararı:** Kalıcı `403` veren `glofas_v5_tr_dis24_2005` için mevcut `request_id`'nin audit kaydıyla sıfırlanıp taze EWDS isteği gönderilmesi onayı.
+
+
+## MODEL_03D_ACQ02R2_AUTHORIZED_2005_RECOVERY_HANDOFF (2027-01-02)
+
+- **Ajan / Dal / PR:** Google Antigravity · `antigravity/model02-multihazard-kaggle-training` (PR #74 · `072d728` checkpoint'inden devam).
+- **Durum:** **`FAIL_CLOSED_2005_CADS_CACHE_HIT_403`** (`25/46` yıllık paket `1980–2004` + `smoke_2024_07` `VERIFIED_COMPLETE`; `635,1332 MiB` / `1,20 GiB`; kalan `21/46` paket; `lease_active = false`).
+- **Gerçek Yürütme:** `authorize_packet_resubmit` ile eski `558df7d5-e612-4ec3-b55e-18933d248d7b` immutable audit log'a alındı; tek onaylı yeni istek `c5c7defa-1197-41f7-bb74-b7bc22c23d4b` gönderildi; `1` saniyede ECMWF CADS cache-hit ile `SUCCESSFUL` olup `3/3` denemede aynı `HTTP 403` (`PERSISTENT_ASSET_403`) verdi ve fail-closed durdu (`EXIT_CODE=2`, `failed_bytes=0`).
+- **Teslimatlar:** `authorize_packet_resubmit` (`ewds_glofas_acquisition.py`), `resubmit-packet` (`flood_glofas_ewds_acquisition.py`), genişletilmiş `test_model03d_acq02r_ewds_recovery.py` (`10/10 PASS`), `docs/reports/MODEL_03D_ACQ02R2_REQUEST_RECOVERY_REPORT.md` ve güncel `MODEL_03D_ACQ02_POWERSHELL_GUIDE_TR.md`.
+- **Sonraki Kullanıcı Kararı:** (A) `2005` için yarı-yıllık `H1/H2` taze CADS önbellek anahtarı ile `365` günlük birleştirme onayı, veya (B) `--skip-blocked` ile `2006–2025` devamı onayı.

@@ -252,3 +252,54 @@ def test_expired_410_fails_closed_immediately_and_partial_stream_accounts_bytes(
     assert ckpt["total_transfer_bytes"] == 665_985_404 + 131_072
     assert not (runner.data_dir / "glofas_v5_tr_dis24_2005.zip").exists()
     assert not (runner.data_dir / "glofas_v5_tr_dis24_2005.zip.part").exists()
+
+
+def test_authorize_packet_resubmit_preserves_audit_log_budget_and_25_completed(tmp_path: Path) -> None:
+    runner, _ = _setup_runner_with_2005_job(tmp_path)
+
+    # Cannot resubmit VERIFIED_COMPLETE packet
+    with pytest.raises(RuntimeError, match="Refusing to reset VERIFIED_COMPLETE"):
+        runner.authorize_packet_resubmit(
+            "glofas_v5_tr_dis24_1980",
+            approved_by="USER_TEST",
+            reason="should fail",
+        )
+
+    # Cannot resubmit before requires_new_request_approval=True is set
+    with pytest.raises(RuntimeError, match="requires_new_request_approval is not True"):
+        runner.authorize_packet_resubmit(
+            "glofas_v5_tr_dis24_2005",
+            approved_by="USER_TEST",
+            reason="premature",
+        )
+
+    # Mark 2005 as unrecoverable persistent 403
+    ckpt = runner.load_checkpoint()
+    ckpt["packets"]["glofas_v5_tr_dis24_2005"]["last_error_code"] = "PERSISTENT_ASSET_403"
+    ckpt["packets"]["glofas_v5_tr_dis24_2005"]["last_error_http_status"] = 403
+    ckpt["packets"]["glofas_v5_tr_dis24_2005"]["requires_new_request_approval"] = True
+    runner.save_checkpoint(ckpt)
+
+    audit = runner.authorize_packet_resubmit(
+        "glofas_v5_tr_dis24_2005",
+        approved_by="USER_MODEL_03D_ACQ02R2",
+        reason="PERSISTENT_ASSET_403",
+    )
+    assert audit["previous_request_id"] == "558df7d5-e612-4ec3-b55e-18933d248d7b"
+    assert audit["preserved_total_transfer_bytes"] == 665_985_404
+    assert audit["preserved_total_cap_bytes"] == EWDS_NATIONAL_CAP_BYTES
+
+    ckpt_after = runner.load_checkpoint()
+    p2005 = ckpt_after["packets"]["glofas_v5_tr_dis24_2005"]
+    assert p2005["request_id"] is None
+    assert p2005["status"] == "NOT_SUBMITTED"
+    assert p2005["requires_new_request_approval"] is False
+    assert len(p2005["superseded_request_ids"]) == 1
+    assert p2005["superseded_request_ids"][0]["previous_request_id"] == "558df7d5-e612-4ec3-b55e-18933d248d7b"
+    assert len(ckpt_after["resubmit_audit_log"]) == 1
+    assert ckpt_after["total_transfer_bytes"] == 665_985_404
+    # All 25 completed packets (1980..2004) remain VERIFIED_COMPLETE
+    verified_25 = sum(
+        1 for y in range(1980, 2005) if ckpt_after["packets"][f"glofas_v5_tr_dis24_{y}"]["status"] == "VERIFIED_COMPLETE"
+    )
+    assert verified_25 == 25

@@ -396,6 +396,7 @@ class EwdsGlofasAcquisitionRunner:
             return ckpt
         ckpt = dict(json.loads(self.checkpoint_path.read_text(encoding="utf-8")))
         ckpt.setdefault("budget_audit_log", [])
+        ckpt.setdefault("resubmit_audit_log", [])
         ckpt.setdefault("failed_transfer_bytes", 0)
         return ckpt
 
@@ -427,6 +428,67 @@ class EwdsGlofasAcquisitionRunner:
         self.save_checkpoint(ckpt)
         self._log(f"Budget cap upgraded {prev_cap} B -> {new_cap_bytes} B (used={used_bytes} B, by={approved_by})")
         return ckpt
+
+    def authorize_packet_resubmit(
+        self,
+        packet_id: str,
+        *,
+        approved_by: str,
+        reason: str,
+    ) -> dict[str, Any]:
+        """Audit-logged, one-time user authorization to reset an unrecoverable EWDS packet for resubmission."""
+        if not approved_by.strip():
+            raise ValueError("approved_by must be non-empty for packet resubmit authorization.")
+        self.acquire_lease()
+        try:
+            ckpt = self.load_checkpoint()
+            if packet_id not in ckpt["packets"]:
+                raise KeyError(f"Unknown EWDS packet_id: {packet_id}")
+            pkt = ckpt["packets"][packet_id]
+            if pkt["status"] == "VERIFIED_COMPLETE":
+                raise RuntimeError(
+                    f"Refusing to reset VERIFIED_COMPLETE packet '{packet_id}' (archive protection)."
+                )
+            if not pkt.get("requires_new_request_approval"):
+                raise RuntimeError(
+                    f"Refusing resubmit for '{packet_id}': requires_new_request_approval is not True."
+                )
+            for other_id, other in ckpt["packets"].items():
+                if (
+                    other_id != packet_id
+                    and other.get("request_id")
+                    and other["status"] in ("SUBMITTED", "QUEUED", "RUNNING", "ACCEPTED")
+                ):
+                    raise RuntimeError(
+                        f"Cannot authorize resubmit while '{other_id}' (job={other['request_id']}) is {other['status']}."
+                    )
+
+            old_req_id = pkt.get("request_id")
+            audit_entry = {
+                "timestamp_utc": dt.datetime.now(dt.UTC).isoformat(),
+                "packet_id": packet_id,
+                "previous_request_id": old_req_id,
+                "previous_status": pkt.get("status"),
+                "previous_error_code": pkt.get("last_error_code"),
+                "previous_error_http_status": pkt.get("last_error_http_status"),
+                "approved_by": approved_by,
+                "reason": reason,
+                "preserved_total_transfer_bytes": int(ckpt["total_transfer_bytes"]),
+                "preserved_total_cap_bytes": int(ckpt["total_cap_bytes"]),
+            }
+            ckpt.setdefault("resubmit_audit_log", []).append(audit_entry)
+            pkt.setdefault("superseded_request_ids", []).append(audit_entry)
+            pkt["request_id"] = None
+            pkt["status"] = "NOT_SUBMITTED"
+            pkt["requires_new_request_approval"] = False
+            self.save_checkpoint(ckpt)
+            self._log(
+                f"Authorized resubmit for {packet_id}: old_job={old_req_id} -> NOT_SUBMITTED "
+                f"(by={approved_by}, preserved_used={ckpt['total_transfer_bytes']} B)"
+            )
+            return audit_entry
+        finally:
+            self.release_lease()
 
     def preflight_disk_and_memory_check(
         self,

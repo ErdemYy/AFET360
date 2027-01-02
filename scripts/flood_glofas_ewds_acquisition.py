@@ -33,9 +33,21 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="AFET360 EWDS GloFAS v5 Acquisition CLI")
     parser.add_argument(
         "command",
-        choices=("auth-check", "status", "smoke", "run-loop", "resume", "stop", "verify", "upgrade-budget"),
+        choices=(
+            "auth-check",
+            "status",
+            "smoke",
+            "run-loop",
+            "resume",
+            "stop",
+            "verify",
+            "upgrade-budget",
+            "resubmit-packet",
+        ),
     )
     parser.add_argument("--work-dir", type=Path, default=DEFAULT_EWDS_WORK_DIR)
+    parser.add_argument("--packet-id", type=str, default="")
+    parser.add_argument("--reason", type=str, default="USER_AUTHORIZED_PERSISTENT_403_RECOVERY")
     parser.add_argument("--max-wait-seconds", type=int, default=3600)
     parser.add_argument("--min-poll-seconds", type=float, default=30.0)
     parser.add_argument("--max-poll-seconds", type=float, default=300.0)
@@ -65,6 +77,16 @@ def main() -> int:
     if args.command == "upgrade-budget":
         runner.upgrade_budget_cap(EWDS_NATIONAL_CAP_BYTES, approved_by=args.approved_by)
         print(json.dumps(runner.status_summary(), indent=2, ensure_ascii=False))
+        return 0
+    if args.command == "resubmit-packet":
+        if not args.packet_id:
+            raise ValueError("--packet-id is required for resubmit-packet.")
+        audit = runner.authorize_packet_resubmit(
+            args.packet_id,
+            approved_by=args.approved_by,
+            reason=args.reason,
+        )
+        print(json.dumps({"resubmit_audit": audit, "summary": runner.status_summary()}, indent=2, ensure_ascii=False))
         return 0
     if args.command == "smoke":
         res = runner.run_packet(
