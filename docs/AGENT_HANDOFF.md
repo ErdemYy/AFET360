@@ -984,3 +984,13 @@ Görsel sürümün backend tabanı `1f174e4`. Teknik doğrulama için [PR #66](h
 - **Teslimatlar:** `scripts/afet360_training/soilgrids_national_acquisition.py`, `tests/integration/test_model03e_acq03_soilgrids.py`, `.local/research/soil/model03e_acq03/processed/*.json` ve 8 adet `docs/reports/MODEL_03E_ACQ03_*.md` raporu.
 - **Korunan Sınırlar:** Aktif ERA5 (`run-loop`) ve EWDS GloFAS v5 süreçleri, önceki `LS-P1`/`LS-P1R` ve diğer 7 afet modeli, `0` frontend / `0` migration ve `main` merge yasağı korundu.
 - **Sonraki Kullanıcı Kararı:** `0 B` yeni harici indirmeyle `114/118` DEM + `81/81` SoilGrids 2.0 (`12` katman) + `1991–2020` alt-havza envanteri üzerinde ulusal alt-havza PU heyelan duyarlılık araştırması başlatma onayı.
+
+
+## MODEL_03D_ACQ02R_EWDS_403_RECOVERY_HANDOFF (2027-01-02)
+
+- **Ajan / Dal / PR:** Google Antigravity · `antigravity/model02-multihazard-kaggle-training` (PR #74 · `5430b81` checkpoint'inden devam).
+- **Durum:** **`FAIL_CLOSED_2005_PERSISTENT_403_AWAITING_RESUBMIT_APPROVAL`** (`25/46` yıllık paket `1980–2004` + `smoke_2024_07` `VERIFIED_COMPLETE` korundu; `635,1332 MiB` / `1,20 GiB`; `lease_active = false`; `21/46` kalan paket).
+- **Kök Neden:** EWDS auth ve `/results` `HTTP 200`; `object-store.os-api.cci2.ecmwf.int` (`Ceph Object Gateway`, `cci2-prod-cache-1`) `2005` işi (`558df7d5-e612-4ec3-b55e-18933d248d7b`) için kalıcı `HTTP 403 AccessDenied` döndürüyor.
+- **Teslimatlar:** `ewds_glofas_acquisition.py` (sınırlı 403/429/5xx recovery, `Retry-After`, token izolasyonu, kısmi transfer byte muhasebesi, fail-closed `EwdsAssetDownloadError`), `flood_glofas_ewds_acquisition.py`, `tests/integration/test_model03d_acq02r_ewds_recovery.py`, `docs/reports/MODEL_03D_ACQ02R_EWDS_403_RECOVERY_REPORT.md` ve güncellenmiş `MODEL_03D_ACQ02_POWERSHELL_GUIDE_TR.md`.
+- **Korunan Sınırlar:** Aktif ERA5 süreci, `.cdsapirc`/`.ewdsapirc`, `MODEL-03E-ACQ-03` SoilGrids arşivi, `25/46` tamamlanmış GloFAS paketi, önceki tüm afet modelleri, `0` frontend / `0` migration ve `main` merge yasağı korundu.
+- **Sonraki Kullanıcı Kararı:** Kalıcı `403` veren `glofas_v5_tr_dis24_2005` için mevcut `request_id`'nin audit kaydıyla sıfırlanıp taze EWDS isteği gönderilmesi onayı.

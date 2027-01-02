@@ -25,8 +25,10 @@ import shutil
 import time
 import zipfile
 from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 import numpy as np
@@ -58,6 +60,56 @@ GLOFAS_V5_EXPECTED_TOTAL_DAYS = sum(
 EWDS_SMOKE_CAP_BYTES = 10 * 1024 * 1024  # 10 MiB
 EWDS_TOTAL_CAP_BYTES = 300 * 1024 * 1024  # 300 MiB (ACQ-01 initial cap)
 EWDS_NATIONAL_CAP_BYTES = int(1.20 * 1024 * 1024 * 1024)  # 1.20 GiB = 1,288,490,188 B (ACQ-02 Option A)
+
+DEFAULT_MAX_ASSET_ATTEMPTS = 3
+DEFAULT_ASSET_RETRY_BASE_SECONDS = 2.0
+DEFAULT_ASSET_RETRY_MAX_SECONDS = 30.0
+
+
+class EwdsAssetDownloadError(RuntimeError):
+    """Fail-closed error raised when bounded EWDS asset download recovery cannot succeed."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None,
+        reason_code: str,
+        attempts: int,
+        failed_bytes: int,
+        requires_new_request_approval: bool,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.reason_code = reason_code
+        self.attempts = attempts
+        self.failed_bytes = failed_bytes
+        self.requires_new_request_approval = requires_new_request_approval
+
+
+def _parse_retry_after_seconds(
+    header_value: str | None,
+    *,
+    default_wait: float,
+    max_wait: float,
+) -> float:
+    """Parse HTTP Retry-After (integer seconds or HTTP-date), clamped to [0.0, max_wait]."""
+    if not header_value:
+        return min(max(0.0, default_wait), max_wait)
+    raw = header_value.strip()
+    try:
+        secs = float(raw)
+        return min(max(0.0, secs), max_wait)
+    except ValueError:
+        pass
+    try:
+        target = parsedate_to_datetime(raw)
+        if target.tzinfo is None:
+            target = target.replace(tzinfo=dt.UTC)
+        delta = (target - dt.datetime.now(dt.UTC)).total_seconds()
+        return min(max(0.0, delta), max_wait)
+    except Exception:
+        return min(max(0.0, default_wait), max_wait)
 
 DEFAULT_EWDS_WORK_DIR = Path(".local/research/flood/glofas_v5")
 
@@ -344,6 +396,7 @@ class EwdsGlofasAcquisitionRunner:
             return ckpt
         ckpt = dict(json.loads(self.checkpoint_path.read_text(encoding="utf-8")))
         ckpt.setdefault("budget_audit_log", [])
+        ckpt.setdefault("failed_transfer_bytes", 0)
         return ckpt
 
     def save_checkpoint(self, ckpt: dict[str, Any]) -> None:
@@ -566,6 +619,197 @@ class EwdsGlofasAcquisitionRunner:
         self._log(f"Submitted {pkt['packet_id']} -> jobID={job_id}")
         return job_id
 
+    def _download_asset_with_recovery(
+        self,
+        client: httpx.Client,
+        creds: EwdsCredentials,
+        ckpt: dict[str, Any],
+        pkt: dict[str, Any],
+        *,
+        is_smoke: bool,
+        max_asset_attempts: int = DEFAULT_MAX_ASSET_ATTEMPTS,
+        asset_retry_base_seconds: float = DEFAULT_ASSET_RETRY_BASE_SECONDS,
+        asset_retry_max_seconds: float = DEFAULT_ASSET_RETRY_MAX_SECONDS,
+    ) -> tuple[int, str, Path, dict[str, Any]]:
+        """Resolve fresh asset URL from EWDS results and download with bounded, secret-free recovery."""
+        job_id = str(pkt["request_id"])
+        dest = self.data_dir / f"{pkt['packet_id']}.zip"
+        tmp = dest.with_suffix(".zip.part")
+        attempts_limit = max(1, int(max_asset_attempts))
+        failed_bytes_acc = 0
+        last_status_code: int | None = None
+        last_reason = "UNKNOWN_ASSET_ERROR"
+        last_host = "unknown"
+
+        for attempt in range(1, attempts_limit + 1):
+            self._touch_lease()
+            r_res = client.get(
+                f"{creds.url}/retrieve/v1/jobs/{job_id}/results",
+                headers={"PRIVATE-TOKEN": creds.key},
+            )
+            if r_res.status_code in (404, 410):
+                last_status_code = r_res.status_code
+                last_reason = "ASSET_EXPIRED_OR_MISSING"
+                self._log(
+                    f"Recovery fail-closed {pkt['packet_id']} (job={job_id}): "
+                    f"results HTTP {r_res.status_code} ({last_reason})"
+                )
+                break
+            if r_res.status_code in (429, 500, 502, 503, 504):
+                last_status_code = r_res.status_code
+                last_reason = f"RESULTS_HTTP_{r_res.status_code}"
+                if attempt < attempts_limit:
+                    wait_s = _parse_retry_after_seconds(
+                        r_res.headers.get("retry-after"),
+                        default_wait=asset_retry_base_seconds * (2 ** (attempt - 1)),
+                        max_wait=asset_retry_max_seconds,
+                    )
+                    self._log(
+                        f"Recovery retry {attempt}/{attempts_limit} {pkt['packet_id']} "
+                        f"(results HTTP {r_res.status_code}, wait={wait_s:.1f}s)"
+                    )
+                    if wait_s > 0:
+                        time.sleep(wait_s)
+                    continue
+                break
+            if r_res.status_code != 200:
+                last_status_code = r_res.status_code
+                last_reason = f"RESULTS_HTTP_{r_res.status_code}"
+                break
+
+            res_json = r_res.json()
+            asset = res_json.get("asset", {}).get("value", {})
+            dl_url = str(asset.get("href") or "")
+            if not dl_url:
+                last_status_code = 200
+                last_reason = "RESULTS_MISSING_ASSET_HREF"
+                break
+            last_host = urlparse(dl_url).netloc or "unknown"
+
+            cap_rem = int(ckpt["total_cap_bytes"]) - int(ckpt["total_transfer_bytes"])
+            if is_smoke:
+                cap_rem = min(cap_rem, int(ckpt["smoke_cap_bytes"]) - int(ckpt["smoke_transfer_bytes"]))
+            if cap_rem <= 0:
+                raise RuntimeError("EWDS transfer budget exhausted before download (fail-closed).")
+
+            h = hashlib.sha256()
+            attempt_bytes = 0
+            try:
+                # Never forward PRIVATE-TOKEN to third-party/object-store asset hosts
+                with client.stream("GET", dl_url, headers={}) as resp:
+                    last_status_code = resp.status_code
+                    if resp.status_code in (404, 410):
+                        last_reason = "ASSET_EXPIRED_OR_MISSING"
+                        self._log(
+                            f"Recovery fail-closed {pkt['packet_id']} host={last_host} "
+                            f"HTTP {resp.status_code} ({last_reason})"
+                        )
+                        break
+                    if resp.status_code in (403, 429) or 500 <= resp.status_code <= 599:
+                        last_reason = (
+                            "PERSISTENT_ASSET_403"
+                            if resp.status_code == 403
+                            else f"ASSET_HTTP_{resp.status_code}"
+                        )
+                        wait_s = _parse_retry_after_seconds(
+                            resp.headers.get("retry-after"),
+                            default_wait=asset_retry_base_seconds * (2 ** (attempt - 1)),
+                            max_wait=asset_retry_max_seconds,
+                        )
+                        self._log(
+                            f"Asset recovery {pkt['packet_id']} host={last_host} "
+                            f"attempt={attempt}/{attempts_limit} HTTP {resp.status_code} "
+                            f"({last_reason})"
+                        )
+                        if attempt < attempts_limit:
+                            if wait_s > 0:
+                                time.sleep(wait_s)
+                            continue
+                        break
+                    if resp.status_code != 200:
+                        last_reason = f"ASSET_HTTP_{resp.status_code}"
+                        break
+
+                    cl = resp.headers.get("content-length")
+                    if cl and int(cl) > cap_rem:
+                        raise RuntimeError(
+                            f"EWDS asset Content-Length {cl} exceeds remaining cap {cap_rem} B."
+                        )
+                    with tmp.open("wb") as fh:
+                        for chunk in resp.iter_bytes(65536):
+                            attempt_bytes += len(chunk)
+                            if attempt_bytes > cap_rem:
+                                fh.close()
+                                tmp.unlink(missing_ok=True)
+                                failed_bytes_acc += attempt_bytes
+                                ckpt["failed_transfer_bytes"] = (
+                                    int(ckpt.get("failed_transfer_bytes", 0)) + attempt_bytes
+                                )
+                                ckpt["total_transfer_bytes"] = (
+                                    int(ckpt["total_transfer_bytes"]) + attempt_bytes
+                                )
+                                self.save_checkpoint(ckpt)
+                                raise RuntimeError(
+                                    f"EWDS streamed bytes {attempt_bytes} exceeded cap {cap_rem} B."
+                                )
+                            fh.write(chunk)
+                            h.update(chunk)
+                tmp.replace(dest)
+                return (
+                    attempt_bytes,
+                    h.hexdigest(),
+                    dest,
+                    {
+                        "attempts": attempt,
+                        "failed_partial_bytes": failed_bytes_acc,
+                        "asset_host": last_host,
+                    },
+                )
+            except (httpx.HTTPError, OSError) as exc:
+                tmp.unlink(missing_ok=True)
+                if attempt_bytes > 0:
+                    failed_bytes_acc += attempt_bytes
+                    ckpt["failed_transfer_bytes"] = (
+                        int(ckpt.get("failed_transfer_bytes", 0)) + attempt_bytes
+                    )
+                    ckpt["total_transfer_bytes"] = int(ckpt["total_transfer_bytes"]) + attempt_bytes
+                    if is_smoke:
+                        ckpt["smoke_transfer_bytes"] = (
+                            int(ckpt["smoke_transfer_bytes"]) + attempt_bytes
+                        )
+                    self.save_checkpoint(ckpt)
+                last_reason = f"STREAM_ERROR_{type(exc).__name__}"
+                self._log(
+                    f"Asset stream error {pkt['packet_id']} host={last_host} "
+                    f"attempt={attempt}/{attempts_limit} partial_bytes={attempt_bytes} ({last_reason})"
+                )
+                if attempt < attempts_limit:
+                    wait_s = min(asset_retry_base_seconds * (2 ** (attempt - 1)), asset_retry_max_seconds)
+                    if wait_s > 0:
+                        time.sleep(wait_s)
+                    continue
+                break
+
+        tmp.unlink(missing_ok=True)
+        requires_approval = last_reason in ("PERSISTENT_ASSET_403", "ASSET_EXPIRED_OR_MISSING")
+        pkt["last_error_code"] = last_reason
+        pkt["last_error_http_status"] = last_status_code
+        pkt["last_recovery_attempts"] = attempts_limit
+        pkt["last_recovery_at_utc"] = dt.datetime.now(dt.UTC).isoformat()
+        pkt["requires_new_request_approval"] = requires_approval
+        self.save_checkpoint(ckpt)
+        raise EwdsAssetDownloadError(
+            f"EWDS asset download failed fail-closed for {pkt['packet_id']} "
+            f"(job={job_id}, host={last_host}, http={last_status_code}, "
+            f"reason={last_reason}, attempts={attempts_limit}, failed_bytes={failed_bytes_acc}, "
+            f"requires_new_request_approval={requires_approval})",
+            status_code=last_status_code,
+            reason_code=last_reason,
+            attempts=attempts_limit,
+            failed_bytes=failed_bytes_acc,
+            requires_new_request_approval=requires_approval,
+        )
+
     def _poll_and_download_packet(
         self,
         client: httpx.Client,
@@ -577,6 +821,9 @@ class EwdsGlofasAcquisitionRunner:
         min_poll_seconds: float = 30.0,
         max_poll_seconds: float = 300.0,
         glofas_v4_npz_path: Path | None = None,
+        max_asset_attempts: int = DEFAULT_MAX_ASSET_ATTEMPTS,
+        asset_retry_base_seconds: float = DEFAULT_ASSET_RETRY_BASE_SECONDS,
+        asset_retry_max_seconds: float = DEFAULT_ASSET_RETRY_MAX_SECONDS,
     ) -> dict[str, Any]:
         job_id = str(pkt["request_id"])
         deadline = time.monotonic() + max_wait_seconds
@@ -613,45 +860,17 @@ class EwdsGlofasAcquisitionRunner:
             time.sleep(wait_now)
             poll_sleep = min(float(max_poll_seconds), poll_sleep * 1.5)
 
-        r_res = client.get(
-            f"{creds.url}/retrieve/v1/jobs/{job_id}/results",
-            headers={"PRIVATE-TOKEN": creds.key},
-        )
-        if r_res.status_code != 200:
-            raise RuntimeError(f"EWDS job results HTTP {r_res.status_code}: {r_res.text[:300]}")
-        res_json = r_res.json()
-        asset = res_json.get("asset", {}).get("value", {})
-        dl_url = str(asset.get("href") or "")
-        if not dl_url:
-            raise RuntimeError(f"EWDS results missing asset href: {res_json}")
-
         is_smoke = pkt["kind"] == "smoke"
-        cap_rem = int(ckpt["total_cap_bytes"]) - int(ckpt["total_transfer_bytes"])
-        if is_smoke:
-            cap_rem = min(cap_rem, int(ckpt["smoke_cap_bytes"]) - int(ckpt["smoke_transfer_bytes"]))
-        if cap_rem <= 0:
-            raise RuntimeError("EWDS transfer budget exhausted before download (fail-closed).")
-
-        dest = self.data_dir / f"{pkt['packet_id']}.zip"
-        tmp = dest.with_suffix(".zip.part")
-        h = hashlib.sha256()
-        total_b = 0
-        with client.stream("GET", dl_url) as resp:
-            if resp.status_code != 200:
-                raise RuntimeError(f"EWDS asset download HTTP {resp.status_code}")
-            cl = resp.headers.get("content-length")
-            if cl and int(cl) > cap_rem:
-                raise RuntimeError(f"EWDS asset Content-Length {cl} exceeds remaining cap {cap_rem} B.")
-            with tmp.open("wb") as fh:
-                for chunk in resp.iter_bytes(65536):
-                    total_b += len(chunk)
-                    if total_b > cap_rem:
-                        fh.close()
-                        tmp.unlink(missing_ok=True)
-                        raise RuntimeError(f"EWDS streamed bytes {total_b} exceeded cap {cap_rem} B.")
-                    fh.write(chunk)
-                    h.update(chunk)
-        tmp.replace(dest)
+        total_b, sha256_hex, dest, recovery_meta = self._download_asset_with_recovery(
+            client,
+            creds,
+            ckpt,
+            pkt,
+            is_smoke=is_smoke,
+            max_asset_attempts=max_asset_attempts,
+            asset_retry_base_seconds=asset_retry_base_seconds,
+            asset_retry_max_seconds=asset_retry_max_seconds,
+        )
 
         expected_days = 31 if is_smoke else (366 if calendar.isleap(int(pkt["year"])) else 365)
         qa = inspect_glofas_netcdf_qa(
@@ -661,10 +880,13 @@ class EwdsGlofasAcquisitionRunner:
         )
         pkt["compressed_bytes"] = total_b
         pkt["uncompressed_bytes"] = int(qa["uncompressed_bytes"])
-        pkt["sha256"] = h.hexdigest()
+        pkt["sha256"] = sha256_hex
         pkt["local_file"] = str(dest)
         pkt["qa_passed"] = bool(qa["qa_passed"])
         pkt["qa_summary"] = qa
+        pkt["recovery_summary"] = recovery_meta
+        pkt["last_error_code"] = None
+        pkt["requires_new_request_approval"] = False
         pkt["status"] = "VERIFIED_COMPLETE" if qa["qa_passed"] else "QA_FAILED"
         pkt["completed_at_utc"] = dt.datetime.now(dt.UTC).isoformat()
 
@@ -674,6 +896,7 @@ class EwdsGlofasAcquisitionRunner:
         self.save_checkpoint(ckpt)
         self._log(
             f"Completed {pkt['packet_id']}: status={pkt['status']} bytes={total_b} "
+            f"attempts={recovery_meta['attempts']} "
             f"total_used={ckpt['total_transfer_bytes']}/{ckpt['total_cap_bytes']}"
         )
         return dict(pkt)
@@ -686,6 +909,10 @@ class EwdsGlofasAcquisitionRunner:
         min_poll_seconds: float = 30.0,
         max_poll_seconds: float = 300.0,
         glofas_v4_npz_path: Path | None = None,
+        max_asset_attempts: int = DEFAULT_MAX_ASSET_ATTEMPTS,
+        asset_retry_base_seconds: float = DEFAULT_ASSET_RETRY_BASE_SECONDS,
+        asset_retry_max_seconds: float = DEFAULT_ASSET_RETRY_MAX_SECONDS,
+        http_transport: httpx.BaseTransport | None = None,
     ) -> dict[str, Any]:
         """Submit (if not already submitted) and poll/download a single EWDS packet with lease guard."""
         creds = load_ewds_credentials(self.rc_path)
@@ -709,7 +936,7 @@ class EwdsGlofasAcquisitionRunner:
                         f"Single-active-request guard: '{other_id}' (job={other['request_id']}) is still {other['status']}."
                     )
 
-            with httpx.Client(timeout=60.0, follow_redirects=True) as client:
+            with httpx.Client(timeout=60.0, follow_redirects=True, transport=http_transport) as client:
                 if not pkt.get("request_id"):
                     job_id = self._submit_packet(client, creds, pkt)
                     pkt["request_id"] = job_id
@@ -725,6 +952,9 @@ class EwdsGlofasAcquisitionRunner:
                     min_poll_seconds=min_poll_seconds,
                     max_poll_seconds=max_poll_seconds,
                     glofas_v4_npz_path=glofas_v4_npz_path,
+                    max_asset_attempts=max_asset_attempts,
+                    asset_retry_base_seconds=asset_retry_base_seconds,
+                    asset_retry_max_seconds=asset_retry_max_seconds,
                 )
         finally:
             self.release_lease()

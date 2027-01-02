@@ -39,3 +39,11 @@ Set-Location C:\Users\Erdem\Documents\AFET360-Model-02
 uv run --with httpx --with xarray --with h5netcdf --with h5py python scripts/flood_glofas_ewds_acquisition.py verify
 ```
 *(Yalnızca `46/46` yıllık paket = `16.802` gün, sıfır SHA-256 hatası ve sıfır QA hatası sağlandığında `archive_status: "COMPLETE"` döndürür.)*
+
+---
+
+## 6. HTTP 403 / 429 / 5xx Asset Kurtarma Davranışı (`MODEL-03D-ACQ-02R`)
+
+- `resume` ve `run-loop`, mevcut `request_id` üzerinden `/results` bağlantısını yenileyerek geçici `403`, `429` (`Retry-After`) ve `5xx` hatalarında en fazla `3` sınırlı deneme yapar; üçüncü taraf nesne depolama sunucusuna asla `PRIVATE-TOKEN` göndermez.
+- Kalıcı `HTTP 403` (`PERSISTENT_ASSET_403`) veya süresi dolmuş asset (`404`/`410`, `ASSET_EXPIRED_OR_MISSING`) durumunda süreç sonsuz döngüye girmeden `[EWDS RECOVERY HALT]` çıktısı ve çıkış kodu `2` ile **fail-closed** durur; tamamlanmış `VERIFIED_COMPLETE` paketleri (`1980–2004`, `25/46`) ve kümülatif bütçe sayacını korur.
+- Kalıcı `403` kanıtlanan bir paket (`glofas_v5_tr_dis24_2005`, `558df7d5-e612-4ec3-b55e-18933d248d7b`) için yeni EWDS isteği ancak kullanıcı onayı sonrası gönderilir.

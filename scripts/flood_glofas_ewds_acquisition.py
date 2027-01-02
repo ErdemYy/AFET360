@@ -24,6 +24,7 @@ if str(REPO_ROOT / "scripts") not in sys.path:
 from afet360_training.ewds_glofas_acquisition import (  # noqa: E402
     DEFAULT_EWDS_WORK_DIR,
     EWDS_NATIONAL_CAP_BYTES,
+    EwdsAssetDownloadError,
     EwdsGlofasAcquisitionRunner,
 )
 
@@ -108,12 +109,21 @@ def main() -> int:
             f"{cur_summary['transfer_budget']['total_cap_gib']} GiB",
             flush=True,
         )
-        res = runner.run_packet(
-            pid,
-            max_wait_seconds=args.max_wait_seconds,
-            min_poll_seconds=args.min_poll_seconds,
-            max_poll_seconds=args.max_poll_seconds,
-        )
+        try:
+            res = runner.run_packet(
+                pid,
+                max_wait_seconds=args.max_wait_seconds,
+                min_poll_seconds=args.min_poll_seconds,
+                max_poll_seconds=args.max_poll_seconds,
+            )
+        except EwdsAssetDownloadError as exc:
+            print(
+                f"[EWDS RECOVERY HALT] {pid}: http={exc.status_code} reason={exc.reason_code} "
+                f"attempts={exc.attempts} failed_bytes={exc.failed_bytes} "
+                f"requires_new_request_approval={exc.requires_new_request_approval}",
+                flush=True,
+            )
+            return 2
         processed.append({"packet_id": pid, "status": res["status"], "request_id": res.get("request_id")})
         print(f"[EWDS] {pid} -> {res['status']} (request_id={res.get('request_id')})", flush=True)
         if res["status"] != "VERIFIED_COMPLETE":
